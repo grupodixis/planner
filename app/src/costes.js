@@ -7,7 +7,10 @@
 //    la tarea o, si aún no tiene horas, el medio).
 //  · Material, maquinaria, subcontratas y otros: presupuesto de la partida; lo real de maquinaria y subcontratas sale
 //    del parte (horas × coste/hora); las subcontratas, además, de los pedidos de subcontratación enviados (talleres
-//    externos). El material real llegará con los precios de compra (fase 2).
+//    externos). Desde la carga de costes (costes-docs.js): material, maquinaria, subcontratas y gastos salen de las facturas,
+//    abonos, tickets y albaranes aprobados; el material pedido y aún sin factura cuenta como «recibido» (si logística lo
+//    recibió) o «pedido» a precio de pedido. Cada tipo lleva: facturado (real confirmado: facturas, partes, tickets),
+//    recibido (albaranes o recepciones sin factura, ya es real) y pedido (comprometido, aún no real; entra en la previsión).
 const { query } = require('./db');
 const auth = require('./auth');
 const { jornada } = require('./config');
@@ -16,7 +19,7 @@ const extras = require('./horas-extra');
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
 const r2 = (x) => Math.round((x || 0) * 100) / 100;
 const TIPOS = ['mano_obra', 'material', 'maquinaria', 'subcontratas', 'otros'];
-const TIPOS_TXT = { mano_obra: 'Mano de obra', material: 'Material', maquinaria: 'Maquinaria', subcontratas: 'Subcontratas y alquileres', otros: 'Otros gastos' };
+const TIPOS_TXT = { mano_obra: 'Mano de obra', material: 'Material', maquinaria: 'Maquinaria y alquileres', subcontratas: 'Subcontratas, talleres y transporte', otros: 'Gastos de obra y otros' };
 
 async function ajustes() {
   const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'costes'`);
@@ -54,13 +57,13 @@ async function realesDe(proyectoIds, recargo) {
 
 function vacio() {
   const t = {};
-  for (const k of TIPOS) t[k] = { presup: 0, real: 0, prevision: 0 };
+  for (const k of TIPOS) t[k] = { presup: 0, real: 0, prevision: 0, facturado: 0, recibido: 0, pedido: 0 };
   return { horas_presup: 0, horas_est: 0, horas_real: 0, horas_extra: 0, horas_falta: 0, ganado: 0, tipos: t,
     tareas: 0, hechas: 0, sin_coste: false, mo_estimado: false, pvp: null };
 }
 function sumar(a, b) {
   for (const k of ['horas_presup', 'horas_est', 'horas_real', 'horas_extra', 'horas_falta', 'ganado', 'tareas', 'hechas']) a[k] += b[k];
-  for (const k of TIPOS) for (const c of ['presup', 'real', 'prevision']) a.tipos[k][c] += b.tipos[k][c];
+  for (const k of TIPOS) for (const c of ['presup', 'real', 'prevision', 'facturado', 'recibido', 'pedido']) a.tipos[k][c] += b.tipos[k][c];
   a.sin_coste ||= b.sin_coste; a.mo_estimado ||= b.mo_estimado;
   if (b.pvp != null) a.pvp = (a.pvp || 0) + b.pvp;
   return a;
@@ -71,9 +74,10 @@ function cerrar(x) {
   let presup = 0, real = 0, prevision = 0;
   for (const k of TIPOS) {
     const t = x.tipos[k];
-    out.tipos[k] = { presup: r2(t.presup), real: r2(t.real), prevision: r2(t.prevision), desvio: r2(t.prevision - t.presup) };
+    out.tipos[k] = { presup: r2(t.presup), real: r2(t.real), prevision: r2(t.prevision), desvio: r2(t.prevision - t.presup), facturado: r2(t.facturado), recibido: r2(t.recibido), pedido: r2(t.pedido) };
     presup += t.presup; real += t.real; prevision += t.prevision;
   }
+  out.facturado = r2(TIPOS.reduce((s, k) => s + x.tipos[k].facturado, 0)); out.recibido = r2(TIPOS.reduce((s, k) => s + x.tipos[k].recibido, 0)); out.pedido = r2(TIPOS.reduce((s, k) => s + x.tipos[k].pedido, 0));
   for (const k of ['horas_presup', 'horas_est', 'horas_real', 'horas_extra', 'horas_falta', 'ganado']) out[k] = r2(x[k]);
   out.presup = r2(presup); out.real = r2(real); out.prevision = r2(prevision);
   out.desvio = r2(prevision - presup);
@@ -109,6 +113,18 @@ async function calcular(proyectoIds) {
   const subPedidos = await require('./subcontratacion').costePorTarea(tareas.map((t) => t.id));
   const transp = await require('./transportes').costePorTarea(tareas.map((t) => t.id));
   const locales = await require('./compras-locales').costePorTarea(tareas.map((t) => t.id));
+  // carga de costes: documentos aprobados (por tarea o, si no, por partida / proyecto) y material pedido sin factura
+  const docs = require('./costes-docs');
+  const [docRows, matPend] = await Promise.all([docs.costesDe(proyectoIds), docs.materialPendiente(proyectoIds)]);
+  const docTarea = new Map(); const docGrupo = new Map();      // grupo = `${proyecto}:${partida || ''}`
+  const poner = (m, k, r) => { if (!m.has(k)) m.set(k, []); m.get(k).push(r); };
+  for (const r of docRows) { if (r.tarea_id) poner(docTarea, r.tarea_id, r); else poner(docGrupo, `${r.proyecto_id}:${r.partida_id || ''}`, r); }
+  for (const r of matPend) poner(docGrupo, `${r.proyecto_id}:${r.partida_id || ''}`, { tipo_coste: 'material', clase: r.clase, importe: r.importe });
+  const anadir = (x, r) => {
+    const t = x.tipos[r.tipo_coste === 'subcontratas' ? 'subcontratas' : r.tipo_coste] || x.tipos.otros;
+    t[r.clase] += r.importe || 0;
+    if (r.clase !== 'pedido') t.real += r.importe || 0;
+  };
   const porTarea = new Map();
   for (const r of reales) {
     if (!porTarea.has(r.tarea_id)) porTarea.set(r.tarea_id, []);
@@ -139,7 +155,7 @@ async function calcular(proyectoIds) {
     else { x.tipos.mano_obra.presup = x.horas_presup * media; x.mo_estimado = true; }
     if (t.baja_presupuesto) x.tipos.mano_obra.presup = 0;
     // real y previsión
-    x.tipos.mano_obra.real = cReal;
+    x.tipos.mano_obra.real = cReal; x.tipos.mano_obra.facturado = cReal;
     const tarifa = hReal ? cReal / hReal : media;
     const falta = t.estado === 'hecha' ? 0 : Math.max(0, x.horas_est - hReal);
     x.horas_falta = falta;
@@ -147,15 +163,17 @@ async function calcular(proyectoIds) {
     // terminada sin horas en el parte: no hay dato real; se prevé lo presupuestado (no es un ahorro)
     if (t.estado === 'hecha' && !hReal) x.tipos.mano_obra.prevision = x.tipos.mano_obra.presup;
     for (const r of rs) {
-      if (r.tipo === 'maquina') x.tipos.maquinaria.real += r.coste || 0;
-      if (r.tipo === 'subcontrata') x.tipos.subcontratas.real += r.coste || 0;
+      if (r.tipo === 'maquina') anadir(x, { tipo_coste: 'maquinaria', clase: 'facturado', importe: r.coste });
+      if (r.tipo === 'subcontrata') anadir(x, { tipo_coste: 'subcontratas', clase: 'facturado', importe: r.coste });
     }
-    // pedidos de subcontratación enviados (talleres externos): comprometido
-    x.tipos.subcontratas.real += subPedidos.get(t.id) || 0;
-    // envíos a Menorca (coste del transporte repartido por kg o a mano)
-    x.tipos.subcontratas.real += transp.get(t.id) || 0;
+    // pedidos de subcontratación enviados y aún sin factura (talleres externos): comprometido
+    anadir(x, { tipo_coste: 'subcontratas', clase: 'pedido', importe: subPedidos.get(t.id) || 0 });
+    // envíos a Menorca (coste del transporte repartido por kg o a mano; si ya está la factura, es lo facturado)
+    anadir(x, { tipo_coste: 'subcontratas', clase: 'recibido', importe: transp.get(t.id) || 0 });
     // compras locales (ferretería…) con su ticket: material de la tarea
-    x.tipos.material.real += locales.get(t.id) || 0;
+    anadir(x, { tipo_coste: 'material', clase: 'facturado', importe: locales.get(t.id) || 0 });
+    // facturas, abonos, tickets y albaranes imputados a la tarea
+    for (const r of docTarea.get(t.id) || []) anadir(x, r);
     // valor de lo hecho: hecha = todo lo presupuestado; en curso = proporción de horas (hasta el 90 %)
     const frac = t.estado === 'hecha' ? 1 : x.horas_est ? Math.min(0.9, hReal / x.horas_est) : 0;
     x.ganado = x.tipos.mano_obra.presup * frac;
@@ -175,15 +193,17 @@ async function calcular(proyectoIds) {
       o.tareas.push(t);
     }
     const x = suyas.reduce((a, t) => sumar(a, t.x), vacio());
+    const extra = docGrupo.get(`${p.proyecto_id}:${p.id || ''}`) || [];
+    for (const r of extra) anadir(x, r);
     const pres = p.presupuesto || {};
     for (const k of TIPOS.slice(1)) {
       if (typeof pres[k] === 'number') x.tipos[k].presup = pres[k];
-      // lo que aún no se lleva de verdad (material, otros) se prevé por lo presupuestado
-      x.tipos[k].prevision = Math.max(x.tipos[k].real, x.tipos[k].presup);
+      // real + lo pedido aún sin factura; si es menos que lo presupuestado, se prevé lo presupuestado (aún falta por comprar)
+      x.tipos[k].prevision = Math.max(x.tipos[k].real + x.tipos[k].pedido, x.tipos[k].presup);
     }
     x.pvp = p.pvp;
-    return { ...p, x, ots: [...ots.values()] };
-  }).filter((g) => g.id || g.ots.length);
+    return { ...p, x, ots: [...ots.values()], docs: extra.length };
+  }).filter((g) => g.id || g.ots.length || g.docs);
   return { grupos, media, ajustes: aj };
 }
 

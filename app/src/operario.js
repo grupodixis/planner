@@ -391,6 +391,7 @@ function montar(app, asyncH) {
     Object.assign(out, await require('./material').pendientes(u));
     if (auth.tiene(u, 'recursos')) out.cap_validar = await require('./capacidades').porValidar();
     out.incidencias = await require('./incidencias').contar(u);
+    if (auth.tiene(u, 'compras')) out.costes_docs = (await query(`SELECT count(*)::int AS n FROM documentos_coste WHERE estado IN ('por_revisar', 'diferencias', 'duplicado', 'error')`)).rows[0].n;
     if (auth.tiene(u, 'compras')) out.correo = (await query(`SELECT count(*)::int AS n FROM correos WHERE estado IN ('revisar','sin_asignar','error')`)).rows[0].n;
     if (auth.tiene(u, 'presupuestos')) out.leads = (await query(`SELECT count(*)::int AS n FROM presupuestos WHERE estado = 'lead'`)).rows[0].n;
     if (auth.tiene(u, 'autorizar_horas_extra')) out.horas_extra = await require('./horas-extra').contarPendientes();

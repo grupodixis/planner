@@ -95,7 +95,7 @@ async function costePorTarea(tareaIds) {
                                     ORDER BY l2.orden, l2.id LIMIT 1)) AS tarea_id,
               l.cantidad * COALESCE(l.precio, 0) AS importe
          FROM pedidos_compra c JOIN pedido_compra_lineas l ON l.pedido_id = c.id
-        WHERE c.tipo = 'subcontratacion' AND c.estado = 'enviado') x
+        WHERE c.tipo = 'subcontratacion' AND c.estado = 'enviado' AND NOT ${require('./costes-docs').SQL_FACTURADA}) x
       WHERE tarea_id = ANY($1) GROUP BY tarea_id`, [tareaIds]);
   return new Map(rows.map((r) => [r.tarea_id, r.importe]));
 }

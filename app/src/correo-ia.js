@@ -263,6 +263,15 @@ async function analizar(id) {
     catch (e) { console.error('presupuestos@', id, e.message); await query(`UPDATE correos SET estado = 'error', error = $2, analizado_en = now(), modelo = $3 WHERE id = $1`, [id, e.message, cfg.modelo]); }
     return;
   }
+  // administracion@ (uso «costes»): facturas, albaranes, abonos y tickets → documentos de coste (Compras › Facturas y gastos)
+  if (c.buzon_uso === 'costes' && c.origen !== 'portal') {
+    try {
+      const n = await require('./costes-docs').desdeCorreo(c.id);
+      await query(`UPDATE correos SET estado = 'clasificado', tipo = 'factura', resumen = $2, analizado_en = now(), error = NULL WHERE id = $1`, [id, `${n} documento(s) de coste: en Compras › Facturas y gastos`]);
+      await buz.moverEnDisco(c.id, 'factura'); await buz.archivar(c.id);
+    } catch (e) { console.error('costes@', id, e.message); await query(`UPDATE correos SET estado = 'error', error = $2, analizado_en = now() WHERE id = $1`, [id, e.message]); }
+    return;
+  }
   let datos; let error = null; let asoc; let modelo = cfg.modelo;
   try {
     asoc = await asociar(c);
@@ -348,6 +357,8 @@ async function aplicarLectura(c, asoc, d, modelo) {
       provAsoc || asoc.proveedor_id || null, sp?.sp_id || null, ped?.pedido_id || null, (sp || ped) ? (asoc.por || 'ia') : null, modelo]);
   await buz.moverEnDisco(c.id, tipo);
   await buz.archivar(c.id);
+  // una factura o un albarán que llega a compras@ también va a Facturas y gastos
+  if (['factura', 'albaran'].includes(tipo) && c.origen !== 'portal') require('./costes-docs').desdeCorreo(c.id).catch((e) => console.error('costes desde compras@', c.id, e.message));
   if (!accionable && sp && tipo === 'consulta') {
     notif.avisarLuego(notif.conPermiso('compras'), 'correo_revisar', {
       titulo: `💬 ${c.de_nombre || c.de_email} pregunta sobre ${sp.codigo}`, cuerpo: texto(d.resumen, 200) || 'Ha escrito sobre la petición.',

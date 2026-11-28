@@ -99,6 +99,7 @@ app/public/ayuda*.js      ayuda: «?», recorridos y novedades
 app/src/compras.js        proveedores y pedidos de compra (aprobación, PDF, envío)
 app/src/externos.js       talleres externos: área de cada taller y situación del producto por OT
 app/src/costes.js         control de costes por proyecto (presupuesto, real, previsión, margen)
+app/src/costes-docs.js    facturas, albaranes y gastos: lectura con IA, cuadre con el pedido, imputación
 app/src/importar.js       importación de proyectos del compositor (s360-import/2 y /1) y catálogo
 app/src/migraciones.js    cambios de esquema que se aplican solos al arrancar
 app/public/               frontend sin compilación: index (cuadrante), proyectos, recursos, usuarios,
@@ -1563,6 +1564,55 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
 - API: `GET·POST /api/composiciones`, `GET /api/composiciones/presupuestos`, `GET·PUT /api/composiciones/:id`, `POST …/:id/ia`, `GET …/:id/archivo[?descargar=1]`, `POST …/:id/creada`. Skills: `/api/presupuesto-skills?ambito=composicion` (también importar `.zip`/.md con `&ambito=composicion`).
 - **Talleres externos y subcontratas**: Skill sembrada «Talleres externos y subcontratas». Por partida, `extra.fabricacion = {donde: propio|externo, taller, material: taller|nosotros}` (en el editor «Se fabrica: en nuestro taller / en un taller externo», con el taller de Proveedores y quién pone el material; por defecto el taller de península lo pone él y el local, nosotros). Por tarea, «Quién la hace»: nosotros, 🏭 taller externo (días de taller, sin operarios ni capacidades) o 🏗 subcontrata aquí (operarios = los que pone la subcontrata). Lo habitual: fabricación fuera, pequeños ajustes o pintura en nuestro taller y montaje nuestro o de un autónomo. Si el material lo pone el taller, `paraImportar` lo saca del escandallo (no va a logística; queda en `extra.material_del_taller`). `GET /api/composiciones/proveedores` da los proveedores para elegir. Tras crear el proyecto, la petición de precio o el pedido al taller se hacen desde la OT con «🏭 Subcontratar…».
 - **Siguientes fases**: aprender de las correcciones del jefe de operaciones (`ia_borrador` frente a `al_crear`, propuestas para las Skills) y de lo real de los partes (rendimiento por concepto del desglose → tabla de rendimientos que usan el compositor y el presupuestador).
+
+## Facturas y gastos (Compras › 🧾 Facturas y gastos)
+
+`src/costes-docs.js`, `public/costes-docs.js`. Fase 1a de la carga de costes (diseño: `claude/diseno-costes.md`). Completa el Control de costes con lo que llega en papel o PDF.
+
+- **Documento de coste** (`documentos_coste`, `DC-AAAA-NNNN`): factura, albarán, abono o ticket. Origen: correo, subido (y más adelante recepción, móvil y compras locales).
+  - Cabecera: proveedor, nº, fecha, vencimiento, forma de pago, `impuestos` (base, %, cuota), base, IVA, retención, total, rectifica, albaranes y referencias.
+  - IA: `ia_datos`, `ia_resumen`, `ia_avisos`.
+  - Estado: `leyendo → por_revisar | diferencias → aprobado → exportado`, además de `descartado`, `duplicado` (mismo proveedor, nº y tipo) y `error`.
+- **Por dónde entra**:
+  - una **cuenta de correo de uso `costes`** (Correo entrante › Cuentas › «Para qué es: 🧾 Facturas y gastos», p. ej. administracion@): un documento por PDF o foto del correo (máx. 6; las imágenes pequeñas, logos, no), o uno con el texto si no trae adjuntos;
+  - las **facturas y albaranes que la IA de compras@ clasifica**;
+  - **⬆ Subir** (PDF o foto, `POST /api/costes-docs/subir`).
+- **Lectura con IA** (cola de uno en uno, `leer_coste` en el registro):
+  - devuelve un JSON fijo: tipo, proveedor (nombre y CIF del **emisor**: se le dice cuál es nuestra empresa), importes y líneas con su albarán, si son portes y su `pedido_linea_id`;
+  - se le pasan las líneas de pedido pendientes de facturar del proveedor probable (por el remitente).
+- **Emparejado** (`procesar`):
+  - **Proveedor**: por CIF; si no, por el remitente; si no, por el nombre.
+  - **Líneas de pedido** (pedidos enviados en los últimos 180 días que aún no tienen una factura aprobada): primero lo que dice la IA; si no, por parecido de descripción (`40×40×2` = `40x40x2`, «galv» = «galvanizado») más cantidad.
+  - **Otros documentos**: portes pactados en el pedido, envíos del transportista (ENV-) y albaranes ya cargados.
+- **Imputación** (`documento_coste_imputaciones`: tipo de coste material / maquinaria / subcontratas / otros, proyecto, partida, OT, tarea, importe, `propuesta`, `por`):
+  - **De un pedido**: el material va a su partida (escandallo) y la subcontratación a su tarea.
+  - **Sin pedido**: se **propone** (en cursiva, ✔ para confirmar) con la referencia P- u OT del documento o, si no, con el destino del resto del documento.
+  - **Portes sin pedido**: se reparten por importe entre los destinos.
+  - **Líneas de un envío**: no se imputan, porque van por el reparto del envío.
+  - **«General»**: lo que no es de ningún proyecto.
+  - **A mano**: «Imputar…» con buscador de proyecto, partida, OT o tarea, o «Imputar todo lo que falta a…».
+- **Cuadre** (`recalcular`): por línea, el importe del pedido (en la misma unidad, cantidad × precio del pedido), lo recibido (logística o tarea terminada; «⚠ sin recibir») y la diferencia (`ok`, `mejor`, `mas`, `sin_pedido`). Si la diferencia neta pasa de la tolerancia (`ajustes.costes_docs`: 1 % de la base o 20 €, se cambia en la pantalla), el documento queda en **diferencias** y lo decide Compras: **✔ Aceptar con la diferencia** (motivo obligatorio), **✉ Reclamar** (abre una incidencia de proveedor con el detalle) o descartar.
+- **Aprobar** (permiso `compras`; «✔ Aprobar las que cuadran» aprueba en bloque las que tienen proveedor, todo imputado, sin propuestas y dentro de la tolerancia):
+  - las propuestas quedan fijas;
+  - un envío pasa a costar lo facturado;
+  - el precio facturado (misma unidad que el pedido) actualiza la lista de precios (`origen = 'factura'`);
+  - «Reabrir» lo vuelve a dejar por revisar.
+- **Control de costes**: por tipo de coste, ① **pedido** (comprometido, aún no real), ② **recibido** (sin factura: material recibido a precio de pedido, albaranes, envíos) y ③ **facturado / partes**.
+  - **Real** = facturado + recibido. **Previsión** = máx.(real + pedido, presupuesto).
+  - La factura **sustituye** lo pedido y lo recibido de sus líneas (`costesDe`, `materialPendiente`; los pedidos de subcontratación ya facturados dejan de contar, `SQL_FACTURADA`).
+  - Lo imputado sin partida sale en «Sin partida».
+  - Los tipos se llaman ahora «Maquinaria y alquileres», «Subcontratas, talleres y transporte» y «Gastos de obra y otros».
+- **Menú**: Compras › 🧾 Facturas y gastos, con un contador `pendientes.costes_docs` y el aviso push `coste_doc` a Compras.
+- **API**:
+  - Documentos: `GET /api/costes-docs?vista=pendientes|diferencias|sin_imputar|duplicados|aprobados|descartados|todos&q=`, `GET·PUT /api/costes-docs/:id`, `GET …/:id/archivo`, `POST …/:id/aprobar|descartar|reabrir|releer|reclamar|crear-proveedor|imputar-todo`, `POST /api/costes-docs/aprobar-cuadran`.
+  - Líneas: `PUT /api/costes-docs/lineas/:id {importe, pedido_linea_id, imputacion, general, tipo_coste}`.
+  - Para elegir: `GET /api/costes-docs/destinos?q=`, `GET /api/costes-docs/pedido-lineas?proveedor_id=`.
+  - Ajustes: `PUT /api/costes-docs-ajustes`.
+- `proveedores.cuenta_contable` (para Contasol, fase 1d).
+- **Siguientes fases**:
+  - **1b**: albarán desde la recepción, abonos ↔ incidencias.
+  - **1c**: gastos desde el móvil (pago mixto) y reembolsos.
+  - **1d**: exportar a Contasol (`IVS.xls`).
 
 ## Tarifa de mano de obra y maquinaria (Informes › Tarifa)
 

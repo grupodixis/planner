@@ -124,6 +124,7 @@
       ['/correo.html', 'Correo entrante', ['compras', 'usuarios'], 'Ofertas y confirmaciones que llegan por correo, leídas por la IA'],
       ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
       ['/compras.html?vista=locales', 'Compras locales', ['compras', 'autorizar_compras_locales'], 'Autorizar y cuadrar lo que piden los operarios (ferretería…)'],
+      ['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras'], 'Facturas, albaranes y abonos leídos por la IA: cuadre con el pedido, imputación y aprobación'],
       ['/compras.html?vista=proveedores', 'Proveedores', ['compras', 'logistica', 'escandallo', 'aprobar_compras'], 'Fichas, contactos y lo que sirve cada uno']]],
     ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, vacaciones y festivos, tipos'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],
@@ -139,7 +140,7 @@
     if (!(p === '/' ? ['/', '/index.html'].includes(location.pathname) : location.pathname === p)) return false;
     const aqu = new URLSearchParams(location.search); const q = new URLSearchParams(qs || '');
     const tipo = aqu.get('tipo');
-    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads'].includes(aqu.get('vista')));
+    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes'].includes(aqu.get('vista')));
     return qs ? q.get('tipo') === tipo : tipo !== 'areas';
   };
   function pintarMenu(menu) {
@@ -327,6 +328,8 @@
     poner('/incidencias.html', p.incidencias || 0, `${p.incidencias} incidencia(s) tuyas por gestionar o cerrar`);
     poner('/compras.html?vista=locales', p.cl_autorizar || 0, `${p.cl_autorizar} compra(s) local(es) por autorizar`);
     poner('/correo.html', p.correo || 0, `${p.correo} correo(s) por revisar`);
+    poner('/compras.html?vista=costes', p.costes_docs || 0, `${p.costes_docs} factura(s) o albarán(es) por revisar`);
+    marcar(document.getElementById('tab-costes'), p.costes_docs || 0, `${p.costes_docs} por revisar`);
     poner('/presupuestos.html?vista=leads', p.leads || 0, `${p.leads} lead(s) por atender`);
     // los asuntos que me han asignado (aunque no planifique): en «＋ Capturar» › Mis asuntos
     poner('/capturar.html', p.mis_asuntos || 0, `${p.mis_asuntos} asunto(s) a tu cargo`);

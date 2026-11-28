@@ -210,15 +210,26 @@
       el('section', { class: 'panel' },
         el('h2', {}, 'Por tipo de coste'),
         el('table', { class: 'tabla-inf cos-tipos' },
-          el('thead', {}, el('tr', {}, el('th', {}, 'Tipo'), el('th', { class: 'num' }, 'Presupuestado'), el('th', { class: 'num' }, 'Real hasta hoy'), el('th', { class: 'num' }, 'Previsión al terminar'), el('th', { class: 'num' }, 'Desviación'), el('th', {}, ''))),
+          el('thead', {}, el('tr', {}, el('th', {}, 'Tipo'), el('th', { class: 'num' }, 'Presupuestado'),
+            el('th', { class: 'num', title: 'Pedido y aún sin recibir ni facturar (a precio de pedido): todavía no es real, pero entra en la previsión' }, '① Pedido'),
+            el('th', { class: 'num', title: 'Recibido sin factura (albaranes, recepciones de logística, envíos), valorado a precio de pedido' }, '② Recibido'),
+            el('th', { class: 'num', title: 'Facturas, abonos y tickets aprobados en Compras › Facturas y gastos; en mano de obra y máquinas, el parte' }, '③ Facturado / partes'),
+            el('th', { class: 'num' }, 'Real hasta hoy'), el('th', { class: 'num' }, 'Previsión al terminar'), el('th', { class: 'num' }, 'Desviación'), el('th', {}, ''))),
           el('tbody', {}, Object.entries(d.tipos).map(([k, txt]) => {
             const t = T.tipos[k];
-            const nota = { material: 'el real llegará con los precios de compra', otros: 'próximamente: gastos con foto del ticket', maquinaria: 'horas del parte × coste/hora de la máquina', subcontratas: 'horas del parte × coste/hora' }[k];
-            return el('tr', {}, el('td', {}, txt), el('td', { class: 'num' }, eur0(t.presup)), el('td', { class: 'num' }, eur0(t.real)), el('td', { class: 'num' }, eur0(t.prevision)),
-              el('td', { class: 'num' }, desv(t.desvio, null)), el('td', { class: 'sub' }, nota || ''));
+            const tot = (t.facturado + t.recibido + t.pedido) || 1;
+            const barra = el('span', { class: 'cos-barra', title: `facturado ${eur0(t.facturado)} · recibido ${eur0(t.recibido)} · pedido ${eur0(t.pedido)}` },
+              el('i', { class: 'f', style: `width:${(t.facturado / tot) * 100}%` }), el('i', { class: 'r', style: `width:${(t.recibido / tot) * 100}%` }), el('i', { class: 'p', style: `width:${(t.pedido / tot) * 100}%` }));
+            return el('tr', {}, el('td', {}, txt), el('td', { class: 'num' }, eur0(t.presup)),
+              el('td', { class: 'num sub' }, k === 'mano_obra' ? '—' : eur0(t.pedido)), el('td', { class: 'num' }, k === 'mano_obra' ? '—' : eur0(t.recibido)), el('td', { class: 'num' }, eur0(t.facturado)),
+              el('td', { class: 'num' }, eur0(t.real)), el('td', { class: 'num' }, eur0(t.prevision)),
+              el('td', { class: 'num' }, desv(t.desvio, null)), el('td', {}, k === 'mano_obra' ? el('span', { class: 'sub' }, 'horas del parte × coste/hora') : barra));
           })),
-          el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', {}, 'Total'), el('td', { class: 'num' }, eur0(T.presup)), el('td', { class: 'num' }, eur0(T.real)),
-            el('td', { class: 'num' }, eur0(T.prevision)), el('td', { class: 'num' }, desv(T.desvio, T.desvio_pct)), el('td', {}))))),
+          el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', {}, 'Total'), el('td', { class: 'num' }, eur0(T.presup)), el('td', { class: 'num sub' }, eur0(T.pedido)), el('td', { class: 'num' }, eur0(T.recibido)),
+            el('td', { class: 'num' }, eur0(T.facturado)), el('td', { class: 'num' }, eur0(T.real)),
+            el('td', { class: 'num' }, eur0(T.prevision)), el('td', { class: 'num' }, desv(T.desvio, T.desvio_pct)),
+            el('td', { class: 'sub' }, el('a', { href: '/compras.html?vista=costes' }, 'Facturas y gastos →'))))),
+        el('p', { class: 'ayuda' }, el('span', { class: 'cos-ley f' }), ' facturado · ', el('span', { class: 'cos-ley r' }), ' recibido sin factura · ', el('span', { class: 'cos-ley p' }), ' pedido. Lo facturado sustituye a lo recibido y a lo pedido de esas líneas: no se cuenta dos veces.')),
       el('section', { class: 'panel' },
         el('h2', {}, 'Partida › OT › tarea › persona'),
         el('p', { class: 'ayuda' }, 'Mano de obra y tiempos. Pulsa una fila para desplegarla; en las tareas, para ver quién trabajó.'),

@@ -1827,6 +1827,48 @@ const MIGRACIONES = [
        INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_aprobar_descuentos', 'true');
      END IF;
    END $$`,
+  // Carga de costes (fase 1a): facturas, albaranes, abonos y tickets → documentos de coste (DC-AAAA-NNNN)
+  `CREATE TABLE IF NOT EXISTS documentos_coste (
+     id SERIAL PRIMARY KEY, codigo TEXT UNIQUE NOT NULL,
+     tipo TEXT NOT NULL DEFAULT 'otro' CHECK (tipo IN ('factura', 'albaran', 'abono', 'ticket', 'otro')), tipo_fijo BOOLEAN NOT NULL DEFAULT FALSE,
+     origen TEXT NOT NULL DEFAULT 'subido' CHECK (origen IN ('correo', 'subido', 'recepcion', 'movil', 'compra_local')),
+     correo_id INT REFERENCES correos(id) ON DELETE SET NULL,
+     archivo_nombre TEXT, archivo_tipo TEXT, archivo_ruta TEXT,
+     proveedor_id INT REFERENCES proveedores(id) ON DELETE SET NULL, proveedor_fijo BOOLEAN NOT NULL DEFAULT FALSE, proveedor_por TEXT,
+     proveedor_nombre TEXT, cif TEXT, numero TEXT, fecha DATE, vencimiento DATE, forma_pago TEXT,
+     impuestos JSONB NOT NULL DEFAULT '[]', base NUMERIC(12,2), iva NUMERIC(12,2), retencion NUMERIC(12,2), total NUMERIC(12,2),
+     rectifica TEXT, albaranes TEXT[], referencias TEXT[],
+     estado TEXT NOT NULL DEFAULT 'leyendo' CHECK (estado IN ('leyendo', 'por_revisar', 'diferencias', 'aprobado', 'exportado', 'descartado', 'duplicado', 'error')),
+     ia_datos JSONB, ia_resumen TEXT, ia_avisos JSONB NOT NULL DEFAULT '[]', ia_modelo TEXT, ia_error TEXT, confianza REAL, leido_en TIMESTAMPTZ,
+     dif_total NUMERIC(12,2), dif_necesita BOOLEAN NOT NULL DEFAULT FALSE, sin_imputar INT NOT NULL DEFAULT 0,
+     duplicado_de INT REFERENCES documentos_coste(id) ON DELETE SET NULL,
+     nota TEXT, decision TEXT, decision_nota TEXT, incidencia_id INT,
+     aprobado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, aprobado_en TIMESTAMPTZ,
+     exportado_lote TEXT, exportado_en TIMESTAMPTZ,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now(), cambiado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS documentos_coste_estado ON documentos_coste (estado)`,
+  `CREATE INDEX IF NOT EXISTS documentos_coste_prov ON documentos_coste (proveedor_id, numero)`,
+  `CREATE INDEX IF NOT EXISTS documentos_coste_correo ON documentos_coste (correo_id)`,
+  `CREATE TABLE IF NOT EXISTS documento_coste_lineas (
+     id SERIAL PRIMARY KEY, documento_id INT NOT NULL REFERENCES documentos_coste(id) ON DELETE CASCADE, orden INT NOT NULL DEFAULT 0,
+     concepto TEXT NOT NULL DEFAULT '—', cantidad NUMERIC(14,3), unidad TEXT, precio NUMERIC(14,4), importe NUMERIC(12,2),
+     albaran TEXT, es_portes BOOLEAN NOT NULL DEFAULT FALSE, general BOOLEAN NOT NULL DEFAULT FALSE,
+     pedido_linea_id INT REFERENCES pedido_compra_lineas(id) ON DELETE SET NULL,
+     envio_id INT REFERENCES envios(id) ON DELETE SET NULL,
+     albaran_linea_id INT REFERENCES documento_coste_lineas(id) ON DELETE SET NULL,
+     importe_pedido NUMERIC(12,2), diferencia NUMERIC(12,2), cuadre TEXT, recibido TEXT)`,
+  `CREATE INDEX IF NOT EXISTS documento_coste_lineas_doc ON documento_coste_lineas (documento_id)`,
+  `CREATE INDEX IF NOT EXISTS documento_coste_lineas_ped ON documento_coste_lineas (pedido_linea_id)`,
+  `CREATE TABLE IF NOT EXISTS documento_coste_imputaciones (
+     id SERIAL PRIMARY KEY, documento_id INT NOT NULL REFERENCES documentos_coste(id) ON DELETE CASCADE,
+     linea_id INT NOT NULL REFERENCES documento_coste_lineas(id) ON DELETE CASCADE,
+     tipo_coste TEXT NOT NULL DEFAULT 'material' CHECK (tipo_coste IN ('material', 'maquinaria', 'subcontratas', 'otros')),
+     proyecto_id INT REFERENCES proyectos(id) ON DELETE SET NULL, partida_id INT REFERENCES partidas(id) ON DELETE SET NULL,
+     orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL, tarea_id INT REFERENCES tareas(id) ON DELETE SET NULL,
+     importe NUMERIC(12,2) NOT NULL DEFAULT 0, propuesta BOOLEAN NOT NULL DEFAULT FALSE, por TEXT)`,
+  `CREATE INDEX IF NOT EXISTS documento_coste_imput_proy ON documento_coste_imputaciones (proyecto_id)`,
+  `CREATE INDEX IF NOT EXISTS documento_coste_imput_linea ON documento_coste_imputaciones (linea_id)`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cuenta_contable TEXT`,
 ];
 
 async function migrar() {

@@ -1054,7 +1054,7 @@
   /* ================= General ================= */
   function pintar() {
     for (const b of document.querySelectorAll('.llv-tab')) b.setAttribute('aria-selected', String(b.dataset.vista === estado.vista));
-    const f = { pedidos: pintarPedidos, precios: pintarSolicitudes, proveedores: pintarProveedores, ajustes: pintarAjustes, transportes: pintarTransportes, locales: pintarLocales }[estado.vista] || pintarPedidos;
+    const f = { pedidos: pintarPedidos, precios: pintarSolicitudes, proveedores: pintarProveedores, ajustes: pintarAjustes, transportes: pintarTransportes, locales: pintarLocales, costes: () => window.s360CostesDocs.pintar($('#panel-compras')) }[estado.vista] || pintarPedidos;
     return f().catch((e) => toast(e.message, true));
   }
 
@@ -1067,10 +1067,11 @@
     $('#tab-precios').hidden = $('#tab-pedidos').hidden;
     $('#tab-transportes').hidden = !(tiene('compras') || tiene('logistica') || tiene('aprobar_compras') || tiene('planificar'));
     $('#tab-locales').hidden = !(tiene('compras') || tiene('autorizar_compras_locales') || tiene('costes'));
+    $('#tab-costes').hidden = !(tiene('compras') || tiene('costes') || tiene('aprobar_compras'));
     if ($('#tab-pedidos').hidden && estado.vista === 'pedidos') estado.vista = 'proveedores';
     for (const b of document.querySelectorAll('.llv-tab')) b.addEventListener('click', () => { estado.vista = b.dataset.vista; guardarURL(); pintar(); });
     try { estado.ajustes = await api('GET', '/api/compras/ajustes'); } catch { /* sin permiso: no hace falta */ }
-    window.s360.alCambiar(() => { if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('.cmp-detalle')) pintar(); });
+    window.s360.alCambiar(() => { if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('.cmp-detalle, .dc-lista')) pintar(); });
     pintar();
   }
 

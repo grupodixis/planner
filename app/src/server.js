@@ -300,7 +300,8 @@ require('./gestion')(app, asyncH);
 require('./seguimiento-ext').montarGestion(app, asyncH);   // «Comenzar seguimiento» con los talleres externos
 require('./subcontratacion').montar(app, asyncH);   // pedir presupuesto / hacer pedido a un taller externo desde la OT
 require('./transportes').montarGestion(app, asyncH);   // envíos península → Menorca
-require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, autorizar, ticket, cuadrar
+require('./compras-locales').montar(app, asyncH);
+require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto   // compras locales: pedir, autorizar, ticket, cuadrar
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
 require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas extra (autoriza Dirección)
 require('./obras-clientes').montar(app, asyncH);   // Obras (dirección con sus proyectos) y Clientes (con sus contactos)
@@ -370,6 +371,7 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./presupuestos-ia').reanudar().catch(() => {});
   await require('./compositor').sembrar().catch((e) => console.error('Compositor:', e.message));
   await require('./compositor').reanudar().catch(() => {});
+  await require('./costes-docs').reanudar().catch(() => {});
   await require('./compras').migrarPedidosSueltos().catch((e) => console.error('Pedidos sueltos:', e.message));
   await require('./precios').cargaInicial().catch((e) => console.error('Lista de precios:', e.message));
   require('./presupuestos').normalizarUnidades().catch((e) => console.error('Presupuestos unidades:', e.message));

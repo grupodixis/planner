@@ -313,7 +313,7 @@
     seg.addEventListener('change', () => { puertoOut.value = seg.value === 'ssl' ? 465 : 587; });
     const destino = el('input', { type: 'email', placeholder: 'enviar prueba a…', 'aria-label': 'Enviar correo de prueba a', class: 'co-dest' });
     f.append(
-      b ? el('div', { class: 'co-buz-cab' }, el('b', {}, b.nombre), el('span', {}, b.direccion), b.uso === 'presupuestos' ? el('span', { class: 'co-chip' }, '📐 presupuestos') : null, b.principal ? el('span', { class: 'co-chip verde', title: 'Los pedidos, peticiones de precio y avisos salen de esta cuenta' }, '★ principal para enviar') : null,
+      b ? el('div', { class: 'co-buz-cab' }, el('b', {}, b.nombre), el('span', {}, b.direccion), b.uso === 'presupuestos' ? el('span', { class: 'co-chip' }, '📐 presupuestos') : b.uso === 'costes' ? el('span', { class: 'co-chip' }, '🧾 facturas y gastos') : null, b.principal ? el('span', { class: 'co-chip verde', title: 'Los pedidos, peticiones de precio y avisos salen de esta cuenta' }, '★ principal para enviar') : null,
         el('small', {}, b.entrada ? `${b.n} correos leídos` : '')) : null,
       el('div', { class: 'co-campos' },
         el('label', {}, 'Nombre', el('input', { name: 'nombre', value: v.nombre, required: true, placeholder: 'Compras' })),
@@ -321,7 +321,7 @@
         el('label', {}, 'Contraseña', el('input', { name: 'clave', type: 'password', autocomplete: 'new-password', placeholder: b?.clave_guardada ? '🔒 guardada' : '', required: nuevo })),
         el('label', { class: 'co-chk' }, el('input', { name: 'activo', type: 'checkbox', checked: v.activo }), ' Activa'),
         el('label', { class: 'ancho2' }, 'Para qué es', el('select', { name: 'uso' },
-          [['compras', '🛒 Compras: ofertas, confirmaciones, albaranes y facturas de proveedores'], ['presupuestos', '📐 Presupuestos: peticiones de clientes → la IA prepara el presupuesto']]
+          [['compras', '🛒 Compras: ofertas, confirmaciones, albaranes y facturas de proveedores'], ['presupuestos', '📐 Presupuestos: peticiones de clientes → la IA prepara el presupuesto'], ['costes', '🧾 Facturas y gastos (administracion@): facturas, albaranes y abonos → Compras › Facturas y gastos']]
             .map(([k, t]) => el('option', { value: k, selected: (v.uso || 'compras') === k }, t))))),
       seccion('entrada', chkIn, '📥 Recibir (la IA lee el correo)', estadoIn,
         el('label', {}, 'Servidor IMAP', el('input', { name: 'host', value: v.host, required: true })),
