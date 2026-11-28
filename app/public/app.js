@@ -2324,6 +2324,9 @@
   function irA(fecha) { estado.fecha = fecha; cargar(); }
 
   async function init() {
+    // La fila de horas queda pegada justo debajo de la cabecera del panel (que también se queda arriba)
+    { const cab = document.querySelector('.panel.calendario > .cab-panel'); const cal = $('#cal');
+      if (cab && cal) { const pon = () => cal.style.setProperty('--cab-h', `${cab.offsetHeight - 14}px`); pon(); new ResizeObserver(pon).observe(cab); } }
     try { estado.usuario = await api('GET', '/api/me'); } catch { return; }
     window.s360.iniciar(estado.usuario);
 

@@ -3397,3 +3397,6 @@ dialog.pz-dlg { width: min(760px, calc(100vw - 32px)); } dialog.pz-dlg-ancho { w
 #cmp .fab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 2px; font-size: 13px; } #cmp .fab.ext { background: rgba(245,158,11,.08); border: 1px dashed #f59e0b66; border-radius: 8px; padding: 5px 8px; }
 #cmp .fab input { min-width: 220px; } #cmp .fab input.malo, #cmp input.malo { border-color: #f87171; } #cmp .fab button { font-size: 12px; padding: 2px 8px; }
 #cmp .pill.ext { background: rgba(245,158,11,.16); color: #fbbf24; }
+/* Cuadrante: cabecera del panel y fila de horas siempre a la vista al bajar */
+.panel.calendario > .cab-panel { position: sticky; top: -14px; z-index: 6; background: var(--panel); margin: -14px -16px 0; padding: 14px 16px 8px; }
+.panel.calendario .cal-head, .panel.calendario .cal-semana .cal-head, .panel.calendario .cal-mes .cal-head { position: sticky; top: var(--cab-h, 40px); z-index: 5; background: var(--panel); box-shadow: 0 1px 0 #ffffff14; }
