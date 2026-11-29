@@ -412,13 +412,11 @@ La categoría (Oficial 1ª, 2º…) se queda en la ficha del operario para el co
 **El móvil es para confirmar y reportar; redactar y planificar, en el ordenador.** Entrar con PIN
 lleva siempre a Mi día.
 
-**Navegación**: barra inferior con *Mi día*, un **botón central «Menú»** y *Capturar*. El menú (hoja que
-sube desde abajo) tiene, para todos: Mi día, Mi mes, Capturar, Vacaciones, Avisar, **Mi perfil** (con
-«Cambiar mi PIN» dentro), **Mis capacidades**, Avisos al móvil (no en la tablet común) y Salir. Un
-punto naranja en el botón avisa si le faltan datos del perfil.
+**Navegación**: Hoy · Gestionar (o Mi mes) · ＋ · Yo; ver «Cómo está organizada la app» en App en el móvil.
+Un número naranja en Yo avisa si le faltan datos del perfil o justificantes.
 
-**Logística en el móvil** (con permiso «logistica»): en el menú, **📦 Revisar stock** y **🚚 Recibir
-material** con lo pendiente. Tarjetas grandes por material (cantidad, para cuándo, tareas): «✗ No hay»,
+**Logística en el móvil** (con permiso «logistica»): en 🧰 Gestionar, **📦 Revisar stock** y **📥 Recibir ›
+Pedidos** con lo pendiente. Tarjetas grandes por material (cantidad, para cuándo, tareas): «✗ No hay»,
 «✔ Hay todo» o «Hay N»; foto con la cámara; y «✔ Ha llegado» en lo pedido (`mi-dia-stock.js`, mismas
 APIs que Logística). Pedir a proveedores sigue en el ordenador (Logística y compras).
 **Nº de pedido y albarán**: al marcar «🛒 Pedido» compras puede poner el **nº de pedido** y adjuntar el
@@ -470,8 +468,8 @@ lo revisa y confirma siempre en el Parte.
 
 ## App del operario: más gestiones
 
-En «Mi día» hay cuatro pestañas abajo: **Mi día**, **Mi mes**, **Vacaciones** y **Avisar** (y 🔑
-para cambiar su PIN).
+Mi mes, Vacaciones, No vengo / llego tarde, Justificantes, Mi perfil, Mis capacidades y Cambiar mi PIN están en
+**👤 Yo**.
 
 - **Vacaciones**: ve los días que le quedan (22 de convenio o los de su ficha, menos los
   aprobados y los pedidos) y pide días (desde–hasta; cuenta solo laborables, sin festivos; a
@@ -1269,11 +1267,11 @@ manda a `/mi-dia.html`, con la vista que corresponde si se llegó por un enlace 
 `inicio.html` también lleva siempre a Mi día en el teléfono. Las tablets apaisadas y el ordenador siguen viendo la versión completa.
 
 **Sin ficha de operario** (Administrador, oficina, Dirección…), Mi día entra en modo **oficina** (`body.md-oficina`):
-- la pestaña «Mi día» pasa a ser **🏠 Inicio**, con botones grandes para lo suyo, cada uno con su número: Capturar, Compra local, Revisar stock / Recibir material, y Supervisar (Recibir envíos, Parte de hoy, Aprobar, Dónde está);
-- desaparecen Mi mes, Vacaciones, Avisar, Mi perfil, Mis capacidades, el cambio de PIN y el recorrido del operario;
+- 🏠 Hoy enseña solo «Te espera» (lo pendiente de su rol, por urgencia) o «✔ Todo al día»;
+- en 👤 Yo no salen Mi mes, Vacaciones, Avisar, Mi perfil, Mis capacidades ni el cambio de PIN, y no hay recorrido del operario;
 - no se precarga el día propio.
 
-## Supervisar desde el móvil (Mi día › Menú › Supervisar)
+## Supervisar desde el móvil (Mi día › 🧰 Gestionar)
 
 Para encargados, logística, Operaciones y Dirección que también usan Mi día. Cada apartado sale solo con su permiso:
 
@@ -1425,7 +1423,7 @@ La IA es **un cliente más de la API**, nunca toca la base de datos. Solo puede 
 - **Asistente ✨** (`src/ia-chat.js`, `public/ia-chat.js`): botón ✨ en la cabecera de las pantallas de oficina (Alt+A), lo carga `comun.js` si el usuario tiene `ia` (o `usuarios`). Panel lateral que se mantiene abierto con la conversación al cambiar de pantalla; sugerencias según la pantalla; chips con las herramientas usadas; Markdown mínimo y seguro (negrita, listas, tablas, enlaces internos). `POST /api/ia/chat {conversacion_id?, mensaje, pagina}` llama al proveedor activo (Gemini, Claude u OpenAI; sin streaming) con hasta 8 rondas de herramientas por el canal `app` (`ia.ejecutar`, con `conversacion_id` en el registro). Al proveedor solo se le mandan los textos de los últimos 16 turnos. Conversaciones en `ia_conversaciones` / `ia_mensajes` (con proveedor, modelo, tokens y ms), cada uno las suyas: `GET /api/ia/conversaciones[/:id]`, `DELETE /api/ia/conversaciones/:id` (archiva). `GET /api/ia/asistente`: si está disponible y por qué no. Para pruebas sin gastar: `IA_GEMINI_URL` apunta a un Gemini falso.
 - **En segundo plano**: `POST /api/ia/chat` responde al momento con el mensaje en `estado: 'pensando'` y la respuesta se prepara en el servidor (máx. 2 min); la pantalla pregunta cada 1,2 s `GET /api/ia/mensajes/:id` y enseña la fase (pensando / consultando / redactando), los segundos y las herramientas según se usan. Un mensaje que se queda a medias (reinicio) se da por fallido. Gemini va con razonamiento corto (`thinkingLevel: low` en 3.x, `thinkingBudget: 512` en 2.5 flash; si el modelo no lo admite, sin él).
 - **Modelo saturado** (503/529/500, o 429 «high demand», o sin respuesta en 75 s): reintenta 2 veces (2 s y 6 s, fase «esperando») y luego usa el **modelo de reserva** (Recursos › IA › Proveedor › «Reserva»: automático = el flash/sonnet/gpt estable que no sea el principal, uno concreto o «Ninguno»). La respuesta lo dice («ℹ Respondido con … : … estaba saturado») y `ia_mensajes.modelo` guarda el que respondió.
-- **En el móvil** (Mi día): «✨ Asistente» en el Menú y en Inicio (no en la tablet común), a pantalla completa, con **🎤 dictado** (reconocimiento de voz del navegador, `es-ES`; rellena el cuadro y se envía con ➤). Misma API y mismas conversaciones; la IA sabe que es el móvil (respuestas más cortas, sin enlaces a pantallas de oficina). Sin conexión avisa; no entra en la bandeja de salida.
+- **En el móvil** (Mi día): botón «✨ Asistente» fijo en la cabecera (no en la tablet común), a pantalla completa, con **🎤 dictado** (reconocimiento de voz del navegador, `es-ES`; rellena el cuadro y se envía con ➤). Misma API y mismas conversaciones; la IA sabe que es el móvil (respuestas más cortas, sin enlaces a pantallas de oficina). Sin conexión avisa; no entra en la bandeja de salida.
 - **Cambios con confirmación** (riesgo `confirmar`, solo canal `app`): `crear_cliente`, `editar_cliente`, `anadir_contacto_cliente`, `crear_obra`. La herramienta no escribe: valida, busca duplicados (mismo nombre o CIF, misma dirección de obra; si existe devuelve el error a la IA para que use `editar_cliente`) y guarda una **propuesta** en `ia_propuestas` (título, campos para enseñar, avisos, método, ruta y cuerpo de la API, enlace al resultado), ligada al mensaje. El asistente la enseña como tarjeta con **✔ Confirmar / ✕ Cancelar**; `POST /api/ia/propuestas/:id/confirmar` la pasa a `ejecutando` y llama a la API normal como la persona (`ia.escribir`, cabecera `x-ia-propuesta`). `auth.sesionIA` solo deja pasar un método distinto de GET si esa propuesta está `ejecutando`, es del mismo usuario y coinciden método y ruta; los permisos los sigue comprobando la API. Si falla, vuelve a `pendiente` con el error. `POST …/cancelar`. Se registra en `ia_registro` (`<herramienta>:confirmar`). Los mensajes devuelven `propuestas`.
 - Permiso nuevo **`ia`** (el rol administrador lo recibe al migrar).
 - **Próximas fases**: herramientas que **preparan borradores** (presupuestos, pedidos, albaranes) que una persona confirma, y WhatsApp más adelante.
