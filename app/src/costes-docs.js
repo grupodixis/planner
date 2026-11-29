@@ -431,7 +431,7 @@ async function procesar(id, { provPrevio = null } = {}) {
   for (const l of lineas) {
     if (l.es_portes || l.envio || l.albDoc) { l.no_articulo = !!(l.es_portes || l.albDoc); continue; }
     const r = await ART.resolver({ proveedorId: prov.id, concepto: l.concepto, escandalloId: l.pedido?.escandallo_id }).catch(() => null);
-    if (r?.id) { l.catalogo_id = r.id; l.catalogo_por = r.por; }
+    if (r?.id) { l.catalogo_id = r.id; l.catalogo_por = r.por; l.cat = await require('./articulo-categorias').deArticulo(r.id).catch(() => null); }
   }
 
   await tx(async (c) => {
@@ -455,6 +455,8 @@ async function procesar(id, { provPrevio = null } = {}) {
       if (cl?.tarea_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id, por: 'compra_local' } }); continue; }
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
       if (dest) { imputadas.push({ l, dest }); continue; }
+      // un consumible, EPI, repuesto… sin pedido ni proyecto en el documento: general (su categoría lo dice)
+      if (!porRef && !l.es_portes && l.cat && l.cat.imputar !== 'proyecto') { await c.query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]); continue; }
       const ref = porRef || imputadas.find((x) => x.dest.por === 'pedido')?.dest;     // si no, lo mismo que el resto del documento
       if (!l.es_portes && ref) imputadas.push({ l, dest: { ...ref, tarea_id: porRef ? ref.tarea_id : null, orden_id: porRef ? ref.orden_id : null, tipo_coste: /alquil|plataforma|gr[uú]a|carretilla/i.test(l.concepto) ? 'maquinaria' : ref.tipo_coste || 'material', propuesta: true, por: porRef ? porRef.por || 'referencia' : 'documento' } });
     }
@@ -668,7 +670,7 @@ async function detalle(id) {
   if (!doc) throw fallo(404, 'Documento no encontrado');
   const { rows: lineas } = await query(
     `SELECT dl.*, l.descripcion AS p_desc, l.cantidad::float AS p_cant, l.unidad AS p_ud, l.precio::float AS p_precio, pc.codigo AS p_codigo, pc.id AS p_pedido,
-            en.codigo AS env_codigo, COALESCE(al.numero, ad.numero) AS alb_numero, ad.codigo AS alb_codigo, cat.nombre AS articulo, cat.unidad AS articulo_ud
+            en.codigo AS env_codigo, COALESCE(al.numero, ad.numero) AS alb_numero, ad.codigo AS alb_codigo, cat.nombre AS articulo, cat.unidad AS articulo_ud, (SELECT ac.icono || ' ' || ac.nombre FROM articulo_categorias ac WHERE ac.id = cat.categoria_id) AS articulo_cat
        FROM documento_coste_lineas dl LEFT JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN envios en ON en.id = dl.envio_id
        LEFT JOIN documento_coste_lineas alx ON alx.id = dl.albaran_linea_id LEFT JOIN documentos_coste al ON al.id = alx.documento_id

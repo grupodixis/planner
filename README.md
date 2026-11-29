@@ -1667,6 +1667,17 @@ La certificación se prepara y aprueba en Planéalo; **la factura se sigue hacie
 - **PDF** con el formato de HAM: partidas, totales, firmas de HAM y «Conforme» de quien aprueba.
 - Pendiente (fases B y C): evidencias (fotos y albaranes del periodo en anexo), recordatorio del corte, devolución de la retención, certificado frente a coste real en Control de costes, enlace para que firme el cliente.
 
+## Artículos y categorías (Compras › 📦 Artículos y categorías)
+
+`src/articulo-categorias.js`, `public/articulos-pantalla.js` (pestaña de `precios.html?vista=articulos`). Para qué se usa cada artículo de la lista de materiales y herramientas (`catalogo`).
+
+- **Categorías** (`articulo_categorias`: nombre, icono, descripción, `imputar` proyecto | general | maquinaria, orden, activa). De serie: 🧱 Materia prima, 🔩 Ferretería y accesorios, 🧪 Consumibles de taller, 🦺 EPI y seguridad, ⚙ Repuestos de maquinaria, 🔧 Herramientas, 🗂 Oficina y varios. Se añaden y editan en «⚙ Categorías» (permiso `compras`, `logistica` o `usuarios`).
+- **Clasificación automática** (`catalogo.categoria_id`, `categoria_manual = FALSE`): herramientas → Herramientas; por nombre, EPI (guantes, gafas, mascarillas, tapones…), consumibles (rodillos, brochas, lijas…) y repuestos (repuesto, recambio, rodamiento, filtro de aceite… solo fuera de las familias conocidas); el resto por su familia (perfiles, tubos, chapas, aluminio, pintura… → materia prima; tornillería, anclajes, herrajes… → ferretería; soldadura, gases, abrasivos, brocas → consumibles). Se hace al arrancar y al crear cada artículo. Lo cambiado a mano queda fijo (`categoria_manual`); «🔄 La que diga el sistema» lo devuelve a automático.
+- **Repuestos**: de qué máquinas son (`catalogo.maquinas`, recursos de tipo máquina).
+- **Pantalla**: buscador, materiales/herramientas, pestañas por categoría con su número (y «Sin categoría»), la categoría de cada artículo en un desplegable, marcar varios y «Aplicar» otra categoría, uso (escandallos y documentos).
+- **Dónde se usa**: Lista de precios (filtro y la categoría bajo cada material); Facturas y gastos (la categoría bajo el artículo de cada línea y, si una línea sin pedido ni proyecto en el documento es de una categoría que no va «al proyecto», queda como **general**); `/api/catalogo-llevar` devuelve `categoria_id`.
+- API: `GET /api/articulos?q&categoria=<id>|sin&tipo`, `PUT /api/articulos/categoria {ids, categoria_id | 'auto' | null}`, `PUT /api/articulos/:id {categoria_id, maquinas}`, `GET·POST /api/articulo-categorias`, `PUT /api/articulo-categorias/:id`.
+
 ## Tarifa de mano de obra y maquinaria (Informes › Tarifa)
 
 `src/tarifa.js`, `public/tarifa.html` + `tarifa-pantalla.js`, tabla `tarifa` (`clase` mano_obra | maquinaria, `clave` = categoría principal del operario o id del tipo de máquina, `unidad`, `precio_venta`, `coste_manual`, `activo`). Permiso `costes`. Es la base de precios de Presupuestos.

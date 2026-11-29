@@ -3588,3 +3588,30 @@ body.esc-abierto { overflow: hidden; }
 .ce-dlg .acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .ce-nota textarea { font: inherit; }
 .ce-tabla tr.ce-ajust td { background: rgba(224,138,42,.06); }
+
+/* ---------- Artículos y categorías (Lista de precios) ---------- */
+#pr-vista { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+#ar-vista { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+#ar-vista[hidden], #pr-vista[hidden] { display: none; }
+.ar-pestanas { display: flex; gap: 4px; padding-top: 8px; border-bottom: 1px solid var(--linea); }
+.ar-pestanas a { padding: 6px 14px; border-radius: 8px 8px 0 0; color: var(--suave); text-decoration: none; border: 1px solid transparent; border-bottom: none; }
+.ar-pestanas a.activa { color: var(--texto); background: var(--panel); border-color: var(--linea); }
+.ar-pestanas a[hidden] { display: none; }
+.ar-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ar-chip { border-radius: 16px; padding: 3px 12px; }
+.ar-chip small { color: var(--suave); }
+.ar-chip.activa { border-color: var(--verde); background: var(--verde-bg); }
+.ar-barra-sel { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--azul); border-radius: 8px; background: var(--azul-bg); flex-wrap: wrap; }
+.ar-lista { flex: 1; min-height: 0; }
+.ar-tabla td { vertical-align: top; }
+.ar-tabla td small { display: block; color: var(--suave); }
+.ar-tabla tr.sel td { background: rgba(90,169,240,.08); }
+.ar-tabla select { max-width: 240px; }
+.ar-auto { font-size: 11px; }
+.ar-maqs { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; margin-top: 8px; }
+.ar-cats input[type=text] { width: 100%; }
+.ar-cats input.ar-ico { width: 48px; text-align: center; }
+.ar-cats td:first-child { width: 60px; }
+.ar-cats td:nth-child(3) { width: 40%; }
+.ar-nueva { display: flex; gap: 8px; margin-top: 8px; }
+.ar-nueva input { flex: 1; }

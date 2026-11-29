@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
   <title>Planéalo · Lista de precios</title>
-  <link rel="stylesheet" href="styles.css?v=202611291556">
+  <link rel="stylesheet" href="styles.css?v=202611291635">
 </head>
 <body class="pr-pant">
   <header class="top">
@@ -20,9 +20,16 @@
     <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
   </header>
   <main class="pr-main">
+    <nav class="ar-pestanas" aria-label="Vista">
+      <a href="/precios.html" id="pr-pest-precios">💶 Precios</a>
+      <a href="/precios.html?vista=articulos" id="pr-pest-articulos">📦 Artículos y categorías</a>
+    </nav>
+    <section id="ar-vista" hidden></section>
+    <div id="pr-vista">
     <div class="pr-barra" data-ayuda="pr-barra">
       <input type="search" id="pr-q" placeholder="Buscar material…" aria-label="Buscar material">
       <select id="pr-prov" aria-label="Proveedor"></select>
+      <select id="pr-cat" aria-label="Categoría"><option value="">Todas las categorías</option></select>
       <select id="pr-tipo" aria-label="Qué precios"><option value="">Todos</option><option value="reales">Con precio real</option><option value="estimados">Solo estimados</option></select>
       <label class="co-chk"><input type="checkbox" id="pr-viejos"> Solo con precio de más de 3 meses</label>
       <span class="ayuda" id="pr-n"></span>
@@ -35,13 +42,15 @@
       <div class="tabla-scroll pr-lista"><table class="pr-tabla" id="pr-tabla"></table></div>
       <section class="pr-det" id="pr-det" aria-live="polite"></section>
     </div>
+    </div>
   </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202611291556"></script>
-  <script src="comun.js?v=202611291556"></script>
-  <script src="ayuda-textos.js?v=202611291556"></script>
-  <script src="ayuda.js?v=202611291556"></script>
-  <script src="repetidos.js?v=202611291556"></script>
-  <script src="precios-pantalla.js?v=202611291556"></script>
+  <script src="pwa.js?v=202611291635"></script>
+  <script src="comun.js?v=202611291635"></script>
+  <script src="ayuda-textos.js?v=202611291635"></script>
+  <script src="ayuda.js?v=202611291635"></script>
+  <script src="repetidos.js?v=202611291635"></script>
+  <script src="articulos-pantalla.js?v=202611291635"></script>
+  <script src="precios-pantalla.js?v=202611291635"></script>
 </body>
 </html>

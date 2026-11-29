@@ -1919,6 +1919,15 @@ const MIGRACIONES = [
    END $$`,
   `CREATE TABLE IF NOT EXISTS catalogo_distintos (a INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE, b INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE,
      por INT, creado TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (a, b))`,
+  // categorías de los artículos: para qué se usan (materia prima de proyectos, ferretería, consumibles, repuestos de nuestras máquinas…)
+  `CREATE TABLE IF NOT EXISTS articulo_categorias (
+     id SERIAL PRIMARY KEY, clave TEXT UNIQUE, nombre TEXT NOT NULL UNIQUE, icono TEXT, descripcion TEXT,
+     imputar TEXT NOT NULL DEFAULT 'proyecto' CHECK (imputar IN ('proyecto', 'general', 'maquinaria')),
+     orden INT NOT NULL DEFAULT 0, activo BOOLEAN NOT NULL DEFAULT TRUE, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS categoria_id INT REFERENCES articulo_categorias(id) ON DELETE SET NULL`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS categoria_manual BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS maquinas INT[] NOT NULL DEFAULT '{}'`,
+  `CREATE INDEX IF NOT EXISTS catalogo_categoria ON catalogo (categoria_id)`,
 ];
 
 async function migrar() {

@@ -21,7 +21,7 @@ const tokens = (s) => plano(s).replace(/(\d)x(\d)/g, '$1 x $2').split(/[\s/()·,
 let cache = null;   // { lista: [{id,tipo,familia,nombre,unidad,detalle,_txt,_tok,uso}] }
 async function cargarCache() {
   const { rows } = await query(
-    `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.detalle,
+    `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.detalle, c.categoria_id,
             (SELECT count(*)::int FROM partida_escandallo e WHERE e.catalogo_id = c.id)
             + (SELECT count(*)::int FROM tarea_herramienta h WHERE h.catalogo_id = c.id) AS uso
        FROM catalogo c WHERE c.activo ORDER BY c.id`);
@@ -86,7 +86,7 @@ function buscar(lista, tipo, q, limite) {
   out.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);   // a igual nota, el orden del catálogo (medidas de menor a mayor)
   return out.slice(0, limite).map(([, c]) => c);
 }
-const publico = (c) => ({ id: c.id, tipo: c.tipo, familia: c.familia, nombre: c.nombre, unidad: c.unidad, detalle: c.detalle });
+const publico = (c) => ({ id: c.id, tipo: c.tipo, familia: c.familia, nombre: c.nombre, unidad: c.unidad, detalle: c.detalle, categoria_id: c.categoria_id });
 
 function montar(app, asyncH) {
   const editar = auth.permiso('planificar', 'proyectos', 'escandallo');
@@ -109,6 +109,7 @@ function montar(app, asyncH) {
       `INSERT INTO catalogo (tipo, familia, nombre, unidad, origen, creado_por) VALUES ($1, $2, $3, $4, 'usuario', $5)
        ON CONFLICT (tipo, lower(nombre)) DO UPDATE SET activo = TRUE RETURNING id, tipo, familia, nombre, unidad, detalle`,
       [b.tipo, texto(b.familia, 60) || 'Añadidos', nombre, texto(b.unidad, 20), req.usuario.id]);
+    await require('./articulo-categorias').clasificar([rows[0].id]).catch(() => {});
     cache = null;
     res.status(201).json(rows[0]);
   }));
@@ -136,6 +137,7 @@ async function crearMaterial({ nombre, unidad = null, usuarioId = null, origen =
   await query('UPDATE catalogo SET unidad_base = $2, equiv = $3, equiv_origen = $4 WHERE id = $1 AND equiv_origen IS DISTINCT FROM \'manual\'',
     [c.id, g2.base, g2.kg_ml || g2.kg_m2 || g2.ml_barra || g2.m2_ud ? JSON.stringify(g2) : null, 'calculado']).catch(() => {});
   U.olvidar?.(c.id);
+  await require('./articulo-categorias').clasificar([c.id]).catch(() => {});
   cache = null;
   // precio estimado, si hay regla para él
   try {

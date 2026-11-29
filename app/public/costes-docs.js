@@ -174,7 +174,8 @@
         el('td', {}, el('b', {}, l.concepto), l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null),
         el('td', {}, l.no_articulo || l.es_portes || l.envio_id || l.albaran_doc_id ? el('span', { class: 'sub' }, '—')
             : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista' }[l.catalogo_por] || '' },
-              `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null)
+              `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null,
+              l.articulo_cat ? el('div', { class: 'sub' }, l.articulo_cat) : null)
               : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
         el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : ''),
         el('td', { class: 'num' }, l.precio != null ? eur(l.precio) : ''),

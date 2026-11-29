@@ -124,6 +124,7 @@
       ['/compras.html', 'Pedidos de compra', ['compras', 'aprobar_compras', 'logistica'], 'Preparar, aprobar y enviar pedidos a proveedores'],
       ['/correo.html', 'Correo entrante', ['compras', 'usuarios'], 'Ofertas y confirmaciones que llegan por correo, leídas por la IA'],
       ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
+      ['/precios.html?vista=articulos', '📦 Artículos y categorías', ['compras', 'logistica', 'usuarios'], 'Todos los artículos de la lista de materiales con su categoría: materia prima, ferretería, consumibles, repuestos de maquinaria…'],
       ['/compras.html?vista=locales', 'Compras locales', ['compras', 'autorizar_compras_locales'], 'Autorizar y cuadrar lo que piden los operarios (ferretería…)'],
       ['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y abonos leídos por la IA: cuadre con el pedido, imputación y aprobación'],
       ['/compras.html?vista=proveedores', 'Proveedores', ['compras', 'logistica', 'escandallo', 'aprobar_compras'], 'Fichas, contactos y lo que sirve cada uno']]],
@@ -141,7 +142,7 @@
     if (!(p === '/' ? ['/', '/index.html'].includes(location.pathname) : location.pathname === p)) return false;
     const aqu = new URLSearchParams(location.search); const q = new URLSearchParams(qs || '');
     const tipo = aqu.get('tipo');
-    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes'].includes(aqu.get('vista')));
+    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes', 'articulos'].includes(aqu.get('vista')));
     return qs ? q.get('tipo') === tipo : tipo !== 'areas';
   };
   function pintarMenu(menu) {

@@ -1,0 +1,147 @@
+/* Planéalo · Artículos y categorías (Compras › Lista de precios › 📦 Artículos y categorías).
+   Todos los artículos de la lista de materiales y herramientas con su categoría: materia prima, ferretería, consumibles,
+   EPI, repuestos de maquinaria (y de qué máquinas), herramientas, oficina… Se clasifican solos por su familia y nombre;
+   lo que se cambia a mano queda fijo. Se pueden cambiar varios a la vez y editar las categorías.
+   window.s360Articulos.abrir(contenedor) */
+(() => {
+  'use strict';
+  const el = (tag, attrs = {}, ...hijos) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (['checked', 'disabled', 'hidden', 'selected'].includes(k)) n[k] = !!v;
+      else if (k === 'value') n.value = v ?? '';
+      else if (v != null && v !== false) n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const h of hijos.flat(Infinity)) if (h != null && h !== false) n.append(h);
+    return n;
+  };
+  const api = (...a) => window.s360.api(...a);
+  const aviso = (m) => window.s360.aviso(m);
+  const IMPUTAR = { proyecto: 'Al proyecto', general: 'General (taller, oficina)', maquinaria: 'Maquinaria' };
+  const est = { q: '', cat: '', tipo: '', datos: null, sel: new Set(), caja: null };
+  const catDe = (id) => est.datos.categorias.find((c) => c.id === id);
+  const catTxt = (c) => (c ? `${c.icono || ''} ${c.nombre}`.trim() : '');
+
+  async function cargar() {
+    const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.cat ? { categoria: est.cat } : {}), ...(est.tipo ? { tipo: est.tipo } : {}) });
+    try { est.datos = await api('GET', `/api/articulos?${q}`); } catch (e) { est.caja.replaceChildren(el('p', { class: 'ayuda' }, e.message)); return; }
+    const ids = new Set(est.datos.articulos.map((a) => a.id));
+    for (const id of [...est.sel]) if (!ids.has(id)) est.sel.delete(id);
+    pintar();
+  }
+
+  function pintar() {
+    const d = est.datos; const puede = d.puede;
+    const total = Object.values(d.cuentas).reduce((s, n) => s + n, 0);
+    const chip = (val, txt, n, title) => el('button', { type: 'button', class: `ar-chip${est.cat === val ? ' activa' : ''}`, title: title || '', onclick: () => { est.cat = val; est.sel.clear(); cargar(); } }, txt, el('small', {}, ` ${n || 0}`));
+    const todos = el('input', { type: 'checkbox', 'aria-label': 'Marcar todos', checked: d.articulos.length && d.articulos.every((a) => est.sel.has(a.id)), onchange: (ev) => { d.articulos.forEach((a) => (ev.target.checked ? est.sel.add(a.id) : est.sel.delete(a.id))); pintar(); } });
+    const filas = d.articulos.map((a) => {
+      const c = catDe(a.categoria_id);
+      const sel = el('select', { disabled: !puede, 'aria-label': `Categoría de ${a.nombre}` },
+        el('option', { value: '' }, '— sin categoría'), d.categorias.filter((x) => x.activo || x.id === a.categoria_id).map((x) => el('option', { value: x.id, selected: x.id === a.categoria_id }, catTxt(x))));
+      sel.addEventListener('change', async () => {
+        try { await api('PUT', `/api/articulos/${a.id}`, { categoria_id: sel.value || null }); a.categoria_id = Number(sel.value) || null; a.categoria_manual = true; aviso('Categoría guardada'); cargarCuentas(); pintar(); } catch (e) { aviso(e.message); }
+      });
+      const maqs = (a.maquinas || []).map((id) => d.maquinas.find((m) => m.id === id)?.nombre).filter(Boolean);
+      return el('tr', { class: est.sel.has(a.id) ? 'sel' : '' },
+        el('td', {}, el('input', { type: 'checkbox', 'aria-label': `Marcar ${a.nombre}`, checked: est.sel.has(a.id), onchange: (ev) => { if (ev.target.checked) est.sel.add(a.id); else est.sel.delete(a.id); pintarBarra(); ev.target.closest('tr').classList.toggle('sel', ev.target.checked); } })),
+        el('td', {}, el('b', {}, a.nombre), el('small', {}, [a.tipo === 'herramienta' ? '🔧 herramienta' : null, a.familia, a.unidad].filter(Boolean).join(' · '))),
+        el('td', {}, sel, a.categoria_id && !a.categoria_manual ? el('small', { class: 'ar-auto', title: 'Puesta por el sistema según su familia y su nombre. Al cambiarla queda fija.' }, 'automática') : null),
+        el('td', {}, c?.clave === 'repuesto' || maqs.length
+          ? el('button', { type: 'button', class: 'ghost mini', disabled: !puede, onclick: () => elegirMaquinas(a) }, maqs.length ? `⚙ ${maqs.join(', ')}` : '＋ ¿De qué máquina?') : null),
+        el('td', { class: 'n' }, [a.n_esc ? `${a.n_esc} escandallo${a.n_esc > 1 ? 's' : ''}` : null, a.n_docs ? `${a.n_docs} doc.` : null].filter(Boolean).join(' · ') || '—'));
+    });
+    est.caja.replaceChildren(
+      el('div', { class: 'pr-barra' },
+        buscador(),
+        el('select', { 'aria-label': 'Tipo', onchange: (ev) => { est.tipo = ev.target.value; est.sel.clear(); cargar(); } },
+          [['', 'Materiales y herramientas'], ['material', 'Solo materiales'], ['herramienta', 'Solo herramientas']].map(([v, t]) => el('option', { value: v, selected: est.tipo === v }, t))),
+        el('span', { class: 'ayuda' }, d.articulos.length >= 600 ? 'Se ven los 600 primeros: busca para afinar' : `${d.articulos.length} artículo(s)`),
+        puede ? el('button', { type: 'button', class: 'ghost', onclick: dlgCategorias }, '⚙ Categorías') : null),
+      el('p', { class: 'ayuda' }, 'Para qué se usa cada artículo. El sistema los clasifica solo por su familia y su nombre (marcados «automática»); lo que cambies a mano queda fijo. Un consumible, EPI o repuesto que llega en una factura sin pedido ni proyecto se propone como gasto general. A los repuestos se les puede decir de qué máquina son.'),
+      el('div', { class: 'ar-chips' }, chip('', 'Todas', total), d.categorias.filter((c) => c.activo).map((c) => chip(String(c.id), catTxt(c), d.cuentas[c.id], c.descripcion)), chip('sin', '❔ Sin categoría', d.cuentas.sin, 'Los que el sistema no ha sabido clasificar')),
+      el('div', { id: 'ar-barra-sel' }),
+      el('div', { class: 'tabla-scroll ar-lista' }, el('table', { class: 'pr-tabla ar-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, puede ? todos : ''), el('th', {}, 'Artículo'), el('th', {}, 'Categoría'), el('th', {}, 'Máquinas'), el('th', { class: 'n' }, 'Uso'))),
+        el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 5, class: 'ayuda' }, 'Nada con esos filtros.'))))));
+    pintarBarra();
+    const b = est.caja.querySelector('#ar-q'); if (est.foco) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); est.foco = false; }
+  }
+  function buscador() {
+    const i = el('input', { type: 'search', id: 'ar-q', placeholder: 'Buscar artículo o familia…', value: est.q, 'aria-label': 'Buscar artículo' });
+    let t; i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { est.q = i.value.trim(); est.foco = true; cargar(); }, 250); });
+    return i;
+  }
+  async function cargarCuentas() {
+    // las cuentas de las pestañas cambian al reclasificar: se recargan sin perder la lista
+    const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.tipo ? { tipo: est.tipo } : {}), categoria: '-1' });
+    try { const r = await api('GET', `/api/articulos?${q}`); est.datos.cuentas = r.cuentas; pintar(); } catch { /* sin más */ }
+  }
+  function pintarBarra() {
+    const caja = est.caja.querySelector('#ar-barra-sel'); if (!caja) return;
+    if (!est.sel.size || !est.datos.puede) { caja.replaceChildren(); caja.className = ''; return; }
+    caja.className = 'ar-barra-sel';
+    const sel = el('select', { 'aria-label': 'Nueva categoría' }, el('option', { value: '' }, 'Elige la categoría…'),
+      est.datos.categorias.filter((c) => c.activo).map((c) => el('option', { value: c.id }, catTxt(c))), el('option', { value: 'auto' }, '🔄 La que diga el sistema'), el('option', { value: 'ninguna' }, '— Sin categoría'));
+    caja.replaceChildren(el('b', {}, `${est.sel.size} marcado(s)`), ' → ', sel,
+      el('button', { type: 'button', class: 'primario', onclick: async () => {
+        if (!sel.value) { sel.focus(); return; }
+        try {
+          await api('PUT', '/api/articulos/categoria', { ids: [...est.sel], categoria_id: sel.value === 'ninguna' ? null : sel.value });
+          aviso(`${est.sel.size} artículo(s) cambiados`); est.sel.clear(); await cargar();
+        } catch (e) { aviso(e.message); }
+      } }, 'Aplicar'),
+      el('button', { type: 'button', class: 'ghost', onclick: () => { est.sel.clear(); pintar(); } }, 'Quitar marcas'));
+  }
+
+  function elegirMaquinas(a) {
+    const marcadas = new Set(a.maquinas || []);
+    const q = el('input', { type: 'search', placeholder: 'Buscar máquina…' });
+    const lista = el('div', { class: 'ar-maqs' });
+    const pintarL = () => lista.replaceChildren(...est.datos.maquinas.filter((m) => !q.value || `${m.nombre} ${m.codigo || ''}`.toLowerCase().includes(q.value.toLowerCase())).map((m) =>
+      el('label', {}, el('input', { type: 'checkbox', checked: marcadas.has(m.id), onchange: (ev) => (ev.target.checked ? marcadas.add(m.id) : marcadas.delete(m.id)) }), ` ${m.nombre}`, m.codigo ? el('small', { class: 'sub' }, ` ${m.codigo}`) : null)));
+    q.addEventListener('input', pintarL); pintarL();
+    const d = el('dialog', { class: 'dlg ce-dlg' }, el('h3', {}, `⚙ ¿De qué máquinas es «${a.nombre}»?`),
+      el('p', { class: 'ayuda' }, 'Las máquinas y vehículos de Recursos. Sirve para saber qué repuestos tiene cada una.'), q, lista,
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          try { await api('PUT', `/api/articulos/${a.id}`, { maquinas: [...marcadas] }); a.maquinas = [...marcadas]; d.close(); pintar(); aviso('Guardado'); } catch (e) { aviso(e.message); }
+        } }, 'Guardar')));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal(); q.focus();
+  }
+
+  function dlgCategorias() {
+    const cuerpo = el('tbody');
+    const fila = (c) => {
+      const ico = el('input', { type: 'text', value: c.icono || '', maxlength: 8, class: 'ar-ico', 'aria-label': 'Icono' });
+      const nom = el('input', { type: 'text', value: c.nombre, maxlength: 60, 'aria-label': 'Nombre' });
+      const des = el('input', { type: 'text', value: c.descripcion || '', maxlength: 300, 'aria-label': 'Qué entra' });
+      const imp = el('select', { 'aria-label': 'Su coste va' }, Object.entries(IMPUTAR).map(([k, t]) => el('option', { value: k, selected: k === c.imputar }, t)));
+      const act = el('input', { type: 'checkbox', checked: c.activo, 'aria-label': 'Activa' });
+      const guardar = async (b) => { try { est.datos.categorias = await api('PUT', `/api/articulo-categorias/${c.id}`, b); aviso('Guardado'); } catch (e) { aviso(e.message); } };
+      ico.addEventListener('change', () => guardar({ icono: ico.value }));
+      nom.addEventListener('change', () => guardar({ nombre: nom.value }));
+      des.addEventListener('change', () => guardar({ descripcion: des.value }));
+      imp.addEventListener('change', () => guardar({ imputar: imp.value }));
+      act.addEventListener('change', () => guardar({ activo: act.checked }));
+      return el('tr', {}, el('td', {}, ico), el('td', {}, nom), el('td', {}, des), el('td', {}, imp), el('td', {}, act));
+    };
+    cuerpo.append(...est.datos.categorias.map(fila));
+    const nuevo = el('input', { type: 'text', placeholder: 'Nueva categoría (p. ej. Embalaje)', maxlength: 60 });
+    const d = el('dialog', { class: 'dlg ce-dlg ce-dlg-ancho' }, el('h3', {}, '⚙ Categorías de los artículos'),
+      el('p', { class: 'ayuda' }, '«Su coste va» es lo que se propone en Facturas y gastos para una línea sin pedido ni proyecto: al proyecto, a gasto general o a maquinaria. Una categoría desactivada deja de ofrecerse; sus artículos la conservan.'),
+      el('table', { class: 'pr-tabla ar-cats' }, el('thead', {}, el('tr', {}, el('th', {}, 'Icono'), el('th', {}, 'Nombre'), el('th', {}, 'Qué entra'), el('th', {}, 'Su coste va'), el('th', {}, 'Activa'))), cuerpo),
+      el('div', { class: 'acciones-fila ar-nueva' }, nuevo, el('button', { type: 'button', class: 'ghost', onclick: async () => {
+        if (!nuevo.value.trim()) { nuevo.focus(); return; }
+        try { const c = await api('POST', '/api/articulo-categorias', { nombre: nuevo.value }); est.datos.categorias.push(c); cuerpo.append(fila(c)); nuevo.value = ''; } catch (e) { aviso(e.message); }
+      } }, '＋ Añadir')),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'primario', onclick: () => d.close() }, 'Cerrar')));
+    d.addEventListener('close', () => { d.remove(); cargar(); });
+    document.body.append(d); d.showModal();
+  }
+
+  window.s360Articulos = { abrir: (caja) => { est.caja = caja; caja.replaceChildren(el('p', { class: 'ayuda' }, 'Cargando…')); cargar(); } };
+})();

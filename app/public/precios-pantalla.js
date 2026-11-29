@@ -20,7 +20,7 @@
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
   const ORIGEN = { oferta: 'Oferta', pedido: 'Pedido', albaran: 'Albarán', factura: 'Factura', manual: 'A mano', estimado: '≈ estimado' };
   const VIA = { portal: '🌐 formulario', correo: '📧 correo (IA)', pdf_portal: '🌐 PDF (IA)', manual: '✎ apuntada', pedido: '🛒 pedido' };
-  const est = { q: '', prov: '', viejos: false, tipo: '', datos: null, sel: null };
+  const est = { q: '', prov: '', viejos: false, tipo: '', cat: '', datos: null, sel: null };
   // «cotizó 1,15 €/kg» cuando el proveedor dio el precio en otra unidad que la base del material
   const cotizo = (pr, u, ub) => (pr != null && u && u !== ub ? el('small', { class: 'pr-cot' }, `cotizó ${eur(pr)}/${u}`) : null);
   const num = (v) => (v == null ? '' : String(v).replace('.', ','));
@@ -28,12 +28,14 @@
   async function cargar() {
     const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.prov ? { proveedor: est.prov } : {}) });
     est.datos = await api('GET', `/api/precios?${q}`);
+    if ($('#pr-cat').options.length <= 1) $('#pr-cat').append(...(est.datos.categorias || []).filter((c) => c.activo).map((c) => el('option', { value: c.id }, `${c.icono || ''} ${c.nombre}`)), el('option', { value: 'sin' }, 'Sin categoría'));
     if ($('#pr-prov').options.length <= 1) $('#pr-prov').replaceChildren(el('option', { value: '' }, 'Todos los proveedores'), ...est.datos.proveedores.map((p) => el('option', { value: p.id, selected: String(p.id) === est.prov }, p.nombre)));
     pintar();
   }
   const esEst = (p) => p.ultimo_origen === 'estimado';
+  const catTxt = (id) => { const c = id && (est.datos.categorias || []).find((x) => x.id === id); return c ? `${c.icono || ''} ${c.nombre}`.trim() : null; };
   function lista() {
-    return est.datos.precios.filter((p) => (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
+    return est.datos.precios.filter((p) => (!est.cat || (est.cat === 'sin' ? !p.categoria_id : String(p.categoria_id) === est.cat)) && (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
   }
   function pintar() {
     const ps = lista();
@@ -41,7 +43,7 @@
     $('#pr-tabla').replaceChildren(
       el('thead', {}, el('tr', {}, el('th', {}, 'Material'), el('th', { class: 'n' }, 'Último (sistema)'), el('th', {}, 'Proveedor · fecha'), el('th', { class: 'n' }, 'Mejor 6 meses'), el('th', { class: 'n' }, 'Medio 12 meses'), el('th', { class: 'n' }, 'Precios'))),
       el('tbody', {}, ps.length ? ps.map((p) => el('tr', { class: `pr-fila${est.sel === p.clave ? ' sel' : ''}`, tabindex: 0, onclick: () => historial(p), onkeydown: (ev) => { if (ev.key === 'Enter') historial(p); } },
-        el('td', {}, el('b', {}, p.material), el('small', {}, [p.familia, p.catalogo_id ? null : 'sin material del catálogo'].filter(Boolean).join(' · '))),
+        el('td', {}, el('b', {}, p.material), el('small', {}, [catTxt(p.categoria_id), p.familia, p.catalogo_id ? null : 'sin material del catálogo'].filter(Boolean).join(' · '))),
         esEst(p) ? el('td', { class: 'n pr-ult pr-est', title: p.estimado_nota || 'Estimado' }, `≈ ${eur(p.ultimo)}`, el('small', {}, `/${p.unidad || 'ud'}`))
           : el('td', { class: `n pr-ult${p.dias > est.datos.dias_viejo ? ' viejo' : ''}`, title: p.dias > est.datos.dias_viejo ? `Tiene ${p.dias} días: conviene pedir precio` : '' }, `${eur(p.ultimo)}`, el('small', {}, `/${p.unidad || 'ud'}`), cotizo(p.ultimo_orig, p.ultimo_unidad_orig, p.unidad)),
         esEst(p) ? el('td', { class: 'pr-est' }, 'Estimado', el('small', {}, p.estimado_nota || ''))
@@ -135,6 +137,18 @@
     window.s360.iniciar(yo);
     if (window.s360Repetidos && (window.s360.tiene('compras') || window.s360.tiene('logistica'))) $('#pr-repetidos').replaceChildren(window.s360Repetidos.boton());
     const q = new URLSearchParams(location.search);
+    const tn = window.s360.tiene;
+    if (!tn('compras') && !tn('aprobar_compras') && !tn('costes') && !tn('usuarios')) $('#pr-pest-precios').hidden = true;
+    if (!tn('compras') && !tn('logistica') && !tn('usuarios') && !tn('escandallo') && !tn('costes') && !tn('aprobar_compras')) $('#pr-pest-articulos').hidden = true;
+    // 📦 Artículos y categorías
+    if (q.get('vista') === 'articulos') {
+      $('#pr-pest-articulos').classList.add('activa'); $('#pr-vista').hidden = true; $('#ar-vista').hidden = false;
+      document.querySelector('h1.marca span').textContent = '· Artículos y categorías';
+      window.s360Articulos.abrir($('#ar-vista'));
+      return;
+    }
+    $('#pr-pest-precios').classList.add('activa');
+    $('#pr-cat').onchange = (ev) => { est.cat = ev.target.value; pintar(); };
     est.prov = q.get('proveedor') || '';
     let t; $('#pr-q').oninput = (ev) => { clearTimeout(t); t = setTimeout(() => { est.q = ev.target.value.trim(); cargar(); }, 250); };
     $('#pr-prov').onchange = (ev) => { est.prov = ev.target.value; cargar(); };

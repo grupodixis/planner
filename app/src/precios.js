@@ -199,7 +199,7 @@ function montar(app, asyncH, auth) {
           WHERE ($1 = '' OR p.desc_norm LIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM catalogo c WHERE c.id = p.catalogo_id AND translate(lower(c.nombre), 'áéíóúüñàèòç', 'aeiouunaeoc') LIKE '%' || $1 || '%'))
             AND ($2::int IS NULL OR p.proveedor_id = $2)),
        u AS (SELECT DISTINCT ON (clave) clave, pb, ub, precio_orig, unidad_orig, proveedor, fecha, origen FROM b ORDER BY clave, (origen = 'estimado'), (via = 'presupuesto') IS TRUE, fecha DESC, (origen = 'pedido') DESC, id DESC)
-       SELECT b.clave, max(b.catalogo_id) AS catalogo_id, COALESCE(max(c.nombre), max(b.descripcion)) AS material, max(c.familia) AS familia,
+       SELECT b.clave, max(b.catalogo_id) AS catalogo_id, COALESCE(max(c.nombre), max(b.descripcion)) AS material, max(c.familia) AS familia, max(c.categoria_id) AS categoria_id,
               u.pb::float AS ultimo, u.proveedor AS ultimo_proveedor, u.fecha AS ultimo_fecha, u.ub AS unidad, u.origen AS ultimo_origen, (CURRENT_DATE - u.fecha) AS dias,
               u.precio_orig::float AS ultimo_orig, u.unidad_orig AS ultimo_unidad_orig,
               min(b.pb) FILTER (WHERE b.fecha > CURRENT_DATE - 183 AND b.ub = u.ub AND b.origen <> 'estimado')::float AS mejor_6m,
@@ -211,7 +211,7 @@ function montar(app, asyncH, auth) {
         GROUP BY b.clave, u.pb, u.ub, u.precio_orig, u.unidad_orig, u.proveedor, u.fecha, u.origen
         ORDER BY (u.origen = 'estimado'), u.fecha DESC, material LIMIT 5000`, [q, prov]);
     const { rows: provs } = await query(`SELECT DISTINCT pr.id, pr.nombre FROM precios p JOIN proveedores pr ON pr.id = p.proveedor_id ORDER BY pr.nombre`);
-    res.json({ precios: rows, proveedores: provs, dias_viejo: DIAS_VIEJO });
+    res.json({ precios: rows, proveedores: provs, dias_viejo: DIAS_VIEJO, categorias: await require('./articulo-categorias').categorias() });
   }));
   // Rehacer los precios estimados (nunca toca los reales)
   app.post('/api/precios/estimar', auth.permiso('compras', 'usuarios'), asyncH(async (req, res) => {
