@@ -190,14 +190,18 @@
     return sel;
   }
 
-  // a dónde va el coste: proyecto, partida, OT o tarea (o «general»); l = null → todas las que faltan
+  // a dónde va el coste: proyecto, partida, OT o tarea (o «general»); l = null → todas las que faltan.
+  // Desplegable en el que se escribe: filtra al escribir, ↑ ↓ para moverse, Intro para elegir.
   function elegirDestino(d, l, otra, recargar) {
     const tipo = el('select', {}, Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === (l?.imputaciones[0]?.tipo_coste || (/alquil|plataforma|gr[uú]a/i.test(l?.concepto || '') ? 'maquinaria' : 'material')) }, t)));
-    const lista = el('ul', { class: 'dc-dest' });
-    const buscar = el('input', { type: 'search', placeholder: 'P-2026-0061, nombre del proyecto, OT 61.02, tarea…', autofocus: true });
+    const lista = el('ul', { class: 'dc-dest', role: 'listbox' });
+    const buscar = el('input', { type: 'text', role: 'combobox', 'aria-expanded': 'true', autocomplete: 'off', placeholder: 'Escribe: P-2026-0061, nombre del proyecto, partida, OT 61.02, tarea…' });
+    const actual = l?.imputaciones[0];
     const dlg = el('dialog', { class: 'dlg dc-dlg' },
       el('h3', {}, l ? `¿A dónde va «${l.concepto}»?` : '¿A dónde van las líneas que faltan?'),
-      el('label', {}, 'Tipo de coste ', tipo), buscar, lista,
+      el('label', {}, 'Tipo de coste ', tipo),
+      el('div', { class: 'dc-combo' }, buscar, lista),
+      actual ? el('p', { class: 'ayuda' }, `Ahora: ${[actual.proyecto, actual.partida, actual.ot ? `OT ${actual.ot}` : null, actual.tarea].filter(Boolean).join(' · ')}`) : null,
       el('div', { class: 'acciones' },
         el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = l ? await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { general: true }) : await otra('POST', `/api/costes-docs/${d.id}/imputar-todo`, { general: true }); if (r) { dlg.close(); recargar(); } } }, 'General (no es de un proyecto)'),
         el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
@@ -206,15 +210,24 @@
       const r = l ? await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion }) : await otra('POST', `/api/costes-docs/${d.id}/imputar-todo`, { imputacion });
       if (r) { dlg.close(); recargar(); }
     };
-    let t;
+    let xs = []; let sel = 0; let t;
+    const NIVEL = { proyecto: 'Proyecto', partida: 'Partida', ot: 'OT', tarea: 'Tarea' };
+    const marcar = () => [...lista.children].forEach((li, i) => { li.classList.toggle('sel', i === sel); li.setAttribute('aria-selected', i === sel); if (i === sel) li.scrollIntoView({ block: 'nearest' }); });
     const cargar = async () => {
-      try { const xs = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(buscar.value)}`);
-        lista.replaceChildren(...xs.map((x) => el('li', {}, el('button', { type: 'button', class: `ghost dc-n-${x.nivel}`, onclick: () => ir(x) }, el('small', {}, { proyecto: 'Proyecto', partida: 'Partida', ot: 'OT', tarea: 'Tarea' }[x.nivel]), ' ', x.texto))));
-        if (!xs.length) lista.replaceChildren(el('li', { class: 'ayuda' }, 'Nada con eso (solo proyectos activos).')); } catch (e) { toast(e.message, true); }
+      try { xs = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(buscar.value)}`); } catch (e) { toast(e.message, true); xs = []; }
+      sel = 0;
+      lista.replaceChildren(...(xs.length ? xs.map((x, i) => el('li', { role: 'option', class: `dc-n-${x.nivel}`, onmousedown: (ev) => { ev.preventDefault(); ir(x); }, onmousemove: () => { if (sel !== i) { sel = i; marcar(); } } },
+        el('small', {}, NIVEL[x.nivel]), el('span', {}, x.texto))) : [el('li', { class: 'ayuda' }, buscar.value ? 'Nada con eso (solo proyectos activos).' : 'No hay proyectos activos.')]));
+      marcar();
     };
-    buscar.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 250); });
+    buscar.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 200); });
+    buscar.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); sel = Math.min(sel + 1, xs.length - 1); marcar(); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(sel - 1, 0); marcar(); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (xs[sel]) ir(xs[sel]); }
+    });
     dlg.addEventListener('close', () => dlg.remove());
-    document.body.append(dlg); dlg.showModal(); cargar();
+    document.body.append(dlg); dlg.showModal(); buscar.focus(); cargar();
   }
 
   let cajaActual = null;

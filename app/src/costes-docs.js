@@ -550,16 +550,19 @@ const SQL_FACTURADA = `EXISTS (SELECT 1 FROM documento_coste_lineas dl JOIN docu
 /* ---------- rutas ---------- */
 const DESTINOS_SQL = `
   SELECT 'partida' AS nivel, pr.id AS proyecto_id, pa.id AS partida_id, NULL::int AS orden_id, NULL::int AS tarea_id,
-         pr.codigo || ' · ' || COALESCE(pa.codigo || ' ', '') || pa.nombre AS texto, pr.nombre AS proyecto_nombre, 1 AS o
+         pr.codigo || ' · ' || COALESCE(pa.codigo || ' ', '') || pa.nombre AS texto, pr.nombre AS proyecto_nombre,
+         pr.codigo || '|' || lpad(pa.id::text, 8, '0') AS k
     FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pr.estado = 'activo'
   UNION ALL
-  SELECT 'ot', pr.id, o.partida_id, o.id, NULL, pr.codigo || ' · OT ' || o.codigo || ' ' || o.titulo, pr.nombre, 2
+  SELECT 'ot', pr.id, o.partida_id, o.id, NULL, pr.codigo || ' · OT ' || o.codigo || ' ' || o.titulo, pr.nombre,
+         pr.codigo || '|' || lpad(COALESCE(o.partida_id, 99999999)::text, 8, '0') || '|' || o.codigo
     FROM ordenes o JOIN proyectos pr ON pr.id = o.proyecto_id WHERE pr.estado = 'activo' AND o.estado <> 'cerrada'
   UNION ALL
-  SELECT 'tarea', pr.id, o.partida_id, o.id, t.id, pr.codigo || ' · ' || COALESCE(t.numero, o.codigo) || ' ' || t.nombre, pr.nombre, 3
+  SELECT 'tarea', pr.id, o.partida_id, o.id, t.id, pr.codigo || ' · ' || o.codigo || COALESCE('.' || t.numero::text, '') || ' ' || t.nombre, pr.nombre,
+         pr.codigo || '|' || lpad(COALESCE(o.partida_id, 99999999)::text, 8, '0') || '|' || o.codigo || '|' || lpad(COALESCE(t.numero, 0)::text, 4, '0')
     FROM tareas t JOIN ordenes o ON o.id = t.orden_id JOIN proyectos pr ON pr.id = o.proyecto_id WHERE pr.estado = 'activo' AND o.estado <> 'cerrada'
   UNION ALL
-  SELECT 'proyecto', pr.id, NULL, NULL, NULL, pr.codigo || ' · ' || pr.nombre, pr.nombre, 0 FROM proyectos pr WHERE pr.estado = 'activo'`;
+  SELECT 'proyecto', pr.id, NULL, NULL, NULL, pr.codigo || ' · ' || pr.nombre, pr.nombre, pr.codigo FROM proyectos pr WHERE pr.estado = 'activo'`;
 
 function montar(app, asyncH) {
   const ver = auth.permiso('compras', 'costes', 'aprobar_compras');
@@ -594,7 +597,7 @@ function montar(app, asyncH) {
     const ts = normTxt(req.query.q).split(' ').filter(Boolean).slice(0, 5);
     const params = ts.map((t) => `%${t}%`);
     const cond = ts.map((_, i) => `translate(lower(texto || ' ' || proyecto_nombre), 'áéíóúü', 'aeiouu') LIKE $${i + 1}`).join(' AND ');
-    const { rows } = await query(`SELECT * FROM (${DESTINOS_SQL}) x ${cond ? `WHERE ${cond}` : ''} ORDER BY texto, o LIMIT 40`, params);
+    const { rows } = await query(`SELECT * FROM (${DESTINOS_SQL}) x ${cond ? `WHERE ${cond}` : ''} ORDER BY split_part(k, '|', 1) DESC, k LIMIT 60`, params);
     res.json(rows);
   }));
   app.get('/api/costes-docs/pedido-lineas', ver, asyncH(async (req, res) => {
