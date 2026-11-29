@@ -145,6 +145,8 @@
         el('label', {}, 'Nº', inp('numero', 'text', d.numero)), el('label', {}, 'Fecha', inp('fecha', 'date', d.fecha?.slice(0, 10))), el('label', {}, 'Vence', inp('vencimiento', 'date', d.vencimiento?.slice(0, 10))),
         el('label', {}, 'Base', inp('base', 'number', d.base, { step: '0.01' })), el('label', {}, 'IVA', inp('iva', 'number', d.iva, { step: '0.01' })), el('label', {}, 'Total', inp('total', 'number', d.total, { step: '0.01' }))),
       (d.impuestos || []).length > 1 ? el('p', { class: 'ayuda' }, d.impuestos.map((x) => `${eur(x.base)} al ${x.pct} % = ${eur(x.cuota)}`).join(' · ')) : null,
+      d.dto_global ? el('p', { class: 'ayuda' }, `🏷 Descuento al pie: −${eur(d.dto_global)} (${d.dto_global_pct} %), repartido entre las líneas: el coste de cada una ya lo lleva.`) : null,
+      d.proveedor_id && ['albaran', 'factura'].includes(d.tipo) ? dtoProveedor(d, ed, otra, recargar) : null,
       (() => {
         // un solo destino para todo el documento (lo habitual en albaranes y tickets): el que tienen, o elegirlo
         const imps = d.lineas.flatMap((l) => l.imputaciones);
@@ -179,7 +181,9 @@
               : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
         el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : ''),
         el('td', { class: 'num' }, l.precio != null ? eur(l.precio) : ''),
-        el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe)),
+        el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe),
+          l.importe_bruto != null && Math.abs(Number(l.importe_bruto) - Number(l.importe)) >= 0.01 ? el('div', { class: `sub${l.dto_origen === 'habitual' ? ' dc-dto-est' : ''}`, title: DTO_TXT[l.dto_origen] || '' },
+            `${l.dto_origen === 'global' || l.dto_origen === 'linea_global' ? 'antes' : 'PVP'} ${eur(l.importe_bruto)} · −${Math.round((1 - Number(l.importe) / Number(l.importe_bruto)) * 1000) / 10} %${l.dto_origen === 'habitual' ? ' (habitual)' : ''}`) : null),
         el('td', {}, l.p_codigo ? el('span', {}, el('a', { href: `/compras.html?pedido=${l.p_pedido}`, title: l.p_desc }, l.p_codigo), el('div', { class: 'sub' }, `${eur(l.importe_pedido)}${l.p_precio != null ? ` · ${eur(l.p_precio)}/${l.p_ud || 'ud'}` : ''}`))
           : l.envio_id ? el('span', {}, l.env_codigo, el('div', { class: 'sub' }, `acordado ${eur(l.importe_pedido)}`))
             : l.albaran_doc_id || d.compra_local_id ? null : ed && d.proveedor_id ? botonPedido(d, l, otra, recargar) : el('span', { class: 'sub' }, '—'),
@@ -193,12 +197,15 @@
             Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null));
     });
     const suma = d.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0);
-    const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto al pedido${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
+    // lo que dice el documento: antes del descuento habitual del albarán (en una factura, la base ya es con su descuento)
+    const sumaDoc = d.lineas.reduce((s, l) => s + (Number(d.tipo === 'albaran' ? l.importe_bruto ?? l.importe : l.importe) || 0), 0);
+    const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto a lo pedido o a sus albaranes${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
     const tabla = el('table', { class: 'tabla-inf dc-tabla' },
       el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', {}, 'Artículo de Planéalo'), el('th', { class: 'num' }, 'Cantidad'), el('th', { class: 'num' }, 'Precio'), el('th', { class: 'num' }, 'Importe'),
         el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste'))),
       el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 9, class: 'ayuda' }, 'Sin líneas.'))),
-      el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null),
+      el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 && Math.abs(sumaDoc - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null,
+          Math.abs(sumaDoc - suma) >= 0.01 ? el('span', { class: 'sub' }, ` · ${eur(sumaDoc)} en el documento, ${eur(Math.round((sumaDoc - suma) * 100) / 100)} de descuento`) : null),
         el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 2 },
           ed && d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta)) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, null, otra, recargar) }, 'Imputar todo lo que falta a…') : null))));
 
@@ -312,6 +319,20 @@
 
   // a dónde va el coste: proyecto, partida, OT o tarea (o «general»); l = null → todas las que faltan.
   // Desplegable en el que se escribe: filtra al escribir, ↑ ↓ para moverse, Intro para elegir.
+  const DTO_TXT = { linea: 'Descuento de la propia línea', global: 'Parte del descuento al pie de la factura', linea_global: 'Descuento de la línea y parte del del pie', habitual: 'Albarán a PVP: valorado con el descuento habitual del proveedor hasta que llegue la factura' };
+  // descuento de albarán a factura del proveedor: lo aprendido de sus facturas, o puesto a mano
+  function dtoProveedor(d, ed, otra, recargar) {
+    const m = Array.isArray(d.alb_dto_muestras) ? d.alb_dto_muestras : [];
+    const txt = d.alb_dto_pct > 0
+      ? `Sus albaranes se valoran con −${d.alb_dto_pct} % hasta que llega la factura (${d.alb_dto_manual ? 'puesto a mano' : `aprendido de ${m.length} factura${m.length === 1 ? '' : 's'}`}).`
+      : m.length ? 'Sus facturas no rebajan lo que dicen sus albaranes.' : 'Aún no se sabe si sus albaranes van a PVP: se aprende al aprobar su primera factura de albaranes.';
+    return el('p', { class: 'ayuda dc-dto' }, '🏷 ', txt, ed ? el('button', { type: 'button', class: 'ghost mini', title: 'Cambiar el descuento con el que se valoran sus albaranes sin factura', onclick: async () => {
+      const v = prompt(`Descuento (%) de albarán a factura de este proveedor.\nVacío = el que se aprende de sus facturas${m.length ? ` (últimas: ${m.map((y) => `${y.pct} %`).join(', ')})` : ''}.`, d.alb_dto_manual ? d.alb_dto_pct : '');
+      if (v === null) return;
+      const r = await otra('PUT', `/api/proveedores/${d.proveedor_id}/dto-albaran`, v.trim() === '' ? { auto: true } : { pct: v.replace(',', '.') });
+      if (r) { toast(r.revalorados ? `Guardado · ${r.revalorados} albarán(es) sin factura revalorados` : 'Guardado'); recargar(); }
+    } }, '✎') : null);
+  }
   function elegirDestino(d, l, otra, recargar) {
     const tipo = el('select', {}, Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === (l?.imputaciones[0]?.tipo_coste || (/alquil|plataforma|gr[uú]a/i.test(l?.concepto || '') ? 'maquinaria' : 'material')) }, t)));
     const lista = el('ul', { class: 'dc-dest', role: 'listbox' });

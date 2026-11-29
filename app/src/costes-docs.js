@@ -214,8 +214,11 @@ Esquema (todas las claves; null si no aparece; NO inventes nada):
   "rectifica": "nº de la factura que rectifica" | null,
   "nuestras_referencias": [ "códigos nuestros que aparezcan: PC-AAAA-NNNN (pedido), SOL-…, ENV-AAAA-NNNN (envío), P-AAAA-NNNN (proyecto), OT 61.02, su pedido nº…" ],
   "albaranes": [ "nº de albarán que agrupa la factura" ],
-  "lineas": [ { "concepto": texto, "cantidad": número | null, "unidad": "ud, ml, kg, m2, barra, h, día…" | null, "precio": € unitario SIN IVA | null,
-                "importe": € de la línea SIN IVA, con su descuento aplicado, "albaran": "nº de albarán de esa línea" | null,
+  "descuento_global": { "concepto": "dto. comercial, pronto pago, rappel…", "pct": % | null, "importe": € (positivo) | null } | null,
+  "lineas": [ { "concepto": texto, "cantidad": número | null, "unidad": "ud, ml, kg, m2, barra, h, día…" | null,
+                "precio_bruto": € unitario de tarifa o PVP ANTES del descuento | null, "dto_pct": % de descuento de la línea | null,
+                "precio": € unitario SIN IVA tal como aparece | null,
+                "importe": € de la línea SIN IVA, con el descuento DE LA LÍNEA aplicado (no el del pie), "albaran": "nº de albarán de esa línea" | null,
                 "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null, "autorizado": bool | null } ],
   "alertas": [ "frases cortas sobre lo dudoso" ]
 }
@@ -225,7 +228,8 @@ Reglas:
 - "pedido" = confirmación u orden de pedido que nos manda el proveedor (lo que nos va a servir y a qué precio), sin ser albarán ni factura.
 - Si te paso «compra_local_autorizada» (lo que se autorizó comprar en una tienda), pon en cada línea "autorizado": true si es eso (o parte de eso, o lo necesario para ello: tornillería, consumibles de lo mismo) y false si es otra cosa que no se autorizó. Sin compra local, null.
 - La factura mensual de una tienda suele listar sus albaranes: pon en cada línea su "albaran" y, si solo da el importe por albarán, una línea por albarán.
-- Albarán: si no lleva precios, deja precio e importe a null.
+- Albarán: si no lleva precios, deja precio e importe a null. Muchos albaranes van valorados a PVP o tarifa y el descuento llega en la factura: copia los precios tal cual y, si el albarán trae columna de descuento, ponlo en "dto_pct".
+- Descuentos: si la línea tiene precio de tarifa y % de descuento (columnas «Dto.», «%Dto», «Desc.»), pon "precio_bruto" y "dto_pct", y en "importe" el neto de la línea. Un descuento al PIE (comercial, pronto pago, rappel, «Dto. x %» sobre la suma) que rebaja la base va en "descuento_global" y NO se resta de las líneas; las bases de "impuestos" son las de después de ese descuento.
 - Una línea por línea del documento. Si una factura solo enumera albaranes con su importe (sin detalle), una línea por albarán.
 - Te paso «nuestros_pedidos_pendientes»: líneas de pedidos que hicimos a este proveedor. Si una línea del documento es una de ellas (mismo material, aunque lo llame distinto), pon su "pedido_linea_id". Usa SOLO esos id.
 - Te paso «nuestros_envios» si el proveedor es un transportista: si factura un envío, pon su código en "envio".
@@ -354,24 +358,74 @@ async function procesar(id, { provPrevio = null } = {}) {
   const envs = await enviosCandidatos(prov.id);
   const usadas = new Set();
   const lineas = (Array.isArray(d.lineas) ? d.lineas : []).slice(0, 80).map((l, i) => {
-    let importe = num(l.importe); const cantidad = num(l.cantidad); const precio = num(l.precio);
-    if (importe == null && cantidad != null && precio != null) importe = r2(cantidad * precio);
+    let importe = num(l.importe); const cantidad = num(l.cantidad); let precio = num(l.precio);
+    const bruto = num(l.precio_bruto); let dto = num(l.dto_pct);
+    if (dto != null && (dto <= 0 || dto >= 100)) dto = null;
+    if (importe == null && cantidad != null && (bruto != null || precio != null)) importe = r2(cantidad * (bruto != null && dto != null ? bruto * (1 - dto / 100) : precio ?? bruto));
+    // lo de antes del descuento de la línea
+    let impBruto = null;
+    if (dto != null) impBruto = cantidad != null && bruto != null ? r2(cantidad * bruto) : importe != null ? r2(importe / (1 - dto / 100)) : null;
+    if ((precio == null || dto != null) && cantidad && importe != null) precio = importe / cantidad;     // precio neto
     return { orden: i, concepto: texto(l.concepto, 300) || '—', cantidad, unidad: texto(l.unidad, 20), precio, importe: sgn(importe), albaran: texto(l.albaran, 40),
+      precio_bruto: bruto, dto_pct: dto, importe_bruto: sgn(impBruto), dto_origen: dto != null ? 'linea' : null,
       es_portes: !!l.es_portes || PORTES.test(String(l.concepto || '')), ia_pedido: num(l.pedido_linea_id), ia_envio: texto(l.envio, 30),
       no_autorizado: !!doc.compra_local_id && l.autorizado === false };
   });
+  // descuento al pie de la factura (comercial, pronto pago…): se reparte entre las líneas que no son portes
+  let dtoGlobal = null; let dtoGlobalPct = null;
+  const dg = d.descuento_global && typeof d.descuento_global === 'object' ? d.descuento_global : null;
+  const conImp = lineas.filter((l) => l.importe != null && !l.es_portes);
+  const sumNP = conImp.reduce((x, l) => x + Math.abs(l.importe), 0);
+  const sumP = lineas.filter((l) => l.importe != null && l.es_portes).reduce((x, l) => x + Math.abs(l.importe), 0);
+  if (dg && (num(dg.importe) > 0 || num(dg.pct) > 0) && sumNP > 0 && tipo !== 'albaran') {
+    const netNP = base != null ? Math.abs(base) - sumP : num(dg.importe) > 0 ? sumNP - num(dg.importe) : sumNP * (1 - num(dg.pct) / 100);
+    const f = netNP / sumNP;
+    if (f > 0.2 && f < 0.9995) {
+      let resto = r2(netNP);
+      for (const [i, l] of conImp.entries()) {
+        const a = Math.abs(l.importe); const n = i === conImp.length - 1 ? resto : r2(a * f); resto = r2(resto - n);
+        l.importe_bruto = l.importe_bruto ?? l.importe;
+        l.importe = Math.sign(l.importe) * n;
+        l.dto_origen = l.dto_origen ? 'linea_global' : 'global';
+        if (l.cantidad) l.precio = l.importe / l.cantidad;
+      }
+      dtoGlobal = r2(sumNP - netNP); dtoGlobalPct = Math.round((1 - f) * 10000) / 100;
+    } else if (f >= 0.9995) { /* ya estaba en las líneas */ } else avisos.push('Hay un descuento al pie que no se ha podido repartir: revisa los importes.');
+  } else if (base != null && sumNP > 0 && tipo !== 'albaran' && lineas.every((l) => l.importe != null) && sumNP + sumP - Math.abs(base) > Math.max(1, Math.abs(base) * 0.01)) {
+    avisos.push(`Las líneas suman ${r2(sumNP + sumP)} € y la base es ${Math.abs(base)} €: puede haber un descuento al pie que no se ha leído.`);
+  }
+  // albarán valorado a PVP: se valora con el descuento que este proveedor suele hacer en la factura (hasta que llegue la factura)
+  const provDto = prov.id ? (await query('SELECT alb_dto_pct::float AS p, alb_dto_manual AS manual, jsonb_array_length(alb_dto_muestras) AS n FROM proveedores WHERE id = $1', [prov.id])).rows[0] : null;
+  if (tipo === 'albaran' && provDto?.p > 0) {
+    let n = 0;
+    for (const l of lineas) {
+      if (l.importe == null || l.es_portes || l.dto_pct != null) continue;
+      l.importe_bruto = l.importe; l.importe = r2(l.importe * (1 - provDto.p / 100)); l.dto_pct = provDto.p; l.dto_origen = 'habitual';
+      if (l.cantidad) l.precio = l.importe / l.cantidad; n++;
+    }
+    if (n) avisos.push(`Valorado con el descuento habitual de este proveedor (−${provDto.p} %${provDto.manual ? ', puesto a mano' : `, aprendido de ${provDto.n} factura(s)`}): la factura dirá el precio final.`);
+  }
   // compra local: lo autorizado (tienda, para qué tarea)
   const cl = doc.compra_local_id ? (await query(
     `SELECT cl.*, o.id AS orden_id, o.partida_id, o.proyecto_id FROM compras_locales cl LEFT JOIN tareas t ON t.id = cl.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id WHERE cl.id = $1`, [doc.compra_local_id])).rows[0] : null;
   if (cl?.importe_aprox && total != null && Math.abs(total) > cl.importe_aprox * 1.15) avisos.push(`Total ${total} € frente a ${cl.importe_aprox} € autorizados (+${Math.round((Math.abs(total) / cl.importe_aprox - 1) * 100)} %).`);
   // factura mensual de una tienda: sus albaranes ya cargados (compras locales u otros), por su nº
   const albDocs = prov.id && ['factura', 'abono'].includes(tipo) ? (await query(
-    `SELECT d.id, d.numero, d.base::float, d.total::float, d.compra_local_id FROM documentos_coste d
+    `SELECT d.id, d.numero, d.base::float, d.total::float, d.compra_local_id,
+            (SELECT sum(x.importe)::float FROM documento_coste_lineas x WHERE x.documento_id = d.id) AS neto FROM documentos_coste d
       WHERE d.proveedor_id = $1 AND d.tipo IN ('albaran', 'ticket') AND d.id <> $2 AND d.estado NOT IN ('descartado', 'duplicado') AND d.numero IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id WHERE f.albaran_doc_id = d.id AND fd.id <> $2 AND fd.estado NOT IN ('descartado', 'duplicado'))`,
     [prov.id, id])).rows : [];
   if (albDocs.length && !lineas.length && Array.isArray(d.albaranes)) {
-    for (const n of d.albaranes) { const a = albDocs.find((x) => normNum(x.numero) === normNum(n)); if (a) lineas.push({ orden: lineas.length, concepto: `Albarán ${a.numero}`, importe: a.base ?? a.total, albaran: a.numero, es_portes: false }); }
+    const nuevas = [];
+    for (const n of d.albaranes) { const a = albDocs.find((x) => normNum(x.numero) === normNum(n)); if (a) nuevas.push({ orden: lineas.length + nuevas.length, concepto: `Albarán ${a.numero}`, importe: a.neto ?? a.base ?? a.total, importe_bruto: a.base ?? a.total, albaran: a.numero, es_portes: false }); }
+    // la factura solo da el total: lo de cada albarán, en proporción a la base de la factura (con su descuento)
+    const suma = nuevas.reduce((x, l) => x + Math.abs(l.importe || 0), 0);
+    if (base != null && suma > 0 && Math.abs(Math.abs(base) - suma) > 0.01) {
+      let resto = Math.abs(base);
+      for (const [i, l] of nuevas.entries()) { const v = i === nuevas.length - 1 ? r2(resto) : r2(Math.abs(base) * Math.abs(l.importe || 0) / suma); resto -= v; l.importe = sgn(v); l.dto_origen = 'global'; }
+    }
+    lineas.push(...nuevas);
   }
   for (const l of lineas) { const a = l.albaran && albDocs.find((x) => normNum(x.numero) === normNum(l.albaran)); if (a) l.albDoc = a; }
   // emparejar con pedidos: lo que dice la IA (solo candidatos) y, si no, por parecido + cantidad
@@ -440,10 +494,10 @@ async function procesar(id, { provPrevio = null } = {}) {
     for (const l of lineas) {
       const { rows: [x] } = await c.query(
         `INSERT INTO documento_coste_lineas (documento_id, orden, concepto, cantidad, unidad, precio, importe, albaran, es_portes, pedido_linea_id, envio_id, albaran_linea_id,
-            albaran_doc_id, catalogo_id, catalogo_por, no_articulo, no_autorizado)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+            albaran_doc_id, catalogo_id, catalogo_por, no_articulo, no_autorizado, precio_bruto, dto_pct, importe_bruto, dto_origen)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
         [id, l.orden, l.concepto, l.cantidad ?? null, l.unidad ?? null, l.precio ?? null, l.importe ?? null, l.albaran ?? null, !!l.es_portes, l.pedido?.id || null, l.envio?.id || null, l.albaran_linea || null,
-          l.albDoc?.id || null, l.catalogo_id || null, l.catalogo_por || null, !!l.no_articulo, !!l.no_autorizado]);
+          l.albDoc?.id || null, l.catalogo_id || null, l.catalogo_por || null, !!l.no_articulo, !!l.no_autorizado, l.precio_bruto ?? null, l.dto_pct ?? null, l.importe_bruto ?? null, l.dto_origen || null]);
       l.id = x.id;
       if (l.envio) continue;                                    // el coste va por el reparto del envío
       if (tipo === 'pedido') continue;                          // la confirmación del proveedor no es coste
@@ -451,6 +505,18 @@ async function procesar(id, { provPrevio = null } = {}) {
         const xs = impAlb.get(l.albDoc.id) || []; const tot = xs.reduce((s, y) => s + Math.abs(y.imp), 0);
         for (const [i, y] of xs.entries()) await insertarImput(c, id, l.id, { ...y, por: 'albaran' }, i === xs.length - 1 ? r2((l.importe || 0) - xs.slice(0, -1).reduce((s, z) => s + r2((l.importe || 0) * Math.abs(z.imp) / (tot || 1)), 0)) : r2((l.importe || 0) * Math.abs(y.imp) / (tot || 1)));
         continue;
+      }
+      // una línea de un albarán ya cargado: va a donde iba ese albarán (con el importe de la factura)
+      if (l.albaran_linea) {
+        const { rows: xs } = await c.query('SELECT tipo_coste, proyecto_id, partida_id, orden_id, tarea_id, importe::float AS imp FROM documento_coste_imputaciones WHERE linea_id = $1', [l.albaran_linea]);
+        const tot = xs.reduce((x, y) => x + Math.abs(y.imp), 0);
+        if (xs.length && tot) {
+          let resto = r2(l.importe || 0);
+          for (const [i, y] of xs.entries()) { const v = i === xs.length - 1 ? resto : r2((l.importe || 0) * Math.abs(y.imp) / tot); resto = r2(resto - v); await insertarImput(c, id, l.id, { ...y, por: 'albaran' }, v); }
+          continue;
+        }
+        const { rows: [g] } = await c.query('SELECT general FROM documento_coste_lineas WHERE id = $1', [l.albaran_linea]);
+        if (g?.general) { await c.query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]); continue; }
       }
       if (cl?.tarea_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id, por: 'compra_local' } }); continue; }
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
@@ -483,12 +549,12 @@ async function procesar(id, { provPrevio = null } = {}) {
     await c.query(
       `UPDATE documentos_coste SET tipo = $2, proveedor_id = $3, proveedor_nombre = $4, cif = $5, numero = $6, fecha = $7, vencimiento = $8, forma_pago = $9,
               impuestos = $10, base = $11, iva = $12, retencion = $13, total = $14, rectifica = $15, albaranes = $16, referencias = $17,
-              ia_resumen = $18, ia_avisos = $19, confianza = $20, proveedor_por = $21
+              ia_resumen = $18, ia_avisos = $19, confianza = $20, proveedor_por = $21, dto_global = $22, dto_global_pct = $23
         WHERE id = $1`,
       [id, tipo, prov.id, texto(d.proveedor?.nombre, 200), texto(d.proveedor?.cif, 20), texto(d.numero, 60), fechaOk(d.fecha), fechaOk(d.vencimiento), texto(d.forma_pago, 120),
         JSON.stringify(imp), base, iva, num(d.retencion), total, texto(d.rectifica, 60),
         (Array.isArray(d.albaranes) ? d.albaranes : []).map((x) => String(x).slice(0, 40)).slice(0, 40), refs.slice(0, 20),
-        texto(d.resumen, 500), JSON.stringify(avisos), Math.max(0, Math.min(1, Number(d.confianza) || 0)), prov.por]);
+        texto(d.resumen, 500), JSON.stringify(avisos), Math.max(0, Math.min(1, Number(d.confianza) || 0)), prov.por, dtoGlobal, dtoGlobalPct]);
   });
   await recalcular(id, { nuevo: true });
 }
@@ -508,16 +574,18 @@ async function recalcular(id, { nuevo = false } = {}) {
   const aj = await ajustes();
   const { rows: ls } = await query(
     `SELECT dl.*, l.cantidad::float AS p_cant, l.unidad AS p_ud, l.precio::float AS p_precio, l.descripcion AS p_desc, pc.codigo AS p_codigo,
+            al.importe::float AS al_imp, ald.numero AS al_num,
             e.recibido_en, e.num_albaran AS e_albaran, l.escandallo_id AS p_esc, t.estado AS t_estado, l.tarea_id AS p_tarea, en.coste::float AS env_coste, en.codigo AS env_codigo,
             (SELECT count(*)::int FROM documento_coste_imputaciones i WHERE i.linea_id = dl.id) AS n_imput
        FROM documento_coste_lineas dl LEFT JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN tareas t ON t.id = l.tarea_id LEFT JOIN envios en ON en.id = dl.envio_id
+       LEFT JOIN documento_coste_lineas al ON al.id = dl.albaran_linea_id LEFT JOIN documentos_coste ald ON ald.id = al.documento_id
       WHERE dl.documento_id = $1 ORDER BY dl.orden, dl.id`, [id]);
-  const conPedido = ls.some((l) => l.pedido_linea_id || l.envio_id || l.albaran_doc_id) || !!doc.compra_local_id;
+  const conPedido = ls.some((l) => l.pedido_linea_id || l.envio_id || l.albaran_doc_id || l.albaran_linea_id) || !!doc.compra_local_id;
   const envVisto = new Set();
   // albaranes que agrupa la factura: la suma de sus líneas frente al albarán (la diferencia, en la última línea de cada uno)
   const albIds = [...new Set(ls.filter((l) => l.albaran_doc_id).map((l) => l.albaran_doc_id))];
-  const alb = new Map((albIds.length ? (await query('SELECT id, numero, base::float, total::float, estado FROM documentos_coste WHERE id = ANY($1)', [albIds])).rows : []).map((a) => [a.id, a]));
+  const alb = new Map((albIds.length ? (await query('SELECT d.id, d.numero, d.base::float, d.total::float, d.estado, (SELECT sum(x.importe)::float FROM documento_coste_lineas x WHERE x.documento_id = d.id) AS neto FROM documentos_coste d WHERE d.id = ANY($1)', [albIds])).rows : []).map((a) => [a.id, a]));
   const ultimaDe = new Map(); for (const l of ls) if (l.albaran_doc_id) ultimaDe.set(l.albaran_doc_id, l.id);
   let dif = 0; let sinImputar = 0;
   for (const l of ls) {
@@ -530,12 +598,15 @@ async function recalcular(id, { nuevo = false } = {}) {
     } else if (l.envio_id) {
       if (!envVisto.has(l.envio_id)) { ip = r2(l.env_coste || 0); envVisto.add(l.envio_id); } else ip = 0;
       rec = l.env_codigo;
+    } else if (l.albaran_linea_id && l.al_imp != null) {
+      ip = r2(l.al_imp); rec = `alb. ${l.al_num || ''}`;          // lo que valía en su albarán (con el descuento habitual, si lo llevaba)
+      if (doc.tipo === 'abono') ip = null;
     } else if (l.albaran_doc_id) {
       const a = alb.get(l.albaran_doc_id);
       rec = `alb. ${a?.numero || ''}${a && !['aprobado', 'exportado'].includes(a.estado) ? ' (sin revisar)' : ''}`;
       if (ultimaDe.get(l.albaran_doc_id) === l.id && a) {
         const suma = ls.filter((x) => x.albaran_doc_id === l.albaran_doc_id && x.id !== l.id).reduce((s, x) => s + (Number(x.importe) || 0), 0);
-        ip = r2((a.base ?? a.total ?? 0) - suma);       // así la diferencia de la línea es la del albarán entero
+        ip = r2((a.neto ?? a.base ?? a.total ?? 0) - suma);       // así la diferencia de la línea es la del albarán entero (valorado con su descuento)
       }
     }
     const imp = l.importe == null ? null : Number(l.importe);
@@ -544,7 +615,7 @@ async function recalcular(id, { nuevo = false } = {}) {
     else if (ip != null && imp != null && doc.tipo !== 'albaran') {
       d0 = r2(imp - ip);
       cu = Math.abs(d0) < 0.01 ? 'ok' : d0 < 0 ? 'mejor' : 'mas';
-    } else if (!l.pedido_linea_id && !l.envio_id && !l.albaran_doc_id && !doc.compra_local_id) {
+    } else if (!l.pedido_linea_id && !l.envio_id && !l.albaran_doc_id && !l.albaran_linea_id && !doc.compra_local_id) {
       cu = conPedido && doc.tipo !== 'albaran' && imp ? 'sin_pedido' : null;
       if (cu) d0 = r2(imp);
     }
@@ -654,13 +725,69 @@ async function aprobar(id, usuario, b = {}) {
       }
     }
   });
+  if (doc.tipo === 'factura' && doc.proveedor_id) await aprenderDto(id, doc).catch((e) => console.warn('descuento de albarán', e.message));
   require('./eventos').emitir?.({ ruta: 'costes-docs' });
+}
+
+/* ---------- descuento de albarán a factura ---------- */
+// Al aprobar una factura que agrupa albaranes: cuánto baja de lo que decían sus albaranes (a PVP) a lo facturado.
+// Se guarda como muestra del proveedor; su «descuento habitual» es la mediana de las 6 últimas (salvo si se puso a mano).
+async function aprenderDto(id, doc) {
+  const { rows: [x] } = await query(
+    `SELECT sum(CASE WHEN f.albaran_doc_id IS NOT NULL THEN f.importe ELSE 0 END)::float AS fact_doc,
+            sum(CASE WHEN f.albaran_doc_id IS NULL THEN f.importe ELSE 0 END)::float AS fact_lin,
+            (SELECT sum(COALESCE(a.importe_bruto, a.importe))::float FROM documento_coste_lineas a WHERE a.documento_id IN
+               (SELECT albaran_doc_id FROM documento_coste_lineas WHERE documento_id = $1 AND albaran_doc_id IS NOT NULL) AND NOT a.es_portes) AS alb_doc,
+            (SELECT sum(COALESCE(a.importe_bruto, a.importe))::float FROM documento_coste_lineas a WHERE a.id IN
+               (SELECT albaran_linea_id FROM documento_coste_lineas WHERE documento_id = $1 AND albaran_linea_id IS NOT NULL)) AS alb_lin
+       FROM documento_coste_lineas f WHERE f.documento_id = $1 AND NOT f.es_portes AND (f.albaran_doc_id IS NOT NULL OR f.albaran_linea_id IS NOT NULL)`, [id]);
+  const fact = (x?.fact_doc || 0) + (x?.fact_lin || 0); const alb = (x?.alb_doc || 0) + (x?.alb_lin || 0);
+  if (!(alb >= 20) || !(fact > 0)) return;
+  const r = fact / alb;
+  if (r < 0.3 || r > 1.05) return;                                        // no se parecen: no es un descuento
+  const pct = Math.max(0, Math.round((1 - r) * 1000) / 10);
+  const { rows: [p] } = await query('SELECT alb_dto_pct::float AS pct, alb_dto_manual AS manual, alb_dto_muestras AS m FROM proveedores WHERE id = $1', [doc.proveedor_id]);
+  const m = [...(Array.isArray(p.m) ? p.m : []).filter((y) => y.doc !== doc.codigo), { pct, doc: doc.codigo, fecha: doc.fecha, alb: r2(alb), fact: r2(fact) }].slice(-6);
+  const ord = m.map((y) => y.pct).sort((a, b) => a - b);
+  const med = ord.length % 2 ? ord[(ord.length - 1) / 2] : (ord[ord.length / 2 - 1] + ord[ord.length / 2]) / 2;
+  await query('UPDATE proveedores SET alb_dto_muestras = $2, alb_dto_pct = CASE WHEN alb_dto_manual THEN alb_dto_pct ELSE $3 END WHERE id = $1',
+    [doc.proveedor_id, JSON.stringify(m), Math.round(med * 10) / 10]);
+  if (!p.manual && Math.abs((p.pct || 0) - med) >= 0.5) await revalorar(doc.proveedor_id);
+}
+// Vuelve a valorar con el descuento habitual los albaranes de un proveedor que aún no tienen factura
+async function revalorar(proveedorId) {
+  const { rows: [p] } = await query('SELECT alb_dto_pct::float AS pct FROM proveedores WHERE id = $1', [proveedorId]);
+  const pct = p?.pct || 0;
+  const { rows: ls } = await query(
+    `SELECT l.id, l.documento_id, l.importe::float AS imp, COALESCE(l.importe_bruto, l.importe)::float AS bruto, l.cantidad::float AS cant
+       FROM documento_coste_lineas l JOIN documentos_coste d ON d.id = l.documento_id
+      WHERE d.proveedor_id = $1 AND d.tipo = 'albaran' AND d.estado NOT IN ('descartado', 'duplicado') AND NOT l.es_portes AND l.importe IS NOT NULL
+        AND (l.dto_origen = 'habitual' OR (l.dto_origen IS NULL AND l.dto_pct IS NULL))
+        AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id
+                         WHERE (f.albaran_linea_id = l.id OR f.albaran_doc_id = d.id) AND fd.estado NOT IN ('descartado', 'duplicado'))`, [proveedorId]);
+  const docs = new Set();
+  for (const l of ls) {
+    const nuevo = r2(l.bruto * (1 - pct / 100));
+    if (Math.abs(nuevo - l.imp) < 0.005) continue;
+    await tx(async (c) => {
+      await c.query(`UPDATE documento_coste_lineas SET importe = $2::numeric, importe_bruto = CASE WHEN $3::numeric > 0 THEN $4::numeric ELSE NULL END,
+          dto_pct = CASE WHEN $3::numeric > 0 THEN $3::numeric ELSE NULL END, dto_origen = CASE WHEN $3::numeric > 0 THEN 'habitual' ELSE NULL END,
+          precio = CASE WHEN cantidad > 0 THEN $2::numeric / cantidad ELSE precio END WHERE id = $1`, [l.id, nuevo, pct, l.bruto]);
+      // lo imputado de la línea, en la misma proporción
+      const { rows: im } = await c.query('SELECT id, importe::float AS imp FROM documento_coste_imputaciones WHERE linea_id = $1 ORDER BY id', [l.id]);
+      const tot = im.reduce((x, y) => x + y.imp, 0); let resto = nuevo;
+      for (const [i, y] of im.entries()) { const v = i === im.length - 1 ? r2(resto) : r2(tot ? nuevo * y.imp / tot : 0); resto = r2(resto - v); await c.query('UPDATE documento_coste_imputaciones SET importe = $2 WHERE id = $1', [y.id, v]); }
+    });
+    docs.add(l.documento_id);
+  }
+  for (const d of docs) await recalcular(d);
+  return docs.size;
 }
 
 /* ---------- detalle ---------- */
 async function detalle(id) {
   const { rows: [doc] } = await query(
-    `SELECT d.*, p.nombre AS proveedor, p.cif AS proveedor_cif, p.transportista, ua.nombre AS aprobado_por_nombre, du.codigo AS duplicado_codigo,
+    `SELECT d.*, p.nombre AS proveedor, p.cif AS proveedor_cif, p.transportista, p.alb_dto_pct::float AS alb_dto_pct, p.alb_dto_manual, p.alb_dto_muestras, ua.nombre AS aprobado_por_nombre, du.codigo AS duplicado_codigo,
             co.asunto AS correo_asunto, co.de_email AS correo_de, b.direccion AS buzon, uc.nombre AS creado_por_nombre,
             cl.codigo AS cl_codigo, cl.que AS cl_que, cl.importe_aprox::float AS cl_aprox, cl.codigo_aut AS cl_aut, tcl.nombre AS cl_tarea
        FROM documentos_coste d LEFT JOIN proveedores p ON p.id = d.proveedor_id LEFT JOIN usuarios ua ON ua.id = d.aprobado_por
@@ -733,6 +860,23 @@ const DESTINOS_SQL = `
 
 function montar(app, asyncH) {
   const ver = auth.permiso('compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales');
+  // descuento de albarán a factura de un proveedor: a mano ({pct}) o el aprendido ({auto: true}); revalora sus albaranes sin factura
+  app.put('/api/proveedores/:id/dto-albaran', auth.permiso('compras'), asyncH(async (req, res) => {
+    const id = Number(req.params.id); const b = req.body || {};
+    if (b.auto) {
+      const { rows: [p] } = await query('SELECT alb_dto_muestras AS m FROM proveedores WHERE id = $1', [id]);
+      if (!p) throw fallo(404, 'Proveedor no encontrado');
+      const ord = (p.m || []).map((y) => y.pct).sort((a, c) => a - c);
+      const med = !ord.length ? null : ord.length % 2 ? ord[(ord.length - 1) / 2] : (ord[ord.length / 2 - 1] + ord[ord.length / 2]) / 2;
+      await query('UPDATE proveedores SET alb_dto_manual = FALSE, alb_dto_pct = $2 WHERE id = $1', [id, med]);
+    } else {
+      const pct = num(b.pct);
+      if (pct == null || pct < 0 || pct >= 90) throw fallo(400, 'Pon un % entre 0 y 90');
+      await query('UPDATE proveedores SET alb_dto_manual = TRUE, alb_dto_pct = $2 WHERE id = $1', [id, pct]);
+    }
+    const n = await revalorar(id);
+    res.json({ ok: true, revalorados: n });
+  }));
   const editar = auth.permiso('compras');
   const LISTA = `SELECT d.id, d.codigo, d.tipo, d.origen, d.estado, d.numero, d.fecha::text, d.vencimiento::text, d.base::float, d.total::float, d.dif_total::float, d.dif_necesita,
                         d.sin_imputar, d.proveedor_id, COALESCE(p.nombre, d.proveedor_nombre) AS proveedor, d.ia_resumen, d.creado, b.direccion AS buzon, d.archivo_nombre,

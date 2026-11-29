@@ -1928,6 +1928,16 @@ const MIGRACIONES = [
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS categoria_manual BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS maquinas INT[] NOT NULL DEFAULT '{}'`,
   `CREATE INDEX IF NOT EXISTS catalogo_categoria ON catalogo (categoria_id)`,
+  // descuentos: albaranes valorados a PVP (tarifa) que la factura rebaja; descuentos por línea y al pie de la factura
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS precio_bruto NUMERIC(14,4)`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS dto_pct NUMERIC(6,2)`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS importe_bruto NUMERIC(14,2)`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS dto_origen TEXT`,
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS dto_global NUMERIC(14,2)`,
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS dto_global_pct NUMERIC(6,2)`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_pct NUMERIC(6,2)`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_manual BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_muestras JSONB NOT NULL DEFAULT '[]'`,
 ];
 
 async function migrar() {

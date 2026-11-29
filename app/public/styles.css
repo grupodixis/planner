@@ -3615,3 +3615,4 @@ body.esc-abierto { overflow: hidden; }
 .ar-cats td:nth-child(3) { width: 40%; }
 .ar-nueva { display: flex; gap: 8px; margin-top: 8px; }
 .ar-nueva input { flex: 1; }
+.dc-dto-est { color: var(--naranja); }

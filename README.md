@@ -1649,6 +1649,12 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
   - **Repetidos ya existentes**: `GET /api/catalogo-repetidos` (grupos con la misma clave, sin las parejas de `catalogo_distintos`; propone quedarse con el más usado). Los confirman Compras o Logística: «🧩 Artículos repetidos (N)» en Lista de precios y en Logística.
     - `POST /api/catalogo-repetidos/fusionar {queda, quitar}` pasa escandallos, herramientas, precios, presupuestos, peticiones, documentos y alias al que se queda; los demás quedan inactivos con `catalogo.fusionado_en`, y la lista base ya no los reactiva.
     - `POST …/distintos {ids}`.
+- **Descuentos (albaranes a PVP)**:
+  - La IA lee por línea `precio_bruto` (tarifa/PVP) y `dto_pct`, con el importe neto de la línea, y el **descuento al pie** (`descuento_global`: comercial, pronto pago, rappel). El del pie se reparte entre las líneas que no son portes hasta dar la base (`documentos_coste.dto_global/_pct`). Cada línea guarda `importe_bruto`, `dto_pct` y `dto_origen` (`linea`, `global`, `linea_global`, `habitual`); `importe` y `precio` son siempre **netos**, y es lo que se imputa y lo que pasa a la lista de precios y al precio del pedido.
+  - **Descuento de albarán a factura del proveedor** (`proveedores.alb_dto_pct`, `alb_dto_manual`, `alb_dto_muestras`): al aprobar una factura que agrupa albaranes (por albarán o por línea), lo facturado frente a lo que decían sus albaranes (antes de descuento) es una muestra; el descuento habitual es la mediana de las 6 últimas, salvo si se puso a mano (`PUT /api/proveedores/:id/dto-albaran {pct}` o `{auto: true}`, ✎ en el documento).
+  - Los **albaranes** de ese proveedor sin descuento en el documento se valoran con el descuento habitual (`dto_origen = 'habitual'`, se ve «PVP … · −30 % (habitual)»): así el «recibido» del Control de costes no va a PVP. Al cambiar el descuento se revaloran sus albaranes que aún no tienen factura (líneas e imputaciones).
+  - Una línea de factura que corresponde a una línea de un albarán ya cargado toma la imputación de esa línea (con el importe de la factura) y se cuadra contra lo que valía en el albarán. Si la factura solo da el total de cada albarán, se reparte la base de la factura entre ellos.
+  - Aviso si las líneas suman más que la base y no se ha leído descuento al pie.
 - **Siguientes fases**:
   - **1b**: albarán desde la recepción, abonos ↔ incidencias.
   - **1c**: gastos desde el móvil (pago mixto) y reembolsos.
