@@ -3675,3 +3675,7 @@ body.esc-abierto { overflow: hidden; }
 .ar-cats td:nth-child(2) { min-width: 150px; }
 .ar-cats td:nth-child(3) { min-width: 200px; width: auto; }
 dialog.ce-dlg.ce-dlg-ancho:has(.ar-cats) { width: min(1250px, calc(100vw - 32px)); }
+.dc-cats { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 6px; }
+.dc-cat { border-radius: 14px; padding: 2px 10px; font-size: 13px; }
+.dc-cat.activa { border-color: var(--verde); background: var(--verde-bg); }
+.dc-dest li.dc-n-centro small { color: var(--azul); }

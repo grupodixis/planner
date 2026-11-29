@@ -950,9 +950,14 @@ function montar(app, asyncH) {
   app.get('/api/costes-docs/destinos', ver, asyncH(async (req, res) => {
     const ts = normTxt(req.query.q).split(' ').filter(Boolean).slice(0, 5);
     const params = ts.map((t) => `%${t}%`);
-    const cond = ts.map((_, i) => `translate(lower(texto || ' ' || proyecto_nombre), 'áéíóúü', 'aeiouu') LIKE $${i + 1}`).join(' AND ');
-    const { rows } = await query(`SELECT * FROM (${DESTINOS_SQL}) x ${cond ? `WHERE ${cond}` : ''} ORDER BY (nivel = 'centro'), split_part(k, '|', 1) DESC, k LIMIT 80`, params);
-    res.json(rows);
+    const conds = ts.map((_, i) => `translate(lower(x.texto || ' ' || x.proyecto_nombre), 'áéíóúü', 'aeiouu') LIKE $${i + 1}`);
+    // ?cat=proyectos | <id de categoría de centro> | (vacío: los proyectos y todos los centros)
+    const cat = String(req.query.cat || '');
+    const base = `SELECT x.*, c.categoria_id AS cat_id FROM (${DESTINOS_SQL}) x LEFT JOIN centros_coste c ON c.id = x.centro_id`;
+    const w = (extra) => { const a = [...conds, extra].filter(Boolean); return a.length ? `WHERE ${a.join(' AND ')}` : ''; };
+    const proys = cat && cat !== 'proyectos' ? [] : (await query(`${base} ${w("x.nivel <> 'centro'")} ORDER BY split_part(x.k, '|', 1) DESC, x.k LIMIT ${cat ? 120 : 50}`, params)).rows;
+    const centros = cat === 'proyectos' ? [] : (await query(`${base} ${w(`x.nivel = 'centro'${Number(cat) ? ` AND c.categoria_id = ${Number(cat)}` : ''}`)} ORDER BY x.k LIMIT 200`, params)).rows;
+    res.json(cat ? [...proys, ...centros] : [...centros.slice(0, ts.length ? 200 : 0), ...proys, ...(ts.length ? [] : centros)]);
   }));
   app.get('/api/costes-docs/pedido-lineas', ver, asyncH(async (req, res) => {
     res.json((await lineasCandidatas(Number(req.query.proveedor_id), Number(req.query.documento_id) || 0)).map((l) => ({ id: l.id, pedido: l.pedido, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad, precio: l.precio })));

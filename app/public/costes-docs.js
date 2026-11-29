@@ -346,9 +346,16 @@
     const lista = el('ul', { class: 'dc-dest', role: 'listbox' });
     const buscar = el('input', { type: 'text', role: 'combobox', 'aria-expanded': 'true', autocomplete: 'off', placeholder: 'Escribe: P-2026-0061, partida, OT 61.02, tarea… o un centro: furgoneta, matrícula, sierra, taller…' });
     const actual = l?.imputaciones[0];
+    // a qué: todo, proyectos o una categoría de centro de coste (vehículos, maquinaria, obras internas, estructura…)
+    let cat = '';
+    const chips = el('div', { class: 'dc-cats', role: 'tablist' });
+    const pintarChips = (cats) => chips.replaceChildren(...[['', 'Todo'], ['proyectos', '🏗 Proyectos'], ...cats.map((k) => [String(k.id), `${k.icono || ''} ${k.nombre}`])]
+      .map(([v, t]) => el('button', { type: 'button', role: 'tab', class: `dc-cat${cat === v ? ' activa' : ''}`, 'aria-selected': cat === v, onclick: () => { cat = v; pintarChips(cats); cargar(); buscar.focus(); } }, t)));
+    (est.ccCats ? Promise.resolve(est.ccCats) : api('GET', '/api/contabilidad').then((r) => (est.ccCats = r.categorias.filter((k) => k.activa && k.base !== 'proyecto'))).catch(() => [])).then(pintarChips);
     const dlg = el('dialog', { class: 'dlg dc-dlg' },
       el('h3', {}, l ? `¿A dónde va «${l.concepto}»?` : '¿A dónde van las líneas que faltan?'),
       el('label', {}, 'Tipo de coste ', tipo),
+      chips,
       el('div', { class: 'dc-combo' }, buscar, lista),
       actual ? el('p', { class: 'ayuda' }, `Ahora: ${actual.proyecto ? [actual.proyecto, actual.partida, actual.ot ? `OT ${actual.ot}` : null, actual.tarea].filter(Boolean).join(' · ') : `${actual.centro_codigo || ''} ${actual.centro_nombre || ''}`}`) : null,
       el('div', { class: 'acciones' },
@@ -363,10 +370,10 @@
     const NIVEL = { proyecto: 'Proyecto', partida: 'Partida', ot: 'OT', tarea: 'Tarea', centro: 'Centro de coste' };
     const marcar = () => [...lista.children].forEach((li, i) => { li.classList.toggle('sel', i === sel); li.setAttribute('aria-selected', i === sel); if (i === sel) li.scrollIntoView({ block: 'nearest' }); });
     const cargar = async () => {
-      try { xs = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(buscar.value)}`); } catch (e) { toast(e.message, true); xs = []; }
+      try { xs = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(buscar.value)}${cat ? `&cat=${cat}` : ''}`); } catch (e) { toast(e.message, true); xs = []; }
       sel = 0;
       lista.replaceChildren(...(xs.length ? xs.map((x, i) => el('li', { role: 'option', class: `dc-n-${x.nivel}`, onmousedown: (ev) => { ev.preventDefault(); ir(x); }, onmousemove: () => { if (sel !== i) { sel = i; marcar(); } } },
-        el('small', {}, NIVEL[x.nivel]), el('span', {}, x.texto))) : [el('li', { class: 'ayuda' }, buscar.value ? 'Nada con eso (solo proyectos activos).' : 'No hay proyectos activos.')]));
+        el('small', {}, NIVEL[x.nivel]), el('span', {}, x.texto))) : [el('li', { class: 'ayuda' }, buscar.value ? 'Nada con eso (proyectos activos y centros de coste activos).' : 'Nada en esta categoría.')]));
       marcar();
     };
     buscar.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 200); });
