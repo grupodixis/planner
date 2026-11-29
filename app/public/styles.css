@@ -3462,3 +3462,12 @@ body.esc-abierto { overflow: hidden; }
 .esc-enviar { min-height: 50px; font-size: 16px; }
 .dc-art { font-size: 12px; color: #9ccdfa; margin-top: 2px; } .dc-art.falta { color: #f3b46c; } .dc-art .w { color: #f3b46c; }
 .dc-cl { background: rgba(16,119,108,.14); border: 1px solid #10776c66; border-radius: 8px; padding: 6px 10px; font-size: 13px; margin: 6px 0; }
+/* Visor del original con zoom */
+.dc-vis { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; background: #2b2b2b; }
+.dc-vbarra { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: #1b1b1b; border-bottom: 1px solid var(--borde); }
+.dc-vbarra .mini { min-width: 30px; } .dc-vpct, .dc-vpag { font-size: 12px; color: var(--suave); min-width: 44px; text-align: center; } .dc-vesp { flex: 1; }
+.dc-varea { height: 76vh; overflow: auto; cursor: grab; touch-action: pan-x pan-y pinch-zoom; outline: none; }
+.dc-varea.arrastra { cursor: grabbing; user-select: none; }
+.dc-vimg { display: block; width: 100%; max-width: none; margin: 0 auto; background: #fff; transform-origin: center center; }
+.dc-vis:fullscreen { border-radius: 0; } .dc-vis:fullscreen .dc-varea { height: calc(100vh - 40px); }
+.dc-cuerpo.ancho { grid-template-columns: minmax(380px, 55%) 1fr; }

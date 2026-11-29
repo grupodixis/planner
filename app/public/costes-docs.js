@@ -95,7 +95,7 @@
     }
     // visor
     const urlA = `/api/costes-docs/${d.id}/archivo`;
-    const visor = d.archivo_ruta ? (String(d.archivo_tipo).startsWith('image/') ? el('img', { src: urlA, class: 'dc-img', alt: d.archivo_nombre || '' }) : el('iframe', { src: urlA, class: 'dc-pdf', title: d.archivo_nombre || 'Documento' }))
+    const visor = d.archivo_ruta ? visorDoc(d, urlA)
       : el('div', { class: 'dc-sinarch' }, el('p', {}, '✉ Venía en el texto del correo.'), d.correo_id ? el('a', { href: `/correo.html?id=${d.correo_id}` }, 'Abrir el correo →') : null);
     // cabecera editable
     const inp = (campo, tipo, valor, extra = {}) => el('input', { type: tipo, value: valor ?? '', disabled: !ed, onchange: (ev) => guardarCab(campo, ev.target.value), ...extra });
@@ -131,7 +131,7 @@
       const tipoC = l.imputaciones[0]?.tipo_coste;
       return el('tr', { class: ['mas', 'sin_pedido'].includes(l.cuadre) ? 'dc-dif' : '' },
         el('td', {}, l.concepto, l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null,
-          l.no_articulo || l.envio_id || l.albaran_doc_id ? null
+          l.no_articulo || l.es_portes || l.envio_id || l.albaran_doc_id ? null
             : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista' }[l.catalogo_por] || '' },
               `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null)
               : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
@@ -180,7 +180,57 @@
     caja.replaceChildren(
       el('div', { class: 'cab-panel' }, el('h2', {}, `${d.codigo} · ${d.tipos[d.tipo]}${d.numero ? ` ${d.numero}` : ''}`), el('span', { class: `dc-est ${ec}` }, et),
         d.archivo_ruta ? el('a', { class: 'boton ghost mini', href: `${urlA}?descargar=1` }, 'Descargar') : null),
-      el('div', { class: 'dc-cuerpo' }, el('div', { class: 'dc-visor' }, visor), el('div', { class: 'dc-datos' }, ia, el('h3', {}, 'Cuadre pedido ↔ recibido ↔ documento'), el('div', { class: 'tabla-scroll' }, tabla), acciones)));
+      el('div', { class: `dc-cuerpo${leer('dc-ancho') === '1' ? ' ancho' : ''}` }, el('div', { class: 'dc-visor' }, visor), el('div', { class: 'dc-datos' }, ia, el('h3', {}, 'Cuadre pedido ↔ recibido ↔ documento'), el('div', { class: 'tabla-scroll' }, tabla), acciones)));
+  }
+
+  const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+
+  // Visor del original con zoom: botones − / + / ajustar, Ctrl + rueda, doble clic (amplía ahí), arrastrar para moverse,
+  // girar, páginas del PDF (el servidor las dibuja a buena resolución), visor más ancho y pantalla completa.
+  function visorDoc(d, urlA) {
+    const esImg = String(d.archivo_tipo).startsWith('image/');
+    let pag = 1; let total = 1; let zoom = Number(leer('dc-zoom')) || 1; let giro = 0;
+    const img = el('img', { class: 'dc-vimg', alt: d.archivo_nombre || 'Documento', draggable: 'false' });
+    const area = el('div', { class: 'dc-varea', tabindex: '0', title: 'Doble clic: ampliar ahí · arrastra para moverte · Ctrl + rueda: zoom' }, img);
+    const pct = el('span', { class: 'dc-vpct' });
+    const npag = el('span', { class: 'dc-vpag' });
+    const caja = el('div', { class: 'dc-vis' });
+    const aplicar = (cx, cy) => {
+      // mantiene el punto (cx, cy) del área en su sitio al cambiar el zoom
+      const ant = img.offsetWidth || 1;
+      const fx = (area.scrollLeft + (cx ?? area.clientWidth / 2)) / ant; const fy = (area.scrollTop + (cy ?? area.clientHeight / 2)) / (img.offsetHeight || 1);
+      img.style.width = `${zoom * 100}%`; img.style.transform = giro ? `rotate(${giro}deg)` : '';
+      pct.textContent = `${Math.round(zoom * 100)} %`;
+      area.scrollLeft = fx * img.offsetWidth - (cx ?? area.clientWidth / 2); area.scrollTop = fy * img.offsetHeight - (cy ?? area.clientHeight / 2);
+      guardar('dc-zoom', String(zoom));
+    };
+    const zoomA = (z, cx, cy) => { zoom = Math.min(6, Math.max(0.5, Math.round(z * 100) / 100)); aplicar(cx, cy); };
+    const cargarPag = () => { img.src = esImg ? urlA : `/api/costes-docs/${d.id}/pagina/${pag}`; npag.textContent = `${pag} / ${total}`; };
+    const b = (txt, title, fn) => el('button', { type: 'button', class: 'ghost mini', title, onclick: fn }, txt);
+    const barra = el('div', { class: 'dc-vbarra' },
+      b('−', 'Alejar', () => zoomA(zoom / 1.25)), pct, b('+', 'Acercar', () => zoomA(zoom * 1.25)), b('Ajustar', 'Que se vea entero de ancho', () => zoomA(1)),
+      b('⟲', 'Girar', () => { giro = (giro + 270) % 360; aplicar(); }),
+      esImg ? null : [b('◀', 'Página anterior', () => { if (pag > 1) { pag--; cargarPag(); } }), npag, b('▶', 'Página siguiente', () => { if (pag < total) { pag++; cargarPag(); } })],
+      el('span', { class: 'dc-vesp' }),
+      b('↔', 'Visor más ancho / más estrecho', () => { const c = caja.closest('.dc-cuerpo'); c?.classList.toggle('ancho'); guardar('dc-ancho', c?.classList.contains('ancho') ? '1' : '0'); }),
+      b('⛶', 'Pantalla completa', () => { if (document.fullscreenElement) document.exitFullscreen(); else caja.requestFullscreen?.(); }),
+      el('a', { class: 'boton ghost mini', href: urlA, target: '_blank', rel: 'noopener', title: 'Abrir el original en otra pestaña' }, '↗'));
+    // rueda con Ctrl (o el gesto de pellizcar del panel táctil) = zoom
+    area.addEventListener('wheel', (ev) => { if (!ev.ctrlKey) return; ev.preventDefault(); const r = area.getBoundingClientRect(); zoomA(zoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+    area.addEventListener('dblclick', (ev) => { const r = area.getBoundingClientRect(); zoomA(zoom < 1.9 ? 2.5 : 1, ev.clientX - r.left, ev.clientY - r.top); });
+    // arrastrar para moverse
+    let arr = null;
+    area.addEventListener('pointerdown', (ev) => { if (ev.button !== 0) return; arr = { x: ev.clientX, y: ev.clientY, l: area.scrollLeft, t: area.scrollTop }; area.setPointerCapture(ev.pointerId); area.classList.add('arrastra'); });
+    area.addEventListener('pointermove', (ev) => { if (!arr) return; area.scrollLeft = arr.l - (ev.clientX - arr.x); area.scrollTop = arr.t - (ev.clientY - arr.y); });
+    const soltar = () => { arr = null; area.classList.remove('arrastra'); };
+    area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', soltar);
+    area.addEventListener('keydown', (ev) => { if (ev.key === '+' || ev.key === '=') zoomA(zoom * 1.25); else if (ev.key === '-') zoomA(zoom / 1.25); else if (ev.key === '0') zoomA(1); });
+    img.addEventListener('load', () => aplicar());
+    caja.append(barra, area);
+    if (esImg) cargarPag();
+    else api('GET', `/api/costes-docs/${d.id}/paginas`).then((r) => { total = r.total || 1; cargarPag(); }).catch(() => { total = 1; cargarPag(); });
+    return caja;
   }
 
   // elegir con qué línea de pedido se corresponde

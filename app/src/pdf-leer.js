@@ -106,4 +106,15 @@ async function preciosEnPeticion(buf, codigo, lineas) {
   }
 }
 
-module.exports = { prepararPDF, preciosEnPeticion, precioDe, numero };
+// Una página de un PDF como PNG (para verla ampliada en pantalla). n desde 1; escala 2,5 ≈ 180 ppp.
+async function pagina(buf, n = 1, escala = 2.5) {
+  const m = await cargar();
+  const doc = m.Document.openDocument(buf, 'application/pdf');
+  const total = doc.countPages();
+  const i = Math.min(Math.max(1, n), total) - 1;
+  const pix = doc.loadPage(i).toPixmap(m.Matrix.scale(escala, escala), m.ColorSpace.DeviceRGB, false, true);
+  return { png: Buffer.from(pix.asPNG()), total };
+}
+async function paginas(buf) { const m = await cargar(); return m.Document.openDocument(buf, 'application/pdf').countPages(); }
+
+module.exports = { prepararPDF, preciosEnPeticion, precioDe, numero, pagina, paginas };

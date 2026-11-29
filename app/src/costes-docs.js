@@ -801,6 +801,29 @@ function montar(app, asyncH) {
     res.setHeader('Content-Disposition', `${req.query.descargar ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(d.archivo_nombre || 'documento')}`);
     fs.createReadStream(path.join(DIR, d.archivo_ruta)).on('error', () => res.status(404).end()).pipe(res);
   }));
+  // páginas del PDF como imágenes, para el visor con zoom (se guardan las últimas en memoria)
+  const cachePag = new Map();
+  const leerArch = async (id) => {
+    const { rows: [d] } = await query('SELECT archivo_ruta, archivo_tipo FROM documentos_coste WHERE id = $1', [id]);
+    if (!d?.archivo_ruta) throw fallo(404, 'Sin archivo');
+    return { ...d, buf: await fs.promises.readFile(path.join(DIR, d.archivo_ruta)) };
+  };
+  app.get('/api/costes-docs/:id/paginas', ver, asyncH(async (req, res) => {
+    const d = await leerArch(Number(req.params.id));
+    res.json({ total: d.archivo_tipo === 'application/pdf' ? await require('./pdf-leer').paginas(d.buf) : 1, tipo: d.archivo_tipo });
+  }));
+  app.get('/api/costes-docs/:id/pagina/:n', ver, asyncH(async (req, res) => {
+    const k = `${req.params.id}:${Number(req.params.n) || 1}`;
+    let png = cachePag.get(k);
+    if (!png) {
+      const d = await leerArch(Number(req.params.id));
+      if (d.archivo_tipo !== 'application/pdf') throw fallo(400, 'No es un PDF');
+      ({ png } = await require('./pdf-leer').pagina(d.buf, Number(req.params.n) || 1));
+      cachePag.set(k, png); if (cachePag.size > 40) cachePag.delete(cachePag.keys().next().value);
+    }
+    res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.end(png);
+  }));
   const abierto = async (id) => {
     const { rows: [d] } = await query('SELECT * FROM documentos_coste WHERE id = $1', [id]);
     if (!d) throw fallo(404, 'Documento no encontrado');
