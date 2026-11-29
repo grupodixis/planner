@@ -367,4 +367,4 @@ async function interno(p, aj) {
   return doc;
 }
 
-module.exports = { cliente, interno };
+module.exports = { cliente, interno, util: { C, num, eur, cant, ud, latin, empresa, cabecera, pies, alto, fechaLarga } };

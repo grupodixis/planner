@@ -1882,6 +1882,41 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS documento_coste_lineas_alb ON documento_coste_lineas (albaran_doc_id)`,
   // artículos repetidos del catálogo: el que se fusiona apunta al que se queda; las parejas que NO son el mismo, para no volver a proponerlas
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS fusionado_en INT REFERENCES catalogo(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS fusionado_por INT, ADD COLUMN IF NOT EXISTS fusionado_fecha TIMESTAMPTZ`,
+  // Certificaciones de proyecto (diseño: claude/diseno-certificaciones.md)
+  `CREATE TABLE IF NOT EXISTS cert_plantillas (
+     id SERIAL PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, criterio TEXT NOT NULL DEFAULT 'fases' CHECK (criterio IN ('fases', 'medicion', 'entrega', 'avance')),
+     fases JSONB NOT NULL DEFAULT '[]', claves TEXT, orden INT NOT NULL DEFAULT 0, activo BOOLEAN NOT NULL DEFAULT TRUE, cambiado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS responsable_id INT REFERENCES usuarios(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS comercial_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS cert_periodicidad TEXT NOT NULL DEFAULT 'mensual', ADD COLUMN IF NOT EXISTS cert_dia_corte INT NOT NULL DEFAULT 31,
+     ADD COLUMN IF NOT EXISTS cert_aprueba_tipo TEXT NOT NULL DEFAULT 'cliente', ADD COLUMN IF NOT EXISTS cert_aprueba_contacto_id INT REFERENCES cliente_contactos(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS cert_aprueba_nombre TEXT, ADD COLUMN IF NOT EXISTS retencion_pct NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS retencion_devolver TEXT,
+     ADD COLUMN IF NOT EXISTS anticipo_importe NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS anticipo_modo TEXT NOT NULL DEFAULT 'primeras', ADD COLUMN IF NOT EXISTS cert_iva_pct NUMERIC(5,2) NOT NULL DEFAULT 21`,
+  `ALTER TABLE partidas ADD COLUMN IF NOT EXISTS cert_criterio TEXT, ADD COLUMN IF NOT EXISTS cert_plantilla_id INT REFERENCES cert_plantillas(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS cert_unidad TEXT, ADD COLUMN IF NOT EXISTS cert_medicion NUMERIC(14,3), ADD COLUMN IF NOT EXISTS cert_precio NUMERIC(14,4),
+     ADD COLUMN IF NOT EXISTS modificado BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN IF NOT EXISTS modificado_fecha DATE, ADD COLUMN IF NOT EXISTS modificado_nota TEXT`,
+  `CREATE TABLE IF NOT EXISTS certificaciones (
+     id SERIAL PRIMARY KEY, proyecto_id INT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE, numero INT NOT NULL, codigo TEXT NOT NULL,
+     periodo_desde DATE, periodo_hasta DATE NOT NULL,
+     estado TEXT NOT NULL DEFAULT 'borrador' CHECK (estado IN ('borrador', 'aprobada', 'facturada', 'cobrada', 'anulada')),
+     contratado NUMERIC(14,2), origen NUMERIC(14,2), anterior NUMERIC(14,2), esta NUMERIC(14,2), retencion NUMERIC(14,2), anticipo NUMERIC(14,2),
+     base NUMERIC(14,2), iva_pct NUMERIC(5,2), iva NUMERIC(14,2), total NUMERIC(14,2), nota TEXT,
+     aprobada_por INT REFERENCES usuarios(id) ON DELETE SET NULL, aprobada_en TIMESTAMPTZ, aprueba_txt TEXT,
+     factura_num TEXT, factura_fecha DATE, vence DATE, cobrada_en DATE,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now(), cambiado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     UNIQUE (proyecto_id, numero))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS certificaciones_un_borrador ON certificaciones (proyecto_id) WHERE estado = 'borrador'`,
+  `CREATE TABLE IF NOT EXISTS certificacion_lineas (
+     id SERIAL PRIMARY KEY, certificacion_id INT NOT NULL REFERENCES certificaciones(id) ON DELETE CASCADE, partida_id INT REFERENCES partidas(id) ON DELETE SET NULL,
+     orden INT NOT NULL DEFAULT 0, codigo TEXT, nombre TEXT, criterio TEXT, unidad TEXT, contratado_med NUMERIC(14,3), precio NUMERIC(14,4), contratado_imp NUMERIC(14,2),
+     propuesto NUMERIC(14,3), origen NUMERIC(14,3) NOT NULL DEFAULT 0, anterior NUMERIC(14,3) NOT NULL DEFAULT 0,
+     importe_origen NUMERIC(14,2), importe_anterior NUMERIC(14,2), importe_esta NUMERIC(14,2), motivo TEXT, detalle JSONB)`,
+  `CREATE INDEX IF NOT EXISTS certificacion_lineas_cert ON certificacion_lineas (certificacion_id)`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_certificar') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'certificar') WHERE clave IN ('admin', 'operaciones') AND NOT ('certificar' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_certificar', 'true');
+     END IF;
+   END $$`,
   `CREATE TABLE IF NOT EXISTS catalogo_distintos (a INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE, b INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE,
      por INT, creado TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (a, b))`,
 ];

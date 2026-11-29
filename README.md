@@ -1654,6 +1654,19 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
   - **1c**: gastos desde el móvil (pago mixto) y reembolsos.
   - **1d**: exportar a Contasol (`IVS.xls`).
 
+## Certificaciones (Proyectos › 📑 Certificaciones)
+
+La certificación se prepara y aprueba en Planéalo; **la factura se sigue haciendo en Factusol** (aquí se apunta su nº y el cobro). Diseño: `claude/diseno-certificaciones.md`. Permiso `certificar` (Administración y Operaciones); la ven también quienes tienen `costes`.
+
+- **Condiciones del proyecto**: responsable (jefe de operaciones) y comercial; periodicidad (mensual con día de corte, por hitos o a demanda); quién aprueba (cliente, dirección facultativa o constructora, con su contacto); retención de garantía % y cuándo se devuelve; anticipo y cómo se descuenta (en las primeras o en proporción); IVA (0 para inversión del sujeto pasivo).
+- **Criterio de cada partida** (`partidas.cert_*`): 📊 por fases (plantilla con pesos), 📏 por medición (unidad × precio; el importe del contrato manda), 📦 por entrega (todo o nada) o ⏱ por avance real. Si no se ha elegido, se propone por el nombre de la partida (la palabra clave que sale antes: «Barandilla escalera» es una barandilla) o por su unidad (ml, m², kg → medición).
+- **Plantillas de fases** (`cert_plantillas`, editables en «⚙ Plantillas de fases»; los pesos suman 100): Estructura metálica, Carpintería aluminio/PVC, Escalera a medida, Barandillas (medición), Hierro de obra/suministro (entrega). Cada fase **cuenta** con: tareas de oficina técnica, de taller, de tratamiento (pintura, galvanizado), de montaje en obra (o transporte), de remates, o el material recibido del escandallo. Una tarea cuenta entera al terminarla; la de un taller externo, con su % de avance. Las fases sin nada que medir no cuentan y su peso se reparte.
+- **Certificación CERT-nn** (una sola en borrador por proyecto): por partida, contrato, avance real, anterior (la última aprobada), **a origen** (editable; si se aparta de la propuesta, pide motivo; no baja de lo certificado ni pasa del contrato sin motivo) y esta. Totales: a origen − anterior = esta − retención − anticipo = base + IVA. «⟳ Volver a proponer» recalcula con los partes de hoy respetando lo ajustado con motivo.
+- **Estados**: borrador → **aprobada** (botón interno, con quién y cuándo y el «conforme» de quien aprueba) → **facturada** (nº de Factusol, fecha, vencimiento; avisa si vence sin cobrar) → **cobrada**. Una aprobada se puede reabrir si no hay otra después ni factura.
+- **Modificados y adicionales**: partidas M-01… con importe (o medición × precio) y fecha de aprobación; suman al contratado.
+- **PDF** con el formato de HAM: partidas, totales, firmas de HAM y «Conforme» de quien aprueba.
+- Pendiente (fases B y C): evidencias (fotos y albaranes del periodo en anexo), recordatorio del corte, devolución de la retención, certificado frente a coste real en Control de costes, enlace para que firme el cliente.
+
 ## Tarifa de mano de obra y maquinaria (Informes › Tarifa)
 
 `src/tarifa.js`, `public/tarifa.html` + `tarifa-pantalla.js`, tabla `tarifa` (`clase` mano_obra | maquinaria, `clave` = categoría principal del operario o id del tipo de máquina, `unidad`, `precio_venta`, `coste_manual`, `activo`). Permiso `costes`. Es la base de precios de Presupuestos.
@@ -1822,6 +1835,7 @@ El proveedor cotiza en su unidad (hierro en €/kg o €/t, tubo en €/barra) y
 | POST | `/api/proyectos/:id/condiciones` | `{texto}` añadir condición previa |
 | GET · PUT | `/api/tareas/:id/dependencias` | tareas que pueden ir antes (mismo proyecto; las que harían un círculo, marcadas) · `{dependencias: [{id, espera_h}]}` |
 | PATCH · DELETE | `/api/condiciones/:id` | `{cumplida, texto}` · quitar |
+- `GET /api/certificaciones/proyectos` · `GET /api/certificaciones/proyecto/:id` · `PUT …/proyecto/:id/condiciones` · `POST …/proyecto/:id/preparar` · `POST …/proyecto/:id/modificado` · `PUT /api/certificaciones/partidas/:id` (criterio, plantilla, medición, precio) · `GET·PUT·DELETE /api/certificaciones/:id` · `GET …/:id/pdf` · `PUT /api/certificaciones/lineas/:id {origen, motivo}` · `POST …/:id/proponer|aprobar|reabrir|factura|cobro` · `GET·POST·PUT /api/cert-plantillas`
 
 ## Plan por fases
 

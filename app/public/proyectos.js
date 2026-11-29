@@ -232,7 +232,9 @@
         o.contacto || o.telefono ? el('span', {}, ` · contacto en obra ${[o.contacto, o.telefono].filter(Boolean).join(' ')}`) : null,
         o.acceso ? el('span', {}, ` · ${o.acceso}`) : null,
         o.otros ? el('a', { class: 'obra-otros', href: `/obras.html?id=${o.id}` }, ` · otros ${o.otros} proyecto${o.otros > 1 ? 's' : ''} en esta obra`) : null),
-    ] : [el('p', { class: 'ayuda' }, 'Sin obra: no tiene fila de obra en el cuadrante. Si hay trabajo en el sitio del cliente, elige o crea su obra arriba.')]));
+    ] : [el('p', { class: 'ayuda' }, 'Sin obra: no tiene fila de obra en el cuadrante. Si hay trabajo en el sitio del cliente, elige o crea su obra arriba.')]),
+    window.s360.tiene('certificar') || window.s360.tiene('costes')
+      ? el('a', { class: 'boton ghost mini', href: `/certificaciones.html?proyecto=${p.id}`, title: 'Certificaciones de este proyecto: preparar, aprobar, factura y cobro' }, '📑 Certificaciones') : null);
   }
 
   // Condiciones previas: lo que hay que confirmar antes de ejecutar (pago, RAL, pilares…)

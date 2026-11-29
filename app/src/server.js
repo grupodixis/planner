@@ -302,6 +302,7 @@ require('./subcontratacion').montar(app, asyncH);   // pedir presupuesto / hacer
 require('./transportes').montarGestion(app, asyncH);   // envíos península → Menorca
 require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, autorizar, ticket, cuadrar
 require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto
+require('./certificaciones').montar(app, asyncH);   // certificaciones de proyecto (la factura sigue en Factusol)
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
 require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas extra (autoriza Dirección)
@@ -373,6 +374,7 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./compositor').sembrar().catch((e) => console.error('Compositor:', e.message));
   await require('./compositor').reanudar().catch(() => {});
   await require('./costes-docs').reanudar().catch(() => {});
+  await require('./certificaciones').sembrar().catch((e) => console.error('Certificaciones:', e.message));
   await require('./compras').migrarPedidosSueltos().catch((e) => console.error('Pedidos sueltos:', e.message));
   await require('./precios').cargaInicial().catch((e) => console.error('Lista de precios:', e.message));
   require('./presupuestos').normalizarUnidades().catch((e) => console.error('Presupuestos unidades:', e.message));
