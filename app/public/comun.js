@@ -106,45 +106,48 @@
   /* ---------- Menú principal agrupado ---------- */
   // [href, texto, permiso(s) o null = todos, descripción]
   const GRUPOS = [
-    ['Planificación', [['/', 'Cuadrante', null, 'Planificar tareas en áreas y operarios'],
-      ['/gantt.html', 'Gantt', ['planificar', 'proyectos'], 'Plan por semanas: entregas, riesgo y carga'], ['/parte.html', 'Supervisión de partes', 'planificar', 'Revisar y confirmar lo hecho cada día'],
-      ['/bandeja.html', 'Bandeja', 'planificar', 'Capturas por clasificar'],
-      ['/incidencias.html', 'Incidencias', ['planificar', 'compras', 'logistica', 'proyectos', 'escandallo', 'aprobar_compras'], 'Material, transporte, calidad, averías…: seguimiento y cierre'],
-      ['/mi-dia.html', 'Mi día', 'mi_dia', 'Apuntar mi propio día']]],
+    // en el orden de la vida de un proyecto: se vende, se compone, se planifica, se compra, se administra; Recursos da soporte
+    ['Comercial', [['/presupuestos.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes capturados desde el móvil (fotos, documentos, notas)'],
+      ['/presupuestos.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos, partidas con su descomposición, precios de la lista y la tarifa, margen, cláusulas y PDF'],
+      ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
+      ['/tarifa.html', 'Tarifa de mano de obra y maquinaria', 'costes', 'Precio de venta y coste real por rendimiento (base de los presupuestos)']]],
     ['Proyectos', [['/proyectos.html', 'Proyectos y OTs', null, 'Partidas, OTs, tareas, escandallo e importación'],
       ['/compositor.html', '🏗 Compositor', 'componer', 'Presupuesto → borrador de proyecto (partidas, OTs, tareas con tiempos y recursos) que revisas y creas'],
-      ['/certificaciones.html', '📑 Certificaciones', ['certificar', 'costes'], 'Preparar, aprobar y apuntar la factura y el cobro de cada certificación (la factura se hace en Factusol)'],
       ['/obras.html', 'Obras', null, 'Direcciones con sus proyectos, contacto en obra y lo próximo'],
-      ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto']]],
-    ['Presupuestos', [['/presupuestos.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes capturados desde el móvil (fotos, documentos, notas)'],
-      ['/presupuestos.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos, partidas con su descomposición, precios de la lista y la tarifa, margen y PDF'],
-      ['/tarifa.html', 'Tarifa de mano de obra y maquinaria', 'costes', 'Precio de venta y coste real por rendimiento'],
-      ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA)']]],
+      ['/certificaciones.html', '📑 Certificaciones', ['certificar', 'costes'], 'Preparar y aprobar las certificaciones de cada proyecto']]],
+    ['Planificación', [['/', 'Cuadrante', null, 'Planificar tareas en áreas y operarios'],
+      ['/gantt.html', 'Gantt', ['planificar', 'proyectos'], 'Plan por semanas: entregas, riesgo y carga'], ['/parte.html', 'Supervisión de partes', 'planificar', 'Revisar y cerrar el día'],
+      ['/bandeja.html', 'Bandeja', 'planificar', 'Capturas por clasificar'],
+      ['/incidencias.html', 'Incidencias', ['planificar', 'compras', 'logistica', 'proyectos', 'escandallo', 'aprobar_compras'], 'Material, transporte, calidad, averías: quién se encarga y cuándo se cierra'],
+      ['/mi-dia.html', 'Mi día', 'mi_dia', 'Apuntar mi propio día']]],
     ['Compras', [['/logistica.html', 'Material de las partidas', ['logistica', 'compras', 'escandallo'], 'Stock, por pedir, pedido y recepción'],
       ['/compras.html', 'Pedidos de compra', ['compras', 'aprobar_compras', 'logistica'], 'Preparar, aprobar y enviar pedidos a proveedores'],
-      ['/correo.html', 'Correo entrante', ['compras', 'usuarios'], 'Ofertas y confirmaciones que llegan por correo, leídas por la IA'],
-      ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
-      ['/precios.html?vista=articulos', '📦 Artículos y categorías', ['compras', 'logistica', 'usuarios'], 'Todos los artículos de la lista de materiales con su categoría: materia prima, ferretería, consumibles, repuestos de maquinaria…'],
       ['/compras.html?vista=locales', 'Compras locales', ['compras', 'autorizar_compras_locales'], 'Autorizar y cuadrar lo que piden los operarios (ferretería…)'],
-      ['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y abonos leídos por la IA: cuadre con el pedido, imputación y aprobación'],
-      ['/compras.html?vista=proveedores', 'Proveedores', ['compras', 'logistica', 'escandallo', 'aprobar_compras'], 'Fichas, contactos y lo que sirve cada uno']]],
-    ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, vacaciones y festivos, tipos'],
+      ['/compras.html?vista=transportes', '🚚 Transportes', ['compras', 'logistica'], 'Envíos península → Menorca y lo que traen los proveedores'],
+      ['/compras.html?vista=proveedores', 'Proveedores', ['compras', 'logistica', 'escandallo', 'aprobar_compras'], 'Fichas, contactos y lo que sirve cada uno'],
+      ['/precios.html?vista=articulos', '📦 Artículos y categorías', ['compras', 'logistica', 'usuarios'], 'Todos los artículos de la lista de materiales con su categoría'],
+      ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
+      ['/correo.html', 'Correo entrante', ['compras', 'usuarios'], 'Ofertas y confirmaciones que llegan por correo, leídas por la IA']]],
+    ['Administración', [['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y tickets leídos por la IA: cuadre, cuenta, centro de coste y aprobación'],
+      ['/certificaciones.html?vista=cobros', '📑 Certificaciones y cobros', ['certificar', 'costes'], 'La factura de Factusol y el cobro de cada certificación'],
+      ['/costes.html', '📊 Control de costes', 'costes', 'Presupuesto, real, previsión y margen por proyecto'],
+      ['/contabilidad.html', '🧮 Centros de coste', ['contabilidad', 'costes', 'compras', 'usuarios'], 'Lo gastado por centro: proyectos, vehículos, máquinas, obras internas y estructura'],
+      ['/informes.html', 'Informes de horas', 'informes', 'Horas, avance y planificación por periodo']]],
+    ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, uso y ausencias'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],
-      ['/capacidades.html', 'Capacidades', ['recursos', 'planificar'], 'Lo que sabe hacer cada uno'], ['/usuarios.html', 'Usuarios y accesos', 'usuarios', 'Cuentas, roles y PIN'],
-      ['/ia.html', 'IA', ['ia', 'usuarios'], 'Herramientas de la IA, conexión de Claude Code y registro']]],
-    ['Informes', [['/informes.html', 'Informes', 'informes', 'Horas, avance y planificación por periodo'],
-      ['/costes.html', 'Control de costes', 'costes', 'Presupuesto, real, previsión y margen por proyecto'],
-      ['/contabilidad.html', '🧮 Centros de coste y cuentas', ['contabilidad', 'costes', 'compras', 'usuarios'], 'Lo gastado por centro de coste (proyectos, vehículos, máquinas, obras internas, estructura), plan de cuentas de Contasol y categorías'],
-      ['/tarifa.html', 'Tarifa de mano de obra y maquinaria', 'costes', 'Precio de venta y coste real por rendimiento (base de Presupuestos)']]],
+      ['/capacidades.html', 'Capacidades', ['recursos', 'planificar'], 'Lo que sabe hacer cada uno'],
+      ['/recursos.html?tipo=calendario', 'Vacaciones y festivos', null, 'Calendario, peticiones de vacaciones y faltas por justificar']]],
   ];
+  // quien tiene alguno de estos permisos ve el ⚙ de Ajustes (la página enseña solo sus secciones)
+  const PERMISOS_AJUSTES = ['usuarios', 'aprobar_compras', 'ia', 'recursos', 'compras', 'logistica', 'presupuestos', 'costes', 'certificar', 'contabilidad', 'clausulas', 'componer'];
   // pantalla actual (un enlace con «?tipo=…» solo cuenta en esa pestaña)
   const aqui = (href) => {
     const [p, qs] = href.split('?');
     if (!(p === '/' ? ['/', '/index.html'].includes(location.pathname) : location.pathname === p)) return false;
     const aqu = new URLSearchParams(location.search); const q = new URLSearchParams(qs || '');
     const tipo = aqu.get('tipo');
-    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes', 'articulos'].includes(aqu.get('vista')));
-    return qs ? q.get('tipo') === tipo : tipo !== 'areas';
+    if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes', 'articulos', 'transportes', 'cobros'].includes(aqu.get('vista')));
+    return qs ? q.get('tipo') === tipo : !['areas', 'calendario'].includes(tipo);
   };
   function pintarMenu(menu) {
     const puede = (p) => !p || [].concat(p).some((k) => tiene(k));
@@ -174,6 +177,13 @@
     menu.replaceChildren(...nodos);
     // «＋ Capturar»: siempre a mano, como botón, junto al usuario
     const usuarioDiv = document.querySelector('header .usuario');
+    // ⚙ Ajustes de toda la aplicación (solo a quien tiene algo que configurar)
+    if (usuarioDiv && !usuarioDiv.querySelector('.btn-ajustes') && PERMISOS_AJUSTES.some((k) => tiene(k))) {
+      const aj = el('a', { href: '/ajustes.html', class: 'boton ghost btn-ajustes', title: 'Ajustes de la aplicación', 'aria-label': 'Ajustes', 'data-menu': '/ajustes.html' }, '⚙');
+      if (aqui('/ajustes.html')) aj.setAttribute('aria-current', 'page');
+      const nom = usuarioDiv.querySelector('.enlace-cuenta')?.parentElement;
+      if (nom && nom.parentElement === usuarioDiv) nom.after(aj); else usuarioDiv.prepend(aj);
+    }
     if (usuarioDiv && !usuarioDiv.querySelector('.btn-capturar')) {
       const cap = el('a', { href: '/capturar.html', class: 'boton btn-capturar', 'data-menu': '/capturar.html', title: 'Apuntar algo rápido: incidencia, idea, encargo…' }, '＋ Capturar');
       if (aqui('/capturar.html')) cap.setAttribute('aria-current', 'page');
@@ -317,13 +327,14 @@
       if (!a) return;
       a.dataset.n = n || 0;
       // con algo pendiente, el enlace lleva directamente a donde está
-      a.href = n && href === '/recursos.html' ? (p.horas_extra && !(p.vacaciones || p.justificantes) ? '/recursos.html?tipo=extras' : '/recursos.html?tipo=calendario') : href;
+      a.href = n && href === '/recursos.html' ? '/recursos.html?tipo=extras' : href;
       marcar(a, n, titulo);
     };
     const nRec = (p.vacaciones || 0) + (p.justificantes || 0);
     const tRec = [p.vacaciones && `${p.vacaciones} petición(es) de vacaciones por aprobar`, p.justificantes && `${p.justificantes} justificante(s) por revisar`].filter(Boolean).join('\n');
     const tExt = p.horas_extra ? `${p.horas_extra} petición(es) de horas extra por autorizar` : '';
-    poner('/recursos.html', nRec + (p.horas_extra || 0), [tRec && `${tRec}\n(en Vacaciones y festivos)`, tExt && `${tExt}\n(en Turnos y horas extra)`].filter(Boolean).join('\n'));
+    poner('/recursos.html?tipo=calendario', nRec, tRec);
+    poner('/recursos.html', p.horas_extra || 0, tExt && `${tExt}\n(en Turnos y horas extra)`);
     // y dentro de Recursos, en la pestaña donde está
     marcar(document.getElementById('tab-calendario'), nRec, tRec);
     marcar(document.getElementById('tab-extras'), p.horas_extra || 0, tExt);

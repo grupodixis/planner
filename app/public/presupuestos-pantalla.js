@@ -897,6 +897,8 @@
     $('#pz-skills').onclick = dialogoSkills;
     if ($('#pz-ajustes')) $('#pz-ajustes').onclick = dialogoAjustes;
     if (q.get('skills')) dialogoSkills();
+    if (q.get('ajustes')) dialogoAjustes();
+    if (q.get('clausulas')) dlgBiblioteca();
     est.soloLeads = q.get('vista') === 'leads';
     $('#pz-leads').onclick = () => { est.soloLeads = !est.soloLeads; const u = new URL(location); if (est.soloLeads) u.searchParams.set('vista', 'leads'); else u.searchParams.delete('vista'); history.replaceState(null, '', u); cargarLista(); };
     let t = null; $('#pz-q').addEventListener('input', (ev) => { clearTimeout(t); t = setTimeout(() => { est.q = ev.target.value.trim(); cargarLista(); }, 250); });

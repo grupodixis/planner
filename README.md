@@ -339,13 +339,22 @@ Mismas reglas en todas las pantallas (`app/src/avance.js`):
   OTs y cada tarea: «real 32 h · 125 %» o «llevas 45 h de 40») y en Informes (columnas Avance y
   Rend., tarjetas).
 
-## Menú principal
+## Menú principal y ⚙ Ajustes
 
-Agrupado (`comun.js › GRUPOS`), cada grupo con desplegable (al pasar el ratón o pulsar) y la suma de
-lo pendiente de sus pantallas: **Planificación** (Cuadrante, Supervisión de partes, Bandeja, Mi día) ·
-**Proyectos** (Proyectos y OTs, Logística y compras) · **Recursos** (Operarios, máquinas y subcontratas,
-Áreas de trabajo, Capacidades, Usuarios y accesos) · **Informes**. Solo salen las pantallas que permite el rol; un grupo con una sola pantalla
-es un enlace directo. **＋ Capturar** va como botón junto al usuario.
+Agrupado (`comun.js › GRUPOS`) en el orden de la vida de un proyecto, cada grupo con desplegable y la suma de lo pendiente de sus pantallas. Solo salen las pantallas que permite el rol; un grupo con una sola pantalla es un enlace directo. **＋ Capturar** va como botón junto al usuario.
+
+| Grupo | Pantallas |
+|---|---|
+| **Comercial** | Leads · Presupuestos · Clientes · Tarifa |
+| **Proyectos** | Proyectos y OTs · Compositor · Obras · Certificaciones |
+| **Planificación** | Cuadrante · Gantt · Supervisión de partes · Bandeja · Incidencias · Mi día |
+| **Compras** | Material de las partidas · Pedidos de compra · Compras locales · Transportes · Proveedores · Artículos y categorías · Lista de precios · Correo entrante |
+| **Administración** | Facturas y gastos · Certificaciones y cobros (`certificaciones.html?vista=cobros`: por facturar, por cobrar, vencidas, cobradas; `GET /api/certificaciones/cobros`) · Control de costes · Centros de coste · Informes de horas |
+| **Recursos** | Operarios, máquinas y subcontratas · Áreas de trabajo · Capacidades · Vacaciones y festivos |
+
+Las direcciones de las pantallas no cambiaron (los enlaces y avisos siguen valiendo).
+
+**⚙ Ajustes** (`ajustes.html`, `public/ajustes.js`): botón ⚙ en la cabecera para quien tiene algún permiso de configuración. Una página con secciones (Empresa, Usuarios y accesos, Correo, IA, Jornada y calendario, Planificación, Compras, Presupuestos, Certificaciones, Contabilidad); cada una enseña solo lo que el usuario puede cambiar y lleva a donde se cambia. Enlaces directos a los diálogos: `presupuestos.html?skills=1|ajustes=1|clausulas=1`, `certificaciones.html?plantillas=1`, `precios.html?vista=articulos&categorias=1`, `contabilidad.html?vista=cuentas|categorias`. Lo personal (nombre, contraseña, avisos) sigue en el nombre y en la 🔔.
 
 ## Recursos (pantalla)
 

@@ -611,6 +611,48 @@ window.S360_AYUDA = {
       ],
     },
 
+    '/certificaciones.html': {
+      titulo: 'Certificaciones',
+      para_que: 'Certificar cada mes (o por hitos) lo hecho en cada proyecto: Planéalo propone lo que va a origen de cada partida según su criterio (fases, medición, entrega o avance real), quien certifica lo ajusta y lo aprueba. La factura se hace en Factusol: aquí se apunta su nº y el cobro.',
+      esquema: {
+        titulo: 'El camino de una certificación',
+        pasos: [
+          { que: 'Condiciones y criterio de cada partida', quien: 'Jefe de operaciones', aqui: true },
+          { que: '＋ Preparar: propuesta con los partes y el material', quien: 'Planéalo', aqui: true },
+          { que: 'Ajustar y ✔ aprobar', quien: 'Quien certifica', aqui: true },
+          { que: 'Factura en Factusol, su nº aquí', quien: 'Administración · Certificaciones y cobros' },
+          { que: 'Cobro', quien: 'Administración' },
+        ],
+      },
+      secciones: [
+        { titulo: 'Criterios', texto: '<b>Por fases</b>: cada fase avanza con las tareas terminadas de su tipo y el material recibido (plantillas en ⚙). <b>Por medición</b>: ml, m²… montados. <b>Por entrega</b>: todo o nada. <b>Por avance real</b>: las horas de las tareas hechas.' },
+        { titulo: 'Certificaciones y cobros', texto: 'En Administración › Certificaciones y cobros están todas las aprobadas: por facturar, por cobrar, vencidas y cobradas.' },
+      ],
+    },
+    '/contabilidad.html': {
+      titulo: 'Centros de coste y cuentas',
+      para_que: 'Cada gasto tiene dos datos: QUÉ es (su cuenta de Contasol: 601, 622, 628…) y PARA QUÉ (su centro de coste: un proyecto, un vehículo, una máquina, una obra interna o la estructura). Aquí se ve lo gastado por centro y se mantienen el plan de cuentas y las categorías.',
+      esquema: {
+        titulo: 'De dónde sale cada cifra',
+        pasos: [
+          { que: 'Facturas, albaranes y tickets aprobados', quien: 'Administración · Facturas y gastos' },
+          { que: 'Horas de los partes × coste/hora', quien: 'Supervisión de partes' },
+          { que: 'Por centro, tipo de coste, cuenta y mes', quien: 'Aquí', aqui: true },
+        ],
+      },
+      secciones: [
+        { titulo: 'Centros que se crean solos', texto: 'Uno por proyecto y uno por cada vehículo o máquina de Recursos. Las obras internas y la estructura se crean con «＋ Centro de coste».' },
+        { titulo: 'Mantenimientos y obras internas', texto: 'En la ficha de un vehículo, máquina u obra interna, «＋ Planificar…» crea un proyecto interno: se planifica con OTs y tareas y sus horas cuentan en ese centro.' },
+        { titulo: 'Propuestas automáticas', texto: 'En Facturas y gastos, el gasoil va a la furgoneta por la matrícula, el repuesto a su máquina y los consumibles al taller; la cuenta sale del artículo, de las palabras del concepto o de la cuenta habitual del proveedor.' },
+      ],
+    },
+    '/ajustes.html': {
+      titulo: 'Ajustes',
+      para_que: 'La configuración de toda la aplicación en un solo sitio: empresa, usuarios, correo, IA, jornada y calendario, planificación, compras, presupuestos, certificaciones y contabilidad. Cada uno ve solo lo que puede cambiar.',
+      secciones: [
+        { titulo: 'Lo tuyo', texto: 'Tu nombre y contraseña están en tu nombre (arriba a la derecha); tus avisos al móvil, en la 🔔.' },
+      ],
+    },
     '/costes.html': {
       titulo: 'Control de costes',
       para_que: 'Cómo va cada proyecto en dinero: lo presupuestado, lo gastado hasta hoy, lo que costará al terminar y el margen sobre el PVP. Solo lo ven Administración, Operaciones y Dirección.',
@@ -809,5 +851,6 @@ window.S360_AYUDA = {
     { id: 77, fecha: '2026-11-29', si: ['compras', 'costes'], titulo: '🏷 Albaranes a PVP y descuentos en la factura', texto: 'Muchos proveedores valoran el albarán a PVP y el descuento llega en la factura. Ahora el control de costes lo tiene en cuenta: la IA lee el <b>descuento de cada línea</b> y el <b>descuento al pie</b> (comercial, pronto pago…), que se reparte entre las líneas, así el coste imputado y la lista de precios van siempre en <b>neto</b>. Al aprobar una factura de albaranes, Planéalo aprende cuánto rebaja ese proveedor de albarán a factura y valora con ese <b>descuento habitual</b> sus albaranes siguientes hasta que llega la factura (se ve «PVP … · −30 % (habitual)»). Se puede fijar a mano con ✎ en el documento.', ir: '/compras.html?vista=costes' },
     { id: 78, fecha: '2026-11-29', si: ['presupuestos', 'costes'], titulo: '📜 Cláusulas y ✍ aceptación con firma del cliente', texto: 'Los presupuestos llevan ahora <b>cláusulas</b> (pago, plazos, garantía, modificaciones, propiedad del material…). Salen de una <b>biblioteca</b> que edita Administración/Dirección (📜 Cláusulas › ⚙ Biblioteca, con versiones), y en cada presupuesto se pueden cambiar para ese cliente o añadir una <b>cláusula especial</b>. Al enviar el presupuesto por correo va un <b>enlace</b>: el cliente lo revisa, recibe un código en su correo y lo <b>acepta con su firma</b> (o lo rechaza con un motivo). El presupuesto pasa solo a aceptado, os llega un aviso y queda el justificante con la firma, las cláusulas aceptadas y la huella del PDF.', ir: '/presupuestos.html' },
     { id: 79, fecha: '2026-11-29', si: ['contabilidad', 'costes', 'compras'], titulo: '🧮 Cuentas contables y centros de coste', texto: 'Cada gasto lleva ahora su <b>cuenta contable</b> (la de Contasol: 601, 622, 628…) y su <b>centro de coste</b>: un proyecto, un <b>vehículo</b>, una <b>máquina</b>, una <b>obra interna</b> o la <b>estructura</b> (taller, oficina…). En Facturas y gastos se proponen solos: el gasoil va a la furgoneta por la matrícula, el repuesto a su máquina, los consumibles al taller, y la cuenta por el artículo, el concepto o el proveedor. Los mantenimientos, reparaciones y obras internas se planifican como proyectos internos y sus horas cuentan en su centro. Todo se ve en Informes › <b>🧮 Centros de coste y cuentas</b>, donde también está el plan de cuentas y las categorías. En proveedores y clientes, su subcuenta de Contasol.', ir: '/contabilidad.html' },
+    { id: 80, fecha: '2026-11-29', titulo: '🧭 Menú nuevo y ⚙ Ajustes', texto: 'El menú sigue ahora la vida de un proyecto: <b>Comercial → Proyectos → Planificación → Compras → Administración → Recursos</b>. Lo económico está junto en <b>Administración</b> (Facturas y gastos, Certificaciones y cobros, Control de costes, Centros de coste, Informes de horas). Y el <b>⚙</b> de arriba reúne toda la configuración de la aplicación.', ir: '/ajustes.html' },
   ],
 };

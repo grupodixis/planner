@@ -36,8 +36,8 @@
   const ICO = { fases: '📊', medicion: '📏', entrega: '📦', avance: '⏱' };
 
   const q0 = new URLSearchParams(location.search);
-  const E = { proyecto: Number(q0.get('proyecto')) || null, cert: Number(q0.get('cert')) || null, datos: null, detalle: null, puede: false };
-  const url = () => history.replaceState(null, '', E.proyecto ? `?proyecto=${E.proyecto}${E.cert ? `&cert=${E.cert}` : ''}` : location.pathname);
+  const E = { cobros: q0.get('vista') === 'cobros', filtroCobro: 'pendiente', proyecto: Number(q0.get('proyecto')) || null, cert: Number(q0.get('cert')) || null, datos: null, detalle: null, puede: false };
+  const url = () => history.replaceState(null, '', E.proyecto ? `?proyecto=${E.proyecto}${E.cert ? `&cert=${E.cert}` : ''}` : E.cobros ? '?vista=cobros' : location.pathname);
   const panel = () => $('#panel-cert');
   const accion = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); return null; } };
 
@@ -355,7 +355,38 @@
     document.body.append(d); d.showModal();
   }
 
-  function pintar() { return (E.proyecto ? pintarProyecto() : pintarLista()).catch((e) => toast(e.message, true)); }
+  /* ---------- Administración: facturas de Factusol y cobros ---------- */
+  async function pintarCobros() {
+    const d = await api('GET', '/api/certificaciones/cobros');
+    E.puede = d.puede;
+    const hoyS = hoy();
+    const cls = (c) => (c.estado === 'aprobada' ? 'facturar' : c.estado === 'facturada' ? (c.vence && c.vence.slice(0, 10) < hoyS ? 'vencida' : 'cobrar') : 'cobrada');
+    const FIL = { pendiente: ['Pendiente', (c) => c.estado !== 'cobrada'], facturar: ['Por facturar', (c) => cls(c) === 'facturar'], cobrar: ['Por cobrar', (c) => c.estado === 'facturada'], vencida: ['Vencidas', (c) => cls(c) === 'vencida'], cobrada: ['Cobradas', (c) => c.estado === 'cobrada'] };
+    const suma = (f) => d.certificaciones.filter(f).reduce((s2, c) => s2 + c.total, 0);
+    const xs = d.certificaciones.filter(FIL[E.filtroCobro][1]);
+    const ir = (c) => { E.cobros = false; abrir(c.proyecto_id, c.id); };
+    panel().replaceChildren(el('section', { class: 'panel' },
+      el('div', { class: 'ce-cab' }, el('h2', {}, '📑 Certificaciones y cobros'), el('span', { class: 'ce-esp' }),
+        el('a', { class: 'boton ghost', href: '/certificaciones.html', onclick: (ev) => { ev.preventDefault(); E.cobros = false; url(); pintar(); } }, 'Por proyecto →')),
+      el('p', { class: 'ayuda' }, 'Las certificaciones aprobadas: apunta el nº de la factura que se hace en Factusol, su vencimiento y el cobro.'),
+      el('div', { class: 'ar-chips' }, Object.entries(FIL).map(([k, [t, f]]) => el('button', { type: 'button', class: `ar-chip${E.filtroCobro === k ? ' activa' : ''}`, onclick: () => { E.filtroCobro = k; pintar(); } },
+        `${t} `, el('small', {}, `${d.certificaciones.filter(f).length} · ${eur0(suma(f))}`)))),
+      xs.length ? el('table', { class: 'tabla-inf ce-lista' },
+        el('thead', {}, el('tr', {}, ['Certificación', 'Proyecto', 'Estado', 'Factura', 'Vence', 'Total', ''].map((t, i) => el('th', { class: i === 5 ? 'num' : '' }, t)))),
+        el('tbody', {}, xs.map((c) => el('tr', { class: cls(c) === 'vencida' ? 'ce-vencida' : '' },
+          el('td', {}, el('a', { href: `?proyecto=${c.proyecto_id}&cert=${c.id}`, onclick: (ev) => { ev.preventDefault(); ir(c); } }, el('b', {}, c.codigo)), el('div', { class: 'sub' }, `hasta ${fecha(c.periodo_hasta)}`)),
+          el('td', {}, el('b', {}, c.proyecto_codigo), ' ', c.proyecto_nombre, c.cliente ? el('div', { class: 'sub' }, c.cliente) : null),
+          el('td', {}, chipEstado(c.estado), cls(c) === 'vencida' ? el('div', { class: 'neg' }, '⚠ vencida') : null),
+          el('td', {}, c.factura_num ? [c.factura_num, el('div', { class: 'sub' }, fecha(c.factura_fecha))] : '—'),
+          el('td', {}, c.vence ? fecha(c.vence) : '—', c.cobrada_en ? el('div', { class: 'pos' }, `cobrada ${fecha(c.cobrada_en)}`) : null),
+          el('td', { class: 'num' }, el('b', {}, eur(c.total)), Number(c.retencion) ? el('div', { class: 'sub' }, `ret. ${eur(c.retencion)}`) : null),
+          el('td', {}, E.puede && c.estado === 'aprobada' ? el('button', { type: 'button', class: 'primario mini', onclick: () => dlgFactura(c) }, '🧾 Apuntar factura') : null,
+            E.puede && c.estado === 'facturada' ? el('button', { type: 'button', class: 'primario mini', onclick: () => dlgCobro(c) }, '💶 Cobrada') : null,
+            el('a', { class: 'boton ghost mini', href: `/api/certificaciones/${c.id}/pdf`, target: '_blank', rel: 'noopener' }, 'PDF'))))))
+        : el('p', { class: 'vacio-grande' }, 'Nada en esta lista.')));
+  }
+
+  function pintar() { return (E.proyecto ? pintarProyecto() : E.cobros ? pintarCobros() : pintarLista()).catch((e) => toast(e.message, true)); }
 
   async function init() {
     let yo;
@@ -368,6 +399,7 @@
     }
     E.puede = t('certificar');
     pintar();
+    if (new URLSearchParams(location.search).get('plantillas')) dlgPlantillas();
   }
   init();
 })();

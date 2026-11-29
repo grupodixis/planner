@@ -148,5 +148,5 @@
     document.body.append(d); d.showModal();
   }
 
-  window.s360Articulos = { abrir: (caja) => { est.caja = caja; caja.replaceChildren(el('p', { class: 'ayuda' }, 'Cargando…')); cargar(); } };
+  window.s360Articulos = { abrir: (caja) => { est.caja = caja; caja.replaceChildren(el('p', { class: 'ayuda' }, 'Cargando…')); cargar().then(() => { if (new URLSearchParams(location.search).get('categorias')) dlgCategorias(); }); } };
 })();

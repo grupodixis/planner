@@ -309,6 +309,16 @@ function montar(app, asyncH) {
     if (c.estado !== 'borrador') throw fallo(409, 'Ya está aprobada: «Reabrir» para cambiarla');
     return c;
   };
+  // Administración: las certificaciones aprobadas, por facturar, por cobrar y cobradas (último año)
+  app.get('/api/certificaciones/cobros', ver, asyncH(async (req, res) => {
+    const { rows } = await query(
+      `SELECT c.id, c.proyecto_id, c.codigo, c.estado, c.periodo_hasta, c.esta::float, c.base::float, c.iva::float, c.total::float, c.retencion::float,
+              c.aprobada_en, c.factura_num, c.factura_fecha, c.vence, c.cobrada_en, p.codigo AS proyecto_codigo, p.nombre AS proyecto_nombre, p.cliente
+         FROM certificaciones c JOIN proyectos p ON p.id = c.proyecto_id
+        WHERE c.estado IN ('aprobada', 'facturada') OR (c.estado = 'cobrada' AND c.cobrada_en > CURRENT_DATE - 365)
+        ORDER BY CASE c.estado WHEN 'aprobada' THEN 0 WHEN 'facturada' THEN 1 ELSE 2 END, c.vence NULLS LAST, c.aprobada_en DESC`);
+    res.json({ certificaciones: rows, puede: auth.tiene(req.usuario, 'certificar') });
+  }));
   app.get('/api/certificaciones/proyectos', ver, asyncH(async (req, res) => {
     const { rows } = await query(
       `SELECT p.id, p.codigo, p.nombre, p.cliente, p.estado, p.cert_periodicidad, p.cert_dia_corte, u.nombre AS responsable,
