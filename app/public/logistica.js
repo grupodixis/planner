@@ -323,6 +323,7 @@
     const yo = await api('GET', '/api/me');
     window.s360.iniciar(yo);
     puede = { logistica: window.s360.tiene('logistica'), compras: window.s360.tiene('compras') };
+    if (window.s360Repetidos && (puede.logistica || puede.compras)) document.getElementById('log-repetidos')?.replaceChildren(window.s360Repetidos.boton());
     if (!vista) vista = puede.logistica ? 'revisar' : puede.compras ? 'comprar' : 'todo';
     $('#buscar').addEventListener('input', pintar);
     $('#f-partida').addEventListener('change', pintar);

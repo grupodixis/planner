@@ -300,8 +300,9 @@ require('./gestion')(app, asyncH);
 require('./seguimiento-ext').montarGestion(app, asyncH);   // «Comenzar seguimiento» con los talleres externos
 require('./subcontratacion').montar(app, asyncH);   // pedir presupuesto / hacer pedido a un taller externo desde la OT
 require('./transportes').montarGestion(app, asyncH);   // envíos península → Menorca
-require('./compras-locales').montar(app, asyncH);
-require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto   // compras locales: pedir, autorizar, ticket, cuadrar
+require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, autorizar, ticket, cuadrar
+require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto
+require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
 require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas extra (autoriza Dirección)
 require('./obras-clientes').montar(app, asyncH);   // Obras (dirección con sus proyectos) y Clientes (con sus contactos)

@@ -133,6 +133,7 @@
     let yo;
     try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
     window.s360.iniciar(yo);
+    if (window.s360Repetidos && (window.s360.tiene('compras') || window.s360.tiene('logistica'))) $('#pr-repetidos').replaceChildren(window.s360Repetidos.boton());
     const q = new URLSearchParams(location.search);
     est.prov = q.get('proveedor') || '';
     let t; $('#pr-q').oninput = (ev) => { clearTimeout(t); t = setTimeout(() => { est.q = ev.target.value.trim(); cargar(); }, 250); };

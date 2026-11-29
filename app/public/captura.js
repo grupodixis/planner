@@ -62,7 +62,15 @@
     const selOT = el('select', { 'aria-label': 'OT', hidden: true });
     const selMaq = el('select', { 'aria-label': 'Qué máquina', hidden: true });
     const enviar = el('button', { type: 'submit', class: 'primario md-grande' }, 'Enviar a la bandeja');
+    // escáner de documentos: albaranes, facturas, tickets y pedidos de proveedor → Compras › Facturas y gastos
+    const btnEscanear = window.s360Escaner ? el('button', { type: 'button', class: 'cap-escanear', onclick: () => window.s360Escaner.abrir({
+      alEnviar: async ({ ids, tipo, nota }) => {
+        const r = await api('POST', '/api/costes-docs/escaneo', { archivos: ids, tipo, nota });
+        toast(r.offline ? '📴 Sin cobertura: se enviará solo en cuanto haya' : `✔ Enviado a Compras (${r.codigo}). La IA lo lee y avisa si ya estaba cargado.`);
+      },
+    }) }, el('span', { 'aria-hidden': 'true' }, '📄'), el('span', {}, el('b', {}, 'Escanear documento'), el('small', {}, 'Albarán, factura, ticket o pedido de un proveedor'))) : null;
     const form = el('form', { class: 'md-form cap-form' },
+      btnEscanear,
       texto,
       el('div', { class: 'cap-botones' }, btnAudio, btnVideo, btnFoto, btnGal),
       grab, minis, inFoto, inGaleria,

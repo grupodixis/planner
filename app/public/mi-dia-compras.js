@@ -140,7 +140,6 @@
     if (c.nota_decision) hijos.push(el('div', { class: c.estado === 'rechazada' ? 'cl-motivo no' : 'cl-motivo' }, `${c.decidido_por_nombre || 'Operaciones'}: «${c.nota_decision}»`));
     if (c.estado === 'autorizada') {
       hijos.push(el('div', { class: 'cl-decir' }, 'Da este código en la tienda (a cuenta de la empresa):', el('div', { class: 'cl-codigo' }, c.codigo_aut || c.codigo)));
-      const f = fotos('📷 Foto del ticket o albarán');
       const imp = el('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: '€', 'aria-label': 'Importe del ticket' });
       const alb = el('input', { type: 'text', maxlength: 60, placeholder: 'nº', 'aria-label': 'Número de albarán' });
       const aviso = el('small', { class: 'cl-desvio', hidden: true });
@@ -150,14 +149,20 @@
         aviso.hidden = !(d > 0.15);
         aviso.textContent = `+${Math.round(d * 100)} % sobre lo autorizado: se avisará a Operaciones`;
       };
-      hijos.push(f.nodo,
-        el('div', { class: 'cl-dos' }, el('label', { class: 'md-campo' }, el('span', {}, 'Importe del ticket'), imp), el('label', { class: 'md-campo' }, el('span', {}, 'Nº albarán'), alb)),
+      // el albarán o ticket con el escáner: va a Compras › Facturas y gastos ya enlazado con esta compra (y se avisa si ya estaba cargado)
+      const escanear = () => window.s360Escaner.abrir({
+        titulo: `🧾 Albarán o ticket · ${c.codigo}`, tipos: null, pedirNota: false, boton: 'Ya lo he comprado',
+        ayuda: 'Foto del albarán o ticket entero (una por página). La IA lee lo que pone; si compraste algo que no estaba autorizado, Operaciones o Compras lo tendrán que aprobar.',
+        alEnviar: async ({ ids }) => {
+          await api('POST', `/api/compras-locales/${c.id}/ticket`, { importe_real: imp.value || null, num_albaran: alb.value || null, archivos: ids });
+          toast('Guardado, gracias'); await cargar();
+        },
+      });
+      hijos.push(
+        el('div', { class: 'cl-dos' }, el('label', { class: 'md-campo' }, el('span', {}, 'Importe (opcional)'), imp), el('label', { class: 'md-campo' }, el('span', {}, 'Nº albarán (opcional)'), alb)),
         aviso,
-        el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
-          ev.currentTarget.disabled = true;
-          try { await api('POST', `/api/compras-locales/${c.id}/ticket`, { importe_real: imp.value, num_albaran: alb.value, archivos: f.ids }); toast('Guardado, gracias'); await cargar(); }
-          catch (e) { toast(e.message, true); ev.target.disabled = false; }
-        } }, 'Ya lo he comprado'));
+        el('button', { type: 'button', class: 'primario md-grande', onclick: escanear }, '📄 Escanear el albarán o ticket'),
+        el('small', { class: 'ayuda' }, 'Sin el albarán no se da por comprada. Si no lo pones, el importe lo lee la IA.'));
     }
     if (c.estado === 'comprada' || c.estado === 'cuadrada') hijos.push(el('small', {}, `Ticket: ${eur(c.importe_real)}${c.num_albaran ? ` · albarán ${c.num_albaran}` : ''}${c.codigo_aut ? ` · código ${c.codigo_aut}` : ''}`));
     if (['pendiente', 'autorizada'].includes(c.estado)) {

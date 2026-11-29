@@ -9,7 +9,7 @@
 //    pedir compra local, ticket) va a una BANDEJA DE SALIDA (IndexedDB) y se envía solo, en orden, en cuanto hay red.
 //    Mientras tanto, lo pendiente se ve ya aplicado en Mi día y en Mis compras. Las fotos sin enviar llevan un id
 //    provisional negativo que se cambia por el de verdad al enviarlas.
-const VERSION = 'v74';
+const VERSION = 'v75';
 const SHELL = `planealo-shell-${VERSION}`;
 const DATOS = 'planealo-datos-v1';
 const OFFLINE = '/offline.html';
@@ -29,6 +29,7 @@ const COLA = [
   ['POST', /^\/api\/archivos$/],
   ['POST', /^\/api\/capturas$/],
   ['POST', /^\/api\/compras-locales\/nueva$/],
+  ['POST', /^\/api\/costes-docs\/escaneo$/],
   ['POST', /^\/api\/compras-locales\/\d+\/(ticket|anular|decidir)$/],
   // supervisar: recibir en el almacén del transportista o en el taller (sin cobertura)
   ['POST', /^\/api\/envios\/\d+\/recibir$/],

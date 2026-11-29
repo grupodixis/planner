@@ -1869,6 +1869,21 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS documento_coste_imput_proy ON documento_coste_imputaciones (proyecto_id)`,
   `CREATE INDEX IF NOT EXISTS documento_coste_imput_linea ON documento_coste_imputaciones (linea_id)`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cuenta_contable TEXT`,
+  // Escáner, compras locales y artículo único (fase 1a+)
+  `ALTER TABLE documentos_coste DROP CONSTRAINT IF EXISTS documentos_coste_tipo_check`,
+  `ALTER TABLE documentos_coste ADD CONSTRAINT documentos_coste_tipo_check CHECK (tipo IN ('factura', 'albaran', 'abono', 'ticket', 'pedido', 'otro'))`,
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS huella TEXT, ADD COLUMN IF NOT EXISTS compra_local_id INT REFERENCES compras_locales(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS paginas INT, ADD COLUMN IF NOT EXISTS aviso_repetido TEXT`,
+  `CREATE INDEX IF NOT EXISTS documentos_coste_huella ON documentos_coste (huella)`,
+  `CREATE INDEX IF NOT EXISTS documentos_coste_cl ON documentos_coste (compra_local_id)`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS albaran_doc_id INT REFERENCES documentos_coste(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS catalogo_por TEXT,
+     ADD COLUMN IF NOT EXISTS no_articulo BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN IF NOT EXISTS no_autorizado BOOLEAN NOT NULL DEFAULT FALSE`,
+  `CREATE INDEX IF NOT EXISTS documento_coste_lineas_alb ON documento_coste_lineas (albaran_doc_id)`,
+  // artículos repetidos del catálogo: el que se fusiona apunta al que se queda; las parejas que NO son el mismo, para no volver a proponerlas
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS fusionado_en INT REFERENCES catalogo(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS fusionado_por INT, ADD COLUMN IF NOT EXISTS fusionado_fecha TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS catalogo_distintos (a INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE, b INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE,
+     por INT, creado TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (a, b))`,
 ];
 
 async function migrar() {

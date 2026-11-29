@@ -53,7 +53,7 @@ async function sembrar() {
   await query(
     `UPDATE catalogo c SET activo = (x.k IS NOT NULL)
        FROM catalogo c2 LEFT JOIN unnest($1::text[]) AS x(k) ON x.k = c2.tipo || '|' || lower(c2.nombre)
-      WHERE c.id = c2.id AND c.origen = 'base'`,
+      WHERE c.id = c2.id AND c.origen = 'base' AND c.fusionado_en IS NULL`,
     [items.map((i) => `${i.tipo}|${i.nombre.toLowerCase()}`)]);
   await query(`INSERT INTO ajustes (clave, valor) VALUES ('catalogo_base', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
     [JSON.stringify({ huella, n: items.length, en: new Date().toISOString() })]);
@@ -102,6 +102,9 @@ function montar(app, asyncH) {
     if (!TIPOS.includes(b.tipo)) throw fallo(400, 'Tipo no válido');
     const nombre = texto(b.nombre, 200);
     if (!nombre) throw fallo(400, 'Falta el nombre');
+    // artículo único: si ya existe (mismo nombre o mismo artículo escrito de otra forma), ese
+    const ya = await require('./articulos').existente(b.tipo, nombre);
+    if (ya) { const { rows: [x] } = await query('SELECT id, tipo, familia, nombre, unidad, detalle FROM catalogo WHERE id = $1', [ya]); await query('UPDATE catalogo SET activo = TRUE WHERE id = $1', [ya]); cache = null; return res.status(200).json({ ...x, ya_existia: true }); }
     const { rows } = await query(
       `INSERT INTO catalogo (tipo, familia, nombre, unidad, origen, creado_por) VALUES ($1, $2, $3, $4, 'usuario', $5)
        ON CONFLICT (tipo, lower(nombre)) DO UPDATE SET activo = TRUE RETURNING id, tipo, familia, nombre, unidad, detalle`,
@@ -118,6 +121,9 @@ const FAMILIAS = [[/^tubo.*inox|inox.*tubo/i, 'Tubos inox'], [/^tubo/i, 'Tubos a
   [/^(tornillo|tuerca|arandela|varilla roscada|remache)/i, 'Tornillería'], [/(anclaje|taco|resina)/i, 'Anclajes'], [/(pintura|imprimaci|esmalte)/i, 'Pinturas y tratamientos'], [/vidrio/i, 'Vidrio']];
 async function crearMaterial({ nombre, unidad = null, usuarioId = null, origen = 'usuario' }) {
   const n = texto(nombre, 200); if (!n) throw fallo(400, 'Falta el nombre del material');
+  // artículo único: nunca dos iguales
+  const ya = await require('./articulos').existente('material', n);
+  if (ya) { const { rows: [x] } = await query('SELECT id, tipo, familia, nombre, unidad, detalle FROM catalogo WHERE id = $1', [ya]); return { ...x, ya_existia: true }; }
   const familia = (FAMILIAS.find(([re]) => re.test(n)) || [0, 'Añadidos'])[1];
   const U = require('./unidades');
   const g = U.geometria(n, unidad || 'ud', '');
@@ -153,4 +159,6 @@ async function buscarCatalogo(q, tipo = 'material', limite = 10) {
   return buscar(c.lista, tipo, String(q || '').slice(0, 100), limite).map(publico);
 }
 
-module.exports = { montar, sembrar, usado, buscarCatalogo, crearMaterial };
+function olvidarCache() { cache = null; }
+
+module.exports = { montar, sembrar, usado, buscarCatalogo, crearMaterial, olvidarCache };

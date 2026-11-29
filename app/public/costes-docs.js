@@ -21,17 +21,17 @@
   const eur = (x) => (x == null || x === '' ? '—' : nfE.format(Number(x)));
   const fch = (f) => (f ? new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—');
   const ESTADO = { leyendo: ['⏳ Leyendo…', ''], por_revisar: ['Por revisar', 'aviso'], diferencias: ['⚠ Diferencias', 'mal'], aprobado: ['✔ Aprobado', 'ok'], exportado: ['✔ En Contasol', 'ok'], descartado: ['Descartado', ''], duplicado: ['Repetido', 'mal'], error: ['Error al leer', 'mal'] };
-  const TIPOS_TXT = { factura: 'Factura', albaran: 'Albarán', abono: 'Abono', ticket: 'Ticket', otro: 'Otro' };
+  const TIPOS_TXT = { factura: 'Factura', albaran: 'Albarán', abono: 'Abono', ticket: 'Ticket', pedido: 'Pedido del proveedor', otro: 'Otro' };
   const ORIGEN = { correo: '✉', subido: '⬆', recepcion: '📦', movil: '📱', compra_local: '🛒' };
   const VISTAS = [['pendientes', 'Pendientes'], ['diferencias', '⚠ Diferencias'], ['sin_imputar', 'Sin imputar'], ['duplicados', 'Repetidos'], ['aprobados', 'Aprobados'], ['descartados', 'Descartados'], ['todos', 'Todos']];
-  const CUADRE = { ok: ['✔', 'ok'], mejor: ['mejor precio', 'ok'], mas: ['más caro', 'mal'], sin_pedido: ['no estaba en el pedido', 'mal'] };
+  const CUADRE = { ok: ['✔', 'ok'], mejor: ['mejor precio', 'ok'], mas: ['más caro', 'mal'], sin_pedido: ['no estaba en el pedido', 'mal'], no_autorizado: ['no estaba autorizado', 'mal'] };
 
   const est = { vista: 'pendientes', q: '', doc: Number(new URLSearchParams(location.search).get('doc')) || null, proveedores: null };
   const url = () => { const u = new URLSearchParams(location.search); u.set('vista', 'costes'); if (est.doc) u.set('doc', est.doc); else u.delete('doc'); history.replaceState(null, '', `${location.pathname}?${u}`); };
 
   async function pintar(caja) {
     const d = await api('GET', `/api/costes-docs?vista=${est.vista}${est.q ? `&q=${encodeURIComponent(est.q)}` : ''}`);
-    const n = d.contadores; const ed = d.puede_editar;
+    const n = d.contadores; const ed = d.puede_editar; est.puedeAut = d.puede_autorizar;
     if (!est.doc && d.documentos.length) est.doc = d.documentos[0].id;
     const subir = el('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: async (ev) => {
       const fs = [...ev.target.files]; if (!fs.length) return;
@@ -106,6 +106,8 @@
       el('b', {}, '🤖 Leído por la IA'), el('span', { class: 'ayuda' }, ` ${d.ia_modelo ? `· ${d.ia_modelo}` : ''}${d.confianza != null ? ` · confianza ${Math.round(d.confianza * 100)} %` : ''}${d.proveedor_por ? ` · proveedor por ${{ cif: 'CIF', correo: 'el remitente', nombre: 'el nombre', mano: 'elección a mano' }[d.proveedor_por] || d.proveedor_por}` : ''}`),
       d.ia_resumen ? el('p', {}, d.ia_resumen) : null,
       avisos.length ? el('ul', { class: 'dc-avisos' }, avisos.map((a) => el('li', {}, '⚠ ', a))) : null,
+      d.compra_local_id ? el('p', { class: 'dc-cl' }, `🛒 Compra local ${d.cl_codigo}${d.cl_aut ? ` (código ${d.cl_aut})` : ''}: autorizado «${d.cl_que}»${d.cl_aprox != null ? ` ≈ ${eur(d.cl_aprox)}` : ''}${d.cl_tarea ? ` · para ${d.cl_tarea}` : ''}${d.creado_por_nombre ? ` · lo escaneó ${d.creado_por_nombre}` : ''}`) : null,
+      !d.compra_local_id && d.origen === 'movil' && d.creado_por_nombre ? el('p', { class: 'ayuda' }, `📱 Escaneado por ${d.creado_por_nombre}${d.paginas ? ` · ${d.paginas} pág.` : ''}${d.nota ? ` · «${d.nota}»` : ''}`) : null,
       d.estado === 'duplicado' ? el('p', { class: 'aviso-coste' }, `Parece repetido de ${d.duplicado_codigo || 'otro documento'} (mismo proveedor y nº). Descártalo, o cambia el nº si no lo es.`) : null,
       el('div', { class: 'dc-campos' },
         el('label', {}, 'Tipo', el('select', { disabled: !ed, onchange: (ev) => guardarCab('tipo', ev.target.value) }, Object.entries(d.tipos).map(([k, t]) => el('option', { value: k, selected: k === d.tipo }, t)))),
@@ -128,13 +130,18 @@
             : el('span', { class: 'neg' }, ['factura', 'abono', 'ticket'].includes(d.tipo) && Number(l.importe) ? '⚠ sin imputar' : '—');
       const tipoC = l.imputaciones[0]?.tipo_coste;
       return el('tr', { class: ['mas', 'sin_pedido'].includes(l.cuadre) ? 'dc-dif' : '' },
-        el('td', {}, l.concepto, l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null),
+        el('td', {}, l.concepto, l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null,
+          l.no_articulo || l.envio_id || l.albaran_doc_id ? null
+            : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista' }[l.catalogo_por] || '' },
+              `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null)
+              : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
         el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : '', l.precio != null ? el('div', { class: 'sub' }, `${eur(l.precio)}/${l.unidad || 'ud'}`) : null),
         el('td', {}, l.p_codigo ? el('span', {}, el('a', { href: `/compras.html?pedido=${l.p_pedido}`, title: l.p_desc }, l.p_codigo), el('div', { class: 'sub' }, `${eur(l.importe_pedido)}${l.p_precio != null ? ` · ${eur(l.p_precio)}/${l.p_ud || 'ud'}` : ''}`))
           : l.envio_id ? el('span', {}, l.env_codigo, el('div', { class: 'sub' }, `acordado ${eur(l.importe_pedido)}`))
-            : ed && d.proveedor_id ? botonPedido(d, l, otra, recargar) : el('span', { class: 'sub' }, '—'),
+            : l.albaran_doc_id || d.compra_local_id ? null : ed && d.proveedor_id ? botonPedido(d, l, otra, recargar) : el('span', { class: 'sub' }, '—'),
           ed && (l.p_codigo) ? el('button', { type: 'button', class: 'ghost mini', title: 'No es de este pedido', onclick: async () => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { pedido_linea_id: null, imputacion: null })) recargar(); } }, '✕') : null,
-          l.recibido || l.alb_numero ? el('div', { class: `sub${String(l.recibido || '').startsWith('⚠') ? ' mal' : ''}` }, l.recibido || `alb. ${l.alb_numero}`) : null),
+          l.albaran_doc_id ? el('a', { href: `/compras.html?vista=costes&doc=${l.albaran_doc_id}`, onclick: (ev) => { ev.preventDefault(); est.doc = l.albaran_doc_id; url(); recargar(); } }, l.alb_codigo || 'albarán') : null,
+          l.recibido || (l.alb_numero && !l.albaran_doc_id) ? el('div', { class: `sub${String(l.recibido || '').startsWith('⚠') ? ' mal' : ''}` }, l.recibido || `alb. ${l.alb_numero}`) : null),
         el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe)),
         el('td', { class: `num ${cc}` }, l.diferencia != null && Math.abs(l.diferencia) >= 0.01 ? `${l.diferencia > 0 ? '+' : ''}${eur(l.diferencia)}` : '', ct ? el('div', { class: `sub ${cc}` }, ct) : null),
         el('td', { class: 'dc-imput' }, imput, ed && !l.envio_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, l, otra, recargar) }, l.imputaciones.length || l.general ? '✎' : 'Imputar…') : null,
@@ -143,7 +150,7 @@
             Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t)))) : null));
     });
     const suma = d.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0);
-    const cuadreTxt = d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto al pedido${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
+    const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto al pedido${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
     const tabla = el('table', { class: 'tabla-inf dc-tabla' },
       el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', { class: 'num' }, 'Cantidad'), el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Importe'), el('th', { class: 'num' }, 'Diferencia'), el('th', {}, 'Imputado a · tipo de coste'))),
       el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Sin líneas.'))),
@@ -153,7 +160,7 @@
 
     // decisión
     const nota = el('textarea', { rows: 2, placeholder: d.dif_necesita ? 'Por qué se acepta la diferencia (obligatorio)…' : 'Nota (opcional)…' });
-    const acciones = ed0 ? el('div', { class: 'dc-decision' },
+    const acciones = ed0 || (est.puedeAut && d.compra_local_id) ? el('div', { class: 'dc-decision' },
       abierto ? [
         el('h3', {}, d.dif_necesita ? 'Decisión de Compras' : 'Revisar y aprobar'),
         el('p', { class: d.dif_necesita ? 'aviso-coste' : 'ayuda' }, cuadreTxt),
@@ -228,6 +235,42 @@
     });
     dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg); dlg.showModal(); buscar.focus(); cargar();
+  }
+
+  // a qué artículo de la lista de materiales corresponde la línea: uno que ya existe (nunca se duplica), crearlo o «no es un artículo»
+  function elegirArticulo(l, otra, recargar) {
+    const lista = el('ul', { class: 'dc-dest', role: 'listbox' });
+    const buscar = el('input', { type: 'text', role: 'combobox', autocomplete: 'off', value: l.concepto.replace(/\b(ud|uds|und)\b\.?/gi, '').slice(0, 60) });
+    const dlg = el('dialog', { class: 'dlg dc-dlg' },
+      el('h3', {}, `¿Qué artículo es «${l.concepto}»?`),
+      el('p', { class: 'ayuda' }, 'Elige el de la lista de materiales de Planéalo. Se recuerda cómo lo llama este proveedor para la próxima vez.'),
+      el('div', { class: 'dc-combo' }, buscar, lista),
+      el('div', { class: 'acciones' },
+        el('button', { type: 'button', class: 'ghost', onclick: async () => {
+          const n = prompt('Nombre del artículo nuevo (como debe salir en la lista de materiales):', buscar.value); if (!n) return;
+          const r = await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { crear_articulo: n, unidad: l.unidad });
+          if (r) { const ya = r.lineas.find((x) => x.id === l.id); toast(ya?.catalogo_por === 'mano' ? `Ya existía: se usa «${ya.articulo}»` : 'Añadido a la lista de materiales'); dlg.close(); recargar(); }
+        } }, '＋ Crear artículo nuevo'),
+        el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { no_articulo: true })) { dlg.close(); recargar(); } } }, 'No es un artículo (servicio, gastos…)'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    let xs = []; let sel = 0; let t;
+    const marcar = () => [...lista.children].forEach((li, i) => { li.classList.toggle('sel', i === sel); if (i === sel) li.scrollIntoView({ block: 'nearest' }); });
+    const ir = async (x) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { catalogo_id: x.id })) { dlg.close(); recargar(); } };
+    const cargar = async () => {
+      try { xs = await api('GET', `/api/costes-docs/articulos?q=${encodeURIComponent(buscar.value)}`); } catch (e) { toast(e.message, true); xs = []; }
+      sel = 0;
+      lista.replaceChildren(...(xs.length ? xs.map((x, i) => el('li', { role: 'option', onmousedown: (ev) => { ev.preventDefault(); ir(x); }, onmousemove: () => { if (sel !== i) { sel = i; marcar(); } } },
+        el('small', {}, x.familia || ''), el('span', {}, x.nombre, x.unidad ? el('span', { class: 'sub' }, ` · ${x.unidad}`) : null))) : [el('li', { class: 'ayuda' }, 'No está en la lista: créalo (si ya hay uno igual escrito de otra forma, se usa ese).')]));
+      marcar();
+    };
+    buscar.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 200); });
+    buscar.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); sel = Math.min(sel + 1, xs.length - 1); marcar(); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(sel - 1, 0); marcar(); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (xs[sel]) ir(xs[sel]); }
+    });
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); buscar.focus(); buscar.select(); cargar();
   }
 
   let cajaActual = null;

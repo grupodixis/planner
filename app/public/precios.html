@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
   <title>Planéalo · Lista de precios</title>
-  <link rel="stylesheet" href="styles.css?v=202611291009">
+  <link rel="stylesheet" href="styles.css?v=202611291055">
 </head>
 <body class="pr-pant">
   <header class="top">
@@ -28,6 +28,7 @@
       <span class="ayuda" id="pr-n"></span>
       <button type="button" class="ghost" id="pr-csv">⬇ Excel (CSV)</button>
       <button type="button" class="ghost" id="pr-estimar" title="Vuelve a calcular los precios estimados con las reglas actuales. Nunca toca los precios reales.">🧮 Recalcular estimados</button>
+      <span id="pr-repetidos"></span>
     </div>
     <p class="ayuda">Cada precio confirmado (ofertas por formulario, correo o PDF ya revisadas, y pedidos enviados), siempre <b>sin IVA</b>. El precio del sistema es el <b>último</b>; en naranja si tiene más de 3 meses. Es el que usará Presupuestos. Los materiales sin precio real llevan un precio <b>≈ estimado</b> (por €/kg y peso, o por tipo de artículo) hasta que llegue uno de verdad.</p>
     <div class="pr-cuerpo">
@@ -36,10 +37,11 @@
     </div>
   </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202611291009"></script>
-  <script src="comun.js?v=202611291009"></script>
-  <script src="ayuda-textos.js?v=202611291009"></script>
-  <script src="ayuda.js?v=202611291009"></script>
-  <script src="precios-pantalla.js?v=202611291009"></script>
+  <script src="pwa.js?v=202611291055"></script>
+  <script src="comun.js?v=202611291055"></script>
+  <script src="ayuda-textos.js?v=202611291055"></script>
+  <script src="ayuda.js?v=202611291055"></script>
+  <script src="repetidos.js?v=202611291055"></script>
+  <script src="precios-pantalla.js?v=202611291055"></script>
 </body>
 </html>

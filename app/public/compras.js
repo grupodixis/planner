@@ -1067,7 +1067,7 @@
     $('#tab-precios').hidden = $('#tab-pedidos').hidden;
     $('#tab-transportes').hidden = !(tiene('compras') || tiene('logistica') || tiene('aprobar_compras') || tiene('planificar'));
     $('#tab-locales').hidden = !(tiene('compras') || tiene('autorizar_compras_locales') || tiene('costes'));
-    $('#tab-costes').hidden = !(tiene('compras') || tiene('costes') || tiene('aprobar_compras'));
+    $('#tab-costes').hidden = !(tiene('compras') || tiene('costes') || tiene('aprobar_compras') || tiene('autorizar_compras_locales'));
     if ($('#tab-pedidos').hidden && estado.vista === 'pedidos') estado.vista = 'proveedores';
     for (const b of document.querySelectorAll('.llv-tab')) b.addEventListener('click', () => { estado.vista = b.dataset.vista; guardarURL(); pintar(); });
     try { estado.ajustes = await api('GET', '/api/compras/ajustes'); } catch { /* sin permiso: no hace falta */ }

@@ -167,12 +167,19 @@ function montar(app, asyncH) {
     if (cl0.usuario_id !== req.usuario.id && !puedeCompras(req.usuario)) throw fallo(403, 'No es tuya');
     if (!['autorizada', 'comprada'].includes(cl0.estado)) throw fallo(400, cl0.estado === 'pendiente' ? 'Aún no está autorizada' : 'Esta compra ya no se puede cambiar');
     const imp = num(b.importe_real);
-    if (imp == null || !(imp >= 0 && imp < 100000)) throw fallo(400, 'Pon el importe del ticket');
+    if (imp != null && !(imp >= 0 && imp < 100000)) throw fallo(400, 'El importe no es válido');
+    // el albarán o ticket escaneado va a Facturas y gastos, enlazado con esta compra (proyecto y tarea ya se saben).
+    // Si ya está cargado (la misma foto, o el mismo nº de esa tienda), no se duplica.
+    const ids = (Array.isArray(b.archivos) ? b.archivos : []).map(Number).filter((x) => x > 0);
+    if (ids.length) {
+      try { await require('./costes-docs').desdeArchivos({ ids, usuario: req.usuario, tipo_doc: 'albaran', compra_local_id: id, origen: 'compra_local', nota: texto(b.nota, 300) }); }
+      catch (e) { if (e.documento) throw fallo(409, e.message); throw e; }
+    }
     await tx(async (c) => {
       await adjuntar(c, b.archivos, id, 'compra_local_ticket', req.usuario.id);
       const { rows: f } = await c.query(`SELECT 1 FROM archivos WHERE ref_tipo = 'compra_local_ticket' AND ref_id = $1 LIMIT 1`, [id]);
       if (!f.length) throw fallo(400, 'Falta la foto del ticket o albarán');
-      await c.query(`UPDATE compras_locales SET estado = 'comprada', importe_real = $2, num_albaran = $3, comprado_en = COALESCE(comprado_en, now()) WHERE id = $1`,
+      await c.query(`UPDATE compras_locales SET estado = 'comprada', importe_real = COALESCE($2, importe_real), num_albaran = COALESCE($3, num_albaran), comprado_en = COALESCE(comprado_en, now()) WHERE id = $1`,
         [id, imp, texto(b.num_albaran, 60)]);
     });
     const cl = await una(id);
@@ -259,7 +266,10 @@ async function costePorTarea(tareaIds) {
   if (!tareaIds.length) return new Map();
   const { rows } = await query(
     `SELECT tarea_id, sum(importe_real)::float AS importe FROM compras_locales
-      WHERE tarea_id = ANY($1) AND estado IN ('comprada','cuadrada') AND importe_real IS NOT NULL GROUP BY tarea_id`, [tareaIds]);
+      WHERE tarea_id = ANY($1) AND estado IN ('comprada','cuadrada') AND importe_real IS NOT NULL
+        -- si su albarán ya está aprobado en Facturas y gastos, el coste va por ahí (sin IVA y por líneas)
+        AND NOT EXISTS (SELECT 1 FROM documentos_coste d WHERE d.compra_local_id = compras_locales.id AND d.estado IN ('aprobado', 'exportado'))
+      GROUP BY tarea_id`, [tareaIds]);
   return new Map(rows.map((r) => [r.tarea_id, r.importe]));
 }
 

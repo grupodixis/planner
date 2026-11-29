@@ -18,7 +18,7 @@ const auth = require('./auth');
 const notif = require('./notificaciones');
 
 const DIR = process.env.ARCHIVOS_DIR || path.join(__dirname, '..', 'datos-archivos');
-const TIPOS = { factura: 'Factura', albaran: 'Albarán', abono: 'Abono', ticket: 'Ticket', otro: 'Otro' };
+const TIPOS = { factura: 'Factura', albaran: 'Albarán', abono: 'Abono', ticket: 'Ticket', pedido: 'Pedido del proveedor', otro: 'Otro' };
 const TIPOS_COSTE = { material: 'Material', maquinaria: 'Maquinaria y alquileres', subcontratas: 'Subcontratas, talleres y transporte', otros: 'Gastos de obra y otros' };
 const ESTADOS = ['leyendo', 'por_revisar', 'diferencias', 'aprobado', 'exportado', 'descartado', 'duplicado', 'error'];
 const CON_COSTE = ['factura', 'abono', 'ticket'];        // los que fijan el coste real
@@ -59,17 +59,65 @@ async function guardarArchivo(datos, nombre) {
 }
 
 /* ---------- crear ---------- */
-async function crear({ origen = 'subido', correo_id = null, datos = null, nombre = null, tipo = null, usuario_id = null }) {
+// huella del archivo (o de las páginas escaneadas): la misma foto o el mismo PDF subidos dos veces
+const huellaDe = (...bufs) => { const h = crypto.createHash('sha256'); bufs.forEach((b) => h.update(b)); return h.digest('hex'); };
+async function yaCargado(huella) {
+  if (!huella) return null;
+  const { rows: [d] } = await query(`SELECT d.id, d.codigo, d.tipo, d.numero, d.creado, u.nombre AS por FROM documentos_coste d LEFT JOIN usuarios u ON u.id = d.creado_por
+    WHERE d.huella = $1 AND d.estado NOT IN ('descartado') ORDER BY d.id LIMIT 1`, [huella]);
+  return d || null;
+}
+const textoYa = (d) => `Este documento ya está cargado: ${d.codigo}${d.numero ? ` (${TIPOS[d.tipo] || d.tipo} ${d.numero})` : ''}${d.por ? `, lo subió ${d.por}` : ''} el ${new Date(d.creado).toLocaleDateString('es-ES')}.`;
+
+async function crear({ origen = 'subido', correo_id = null, datos = null, nombre = null, tipo = null, usuario_id = null, huella = null, tipo_doc = null, compra_local_id = null, paginas = null, nota = null }) {
+  huella = huella || (datos ? huellaDe(datos) : null);
+  const ya = await yaCargado(huella);
+  if (ya) throw Object.assign(fallo(409, textoYa(ya)), { documento: ya });
   const ruta = datos ? await guardarArchivo(datos, nombre) : null;
   const id = await tx(async (c) => {
     await c.query(`SELECT pg_advisory_xact_lock(hashtext('documentos_coste'))`);
     const codigo = await siguienteCodigo(c);
     const { rows: [d] } = await c.query(
-      `INSERT INTO documentos_coste (codigo, origen, correo_id, archivo_nombre, archivo_tipo, archivo_ruta, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [codigo, origen, correo_id, texto(nombre, 200), datos ? tipoDe(tipo, nombre) : null, ruta, usuario_id]);
+      `INSERT INTO documentos_coste (codigo, origen, correo_id, archivo_nombre, archivo_tipo, archivo_ruta, creado_por, huella, tipo, tipo_fijo, compra_local_id, paginas, nota)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+      [codigo, origen, correo_id, texto(nombre, 200), datos ? tipoDe(tipo, nombre) : null, ruta, usuario_id, huella,
+        TIPOS[tipo_doc] ? tipo_doc : 'otro', !!TIPOS[tipo_doc], compra_local_id, paginas, texto(nota, 1000)]);
     return d.id;
   });
   encolar(id);
+  return id;
+}
+
+// Escáner (Capturar, compras locales): las páginas (fotos ya recortadas en el móvil, o un PDF) → un PDF → documento
+async function desdeArchivos({ ids, usuario, tipo_doc = null, nota = null, compra_local_id = null, origen = 'movil' }) {
+  const lista = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((x) => x > 0))].slice(0, 20);
+  if (!lista.length) throw fallo(400, 'Haz al menos una foto del documento');
+  const { rows: arch } = await query(`SELECT id, tipo, nombre, datos, ruta, creado_por FROM archivos WHERE id = ANY($1) ORDER BY array_position($1, id)`, [lista]);
+  if (arch.length !== lista.length) throw fallo(400, 'Falta alguna página: vuelve a intentarlo');
+  if (arch.some((a) => a.creado_por !== usuario.id && !auth.tiene(usuario, 'compras'))) throw fallo(403, 'Esas fotos no son tuyas');
+  const bufs = arch.map((a) => a.datos || (a.ruta ? fs.readFileSync(path.join(DIR, a.ruta)) : null)).filter(Boolean);
+  const huella = huellaDe(...bufs);
+  const ya = await yaCargado(huella);
+  if (ya) throw Object.assign(fallo(409, textoYa(ya)), { documento: ya });
+  let pdf; let nombre;
+  if (arch.length === 1 && arch[0].tipo === 'application/pdf') { pdf = bufs[0]; nombre = arch[0].nombre || 'documento.pdf'; }
+  else {
+    const PDFDocument = require('pdfkit');
+    pdf = await new Promise((ok, ko) => {
+      const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info: { Title: 'Documento escaneado', Producer: 'Planéalo' } });
+      const trozos = []; doc.on('data', (b) => trozos.push(b)); doc.on('end', () => ok(Buffer.concat(trozos))); doc.on('error', ko);
+      for (const [i, a] of arch.entries()) {
+        if (!/^image\/(jpeg|png)$/.test(a.tipo)) continue;
+        const img = doc.openImage(bufs[i]);
+        const w = 595.28; const h = Math.min(1400, w * img.height / img.width);
+        doc.addPage({ size: [w, h], margin: 0 }); doc.image(img, 0, 0, { width: w, height: h });
+      }
+      doc.end();
+    });
+    nombre = `escaneo-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.pdf`;
+  }
+  const id = await crear({ origen, datos: pdf, nombre, tipo: 'application/pdf', usuario_id: usuario.id, huella, tipo_doc, compra_local_id, paginas: arch.length, nota });
+  if (!compra_local_id) await require('./archivos').enlazar({ query }, lista, 'documento_coste', id, usuario.id).catch(() => {});   // los de una compra local ya van con ella
   return id;
 }
 
@@ -109,6 +157,7 @@ async function reanudar() {
 /* ---------- candidatos para emparejar ---------- */
 async function proveedorPrevio(doc) {
   if (doc.proveedor_fijo && doc.proveedor_id) return doc.proveedor_id;
+  if (doc.compra_local_id) { const { rows: [cl] } = await query('SELECT proveedor_id FROM compras_locales WHERE id = $1', [doc.compra_local_id]); if (cl?.proveedor_id) return cl.proveedor_id; }
   if (!doc.correo_id) return null;
   const { rows: [c] } = await query('SELECT proveedor_id, de_email FROM correos WHERE id = $1', [doc.correo_id]);
   if (c?.proveedor_id) return c.proveedor_id;
@@ -155,7 +204,7 @@ El CLIENTE somos nosotros: ${empresa.nombre} (CIF ${empresa.cif}${empresa.razon_
 
 Esquema (todas las claves; null si no aparece; NO inventes nada):
 {
-  "tipo": "factura" | "albaran" | "abono" | "ticket" | "otro",
+  "tipo": "factura" | "albaran" | "abono" | "ticket" | "pedido" | "otro",
   "confianza": 0-1,
   "resumen": "1 frase: quién, qué y cuánto",
   "proveedor": { "nombre": texto, "cif": texto },
@@ -167,12 +216,15 @@ Esquema (todas las claves; null si no aparece; NO inventes nada):
   "albaranes": [ "nº de albarán que agrupa la factura" ],
   "lineas": [ { "concepto": texto, "cantidad": número | null, "unidad": "ud, ml, kg, m2, barra, h, día…" | null, "precio": € unitario SIN IVA | null,
                 "importe": € de la línea SIN IVA, con su descuento aplicado, "albaran": "nº de albarán de esa línea" | null,
-                "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null } ],
+                "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null, "autorizado": bool | null } ],
   "alertas": [ "frases cortas sobre lo dudoso" ]
 }
 
 Reglas:
 - Factura simplificada o tique de caja = "ticket". Rectificativa o abono = "abono", con importes NEGATIVOS.
+- "pedido" = confirmación u orden de pedido que nos manda el proveedor (lo que nos va a servir y a qué precio), sin ser albarán ni factura.
+- Si te paso «compra_local_autorizada» (lo que se autorizó comprar en una tienda), pon en cada línea "autorizado": true si es eso (o parte de eso, o lo necesario para ello: tornillería, consumibles de lo mismo) y false si es otra cosa que no se autorizó. Sin compra local, null.
+- La factura mensual de una tienda suele listar sus albaranes: pon en cada línea su "albaran" y, si solo da el importe por albarán, una línea por albarán.
 - Albarán: si no lleva precios, deja precio e importe a null.
 - Una línea por línea del documento. Si una factura solo enumera albaranes con su importe (sin detalle), una línea por albarán.
 - Te paso «nuestros_pedidos_pendientes»: líneas de pedidos que hicimos a este proveedor. Si una línea del documento es una de ellas (mismo material, aunque lo llame distinto), pon su "pedido_linea_id". Usa SOLO esos id.
@@ -197,6 +249,7 @@ async function leer(id) {
   let correo = null;
   if (doc.correo_id) ({ rows: [correo] } = await query('SELECT de_nombre, de_email, asunto, fecha, texto FROM correos WHERE id = $1', [doc.correo_id]));
   const provId = await proveedorPrevio(doc);
+  const cl = doc.compra_local_id ? (await query(`SELECT cl.*, p.nombre AS tienda_nombre FROM compras_locales cl LEFT JOIN proveedores p ON p.id = cl.proveedor_id WHERE cl.id = $1`, [doc.compra_local_id])).rows[0] : null;
   const cand = await lineasCandidatas(provId, id);
   const envs = await enviosCandidatos(provId);
   const empresa = (await require('./compras').ajustes()).empresa;
@@ -207,6 +260,9 @@ async function leer(id) {
     proveedor_probable: provId ? (await query('SELECT nombre, cif FROM proveedores WHERE id = $1', [provId])).rows[0] : undefined,
     nuestros_pedidos_pendientes: cand.length ? cand.map((l) => ({ pedido_linea_id: l.id, pedido: l.pedido, su_numero: l.su_numero || undefined, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad, precio: l.precio })) : undefined,
     nuestros_envios: envs.length ? envs.map((e) => ({ codigo: e.codigo, recogida: e.recogida, su_referencia: e.ref_transportista, coste_acordado: e.coste })) : undefined,
+    compra_local_autorizada: cl ? { que_se_autorizo: cl.que, importe_aproximado: cl.importe_aprox, tienda: cl.tienda_nombre, codigo_autorizacion: cl.codigo_aut, nota_de_quien_autorizo: cl.nota_decision || undefined } : undefined,
+    tipo_indicado_por_quien_lo_sube: doc.tipo_fijo ? TIPOS[doc.tipo] : undefined,
+    nota_de_quien_lo_sube: doc.nota || undefined,
   });
   let datos; let error = null; let modelo = cfg.modelo;
   try {
@@ -301,8 +357,23 @@ async function procesar(id, { provPrevio = null } = {}) {
     let importe = num(l.importe); const cantidad = num(l.cantidad); const precio = num(l.precio);
     if (importe == null && cantidad != null && precio != null) importe = r2(cantidad * precio);
     return { orden: i, concepto: texto(l.concepto, 300) || '—', cantidad, unidad: texto(l.unidad, 20), precio, importe: sgn(importe), albaran: texto(l.albaran, 40),
-      es_portes: !!l.es_portes || PORTES.test(String(l.concepto || '')), ia_pedido: num(l.pedido_linea_id), ia_envio: texto(l.envio, 30) };
+      es_portes: !!l.es_portes || PORTES.test(String(l.concepto || '')), ia_pedido: num(l.pedido_linea_id), ia_envio: texto(l.envio, 30),
+      no_autorizado: !!doc.compra_local_id && l.autorizado === false };
   });
+  // compra local: lo autorizado (tienda, para qué tarea)
+  const cl = doc.compra_local_id ? (await query(
+    `SELECT cl.*, o.id AS orden_id, o.partida_id, o.proyecto_id FROM compras_locales cl LEFT JOIN tareas t ON t.id = cl.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id WHERE cl.id = $1`, [doc.compra_local_id])).rows[0] : null;
+  if (cl?.importe_aprox && total != null && Math.abs(total) > cl.importe_aprox * 1.15) avisos.push(`Total ${total} € frente a ${cl.importe_aprox} € autorizados (+${Math.round((Math.abs(total) / cl.importe_aprox - 1) * 100)} %).`);
+  // factura mensual de una tienda: sus albaranes ya cargados (compras locales u otros), por su nº
+  const albDocs = prov.id && ['factura', 'abono'].includes(tipo) ? (await query(
+    `SELECT d.id, d.numero, d.base::float, d.total::float, d.compra_local_id FROM documentos_coste d
+      WHERE d.proveedor_id = $1 AND d.tipo IN ('albaran', 'ticket') AND d.id <> $2 AND d.estado NOT IN ('descartado', 'duplicado') AND d.numero IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id WHERE f.albaran_doc_id = d.id AND fd.id <> $2 AND fd.estado NOT IN ('descartado', 'duplicado'))`,
+    [prov.id, id])).rows : [];
+  if (albDocs.length && !lineas.length && Array.isArray(d.albaranes)) {
+    for (const n of d.albaranes) { const a = albDocs.find((x) => normNum(x.numero) === normNum(n)); if (a) lineas.push({ orden: lineas.length, concepto: `Albarán ${a.numero}`, importe: a.base ?? a.total, albaran: a.numero, es_portes: false }); }
+  }
+  for (const l of lineas) { const a = l.albaran && albDocs.find((x) => normNum(x.numero) === normNum(l.albaran)); if (a) l.albDoc = a; }
   // emparejar con pedidos: lo que dice la IA (solo candidatos) y, si no, por parecido + cantidad
   for (const l of lineas) {
     if (l.ia_pedido && porId.has(l.ia_pedido) && !usadas.has(l.ia_pedido)) { l.pedido = porId.get(l.ia_pedido); usadas.add(l.ia_pedido); }
@@ -335,23 +406,45 @@ async function procesar(id, { provPrevio = null } = {}) {
       WHERE d.proveedor_id = $1 AND d.tipo = 'albaran' AND d.estado IN ('aprobado', 'exportado', 'por_revisar') AND d.id <> $2
         AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id WHERE f.albaran_linea_id = dl.id AND fd.id <> $2 AND fd.estado <> 'descartado')`,
     [prov.id, id])).rows : [];
-  for (const l of lineas) {
+  for (const l of lineas.filter((x) => !x.albDoc)) {
     const a = albLineas.find((x) => (l.pedido && x.pedido_linea_id === l.pedido.id) || (l.albaran && normNum(x.numero) === normNum(l.albaran) && parecido(x.concepto, l.concepto) >= 0.6));
     if (a) { l.albaran_linea = a.id; albLineas.splice(albLineas.indexOf(a), 1); }
   }
   // imputación propuesta para lo que no viene de un pedido
   const porRef = await destinoPorReferencias(refs);
+  // imputación de los albaranes que agrupa la factura (lo que ya tienen)
+  const impAlb = new Map();
+  for (const a of new Set(lineas.filter((l) => l.albDoc).map((l) => l.albDoc.id))) {
+    const { rows } = await query('SELECT tipo_coste, proyecto_id, partida_id, orden_id, tarea_id, sum(importe)::float AS imp FROM documento_coste_imputaciones WHERE documento_id = $1 GROUP BY 1, 2, 3, 4, 5', [a]);
+    impAlb.set(a, rows);
+  }
+  // artículo de la lista de materiales (nunca uno repetido): el del pedido, cómo lo llama el proveedor, o el que encaja
+  const ART = require('./articulos');
+  for (const l of lineas) {
+    if (l.es_portes || l.envio || l.albDoc) { l.no_articulo = !!(l.es_portes || l.albDoc); continue; }
+    const r = await ART.resolver({ proveedorId: prov.id, concepto: l.concepto, escandalloId: l.pedido?.escandallo_id }).catch(() => null);
+    if (r?.id) { l.catalogo_id = r.id; l.catalogo_por = r.por; }
+  }
 
   await tx(async (c) => {
     await c.query('DELETE FROM documento_coste_lineas WHERE documento_id = $1', [id]);
     const imputadas = [];
     for (const l of lineas) {
       const { rows: [x] } = await c.query(
-        `INSERT INTO documento_coste_lineas (documento_id, orden, concepto, cantidad, unidad, precio, importe, albaran, es_portes, pedido_linea_id, envio_id, albaran_linea_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-        [id, l.orden, l.concepto, l.cantidad, l.unidad, l.precio, l.importe, l.albaran, l.es_portes, l.pedido?.id || null, l.envio?.id || null, l.albaran_linea || null]);
+        `INSERT INTO documento_coste_lineas (documento_id, orden, concepto, cantidad, unidad, precio, importe, albaran, es_portes, pedido_linea_id, envio_id, albaran_linea_id,
+            albaran_doc_id, catalogo_id, catalogo_por, no_articulo, no_autorizado)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+        [id, l.orden, l.concepto, l.cantidad ?? null, l.unidad ?? null, l.precio ?? null, l.importe ?? null, l.albaran ?? null, !!l.es_portes, l.pedido?.id || null, l.envio?.id || null, l.albaran_linea || null,
+          l.albDoc?.id || null, l.catalogo_id || null, l.catalogo_por || null, !!l.no_articulo, !!l.no_autorizado]);
       l.id = x.id;
       if (l.envio) continue;                                    // el coste va por el reparto del envío
+      if (tipo === 'pedido') continue;                          // la confirmación del proveedor no es coste
+      if (l.albDoc) {                                           // lo de su albarán, en proporción
+        const xs = impAlb.get(l.albDoc.id) || []; const tot = xs.reduce((s, y) => s + Math.abs(y.imp), 0);
+        for (const [i, y] of xs.entries()) await insertarImput(c, id, l.id, { ...y, por: 'albaran' }, i === xs.length - 1 ? r2((l.importe || 0) - xs.slice(0, -1).reduce((s, z) => s + r2((l.importe || 0) * Math.abs(z.imp) / (tot || 1)), 0)) : r2((l.importe || 0) * Math.abs(y.imp) / (tot || 1)));
+        continue;
+      }
+      if (cl?.tarea_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id, por: 'compra_local' } }); continue; }
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
       if (dest) { imputadas.push({ l, dest }); continue; }
       const ref = porRef || imputadas.find((x) => x.dest.por === 'pedido')?.dest;     // si no, lo mismo que el resto del documento
@@ -410,8 +503,12 @@ async function recalcular(id, { nuevo = false } = {}) {
        FROM documento_coste_lineas dl LEFT JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN tareas t ON t.id = l.tarea_id LEFT JOIN envios en ON en.id = dl.envio_id
       WHERE dl.documento_id = $1 ORDER BY dl.orden, dl.id`, [id]);
-  const conPedido = ls.some((l) => l.pedido_linea_id || l.envio_id);
+  const conPedido = ls.some((l) => l.pedido_linea_id || l.envio_id || l.albaran_doc_id) || !!doc.compra_local_id;
   const envVisto = new Set();
+  // albaranes que agrupa la factura: la suma de sus líneas frente al albarán (la diferencia, en la última línea de cada uno)
+  const albIds = [...new Set(ls.filter((l) => l.albaran_doc_id).map((l) => l.albaran_doc_id))];
+  const alb = new Map((albIds.length ? (await query('SELECT id, numero, base::float, total::float, estado FROM documentos_coste WHERE id = ANY($1)', [albIds])).rows : []).map((a) => [a.id, a]));
+  const ultimaDe = new Map(); for (const l of ls) if (l.albaran_doc_id) ultimaDe.set(l.albaran_doc_id, l.id);
   let dif = 0; let sinImputar = 0;
   for (const l of ls) {
     let ip = null; let cu = null; let rec = null;
@@ -423,24 +520,33 @@ async function recalcular(id, { nuevo = false } = {}) {
     } else if (l.envio_id) {
       if (!envVisto.has(l.envio_id)) { ip = r2(l.env_coste || 0); envVisto.add(l.envio_id); } else ip = 0;
       rec = l.env_codigo;
+    } else if (l.albaran_doc_id) {
+      const a = alb.get(l.albaran_doc_id);
+      rec = `alb. ${a?.numero || ''}${a && !['aprobado', 'exportado'].includes(a.estado) ? ' (sin revisar)' : ''}`;
+      if (ultimaDe.get(l.albaran_doc_id) === l.id && a) {
+        const suma = ls.filter((x) => x.albaran_doc_id === l.albaran_doc_id && x.id !== l.id).reduce((s, x) => s + (Number(x.importe) || 0), 0);
+        ip = r2((a.base ?? a.total ?? 0) - suma);       // así la diferencia de la línea es la del albarán entero
+      }
     }
     const imp = l.importe == null ? null : Number(l.importe);
     let d0 = null;
-    if (ip != null && imp != null && doc.tipo !== 'albaran') {
+    if (l.no_autorizado && imp) { d0 = r2(imp); cu = 'no_autorizado'; }
+    else if (ip != null && imp != null && doc.tipo !== 'albaran') {
       d0 = r2(imp - ip);
       cu = Math.abs(d0) < 0.01 ? 'ok' : d0 < 0 ? 'mejor' : 'mas';
-    } else if (!l.pedido_linea_id && !l.envio_id) {
+    } else if (!l.pedido_linea_id && !l.envio_id && !l.albaran_doc_id && !doc.compra_local_id) {
       cu = conPedido && doc.tipo !== 'albaran' && imp ? 'sin_pedido' : null;
       if (cu) d0 = r2(imp);
     }
     if (l.pedido_linea_id && (l.p_esc || l.p_tarea) && !rec && doc.tipo === 'factura') rec = '⚠ sin recibir';
     if (d0 != null) dif += d0;
-    if (CON_COSTE.includes(doc.tipo) && !l.envio_id && !l.n_imput && !l.general && imp) sinImputar++;
+    if ((CON_COSTE.includes(doc.tipo) || doc.compra_local_id) && !l.envio_id && !l.n_imput && !l.general && imp) sinImputar++;
     await query('UPDATE documento_coste_lineas SET importe_pedido = $2, diferencia = $3, cuadre = $4, recibido = $5 WHERE id = $1', [l.id, ip, d0, cu, rec]);
   }
   dif = r2(dif);
   const tol = Math.max(Number(aj.tol_eur) || 0, Math.abs(Number(doc.base) || 0) * (Number(aj.tol_pct) || 0) / 100);
-  const necesita = CON_COSTE.includes(doc.tipo) && dif > tol;
+  // en una compra local, lo que no se autorizó lo tiene que aprobar Operaciones o Compras (sin tolerancia)
+  const necesita = ls.some((l) => l.no_autorizado && Number(l.importe)) || ((CON_COSTE.includes(doc.tipo) || doc.tipo === 'pedido') && dif > tol);
   let estado = doc.estado;
   if (['leyendo', 'por_revisar', 'diferencias', 'error'].includes(doc.estado)) {
     estado = necesita ? 'diferencias' : 'por_revisar';
@@ -450,13 +556,31 @@ async function recalcular(id, { nuevo = false } = {}) {
         [id, doc.proveedor_id, doc.tipo, normNum(doc.numero)]);
       if (rows[0]) { estado = 'duplicado'; await query('UPDATE documentos_coste SET duplicado_de = $2 WHERE id = $1', [id, rows[0].id]); }
     }
+    // o el mismo proveedor, la misma fecha y el mismo total cuando a uno no se le lee el nº (foto mala)
+    if (estado !== 'duplicado' && doc.proveedor_id && doc.fecha && doc.total != null) {
+      const { rows } = await query(`SELECT id FROM documentos_coste WHERE id <> $1 AND proveedor_id = $2 AND tipo = $3 AND fecha = $4 AND total = $5
+          AND (numero IS NULL OR $6::text IS NULL) AND estado NOT IN ('descartado', 'duplicado') ORDER BY id LIMIT 1`, [id, doc.proveedor_id, doc.tipo, doc.fecha, doc.total, doc.numero]);
+      if (rows[0]) { estado = 'duplicado'; await query('UPDATE documentos_coste SET duplicado_de = $2 WHERE id = $1', [id, rows[0].id]); }
+    }
+    // o un albarán de compra local que ya se cargó desde otra compra (mismo nº de la misma tienda)
+    if (estado !== 'duplicado' && doc.compra_local_id && doc.numero && doc.proveedor_id) {
+      const { rows } = await query(`SELECT d.id FROM documentos_coste d WHERE d.id <> $1 AND d.compra_local_id IS NOT NULL AND d.proveedor_id = $2 AND upper(regexp_replace(d.numero, '[^A-Za-z0-9]', '', 'g')) = $3 AND d.estado NOT IN ('descartado', 'duplicado') LIMIT 1`,
+        [id, doc.proveedor_id, normNum(doc.numero)]);
+      if (rows[0]) { estado = 'duplicado'; await query('UPDATE documentos_coste SET duplicado_de = $2 WHERE id = $1', [id, rows[0].id]); }
+    }
+    if (estado === 'duplicado' && doc.estado !== 'duplicado' && doc.creado_por) {
+      const { rows: [o] } = await query(`SELECT d.codigo, d.creado, u.nombre FROM documentos_coste x JOIN documentos_coste d ON d.id = x.duplicado_de LEFT JOIN usuarios u ON u.id = d.creado_por WHERE x.id = $1`, [id]);
+      const txt = o ? `Ya estaba cargado: ${o.codigo}${o.nombre ? `, lo subió ${o.nombre}` : ''} el ${new Date(o.creado).toLocaleDateString('es-ES')}. No hace falta volver a subirlo.` : 'Ya estaba cargado.';
+      await query('UPDATE documentos_coste SET aviso_repetido = $2 WHERE id = $1', [id, txt]);
+      notif.avisarLuego([doc.creado_por], 'coste_doc', { titulo: `🧾 ${TIPOS[doc.tipo] || 'Documento'}${doc.numero ? ` ${doc.numero}` : ''} repetido`, cuerpo: txt, url: '/mi-dia.html?vista=capturar', tag: `dc-rep-${id}` });
+    }
   }
   await query('UPDATE documentos_coste SET dif_total = $2, dif_necesita = $3, sin_imputar = $4, estado = $5, cambiado = now() WHERE id = $1', [id, conPedido ? dif : null, necesita, sinImputar, estado]);
   if (nuevo && ['por_revisar', 'diferencias', 'duplicado'].includes(estado)) {
     const { rows: [x] } = await query('SELECT d.codigo, d.tipo, d.numero, d.total, p.nombre FROM documentos_coste d LEFT JOIN proveedores p ON p.id = d.proveedor_id WHERE d.id = $1', [id]);
-    notif.avisarLuego(notif.conPermiso('compras'), 'coste_doc', {
+    notif.avisarLuego(doc.compra_local_id && estado === 'diferencias' ? notif.conPermiso('compras', 'autorizar_compras_locales') : notif.conPermiso('compras'), 'coste_doc', {
       titulo: `🧾 ${TIPOS[x.tipo]}${x.numero ? ` ${x.numero}` : ''} · ${x.nombre || doc.proveedor_nombre || 'proveedor sin identificar'}`,
-      cuerpo: estado === 'diferencias' ? `No cuadra con el pedido (${dif > 0 ? '+' : ''}${dif.toFixed(2)} €): decide en Facturas y gastos` : estado === 'duplicado' ? 'Parece repetido' : 'Leído por la IA: revísalo y apruébalo',
+      cuerpo: estado === 'diferencias' ? (doc.compra_local_id ? 'Compra local con cosas que no se autorizaron: apruébalas o no en Facturas y gastos' : `No cuadra con el pedido (${dif > 0 ? '+' : ''}${dif.toFixed(2)} €): decide en Facturas y gastos`) : estado === 'duplicado' ? 'Parece repetido' : 'Leído por la IA: revísalo y apruébalo',
       url: `/compras.html?vista=costes&doc=${id}`, tag: `dc-${id}`,
     });
   }
@@ -468,11 +592,12 @@ async function aprobar(id, usuario, b = {}) {
   const { rows: [doc] } = await query('SELECT * FROM documentos_coste WHERE id = $1', [id]);
   if (!doc) throw fallo(404, 'Documento no encontrado');
   if (!['por_revisar', 'diferencias'].includes(doc.estado)) throw fallo(409, 'Este documento no está por revisar');
-  if (doc.tipo === 'otro') throw fallo(400, 'Di qué es (factura, albarán, abono o ticket) o descártalo');
+  if (!auth.tiene(usuario, 'compras') && !(doc.compra_local_id && auth.tiene(usuario, 'autorizar_compras_locales'))) throw fallo(403, 'Lo aprueba Compras');
+  if (doc.tipo === 'otro') throw fallo(400, 'Di qué es (factura, albarán, abono, ticket o pedido) o descártalo');
   if (['factura', 'abono', 'albaran'].includes(doc.tipo) && !doc.proveedor_id) throw fallo(400, 'Elige el proveedor');
   if (CON_COSTE.includes(doc.tipo) && doc.total == null) throw fallo(400, 'Falta el total');
   if (doc.sin_imputar) throw fallo(400, `Hay ${doc.sin_imputar} línea(s) sin imputar: di a qué proyecto van (o «general»)`);
-  if (doc.dif_necesita && !texto(b.nota, 500)) throw fallo(400, 'Hay diferencias con el pedido: escribe por qué se acepta');
+  if (doc.dif_necesita && !texto(b.nota, 500)) throw fallo(400, doc.compra_local_id ? 'Hay cosas que no se autorizaron: escribe por qué se aceptan' : 'Hay diferencias con el pedido: escribe por qué se acepta');
   await tx(async (c) => {
     await c.query(`UPDATE documentos_coste SET estado = 'aprobado', aprobado_por = $2, aprobado_en = now(), decision = $3, decision_nota = $4 WHERE id = $1`,
       [id, usuario.id, doc.dif_necesita ? 'aceptada' : null, texto(b.nota, 500)]);
@@ -490,6 +615,33 @@ async function aprobar(id, usuario, b = {}) {
         await c.query(`UPDATE precios SET precio = $2, precio_base = CASE WHEN precio > 0 THEN precio_base * $2 / precio ELSE precio_base END, origen = 'factura', fecha = COALESCE($3::date, fecha)
                         WHERE pedido_linea_id = $1`, [p.pl, p.precio, doc.fecha]);
       }
+      // factura mensual de la tienda: sus compras locales quedan cuadradas con esta factura
+      await c.query(`UPDATE compras_locales cl SET estado = 'cuadrada', factura = $2, cuadrado_por = $3, cuadrado_en = now()
+          FROM documentos_coste a WHERE a.compra_local_id = cl.id AND cl.estado IN ('comprada', 'cuadrada', 'autorizada')
+            AND a.id IN (SELECT albaran_doc_id FROM documento_coste_lineas WHERE documento_id = $1 AND albaran_doc_id IS NOT NULL)`, [id, doc.numero || doc.codigo, usuario.id]);
+    }
+    // albarán de una compra local: la compra queda comprada con lo que dice el albarán
+    if (doc.compra_local_id) {
+      await c.query(`UPDATE compras_locales SET importe_real = COALESCE($2, importe_real), num_albaran = COALESCE(num_albaran, $3),
+          estado = CASE WHEN estado = 'autorizada' THEN 'comprada' ELSE estado END, comprado_en = COALESCE(comprado_en, now()) WHERE id = $1`, [doc.compra_local_id, doc.total, doc.numero]);
+    }
+    // confirmación de pedido del proveedor: sus precios pasan a ser los pactados y el pedido queda confirmado
+    if (doc.tipo === 'pedido') {
+      const { rows: ps } = await c.query(`SELECT dl.precio::float AS precio, dl.unidad, l.id AS pl, l.unidad AS p_ud, l.pedido_id FROM documento_coste_lineas dl JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id WHERE dl.documento_id = $1`, [id]);
+      for (const p of ps) if (p.precio != null && normUd(p.unidad) === normUd(p.p_ud)) await c.query('UPDATE pedido_compra_lineas SET precio = $2 WHERE id = $1', [p.pl, p.precio]);
+      for (const pid of new Set(ps.map((p) => p.pedido_id))) {
+        await c.query(`UPDATE pedidos_compra SET prov_confirmado_en = COALESCE(prov_confirmado_en, now()), prov_num_confirmacion = COALESCE(prov_num_confirmacion, $2) WHERE id = $1`, [pid, doc.numero]);
+      }
+    }
+    // artículos: cómo llama este proveedor a cada material (para la próxima vez) y su precio en la lista
+    const { rows: art } = await c.query(`SELECT concepto, catalogo_id, catalogo_por, precio::float AS precio, unidad, cantidad::float AS cantidad, pedido_linea_id FROM documento_coste_lineas WHERE documento_id = $1 AND catalogo_id IS NOT NULL`, [id]);
+    for (const a of art) {
+      if (doc.proveedor_id && a.catalogo_por !== 'alias') await require('./articulos').aprenderAlias(doc.proveedor_id, a.concepto, a.catalogo_id).catch(() => {});
+      if (!a.pedido_linea_id && a.precio > 0 && ['factura', 'ticket', 'albaran'].includes(doc.tipo)) {
+        await c.query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, proveedor_id, precio, unidad, cantidad, fecha, origen, via, usuario_id, nota)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,'documento',$10,$11)`,
+        [a.catalogo_id, a.concepto, require('./precios').norm(a.concepto), doc.proveedor_id, a.precio, a.unidad || 'ud', a.cantidad, doc.fecha, doc.tipo === 'albaran' ? 'albaran' : 'factura', usuario.id, `${doc.codigo}${doc.numero ? ` · ${doc.numero}` : ''}`]).catch((e) => console.warn('precio del documento', e.message));
+      }
     }
   });
   require('./eventos').emitir?.({ ruta: 'costes-docs' });
@@ -499,17 +651,20 @@ async function aprobar(id, usuario, b = {}) {
 async function detalle(id) {
   const { rows: [doc] } = await query(
     `SELECT d.*, p.nombre AS proveedor, p.cif AS proveedor_cif, p.transportista, ua.nombre AS aprobado_por_nombre, du.codigo AS duplicado_codigo,
-            co.asunto AS correo_asunto, co.de_email AS correo_de, b.direccion AS buzon
+            co.asunto AS correo_asunto, co.de_email AS correo_de, b.direccion AS buzon, uc.nombre AS creado_por_nombre,
+            cl.codigo AS cl_codigo, cl.que AS cl_que, cl.importe_aprox::float AS cl_aprox, cl.codigo_aut AS cl_aut, tcl.nombre AS cl_tarea
        FROM documentos_coste d LEFT JOIN proveedores p ON p.id = d.proveedor_id LEFT JOIN usuarios ua ON ua.id = d.aprobado_por
        LEFT JOIN documentos_coste du ON du.id = d.duplicado_de LEFT JOIN correos co ON co.id = d.correo_id LEFT JOIN buzones b ON b.id = co.buzon_id
+       LEFT JOIN usuarios uc ON uc.id = d.creado_por LEFT JOIN compras_locales cl ON cl.id = d.compra_local_id LEFT JOIN tareas tcl ON tcl.id = cl.tarea_id
       WHERE d.id = $1`, [id]);
   if (!doc) throw fallo(404, 'Documento no encontrado');
   const { rows: lineas } = await query(
     `SELECT dl.*, l.descripcion AS p_desc, l.cantidad::float AS p_cant, l.unidad AS p_ud, l.precio::float AS p_precio, pc.codigo AS p_codigo, pc.id AS p_pedido,
-            en.codigo AS env_codigo, al.numero AS alb_numero
+            en.codigo AS env_codigo, COALESCE(al.numero, ad.numero) AS alb_numero, ad.codigo AS alb_codigo, cat.nombre AS articulo, cat.unidad AS articulo_ud
        FROM documento_coste_lineas dl LEFT JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN envios en ON en.id = dl.envio_id
        LEFT JOIN documento_coste_lineas alx ON alx.id = dl.albaran_linea_id LEFT JOIN documentos_coste al ON al.id = alx.documento_id
+       LEFT JOIN documentos_coste ad ON ad.id = dl.albaran_doc_id LEFT JOIN catalogo cat ON cat.id = dl.catalogo_id
       WHERE dl.documento_id = $1 ORDER BY dl.orden, dl.id`, [id]);
   const { rows: imps } = await query(
     `SELECT i.*, pr.codigo AS proyecto, pa.codigo AS partida_codigo, pa.nombre AS partida, o.codigo AS ot, t.nombre AS tarea, t.numero AS tarea_num
@@ -529,6 +684,8 @@ async function costesDe(proyectoIds) {
       WHERE d.estado IN ('aprobado', 'exportado') AND i.proyecto_id = ANY($1)
         AND NOT (d.tipo = 'albaran' AND EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id
                                                  WHERE f.albaran_linea_id = dl.id AND fd.estado IN ('aprobado', 'exportado')))
+        AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id
+                         WHERE f.albaran_doc_id = d.id AND fd.estado IN ('aprobado', 'exportado'))
       GROUP BY 1, 2, 3, 4, 5`, [proyectoIds]);
   return rows;
 }
@@ -539,7 +696,7 @@ async function materialPendiente(proyectoIds) {
        FROM pedido_compra_lineas l JOIN pedidos_compra pc ON pc.id = l.pedido_id JOIN partida_escandallo e ON e.id = l.escandallo_id JOIN partidas pa ON pa.id = e.partida_id
       WHERE pc.estado = 'enviado' AND pc.tipo IS DISTINCT FROM 'subcontratacion' AND pa.proyecto_id = ANY($1)
         AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas dl JOIN documentos_coste d ON d.id = dl.documento_id
-                         WHERE dl.pedido_linea_id = l.id AND d.estado IN ('aprobado', 'exportado'))
+                         WHERE dl.pedido_linea_id = l.id AND d.tipo <> 'pedido' AND d.estado IN ('aprobado', 'exportado'))
       GROUP BY 1, 2, 3`, [proyectoIds]);
   return rows;
 }
@@ -565,7 +722,7 @@ const DESTINOS_SQL = `
   SELECT 'proyecto', pr.id, NULL, NULL, NULL, pr.codigo || ' · ' || pr.nombre, pr.nombre, pr.codigo FROM proyectos pr WHERE pr.estado = 'activo'`;
 
 function montar(app, asyncH) {
-  const ver = auth.permiso('compras', 'costes', 'aprobar_compras');
+  const ver = auth.permiso('compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales');
   const editar = auth.permiso('compras');
   const LISTA = `SELECT d.id, d.codigo, d.tipo, d.origen, d.estado, d.numero, d.fecha::text, d.vencimiento::text, d.base::float, d.total::float, d.dif_total::float, d.dif_necesita,
                         d.sin_imputar, d.proveedor_id, COALESCE(p.nombre, d.proveedor_nombre) AS proveedor, d.ia_resumen, d.creado, b.direccion AS buzon, d.archivo_nombre,
@@ -591,7 +748,7 @@ function montar(app, asyncH) {
         count(*) FILTER (WHERE estado = 'aprobado' AND tipo IN ('factura', 'abono', 'ticket'))::int AS para_contasol FROM documentos_coste`);
     const { rows: [alb] } = await query(`SELECT count(*)::int AS n FROM documentos_coste d WHERE d.tipo = 'albaran' AND d.estado IN ('aprobado', 'por_revisar') AND COALESCE(d.fecha, d.creado::date) < CURRENT_DATE - 30
         AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas dl JOIN documento_coste_lineas f ON f.albaran_linea_id = dl.id JOIN documentos_coste fd ON fd.id = f.documento_id WHERE dl.documento_id = d.id AND fd.estado <> 'descartado')`);
-    res.json({ vista: v, documentos: rows, contadores: { ...n, albaranes_sin_factura: alb.n }, puede_editar: auth.tiene(req.usuario, 'compras'), ajustes: await ajustes() });
+    res.json({ vista: v, documentos: rows, contadores: { ...n, albaranes_sin_factura: alb.n }, puede_editar: auth.tiene(req.usuario, 'compras'), puede_autorizar: auth.tiene(req.usuario, 'autorizar_compras_locales'), ajustes: await ajustes() });
   }));
   app.get('/api/costes-docs/destinos', ver, asyncH(async (req, res) => {
     const ts = normTxt(req.query.q).split(' ').filter(Boolean).slice(0, 5);
@@ -615,8 +772,26 @@ function montar(app, asyncH) {
     const nombre = req.headers['x-nombre'] ? decodeURIComponent(String(req.headers['x-nombre'])).slice(0, 200) : 'documento';
     const tipo = tipoDe(req.headers['content-type'], nombre);
     if (!LEIBLES.includes(tipo)) throw fallo(400, 'Sube un PDF o una foto (JPG, PNG)');
-    const id = await crear({ origen: 'subido', datos: req.body, nombre, tipo, usuario_id: req.usuario.id });
-    res.status(201).json({ id });
+    try { const id = await crear({ origen: 'subido', datos: req.body, nombre, tipo, usuario_id: req.usuario.id }); res.status(201).json({ id }); }
+    catch (e) { if (e.documento) return res.status(409).json({ error: e.message, repetido: e.documento }); throw e; }
+  }));
+  // Escáner (Capturar): cualquiera con sesión; va a Compras › Facturas y gastos. { archivos: [ids], tipo, nota }
+  app.post('/api/costes-docs/escaneo', asyncH(async (req, res) => {
+    const b = req.body || {};
+    try {
+      const id = await desdeArchivos({ ids: b.archivos, usuario: req.usuario, tipo_doc: TIPOS[b.tipo] ? b.tipo : null, nota: b.nota, origen: 'movil' });
+      const { rows: [d] } = await query('SELECT id, codigo FROM documentos_coste WHERE id = $1', [id]);
+      res.status(201).json(d);
+    } catch (e) { if (e.documento) return res.status(409).json({ error: e.message, repetido: e.documento }); throw e; }
+  }));
+  // lo que he escaneado yo (Capturar)
+  app.get('/api/costes-docs/mios', asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT d.id, d.codigo, d.tipo, d.estado, d.numero, d.total::float, d.creado, d.aviso_repetido, COALESCE(p.nombre, d.proveedor_nombre) AS proveedor
+      FROM documentos_coste d LEFT JOIN proveedores p ON p.id = d.proveedor_id WHERE d.creado_por = $1 AND d.origen IN ('movil', 'compra_local') ORDER BY d.id DESC LIMIT 30`, [req.usuario.id]);
+    res.json(rows);
+  }));
+  app.get('/api/costes-docs/articulos', ver, asyncH(async (req, res) => {
+    res.json(await require('./catalogo').buscarCatalogo(String(req.query.q || '').slice(0, 100), 'material', 20));
   }));
   app.get('/api/costes-docs/:id', ver, asyncH(async (req, res) => res.json(await detalle(Number(req.params.id)))));
   app.get('/api/costes-docs/:id/archivo', ver, asyncH(async (req, res) => {
@@ -697,6 +872,14 @@ function montar(app, asyncH) {
       for (const x of im) await query('UPDATE documento_coste_imputaciones SET importe = $2 WHERE id = $1', [x.id, r2(tot ? num(b.importe) * x.importe / tot : num(b.importe) / im.length)]);
     }
     if (b.tipo_coste !== undefined && TIPOS_COSTE[b.tipo_coste]) await query('UPDATE documento_coste_imputaciones SET tipo_coste = $2 WHERE linea_id = $1', [l.id, b.tipo_coste]);
+    // artículo de la lista de materiales: uno que ya existe, «no es un artículo» o crearlo (si ya existe uno igual, se usa ese)
+    if (b.catalogo_id !== undefined) await query(`UPDATE documento_coste_lineas SET catalogo_id = $2, catalogo_por = 'mano', no_articulo = FALSE WHERE id = $1`, [l.id, Number(b.catalogo_id) ? await require('./articulos').vivo(Number(b.catalogo_id)) : null]);
+    if (b.no_articulo !== undefined) await query('UPDATE documento_coste_lineas SET no_articulo = $2, catalogo_id = CASE WHEN $2 THEN NULL ELSE catalogo_id END WHERE id = $1', [l.id, !!b.no_articulo]);
+    if (b.crear_articulo) {
+      const c = await require('./catalogo').crearMaterial({ nombre: texto(b.crear_articulo, 200), unidad: texto(b.unidad, 20) || l.unidad, usuarioId: req.usuario.id });
+      await query(`UPDATE documento_coste_lineas SET catalogo_id = $2, catalogo_por = $3, no_articulo = FALSE WHERE id = $1`, [l.id, c.id, c.ya_existia ? 'mano' : 'nuevo']);
+      if (c.ya_existia) res.setHeader('X-Aviso', encodeURIComponent(`Ya existía: «${c.nombre}». Se usa ese.`));
+    }
     await recalcular(doc.id);
     res.json(await detalle(doc.id));
   }));
@@ -719,14 +902,14 @@ function montar(app, asyncH) {
     await recalcular(id);
     res.json(await detalle(id));
   }));
-  app.post('/api/costes-docs/:id/aprobar', editar, asyncH(async (req, res) => { await aprobar(Number(req.params.id), req.usuario, req.body || {}); res.json(await detalle(Number(req.params.id))); }));
+  app.post('/api/costes-docs/:id/aprobar', auth.permiso('compras', 'autorizar_compras_locales'), asyncH(async (req, res) => { await aprobar(Number(req.params.id), req.usuario, req.body || {}); res.json(await detalle(Number(req.params.id))); }));
   app.post('/api/costes-docs/aprobar-cuadran', editar, asyncH(async (req, res) => {
     const { rows } = await query(`SELECT id FROM documentos_coste WHERE estado = 'por_revisar' AND tipo IN ('factura', 'abono', 'albaran') AND proveedor_id IS NOT NULL AND sin_imputar = 0
         AND NOT dif_necesita AND total IS NOT NULL AND (dif_total IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM documento_coste_imputaciones i WHERE i.documento_id = documentos_coste.id AND i.propuesta)`);
     let n = 0; for (const r of rows) { try { await aprobar(r.id, req.usuario); n++; } catch { /* se queda por revisar */ } }
     res.json({ aprobados: n });
   }));
-  app.post('/api/costes-docs/:id/descartar', editar, asyncH(async (req, res) => {
+  app.post('/api/costes-docs/:id/descartar', auth.permiso('compras', 'autorizar_compras_locales'), asyncH(async (req, res) => {
     const id = Number(req.params.id); await abierto(id);
     await query(`UPDATE documentos_coste SET estado = 'descartado', decision_nota = $2, aprobado_por = $3, aprobado_en = now() WHERE id = $1`, [id, texto(req.body?.motivo, 300), req.usuario.id]);
     res.json({ ok: true });
@@ -759,4 +942,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, desdeCorreo, encolar, reanudar, costesDe, materialPendiente, SQL_FACTURADA, TIPOS, TIPOS_COSTE };
+module.exports = { montar, desdeArchivos, desdeCorreo, encolar, reanudar, costesDe, materialPendiente, SQL_FACTURADA, TIPOS, TIPOS_COSTE };

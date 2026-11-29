@@ -1609,6 +1609,38 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
   - Para elegir: `GET /api/costes-docs/destinos?q=`, `GET /api/costes-docs/pedido-lineas?proveedor_id=`.
   - Ajustes: `PUT /api/costes-docs-ajustes`.
 - `proveedores.cuenta_contable` (para Contasol, fase 1d).
+- **Escáner de documentos** (`public/escaner.js`, `window.s360Escaner.abrir`):
+  - En **＋ Capturar**, «📄 Escanear documento». Se hace una foto por página (cámara, galería o un PDF).
+  - En el móvil, cada foto se **recorta al papel** (umbral de Otsu en una miniatura; se toman las filas y columnas claras alrededor del centro y, si casi no recorta, se deja entera), se gira con ⟲ y se pasa a **blanco y negro con niveles** (◐/🎨 para dejarla en color). Sale a 1.800 px.
+  - Se elige qué es: albarán, factura, ticket o **pedido del proveedor** (su confirmación u orden de pedido).
+  - Las páginas suben como fotos, así que funciona sin cobertura con la bandeja de salida (`/api/costes-docs/escaneo` está en el service worker). El servidor hace el PDF con pdfkit (`desdeArchivos`).
+  - `POST /api/costes-docs/escaneo {archivos, tipo, nota}` y `GET /api/costes-docs/mios`.
+- **Repetidos**:
+  - `documentos_coste.huella` (sha256 del archivo o de las páginas): la misma foto o el mismo PDF se rechaza al subirlo (409 con el documento que ya estaba).
+  - Después de leerlo, también: mismo proveedor y nº; mismo proveedor, fecha y total cuando no se lee el nº; y el mismo nº de albarán de la misma tienda en otra compra local.
+  - Se avisa a quien lo subió (`aviso_repetido` y aviso al móvil).
+- **Compras locales**:
+  - «Ya lo he comprado» se hace con el escáner. El importe y el nº son opcionales, porque los lee la IA.
+  - `POST /api/compras-locales/:id/ticket` crea el documento (`origen = 'compra_local'`, `compra_local_id`). La IA recibe lo autorizado y marca cada línea `autorizado`.
+  - Todo se imputa a la tarea de la compra. Lo no autorizado (`no_autorizado`, cuadre «no estaba autorizado») deja el documento en **diferencias**, que aprueba Operaciones (`autorizar_compras_locales`) o Compras con motivo. También hay aviso si el total pasa más de un 15 % de lo autorizado.
+  - Al aprobar, la compra queda «comprada» con el total y el nº del albarán. Su coste sale del documento (sin IVA) y deja de contar el importe del ticket.
+  - **Factura mensual de la tienda**: sus líneas (o su lista de albaranes) se emparejan por nº con los albaranes ya cargados de ese proveedor (`documento_coste_lineas.albaran_doc_id`). Toman su imputación y se cuadran con su base.
+  - Al aprobar la factura, sus compras locales quedan **cuadradas** con su nº y el albarán deja de contar (lo sustituye la factura).
+- **Pedido del proveedor** (tipo `pedido`): se empareja con nuestro pedido y no es coste. Las diferencias de precio las decide Compras; al aprobar, sus precios pasan a las líneas del pedido y el pedido queda confirmado (`prov_confirmado_en`, `prov_num_confirmacion`).
+- **Artículo único** (`src/articulos.js`):
+  - Cada línea lleva `catalogo_id` y `catalogo_por`:
+    - el del pedido (su escandallo);
+    - `alias`: cómo lo llama ese proveedor (`proveedor_alias`, se aprende al aprobar);
+    - `nombre`: misma clave;
+    - `parecido`: `presupuestos-ia.emparejar`, sale con «?»;
+    - `mano`.
+  - «Elegir…» busca en la lista, «＋ Crear artículo nuevo» o «No es un artículo».
+  - Al aprobar, el precio de las líneas sin pedido pasa a la lista de precios (`via = 'documento'`).
+  - **`clave(nombre)`**: medidas unificadas (40×40×2 = 40x40x2 = 40 x 40 x 2), abreviaturas y sinónimos (galv, platina, ángulo, L 40x4…), sin palabras que no distinguen, ordenadas. Un tubo de lados iguales es cuadrado.
+  - `catalogo.crearMaterial` y `POST /api/catalogo-llevar` **nunca crean uno repetido**: si ya existe con la misma clave (o se fusionó), devuelven ese (`ya_existia`).
+  - **Repetidos ya existentes**: `GET /api/catalogo-repetidos` (grupos con la misma clave, sin las parejas de `catalogo_distintos`; propone quedarse con el más usado). Los confirman Compras o Logística: «🧩 Artículos repetidos (N)» en Lista de precios y en Logística.
+    - `POST /api/catalogo-repetidos/fusionar {queda, quitar}` pasa escandallos, herramientas, precios, presupuestos, peticiones, documentos y alias al que se queda; los demás quedan inactivos con `catalogo.fusionado_en`, y la lista base ya no los reactiva.
+    - `POST …/distintos {ids}`.
 - **Siguientes fases**:
   - **1b**: albarán desde la recepción, abonos ↔ incidencias.
   - **1c**: gastos desde el móvil (pago mixto) y reembolsos.
