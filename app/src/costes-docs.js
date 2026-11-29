@@ -411,7 +411,15 @@ async function procesar(id, { provPrevio = null } = {}) {
     if (a) { l.albaran_linea = a.id; albLineas.splice(albLineas.indexOf(a), 1); }
   }
   // imputación propuesta para lo que no viene de un pedido
-  const porRef = await destinoPorReferencias(refs);
+  let porRef = await destinoPorReferencias(refs);
+  // escaneado en el móvil: lo que tenía planificado ese día quien lo escaneó (la tarea con más horas)
+  if (!porRef && !cl && ['movil', 'subido'].includes(doc.origen) && doc.creado_por) {
+    const { rows: [t] } = await query(
+      `SELECT t.id AS tarea_id, o.id AS orden_id, o.partida_id, o.proyecto_id FROM usuarios u JOIN tramo_asignaciones a ON a.recurso_id = u.recurso_id
+         JOIN tramos tr ON tr.id = a.tramo_id JOIN tareas t ON t.id = tr.tarea_id JOIN ordenes o ON o.id = t.orden_id
+        WHERE u.id = $1 AND tr.fecha = COALESCE($2::date, $3::date) ORDER BY tr.duracion_h DESC LIMIT 1`, [doc.creado_por, fechaOk(d.fecha), doc.creado]);
+    if (t) porRef = { ...t, por: 'plan' };
+  }
   // imputación de los albaranes que agrupa la factura (lo que ya tienen)
   const impAlb = new Map();
   for (const a of new Set(lineas.filter((l) => l.albDoc).map((l) => l.albDoc.id))) {
@@ -448,7 +456,7 @@ async function procesar(id, { provPrevio = null } = {}) {
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
       if (dest) { imputadas.push({ l, dest }); continue; }
       const ref = porRef || imputadas.find((x) => x.dest.por === 'pedido')?.dest;     // si no, lo mismo que el resto del documento
-      if (!l.es_portes && ref) imputadas.push({ l, dest: { ...ref, tarea_id: porRef ? ref.tarea_id : null, orden_id: porRef ? ref.orden_id : null, tipo_coste: /alquil|plataforma|gr[uú]a|carretilla/i.test(l.concepto) ? 'maquinaria' : ref.tipo_coste || 'material', propuesta: true, por: porRef ? 'referencia' : 'documento' } });
+      if (!l.es_portes && ref) imputadas.push({ l, dest: { ...ref, tarea_id: porRef ? ref.tarea_id : null, orden_id: porRef ? ref.orden_id : null, tipo_coste: /alquil|plataforma|gr[uú]a|carretilla/i.test(l.concepto) ? 'maquinaria' : ref.tipo_coste || 'material', propuesta: true, por: porRef ? porRef.por || 'referencia' : 'documento' } });
     }
     for (const { l, dest } of imputadas) await insertarImput(c, id, l.id, dest, l.importe);
     // portes sin pedido: repartidos por importe entre lo ya imputado
@@ -735,6 +743,8 @@ function montar(app, asyncH) {
     revisar: `d.estado IN ('leyendo', 'por_revisar', 'error')`, diferencias: `d.estado = 'diferencias'`,
     sin_imputar: `d.sin_imputar > 0 AND d.estado IN ('por_revisar', 'diferencias')`, duplicados: `d.estado = 'duplicado'`,
     aprobados: `d.estado IN ('aprobado', 'exportado')`, descartados: `d.estado = 'descartado'`, todos: 'TRUE',
+    alb_sin_factura: `d.tipo = 'albaran' AND d.estado IN ('aprobado', 'por_revisar') AND COALESCE(d.fecha, d.creado::date) < CURRENT_DATE - 30
+      AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas dl JOIN documento_coste_lineas f ON (f.albaran_linea_id = dl.id OR f.albaran_doc_id = d.id) JOIN documentos_coste fd ON fd.id = f.documento_id WHERE dl.documento_id = d.id AND fd.estado <> 'descartado')`,
   };
   app.get('/api/costes-docs', ver, asyncH(async (req, res) => {
     const v = VISTAS[req.query.vista] ? req.query.vista : 'pendientes';

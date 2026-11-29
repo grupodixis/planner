@@ -29,10 +29,17 @@
   const est = { vista: 'pendientes', q: '', doc: Number(new URLSearchParams(location.search).get('doc')) || null, proveedores: null };
   const url = () => { const u = new URLSearchParams(location.search); u.set('vista', 'costes'); if (est.doc) u.set('doc', est.doc); else u.delete('doc'); history.replaceState(null, '', `${location.pathname}?${u}`); };
 
+  // Pantalla: bandeja estrecha (filtros con su número, plegable) | documento: original y datos arriba (divisor
+  // arrastrable), las líneas a todo el ancho y la barra de acciones fija abajo. J / K: anterior / siguiente; A: aprobar.
+  const FILTROS = [['pendientes', 'Por revisar', 'pendientes', 'aviso'], ['diferencias', 'Diferencias', 'diferencias', 'mal'], ['sin_imputar', 'Sin imputar', 'sin_imputar', ''],
+    ['alb_sin_factura', 'Alb. sin factura', 'albaranes_sin_factura', ''], ['duplicados', 'Repetidos', 'duplicados', 'mal'], ['aprobados', 'Aprobados', null, ''], ['descartados', 'Descartados', null, ''], ['todos', 'Todos', null, '']];
   async function pintar(caja) {
     const d = await api('GET', `/api/costes-docs?vista=${est.vista}${est.q ? `&q=${encodeURIComponent(est.q)}` : ''}`);
     const n = d.contadores; const ed = d.puede_editar; est.puedeAut = d.puede_autorizar;
+    n.pendientes = (n.revisar || 0) + (n.diferencias || 0) + (n.duplicados || 0);
+    est.ids = d.documentos.map((x) => x.id);
     if (!est.doc && d.documentos.length) est.doc = d.documentos[0].id;
+    const plegada = leer('dc-plegada') === '1';
     const subir = el('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: async (ev) => {
       const fs = [...ev.target.files]; if (!fs.length) return;
       for (const f of fs) {
@@ -41,32 +48,53 @@
       }
       toast(`${fs.length} documento(s) subidos: la IA los está leyendo`); est.vista = 'pendientes'; url(); pintar(caja);
     } });
-    const lista = el('section', { class: 'panel cmp-lista dc-lista' },
-      el('div', { class: 'cab-panel' }, el('h2', {}, '🧾 Facturas y gastos'),
-        ed ? el('button', { type: 'button', class: 'mini', onclick: () => subir.click(), title: 'PDF o foto de una factura, albarán, abono o ticket' }, '⬆ Subir') : null, subir),
-      el('div', { class: 'dc-kpis' },
-        kpi(n.revisar, 'por revisar', 'aviso', 'pendientes'), kpi(n.diferencias, 'con diferencias', 'mal', 'diferencias'), kpi(n.sin_imputar, 'sin imputar', '', 'sin_imputar'),
-        kpi(n.albaranes_sin_factura, 'albaranes sin factura > 30 d', '', 'aprobados'), kpi(n.para_contasol, 'aprobadas (para Contasol)', 'ok', 'aprobados')),
-      el('div', { class: 'dc-vistas' }, VISTAS.map(([k, t]) => el('button', { type: 'button', class: `ghost mini${est.vista === k ? ' activo' : ''}`, onclick: () => { est.vista = k; est.doc = null; url(); pintar(caja); } }, t))),
-      el('input', { type: 'search', class: 'dc-buscar', placeholder: 'Proveedor, nº, DC-, PC-…', value: est.q, onchange: (ev) => { est.q = ev.target.value.trim(); est.doc = null; pintar(caja); } }),
-      ed && n.revisar ? el('button', { type: 'button', class: 'ghost mini', title: 'Aprueba las que tienen proveedor, todo imputado y cuadran con el pedido (sin propuestas por confirmar)',
-        onclick: async () => { try { const r = await api('POST', '/api/costes-docs/aprobar-cuadran', {}); toast(r.aprobados ? `${r.aprobados} aprobada(s)` : 'Ninguna cuadra del todo: revísalas una a una'); pintar(caja); } catch (e) { toast(e.message, true); } } }, '✔ Aprobar las que cuadran') : null,
-      d.documentos.length ? el('ul', { class: 'dc-items' }, d.documentos.map((x) => {
-        const [et, ec] = ESTADO[x.estado] || [x.estado, ''];
-        return el('li', {}, el('button', { type: 'button', class: `cmp-item${x.id === est.doc ? ' actual' : ''}`, onclick: () => { est.doc = x.id; url(); pintar(caja); } },
-          el('span', { class: 'cmp-item-1' }, el('b', {}, `${ORIGEN[x.origen] || ''} ${TIPOS_TXT[x.tipo] || x.tipo}${x.numero ? ` ${x.numero}` : ''}`), el('span', {}, eur(x.total))),
-          el('span', { class: 'cmp-item-2' }, x.proveedor || (x.estado === 'leyendo' ? 'La IA lo está leyendo…' : 'Proveedor sin identificar')),
-          el('small', { class: 'ayuda' }, el('span', { class: `dc-est ${ec}` }, et), ' ', [fch(x.fecha), x.pedidos, x.envios, x.proyectos, x.sin_imputar && ['por_revisar', 'diferencias'].includes(x.estado) ? `${x.sin_imputar} sin imputar` : null,
-            x.dif_total && Math.abs(x.dif_total) >= 0.01 ? `dif. ${x.dif_total > 0 ? '+' : ''}${eur(x.dif_total)}` : null].filter(Boolean).join(' · '))));
-      })) : el('p', { class: 'vacio-grande' }, est.vista === 'pendientes' ? '✓ Nada por revisar.' : 'Nada en esta vista.'),
-      el('p', { class: 'ayuda' }, 'Llegan solas de la cuenta de correo de facturas (Correo entrante › Cuentas › «Para qué es: facturas y gastos») y las facturas o albaranes que lleguen a compras@. Tolerancia: ',
-        `${d.ajustes.tol_pct} % o ${eur(d.ajustes.tol_eur)}`, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => tolerancia(d.ajustes, caja) }, 'cambiar') : null));
-    const det = el('section', { class: 'panel cmp-detalle dc-det' });
-    caja.replaceChildren(el('div', { class: 'cmp-dos dc-dos' }, lista, det));
-    if (est.doc) await pintarDoc(det, ed, caja); else det.append(el('p', { class: 'ayuda' }, 'Elige un documento.'));
+    const ir = (v) => { est.vista = v; est.doc = null; url(); pintar(caja); };
+    const band = el('aside', { class: `dc-band${plegada ? ' plegada' : ''}` },
+      plegada ? el('button', { type: 'button', class: 'dc-desplegar', title: 'Ver la bandeja', onclick: () => { guardar('dc-plegada', '0'); pintar(caja); } }, '»', el('b', {}, String(n.pendientes || 0)), el('span', {}, 'por revisar'))
+        : [
+          el('div', { class: 'dc-filtros' }, FILTROS.map(([k, t, c, cls]) => el('button', { type: 'button', class: `dc-f ${cls}${est.vista === k ? ' on' : ''}`, onclick: () => ir(k) }, t, c ? el('b', {}, String(n[c] || 0)) : null))),
+          el('input', { type: 'search', class: 'dc-buscar', placeholder: '🔍 Proveedor, nº, DC-, PC-…', value: est.q, onchange: (ev) => { est.q = ev.target.value.trim(); est.doc = null; pintar(caja); } }),
+          d.documentos.length ? el('ul', { class: 'dc-items' }, d.documentos.map((x) => {
+            const [et, ec] = ESTADO[x.estado] || [x.estado, ''];
+            const extra = [fch(x.fecha), x.pedidos || x.envios, x.sin_imputar && ['por_revisar', 'diferencias'].includes(x.estado) ? `${x.sin_imputar} sin imputar` : null,
+              x.dif_total && Math.abs(x.dif_total) >= 0.01 ? `dif. ${x.dif_total > 0 ? '+' : ''}${eur(x.dif_total)}` : null, !x.proveedor_id && x.estado !== 'leyendo' ? '⚠ proveedor' : null].filter(Boolean).join(' · ');
+            return el('li', {}, el('button', { type: 'button', class: `dc-it${x.id === est.doc ? ' on' : ''}`, onclick: () => { est.doc = x.id; url(); pintar(caja); } },
+              el('span', { class: 'l1' }, el('b', {}, `${{ albaran: '📦', factura: '🧾', abono: '↩', ticket: '🧾', pedido: '📋' }[x.tipo] || '📄'} ${x.numero || TIPOS_TXT[x.tipo] || x.tipo}`), el('span', {}, eur(x.total))),
+              el('span', { class: 'l2' }, x.proveedor || (x.estado === 'leyendo' ? 'La IA lo está leyendo…' : 'Proveedor sin identificar'), est.vista !== 'pendientes' || ec === 'mal' ? el('span', { class: `dc-est ${ec}` }, et) : null),
+              extra ? el('span', { class: 'l3' }, extra) : null));
+          })) : el('p', { class: 'vacio-grande' }, est.vista === 'pendientes' ? '✓ Nada por revisar.' : 'Nada en esta vista.'),
+          el('div', { class: 'dc-band-pie' },
+            ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => subir.click(), title: 'PDF o foto de una factura, albarán, abono o ticket' }, '⬆ Subir') : null, subir,
+            ed && n.revisar ? el('button', { type: 'button', class: 'ghost mini', title: 'Aprueba las que tienen proveedor, todo imputado y cuadran con el pedido (sin propuestas por confirmar)',
+              onclick: async () => { try { const r = await api('POST', '/api/costes-docs/aprobar-cuadran', {}); toast(r.aprobados ? `${r.aprobados} aprobada(s)` : 'Ninguna cuadra del todo: revísalas una a una'); pintar(caja); } catch (e) { toast(e.message, true); } } }, '✔ Las que cuadran') : null,
+            ed ? el('button', { type: 'button', class: 'ghost mini', title: `Tolerancia: ${d.ajustes.tol_pct} % o ${eur(d.ajustes.tol_eur)}`, onclick: () => tolerancia(d.ajustes, caja) }, '⚙') : null,
+            el('button', { type: 'button', class: 'ghost mini', title: 'Plegar la bandeja', onclick: () => { guardar('dc-plegada', '1'); pintar(caja); } }, '«'))]);
+    const det = el('section', { class: 'dc-doc' });
+    const app = el('div', { class: 'dc-app' }, band, det);
+    caja.replaceChildren(app);
+    alto(app);
+    if (est.doc) await pintarDoc(det, ed, caja); else det.append(el('p', { class: 'ayuda dc-vacio' }, d.documentos.length ? 'Elige un documento.' : 'Llegan solas de la cuenta de correo de facturas (Correo entrante › Cuentas › «Para qué es: facturas y gastos»), de las facturas o albaranes de compras@ y de lo que se escanea en Capturar.'));
   }
-  function kpi(nn, txt, cls, vista) {
-    return el('button', { type: 'button', class: `dc-kpi ${nn ? cls : ''}`, onclick: () => { est.vista = vista; est.doc = null; url(); window.s360CostesDocs.repintar(); } }, el('b', {}, String(nn || 0)), el('span', {}, txt));
+  // la pantalla ocupa justo el alto de la ventana (así solo se desplazan la bandeja y las líneas)
+  function alto(app) {
+    const poner = () => { if (!document.body.contains(app)) { removeEventListener('resize', poner); return; } app.style.height = `${Math.max(560, innerHeight - app.getBoundingClientRect().top - 10)}px`; };
+    poner(); addEventListener('resize', poner);
+  }
+  // J / K y A (fuera de los campos de texto)
+  if (!window.__dcTeclas) {
+    window.__dcTeclas = true;
+    addEventListener('keydown', (ev) => {
+      if (!document.querySelector('.dc-app') || ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open]')) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+      const k = ev.key.toLowerCase();
+      if (k === 'j' || k === 'k') { ev.preventDefault(); mover(k === 'j' ? 1 : -1); }
+      else if (k === 'a') { const b = document.querySelector('.dc-aprobar'); if (b && !b.disabled) { ev.preventDefault(); b.click(); } }
+    });
+  }
+  function mover(paso) {
+    const ids = est.ids || []; const i = ids.indexOf(est.doc);
+    const nx = ids[i + paso]; if (!nx) { toast(paso > 0 ? 'No hay más' : 'Es el primero'); return; }
+    est.doc = nx; url(); window.s360CostesDocs.repintar();
   }
   function tolerancia(aj, caja) {
     const p = el('input', { type: 'number', min: 0, max: 20, step: 0.5, value: aj.tol_pct }); const e = el('input', { type: 'number', min: 0, max: 1000, step: 5, value: aj.tol_eur });
@@ -117,6 +145,19 @@
         el('label', {}, 'Nº', inp('numero', 'text', d.numero)), el('label', {}, 'Fecha', inp('fecha', 'date', d.fecha?.slice(0, 10))), el('label', {}, 'Vence', inp('vencimiento', 'date', d.vencimiento?.slice(0, 10))),
         el('label', {}, 'Base', inp('base', 'number', d.base, { step: '0.01' })), el('label', {}, 'IVA', inp('iva', 'number', d.iva, { step: '0.01' })), el('label', {}, 'Total', inp('total', 'number', d.total, { step: '0.01' }))),
       (d.impuestos || []).length > 1 ? el('p', { class: 'ayuda' }, d.impuestos.map((x) => `${eur(x.base)} al ${x.pct} % = ${eur(x.cuota)}`).join(' · ')) : null,
+      (() => {
+        // un solo destino para todo el documento (lo habitual en albaranes y tickets): el que tienen, o elegirlo
+        const imps = d.lineas.flatMap((l) => l.imputaciones);
+        const claves = new Set(imps.map((i) => [i.proyecto_id, i.partida_id, i.orden_id, i.tarea_id].join(':')));
+        const i0 = imps[0]; const txt = i0 ? [i0.proyecto, i0.tarea ? `${i0.tarea_num || ''} ${i0.tarea}` : i0.ot ? `OT ${i0.ot}` : i0.partida].filter(Boolean).join(' · ') : null;
+        const falta = d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta));
+        if (!['factura', 'abono', 'ticket', 'albaran'].includes(d.tipo)) return null;
+        return el('div', { class: 'dc-todo' }, el('span', { class: 'ayuda' }, '¿A dónde va?'),
+          el('button', { type: 'button', class: `dc-todo-btn${imps.some((i) => i.propuesta) ? ' prop' : ''}`, disabled: !ed, title: falta ? 'Imputar todas las líneas que faltan a un mismo sitio' : 'Cambiar línea a línea abajo',
+            onclick: () => elegirDestino(d, null, otra, recargar) },
+          claves.size === 1 && txt ? `${txt}${imps.some((i) => i.propuesta) ? ' ?' : ''}` : claves.size > 1 ? `${claves.size} destinos (ver líneas)` : 'Elegir proyecto, partida, OT o tarea…',
+          imps.some((i) => i.propuesta && ['plan', 'referencia'].includes(i.por)) ? el('small', {}, i0?.por === 'plan' ? ' · de su plan del día' : ' · por la referencia del documento') : null));
+      })(),
       d.correo_id ? el('p', { class: 'ayuda' }, `✉ ${d.correo_de || ''} · «${d.correo_asunto || ''}»${d.buzon ? ` · a ${d.buzon}` : ''} `, el('a', { href: `/correo.html?id=${d.correo_id}` }, 'ver correo')) : null);
 
     // líneas y cuadre
@@ -130,57 +171,77 @@
             : el('span', { class: 'neg' }, ['factura', 'abono', 'ticket'].includes(d.tipo) && Number(l.importe) ? '⚠ sin imputar' : '—');
       const tipoC = l.imputaciones[0]?.tipo_coste;
       return el('tr', { class: ['mas', 'sin_pedido'].includes(l.cuadre) ? 'dc-dif' : '' },
-        el('td', {}, l.concepto, l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null,
-          l.no_articulo || l.es_portes || l.envio_id || l.albaran_doc_id ? null
+        el('td', {}, el('b', {}, l.concepto), l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null),
+        el('td', {}, l.no_articulo || l.es_portes || l.envio_id || l.albaran_doc_id ? el('span', { class: 'sub' }, '—')
             : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista' }[l.catalogo_por] || '' },
               `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null)
               : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
-        el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : '', l.precio != null ? el('div', { class: 'sub' }, `${eur(l.precio)}/${l.unidad || 'ud'}`) : null),
+        el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : ''),
+        el('td', { class: 'num' }, l.precio != null ? eur(l.precio) : ''),
+        el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe)),
         el('td', {}, l.p_codigo ? el('span', {}, el('a', { href: `/compras.html?pedido=${l.p_pedido}`, title: l.p_desc }, l.p_codigo), el('div', { class: 'sub' }, `${eur(l.importe_pedido)}${l.p_precio != null ? ` · ${eur(l.p_precio)}/${l.p_ud || 'ud'}` : ''}`))
           : l.envio_id ? el('span', {}, l.env_codigo, el('div', { class: 'sub' }, `acordado ${eur(l.importe_pedido)}`))
             : l.albaran_doc_id || d.compra_local_id ? null : ed && d.proveedor_id ? botonPedido(d, l, otra, recargar) : el('span', { class: 'sub' }, '—'),
           ed && (l.p_codigo) ? el('button', { type: 'button', class: 'ghost mini', title: 'No es de este pedido', onclick: async () => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { pedido_linea_id: null, imputacion: null })) recargar(); } }, '✕') : null,
           l.albaran_doc_id ? el('a', { href: `/compras.html?vista=costes&doc=${l.albaran_doc_id}`, onclick: (ev) => { ev.preventDefault(); est.doc = l.albaran_doc_id; url(); recargar(); } }, l.alb_codigo || 'albarán') : null,
           l.recibido || (l.alb_numero && !l.albaran_doc_id) ? el('div', { class: `sub${String(l.recibido || '').startsWith('⚠') ? ' mal' : ''}` }, l.recibido || `alb. ${l.alb_numero}`) : null),
-        el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe)),
         el('td', { class: `num ${cc}` }, l.diferencia != null && Math.abs(l.diferencia) >= 0.01 ? `${l.diferencia > 0 ? '+' : ''}${eur(l.diferencia)}` : '', ct ? el('div', { class: `sub ${cc}` }, ct) : null),
         el('td', { class: 'dc-imput' }, imput, ed && !l.envio_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, l, otra, recargar) }, l.imputaciones.length || l.general ? '✎' : 'Imputar…') : null,
-          ed && l.imputaciones.some((i) => i.propuesta) ? el('button', { type: 'button', class: 'ghost mini', title: 'Confirmar la propuesta', onclick: async () => { const i = l.imputaciones[0]; if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion: { tipo_coste: i.tipo_coste, proyecto_id: i.proyecto_id, partida_id: i.partida_id, orden_id: i.orden_id, tarea_id: i.tarea_id } })) recargar(); } }, '✔') : null,
-          l.imputaciones.length ? el('div', {}, el('select', { disabled: !ed, class: 'dc-tc', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { tipo_coste: ev.target.value })) recargar(); } },
-            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t)))) : null));
+          ed && l.imputaciones.some((i) => i.propuesta) ? el('button', { type: 'button', class: 'ghost mini', title: 'Confirmar la propuesta', onclick: async () => { const i = l.imputaciones[0]; if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion: { tipo_coste: i.tipo_coste, proyecto_id: i.proyecto_id, partida_id: i.partida_id, orden_id: i.orden_id, tarea_id: i.tarea_id } })) recargar(); } }, '✔') : null),
+        el('td', {}, l.imputaciones.length ? el('select', { disabled: !ed, class: 'dc-tc', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { tipo_coste: ev.target.value })) recargar(); } },
+            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null));
     });
     const suma = d.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0);
     const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto al pedido${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
     const tabla = el('table', { class: 'tabla-inf dc-tabla' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', { class: 'num' }, 'Cantidad'), el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Importe'), el('th', { class: 'num' }, 'Diferencia'), el('th', {}, 'Imputado a · tipo de coste'))),
-      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Sin líneas.'))),
-      el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 3 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null),
-        el('td', { class: 'num' }, eur(suma)), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', {},
+      el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', {}, 'Artículo de Planéalo'), el('th', { class: 'num' }, 'Cantidad'), el('th', { class: 'num' }, 'Precio'), el('th', { class: 'num' }, 'Importe'),
+        el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste'))),
+      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 9, class: 'ayuda' }, 'Sin líneas.'))),
+      el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null),
+        el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 2 },
           ed && d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta)) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, null, otra, recargar) }, 'Imputar todo lo que falta a…') : null))));
 
-    // decisión
-    const nota = el('textarea', { rows: 2, placeholder: d.dif_necesita ? 'Por qué se acepta la diferencia (obligatorio)…' : 'Nota (opcional)…' });
-    const acciones = ed0 || (est.puedeAut && d.compra_local_id) ? el('div', { class: 'dc-decision' },
-      abierto ? [
-        el('h3', {}, d.dif_necesita ? 'Decisión de Compras' : 'Revisar y aprobar'),
-        el('p', { class: d.dif_necesita ? 'aviso-coste' : 'ayuda' }, cuadreTxt),
-        d.sin_imputar ? el('p', { class: 'neg' }, `${d.sin_imputar} línea(s) sin imputar.`) : null,
-        nota,
-        el('div', { class: 'acciones-fila' },
-          el('button', { type: 'button', class: 'pri', onclick: async () => { if (await otra('POST', `/api/costes-docs/${d.id}/aprobar`, { nota: nota.value }, d.dif_necesita ? 'Aceptada con la diferencia' : 'Aprobado: ya cuenta en el control de costes')) recargar(); } },
-            d.dif_necesita ? '✔ Aceptar con la diferencia' : '✔ Aprobar'),
-          d.dif_necesita && !d.incidencia_id ? el('button', { type: 'button', class: 'aviso', onclick: async () => { const r = await otra('POST', `/api/costes-docs/${d.id}/reclamar`, { nota: nota.value }); if (r) { toast(`Incidencia ${r.incidencia.codigo} abierta: reclama desde ahí el abono`); recargar(); } } }, '✉ Reclamar la diferencia') : null,
-          d.incidencia_id ? el('a', { class: 'boton ghost', href: `/incidencias.html?id=${d.incidencia_id}` }, 'Ver la reclamación') : null,
-          el('button', { type: 'button', class: 'ghost', onclick: async () => { const m = prompt('¿Por qué se descarta? (no es un coste, repetido…)'); if (m == null) return; if (await otra('POST', `/api/costes-docs/${d.id}/descartar`, { motivo: m }, 'Descartado')) { est.doc = null; url(); recargar(); } } }, 'Descartar'),
-          el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('POST', `/api/costes-docs/${d.id}/releer`, {}, 'La IA lo vuelve a leer')) recargar(); } }, '⟳ Volver a leer')),
-        el('p', { class: 'ayuda' }, 'Al aprobar: cuenta en el control de costes como facturado y sustituye a lo pedido y recibido de esas líneas (no se suma dos veces); el precio pasa a la lista de precios y, si es un envío, el envío pasa a costar lo facturado.')]
-        : [el('p', { class: 'ayuda' }, `${et}${d.aprobado_por_nombre ? ` por ${d.aprobado_por_nombre}` : ''}${d.aprobado_en ? ` el ${fch(d.aprobado_en)}` : ''}${d.decision === 'aceptada' ? ' · aceptado con diferencia' : ''}${d.decision_nota ? ` · «${d.decision_nota}»` : ''}`),
-          d.estado !== 'exportado' ? el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('POST', `/api/costes-docs/${d.id}/reabrir`, {}, 'Reabierto')) recargar(); } }, 'Reabrir') : null]) : null;
+    // barra de acciones fija abajo
+    const nota = el('input', { type: 'text', class: 'dc-nota', placeholder: d.dif_necesita ? (d.compra_local_id ? 'Por qué se acepta lo no autorizado (obligatorio)…' : 'Por qué se acepta la diferencia (obligatorio)…') : 'Nota (opcional)…' });
+    const siguiente = () => { const ids = est.ids || []; const i = ids.indexOf(d.id); return ids[i + 1] || ids[i - 1] || null; };
+    const puede = ed0 || (est.puedeAut && d.compra_local_id);
+    const barra = el('div', { class: 'dc-accion' },
+      el('span', { class: `dc-cuadre ${d.dif_necesita ? 'mal' : d.sin_imputar ? 'aviso' : 'ok'}` }, d.sin_imputar && abierto ? `⚠ ${d.sin_imputar} línea(s) sin imputar · ` : '', cuadreTxt),
+      puede && abierto ? [nota,
+        d.dif_necesita && !d.incidencia_id && ed0 ? el('button', { type: 'button', class: 'aviso', onclick: async () => { const r = await otra('POST', `/api/costes-docs/${d.id}/reclamar`, { nota: nota.value }); if (r) { toast(`Incidencia ${r.incidencia.codigo} abierta: reclama desde ahí el abono`); recargar(); } } }, '✉ Reclamar') : null,
+        d.incidencia_id ? el('a', { class: 'boton ghost', href: `/incidencias.html?id=${d.incidencia_id}` }, 'Ver la reclamación') : null,
+        el('button', { type: 'button', class: 'ghost', onclick: async () => { const m = prompt('¿Por qué se descarta? (no es un coste, repetido…)'); if (m == null) return; if (await otra('POST', `/api/costes-docs/${d.id}/descartar`, { motivo: m }, 'Descartado')) { est.doc = siguiente(); url(); recargar(); } } }, 'Descartar'),
+        ed0 ? el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('POST', `/api/costes-docs/${d.id}/releer`, {}, 'La IA lo vuelve a leer')) recargar(); } }, '⟳ Volver a leer') : null,
+        el('button', { type: 'button', class: 'pri dc-aprobar', title: 'Aprueba y pasa al siguiente (tecla A)', onclick: async () => {
+          const sig = siguiente();
+          if (await otra('POST', `/api/costes-docs/${d.id}/aprobar`, { nota: nota.value }, d.dif_necesita ? 'Aceptado con la diferencia' : 'Aprobado: ya cuenta en el control de costes')) { est.doc = est.vista === 'pendientes' || est.vista === 'diferencias' ? sig : d.id; url(); recargar(); }
+        } }, d.dif_necesita ? '✔ Aceptar y siguiente' : '✔ Aprobar y siguiente')]
+        : [el('span', { class: 'ayuda dc-hecho' }, `${et}${d.aprobado_por_nombre ? ` por ${d.aprobado_por_nombre}` : ''}${d.aprobado_en ? ` el ${fch(d.aprobado_en)}` : ''}${d.decision === 'aceptada' ? ' · aceptado con diferencia' : ''}${d.decision_nota ? ` · «${d.decision_nota}»` : ''}`),
+          puede && ['aprobado', 'descartado', 'duplicado'].includes(d.estado) && ed0 ? el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('POST', `/api/costes-docs/${d.id}/reabrir`, {}, 'Reabierto')) recargar(); } }, 'Reabrir') : null]);
 
-    caja.replaceChildren(
-      el('div', { class: 'cab-panel' }, el('h2', {}, `${d.codigo} · ${d.tipos[d.tipo]}${d.numero ? ` ${d.numero}` : ''}`), el('span', { class: `dc-est ${ec}` }, et),
-        d.archivo_ruta ? el('a', { class: 'boton ghost mini', href: `${urlA}?descargar=1` }, 'Descargar') : null),
-      el('div', { class: `dc-cuerpo${leer('dc-ancho') === '1' ? ' ancho' : ''}` }, el('div', { class: 'dc-visor' }, visor), el('div', { class: 'dc-datos' }, ia, el('h3', {}, 'Cuadre pedido ↔ recibido ↔ documento'), el('div', { class: 'tabla-scroll' }, tabla), acciones)));
+    const ids = est.ids || []; const pos = ids.indexOf(d.id);
+    const cab = el('div', { class: 'dc-cab' },
+      el('h2', {}, `${d.codigo} · ${d.tipos[d.tipo]}${d.numero ? ` ${d.numero}` : ''}${d.proveedor || d.proveedor_nombre ? ` · ${d.proveedor || d.proveedor_nombre}` : ''}`), el('span', { class: `dc-est ${ec}` }, et),
+      el('span', { class: 'dc-nav' },
+        el('button', { type: 'button', class: 'ghost mini', title: 'Anterior (K)', disabled: pos <= 0, onclick: () => mover(-1) }, '◀'),
+        pos >= 0 ? `${pos + 1} de ${ids.length}` : '',
+        el('button', { type: 'button', class: 'ghost mini', title: 'Siguiente (J)', disabled: pos < 0 || pos >= ids.length - 1, onclick: () => mover(1) }, '▶'),
+        el('span', { class: 'dc-teclas', title: 'J / K: siguiente / anterior · A: aprobar' }, 'J K A'),
+        d.archivo_ruta ? el('a', { class: 'boton ghost mini', href: `${urlA}?descargar=1` }, 'Descargar') : null));
+    // original | divisor arrastrable | datos
+    const div = el('div', { class: 'dc-split', title: 'Arrastra para dar más sitio al original o a los datos', role: 'separator', 'aria-orientation': 'vertical' });
+    const arriba = el('div', { class: 'dc-arriba' }, el('div', { class: 'dc-visor' }, visor), div, el('div', { class: 'dc-datos' }, ia));
+    const izq = Number(leer('dc-izq')) || 60;
+    arriba.style.setProperty('--izq', `${izq}%`);
+    div.addEventListener('pointerdown', (ev) => {
+      div.setPointerCapture(ev.pointerId); const r = arriba.getBoundingClientRect();
+      const mv = (e) => { const p = Math.min(78, Math.max(30, ((e.clientX - r.left) / r.width) * 100)); arriba.style.setProperty('--izq', `${p}%`); };
+      const up = () => { div.removeEventListener('pointermove', mv); div.removeEventListener('pointerup', up); guardar('dc-izq', String(parseFloat(arriba.style.getPropertyValue('--izq')))); arriba.querySelector('.dc-vimg')?.dispatchEvent(new Event('load')); };
+      div.addEventListener('pointermove', mv); div.addEventListener('pointerup', up);
+    });
+    caja.replaceChildren(cab, arriba,
+      el('div', { class: 'dc-lineas' }, el('h3', {}, 'Líneas · cuadre e imputación', el('span', { class: 'ayuda' }, d.dif_total == null && !d.compra_local_id ? ' sin pedido: se imputa línea a línea' : '')), tabla),
+      barra);
   }
 
   const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -190,7 +251,7 @@
   // girar, páginas del PDF (el servidor las dibuja a buena resolución), visor más ancho y pantalla completa.
   function visorDoc(d, urlA) {
     const esImg = String(d.archivo_tipo).startsWith('image/');
-    let pag = 1; let total = 1; let zoom = Number(leer('dc-zoom')) || 1; let giro = 0;
+    let pag = 1; let total = 1; let zoom = 1; let giro = 0;
     const img = el('img', { class: 'dc-vimg', alt: d.archivo_nombre || 'Documento', draggable: 'false' });
     const area = el('div', { class: 'dc-varea', tabindex: '0', title: 'Doble clic: ampliar ahí · arrastra para moverte · Ctrl + rueda: zoom' }, img);
     const pct = el('span', { class: 'dc-vpct' });
@@ -200,20 +261,20 @@
       // mantiene el punto (cx, cy) del área en su sitio al cambiar el zoom
       const ant = img.offsetWidth || 1;
       const fx = (area.scrollLeft + (cx ?? area.clientWidth / 2)) / ant; const fy = (area.scrollTop + (cy ?? area.clientHeight / 2)) / (img.offsetHeight || 1);
-      img.style.width = `${zoom * 100}%`; img.style.transform = giro ? `rotate(${giro}deg)` : '';
+      const nw = img.naturalWidth || 1; const nh = img.naturalHeight || 1; const gira = giro % 180 !== 0;
+      const encaja = Math.min((area.clientWidth - 12) / (gira ? nh : nw), (area.clientHeight - 12) / (gira ? nw : nh));
+      img.style.width = `${Math.max(50, nw * encaja * zoom)}px`; img.style.transform = giro ? `rotate(${giro}deg)` : '';
       pct.textContent = `${Math.round(zoom * 100)} %`;
       area.scrollLeft = fx * img.offsetWidth - (cx ?? area.clientWidth / 2); area.scrollTop = fy * img.offsetHeight - (cy ?? area.clientHeight / 2);
-      guardar('dc-zoom', String(zoom));
     };
     const zoomA = (z, cx, cy) => { zoom = Math.min(6, Math.max(0.5, Math.round(z * 100) / 100)); aplicar(cx, cy); };
     const cargarPag = () => { img.src = esImg ? urlA : `/api/costes-docs/${d.id}/pagina/${pag}`; npag.textContent = `${pag} / ${total}`; };
     const b = (txt, title, fn) => el('button', { type: 'button', class: 'ghost mini', title, onclick: fn }, txt);
     const barra = el('div', { class: 'dc-vbarra' },
-      b('−', 'Alejar', () => zoomA(zoom / 1.25)), pct, b('+', 'Acercar', () => zoomA(zoom * 1.25)), b('Ajustar', 'Que se vea entero de ancho', () => zoomA(1)),
+      b('−', 'Alejar', () => zoomA(zoom / 1.25)), pct, b('+', 'Acercar', () => zoomA(zoom * 1.25)), b('Ajustar', 'Que se vea la página entera', () => zoomA(1)),
       b('⟲', 'Girar', () => { giro = (giro + 270) % 360; aplicar(); }),
       esImg ? null : [b('◀', 'Página anterior', () => { if (pag > 1) { pag--; cargarPag(); } }), npag, b('▶', 'Página siguiente', () => { if (pag < total) { pag++; cargarPag(); } })],
       el('span', { class: 'dc-vesp' }),
-      b('↔', 'Visor más ancho / más estrecho', () => { const c = caja.closest('.dc-cuerpo'); c?.classList.toggle('ancho'); guardar('dc-ancho', c?.classList.contains('ancho') ? '1' : '0'); }),
       b('⛶', 'Pantalla completa', () => { if (document.fullscreenElement) document.exitFullscreen(); else caja.requestFullscreen?.(); }),
       el('a', { class: 'boton ghost mini', href: urlA, target: '_blank', rel: 'noopener', title: 'Abrir el original en otra pestaña' }, '↗'));
     // rueda con Ctrl (o el gesto de pellizcar del panel táctil) = zoom
@@ -227,6 +288,7 @@
     area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', soltar);
     area.addEventListener('keydown', (ev) => { if (ev.key === '+' || ev.key === '=') zoomA(zoom * 1.25); else if (ev.key === '-') zoomA(zoom / 1.25); else if (ev.key === '0') zoomA(1); });
     img.addEventListener('load', () => aplicar());
+    new ResizeObserver(() => { if (img.naturalWidth) aplicar(); }).observe(area);
     caja.append(barra, area);
     if (esImg) cargarPag();
     else api('GET', `/api/costes-docs/${d.id}/paginas`).then((r) => { total = r.total || 1; cargarPag(); }).catch(() => { total = 1; cargarPag(); });

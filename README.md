@@ -1602,6 +1602,14 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
   - La factura **sustituye** lo pedido y lo recibido de sus líneas (`costesDe`, `materialPendiente`; los pedidos de subcontratación ya facturados dejan de contar, `SQL_FACTURADA`).
   - Lo imputado sin partida sale en «Sin partida».
   - Los tipos se llaman ahora «Maquinaria y alquileres», «Subcontratas, talleres y transporte» y «Gastos de obra y otros».
+- **Pantalla** (`public/costes-docs.js`):
+  - **Bandeja estrecha** (250 px; « la pliega): filtros con su número y documentos en dos líneas.
+  - **Documento**: arriba, el original con zoom y sus datos (cuadrícula de 3 columnas y «¿A dónde va?», que imputa todas las líneas que faltan), con un **divisor arrastrable** (`localStorage dc-izq`). Debajo, las **líneas a todo el ancho** (artículo, cantidad, precio, importe, pedido · recibido, diferencia, imputado a, tipo de coste). Abajo, la **barra de acciones fija** (nota, Reclamar, Descartar, Volver a leer, **✔ Aprobar y siguiente**).
+  - La pantalla ocupa el alto de la ventana: solo se desplazan la bandeja y las líneas.
+  - **Teclas**: J y K para el siguiente y el anterior, A para aprobar.
+  - **Pantallas estrechas** (menos de 1100 px): todo apilado, con la barra pegada abajo.
+  - **Propuesta de imputación de lo escaneado**: la tarea con más horas que tenía planificada ese día quien lo subió (`por = 'plan'`).
+  - Vista `alb_sin_factura`.
 - **Menú**: Compras › 🧾 Facturas y gastos, con un contador `pendientes.costes_docs` y el aviso push `coste_doc` a Compras.
 - **API**:
   - Documentos: `GET /api/costes-docs?vista=pendientes|diferencias|sin_imputar|duplicados|aprobados|descartados|todos&q=`, `GET·PUT /api/costes-docs/:id`, `GET …/:id/archivo`, `POST …/:id/aprobar|descartar|reabrir|releer|reclamar|crear-proveedor|imputar-todo`, `POST /api/costes-docs/aprobar-cuadran`.
