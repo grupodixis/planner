@@ -36,7 +36,7 @@ async function ajustes() {
 }
 
 /* ---------- Proveedores ---------- */
-const CAMPOS_PROV = { nombre: 120, cif: 20, email: 200, email_admin: 200, telefono: 60, contacto: 120, localidad: 120, forma_pago: 120, portes: 200, web: 200, notas: 2000 };
+const CAMPOS_PROV = { nombre: 120, cif: 20, email: 200, email_admin: 200, telefono: 60, contacto: 120, localidad: 120, forma_pago: 120, portes: 200, web: 200, notas: 2000, cuenta_contable: 20 };
 const SQL_PROV = `SELECT p.*, (SELECT count(*)::int FROM pedidos_compra c WHERE c.proveedor_id = p.id AND c.estado = 'enviado') AS pedidos,
                          (SELECT max(enviado_en) FROM pedidos_compra c WHERE c.proveedor_id = p.id) AS ultimo_pedido
                     FROM proveedores p`;
@@ -291,6 +291,7 @@ function montar(app, asyncH) {
     if ('plazo_dias' in b) { const n = num(b.plazo_dias); vals.push(Number.isInteger(n) && n >= 0 ? n : null); sets.push(`plazo_dias = $${vals.length}`); }
     if ('materiales' in b) { vals.push((Array.isArray(b.materiales) ? b.materiales : []).map((x) => texto(x, 60)).filter(Boolean).slice(0, 30)); sets.push(`materiales = $${vals.length}`); }
     if ('activo' in b) { vals.push(!!b.activo); sets.push(`activo = $${vals.length}`); }
+    if ('cuenta_gasto_id' in b) { vals.push(Number(b.cuenta_gasto_id) || null); sets.push(`cuenta_gasto_id = $${vals.length}`); }
     if ('transportista' in b) { vals.push(!!b.transportista); sets.push(`transportista = $${vals.length}`); }
     if ('cuenta_credito' in b) { vals.push(!!b.cuenta_credito); sets.push(`cuenta_credito = $${vals.length}`); }
     if ('zona' in b) { vals.push(['menorca', 'peninsula', 'baleares', 'online'].includes(b.zona) ? b.zona : 'menorca'); sets.push(`zona = $${vals.length}`); }

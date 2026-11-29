@@ -700,12 +700,25 @@
         x.transportista ? almacenesDe(x, editar) : null,
         el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.cuenta_credito, disabled: !editar, onchange: (ev) => guardarCampo('cuenta_credito', ev.target.checked) }), ' Tiene cuenta de crédito (sale para las compras locales del móvil)'),
         editar ? el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.activo, onchange: (ev) => guardarCampo('activo', ev.target.checked) }), ' Activo (sale para elegir en los pedidos)') : null,
+        contaProveedor(x, editar, guardarCampo),
         memoriaIA(x, editar),
         el('a', { class: 'ayuda', href: `/precios.html?proveedor=${x.id}` }, '💶 Ver sus precios en la Lista de precios →'),
       ] : el('p', { class: 'ayuda' }, 'Sin proveedores todavía.'))));
   }
 
   // Lo que la IA sabe de este proveedor: notas (editables), lo que ha deducido sola, correcciones y cómo llama a nuestros materiales
+  // 🧮 Contabilidad del proveedor: su subcuenta (400/410) en Contasol y la cuenta de gasto habitual de sus facturas
+  function contaProveedor(x, editar, guardarCampo) {
+    const sel = el('select', { disabled: !editar, 'aria-label': 'Cuenta de gasto habitual', onchange: (ev) => guardarCampo('cuenta_gasto_id', ev.target.value || null) }, el('option', { value: '' }, '— la que diga cada línea'));
+    const inp = el('input', { value: x.cuenta_contable || '', disabled: !editar, maxlength: 20, placeholder: '4000001 o 4100001', inputmode: 'numeric' });
+    inp.addEventListener('change', () => guardarCampo('cuenta_contable', inp.value));
+    (estado.cuentas ? Promise.resolve(estado.cuentas) : api('GET', '/api/contabilidad').then((r) => (estado.cuentas = r.cuentas)).catch(() => [])).then((cs) => {
+      sel.append(...cs.filter((c) => c.activa && ['gasto', 'inmovilizado'].includes(c.tipo)).map((c) => el('option', { value: c.id, selected: c.id === x.cuenta_gasto_id }, `${c.codigo} ${c.nombre}`)));
+    });
+    return el('div', { class: 'cmp-campos' },
+      el('label', { class: 'cmp-campo' }, el('span', {}, '🧮 Subcuenta en Contasol (proveedor 400 / acreedor 410)'), inp),
+      el('label', { class: 'cmp-campo' }, el('span', {}, 'Cuenta de gasto habitual (gasolinera → 628, taller → 622…)'), sel));
+  }
   function memoriaIA(x, editar) {
     const caja = el('details', { class: 'cmp-ia-mem' }, el('summary', {}, '🤖 Lo que la IA sabe de este proveedor'), el('p', { class: 'ayuda' }, 'Cargando…'));
     caja.addEventListener('toggle', async () => {

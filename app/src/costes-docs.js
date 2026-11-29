@@ -212,6 +212,7 @@ Esquema (todas las claves; null si no aparece; NO inventes nada):
   "impuestos": [ { "base": €, "pct": % de IVA, "cuota": € } ],
   "retencion": € | null, "total": € (con IVA),
   "rectifica": "nº de la factura que rectifica" | null,
+  "matricula": "matrícula del vehículo si el gasto es de un vehículo (gasoil, taller, neumáticos, ITV…)" | null,
   "nuestras_referencias": [ "códigos nuestros que aparezcan: PC-AAAA-NNNN (pedido), SOL-…, ENV-AAAA-NNNN (envío), P-AAAA-NNNN (proyecto), OT 61.02, su pedido nº…" ],
   "albaranes": [ "nº de albarán que agrupa la factura" ],
   "descuento_global": { "concepto": "dto. comercial, pronto pago, rappel…", "pct": % | null, "importe": € (positivo) | null } | null,
@@ -488,16 +489,38 @@ async function procesar(id, { provPrevio = null } = {}) {
     if (r?.id) { l.catalogo_id = r.id; l.catalogo_por = r.por; l.cat = await require('./articulo-categorias').deArticulo(r.id).catch(() => null); }
   }
 
+  // cuenta contable de cada línea (artículo › palabras clave › proveedor › tipo de coste); los portes, la de lo que acompañan
+  const CTB = require('./contabilidad');
+  const matricula = texto(d.matricula, 20);
+  for (const l of lineas) {
+    if (l.es_portes) continue;
+    const tc = l.pedido?.tarea_id ? 'subcontratas' : /alquil|plataforma|gr[uú]a|carretilla/i.test(l.concepto) ? 'maquinaria' : 'material';
+    const r = await CTB.cuentaPara({ concepto: l.concepto, categoriaArt: l.cat, proveedorId: prov.id, tipoCoste: l.envio ? 'subcontratas' : tc }).catch(() => null);
+    if (r) { l.cuenta_id = r.id; l.cuenta_por = r.por; }
+  }
+  const princ = lineas.filter((l) => l.cuenta_id && !l.es_portes).sort((a, b) => Math.abs(b.importe || 0) - Math.abs(a.importe || 0))[0];
+  for (const l of lineas.filter((x) => x.es_portes)) {
+    if (princ) { l.cuenta_id = princ.cuenta_id; l.cuenta_por = 'portes'; }
+    else { const r = await CTB.cuentaPara({ concepto: l.concepto, proveedorId: prov.id, tipoCoste: 'material' }).catch(() => null); if (r) { l.cuenta_id = r.id; l.cuenta_por = r.por; } }
+  }
+  // centro de coste de lo que no es de un proyecto: vehículo por la matrícula, máquina del repuesto, el de la categoría del artículo
+  for (const l of lineas) {
+    if (l.es_portes || l.pedido || l.envio || l.albDoc || l.albaran_linea) continue;
+    const cc = await CTB.centroPara({ matricula, concepto: l.concepto, catalogoId: l.catalogo_id, categoriaArt: l.cat }).catch(() => null);
+    if (cc) l.centro = cc;
+  }
+  if (matricula && !lineas.some((l) => l.centro?.por === 'matricula')) avisos.push(`Matrícula ${matricula}: no es de ningún vehículo de Recursos (ponla en su ficha o elige el centro de coste).`);
+
   await tx(async (c) => {
     await c.query('DELETE FROM documento_coste_lineas WHERE documento_id = $1', [id]);
     const imputadas = [];
     for (const l of lineas) {
       const { rows: [x] } = await c.query(
         `INSERT INTO documento_coste_lineas (documento_id, orden, concepto, cantidad, unidad, precio, importe, albaran, es_portes, pedido_linea_id, envio_id, albaran_linea_id,
-            albaran_doc_id, catalogo_id, catalogo_por, no_articulo, no_autorizado, precio_bruto, dto_pct, importe_bruto, dto_origen)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+            albaran_doc_id, catalogo_id, catalogo_por, no_articulo, no_autorizado, precio_bruto, dto_pct, importe_bruto, dto_origen, cuenta_id, cuenta_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
         [id, l.orden, l.concepto, l.cantidad ?? null, l.unidad ?? null, l.precio ?? null, l.importe ?? null, l.albaran ?? null, !!l.es_portes, l.pedido?.id || null, l.envio?.id || null, l.albaran_linea || null,
-          l.albDoc?.id || null, l.catalogo_id || null, l.catalogo_por || null, !!l.no_articulo, !!l.no_autorizado, l.precio_bruto ?? null, l.dto_pct ?? null, l.importe_bruto ?? null, l.dto_origen || null]);
+          l.albDoc?.id || null, l.catalogo_id || null, l.catalogo_por || null, !!l.no_articulo, !!l.no_autorizado, l.precio_bruto ?? null, l.dto_pct ?? null, l.importe_bruto ?? null, l.dto_origen || null, l.cuenta_id || null, l.cuenta_por || null]);
       l.id = x.id;
       if (l.envio) continue;                                    // el coste va por el reparto del envío
       if (tipo === 'pedido') continue;                          // la confirmación del proveedor no es coste
@@ -521,7 +544,11 @@ async function procesar(id, { provPrevio = null } = {}) {
       if (cl?.tarea_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id, por: 'compra_local' } }); continue; }
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
       if (dest) { imputadas.push({ l, dest }); continue; }
-      // un consumible, EPI, repuesto… sin pedido ni proyecto en el documento: general (su categoría lo dice)
+      // sin pedido ni proyecto en el documento: al centro de coste (vehículo por matrícula, máquina del repuesto, el de la categoría del artículo)
+      if (!porRef && l.centro) {
+        const tcc = l.centro.por === 'matricula' || l.centro.por === 'maquina' || l.cat?.imputar === 'maquinaria' ? 'maquinaria' : 'otros';
+        await insertarImput(c, id, l.id, { centro_id: l.centro.id, tipo_coste: tcc, propuesta: true, por: l.centro.por }, l.importe); continue;
+      }
       if (!porRef && !l.es_portes && l.cat && l.cat.imputar !== 'proyecto') { await c.query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]); continue; }
       const ref = porRef || imputadas.find((x) => x.dest.por === 'pedido')?.dest;     // si no, lo mismo que el resto del documento
       if (!l.es_portes && ref) imputadas.push({ l, dest: { ...ref, tarea_id: porRef ? ref.tarea_id : null, orden_id: porRef ? ref.orden_id : null, tipo_coste: /alquil|plataforma|gr[uú]a|carretilla/i.test(l.concepto) ? 'maquinaria' : ref.tipo_coste || 'material', propuesta: true, por: porRef ? porRef.por || 'referencia' : 'documento' } });
@@ -549,21 +576,27 @@ async function procesar(id, { provPrevio = null } = {}) {
     await c.query(
       `UPDATE documentos_coste SET tipo = $2, proveedor_id = $3, proveedor_nombre = $4, cif = $5, numero = $6, fecha = $7, vencimiento = $8, forma_pago = $9,
               impuestos = $10, base = $11, iva = $12, retencion = $13, total = $14, rectifica = $15, albaranes = $16, referencias = $17,
-              ia_resumen = $18, ia_avisos = $19, confianza = $20, proveedor_por = $21, dto_global = $22, dto_global_pct = $23
+              ia_resumen = $18, ia_avisos = $19, confianza = $20, proveedor_por = $21, dto_global = $22, dto_global_pct = $23, matricula = $24
         WHERE id = $1`,
       [id, tipo, prov.id, texto(d.proveedor?.nombre, 200), texto(d.proveedor?.cif, 20), texto(d.numero, 60), fechaOk(d.fecha), fechaOk(d.vencimiento), texto(d.forma_pago, 120),
         JSON.stringify(imp), base, iva, num(d.retencion), total, texto(d.rectifica, 60),
         (Array.isArray(d.albaranes) ? d.albaranes : []).map((x) => String(x).slice(0, 40)).slice(0, 40), refs.slice(0, 20),
-        texto(d.resumen, 500), JSON.stringify(avisos), Math.max(0, Math.min(1, Number(d.confianza) || 0)), prov.por, dtoGlobal, dtoGlobalPct]);
+        texto(d.resumen, 500), JSON.stringify(avisos), Math.max(0, Math.min(1, Number(d.confianza) || 0)), prov.por, dtoGlobal, dtoGlobalPct, matricula]);
   });
   await recalcular(id, { nuevo: true });
 }
 async function insertarImput(c, docId, lineaId, dest, importe) {
+  // el centro de coste: el del proyecto, o el elegido (vehículo, máquina, obra interna, estructura…)
+  let centro = dest.proyecto_id ? (await c.query('SELECT centro_id FROM proyectos WHERE id = $1', [dest.proyecto_id])).rows[0]?.centro_id || null : dest.centro_id || null;
+  if (dest.proyecto_id && !centro) {   // proyecto nuevo: su centro se crea ahora
+    await require('./contabilidad').sincronizar().catch(() => {});
+    centro = (await query('SELECT centro_id FROM proyectos WHERE id = $1', [dest.proyecto_id])).rows[0]?.centro_id || null;
+  }
   await c.query(
-    `INSERT INTO documento_coste_imputaciones (documento_id, linea_id, tipo_coste, proyecto_id, partida_id, orden_id, tarea_id, importe, propuesta, por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    `INSERT INTO documento_coste_imputaciones (documento_id, linea_id, tipo_coste, proyecto_id, partida_id, orden_id, tarea_id, centro_id, importe, propuesta, por)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [docId, lineaId, TIPOS_COSTE[dest.tipo_coste] ? dest.tipo_coste : 'material', dest.proyecto_id || null, dest.partida_id || null, dest.orden_id || null, dest.tarea_id || null,
-      r2(importe), !!dest.propuesta, dest.por || 'mano']);
+      centro, r2(importe), !!dest.propuesta, dest.por || 'mano']);
 }
 
 /* ---------- cuadre y estado ---------- */
@@ -797,19 +830,23 @@ async function detalle(id) {
   if (!doc) throw fallo(404, 'Documento no encontrado');
   const { rows: lineas } = await query(
     `SELECT dl.*, l.descripcion AS p_desc, l.cantidad::float AS p_cant, l.unidad AS p_ud, l.precio::float AS p_precio, pc.codigo AS p_codigo, pc.id AS p_pedido,
+            cu.codigo AS cuenta_codigo, cu.nombre AS cuenta_nombre,
             en.codigo AS env_codigo, COALESCE(al.numero, ad.numero) AS alb_numero, ad.codigo AS alb_codigo, cat.nombre AS articulo, cat.unidad AS articulo_ud, (SELECT ac.icono || ' ' || ac.nombre FROM articulo_categorias ac WHERE ac.id = cat.categoria_id) AS articulo_cat
        FROM documento_coste_lineas dl LEFT JOIN pedido_compra_lineas l ON l.id = dl.pedido_linea_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN envios en ON en.id = dl.envio_id
        LEFT JOIN documento_coste_lineas alx ON alx.id = dl.albaran_linea_id LEFT JOIN documentos_coste al ON al.id = alx.documento_id
-       LEFT JOIN documentos_coste ad ON ad.id = dl.albaran_doc_id LEFT JOIN catalogo cat ON cat.id = dl.catalogo_id
+       LEFT JOIN documentos_coste ad ON ad.id = dl.albaran_doc_id LEFT JOIN catalogo cat ON cat.id = dl.catalogo_id LEFT JOIN cuentas_contables cu ON cu.id = dl.cuenta_id
       WHERE dl.documento_id = $1 ORDER BY dl.orden, dl.id`, [id]);
   const { rows: imps } = await query(
-    `SELECT i.*, pr.codigo AS proyecto, pa.codigo AS partida_codigo, pa.nombre AS partida, o.codigo AS ot, t.nombre AS tarea, t.numero AS tarea_num
+    `SELECT i.*, pr.codigo AS proyecto, pa.codigo AS partida_codigo, pa.nombre AS partida, o.codigo AS ot, t.nombre AS tarea, t.numero AS tarea_num,
+            cc.codigo AS centro_codigo, cc.nombre AS centro_nombre, k.icono AS centro_icono, k.nombre AS centro_cat, k.base AS centro_base
        FROM documento_coste_imputaciones i LEFT JOIN proyectos pr ON pr.id = i.proyecto_id LEFT JOIN partidas pa ON pa.id = i.partida_id
-       LEFT JOIN ordenes o ON o.id = i.orden_id LEFT JOIN tareas t ON t.id = i.tarea_id WHERE i.documento_id = $1 ORDER BY i.id`, [id]);
+       LEFT JOIN ordenes o ON o.id = i.orden_id LEFT JOIN tareas t ON t.id = i.tarea_id
+       LEFT JOIN centros_coste cc ON cc.id = i.centro_id LEFT JOIN cc_categorias k ON k.id = cc.categoria_id WHERE i.documento_id = $1 ORDER BY i.id`, [id]);
   for (const l of lineas) l.imputaciones = imps.filter((i) => i.linea_id === l.id);
   const pedidos = [...new Map(lineas.filter((l) => l.p_pedido).map((l) => [l.p_pedido, { id: l.p_pedido, codigo: l.p_codigo }])).values()];
-  return { ...doc, lineas, pedidos, ajustes: await ajustes(), tipos: TIPOS, tipos_coste: TIPOS_COSTE };
+  const { rows: cuentas } = await query(`SELECT id, codigo, nombre FROM cuentas_contables WHERE activa AND tipo IN ('gasto', 'inmovilizado') ORDER BY codigo`);
+  return { ...doc, lineas, pedidos, ajustes: await ajustes(), tipos: TIPOS, tipos_coste: TIPOS_COSTE, cuentas };
 }
 
 /* ---------- para el control de costes ---------- */
@@ -843,20 +880,24 @@ const SQL_FACTURADA = `EXISTS (SELECT 1 FROM documento_coste_lineas dl JOIN docu
 
 /* ---------- rutas ---------- */
 const DESTINOS_SQL = `
-  SELECT 'partida' AS nivel, pr.id AS proyecto_id, pa.id AS partida_id, NULL::int AS orden_id, NULL::int AS tarea_id,
+  SELECT 'partida' AS nivel, pr.id AS proyecto_id, pa.id AS partida_id, NULL::int AS orden_id, NULL::int AS tarea_id, NULL::int AS centro_id,
          pr.codigo || ' · ' || COALESCE(pa.codigo || ' ', '') || pa.nombre AS texto, pr.nombre AS proyecto_nombre,
          pr.codigo || '|' || lpad(pa.id::text, 8, '0') AS k
     FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pr.estado = 'activo'
   UNION ALL
-  SELECT 'ot', pr.id, o.partida_id, o.id, NULL, pr.codigo || ' · OT ' || o.codigo || ' ' || o.titulo, pr.nombre,
+  SELECT 'ot', pr.id, o.partida_id, o.id, NULL, NULL, pr.codigo || ' · OT ' || o.codigo || ' ' || o.titulo, pr.nombre,
          pr.codigo || '|' || lpad(COALESCE(o.partida_id, 99999999)::text, 8, '0') || '|' || o.codigo
     FROM ordenes o JOIN proyectos pr ON pr.id = o.proyecto_id WHERE pr.estado = 'activo' AND o.estado <> 'cerrada'
   UNION ALL
-  SELECT 'tarea', pr.id, o.partida_id, o.id, t.id, pr.codigo || ' · ' || o.codigo || COALESCE('.' || t.numero::text, '') || ' ' || t.nombre, pr.nombre,
+  SELECT 'tarea', pr.id, o.partida_id, o.id, t.id, NULL, pr.codigo || ' · ' || o.codigo || COALESCE('.' || t.numero::text, '') || ' ' || t.nombre, pr.nombre,
          pr.codigo || '|' || lpad(COALESCE(o.partida_id, 99999999)::text, 8, '0') || '|' || o.codigo || '|' || lpad(COALESCE(t.numero, 0)::text, 4, '0')
     FROM tareas t JOIN ordenes o ON o.id = t.orden_id JOIN proyectos pr ON pr.id = o.proyecto_id WHERE pr.estado = 'activo' AND o.estado <> 'cerrada'
   UNION ALL
-  SELECT 'proyecto', pr.id, NULL, NULL, NULL, pr.codigo || ' · ' || pr.nombre, pr.nombre, pr.codigo FROM proyectos pr WHERE pr.estado = 'activo'`;
+  SELECT 'proyecto', pr.id, NULL, NULL, NULL, NULL, pr.codigo || ' · ' || pr.nombre || CASE WHEN pr.interno THEN ' (interno)' ELSE '' END, pr.nombre, pr.codigo FROM proyectos pr WHERE pr.estado = 'activo'
+  UNION ALL
+  SELECT 'centro', NULL, NULL, NULL, NULL, c.id, COALESCE(k.icono || ' ', '') || k.nombre || ' · ' || c.codigo || ' ' || c.nombre || COALESCE(' · ' || c.matricula, ''),
+         k.nombre || ' ' || COALESCE(c.matricula, ''), '~' || lpad(k.orden::text, 4, '0') || c.codigo
+    FROM centros_coste c JOIN cc_categorias k ON k.id = c.categoria_id WHERE c.activo AND k.base <> 'proyecto'`;
 
 function montar(app, asyncH) {
   const ver = auth.permiso('compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales');
@@ -910,7 +951,7 @@ function montar(app, asyncH) {
     const ts = normTxt(req.query.q).split(' ').filter(Boolean).slice(0, 5);
     const params = ts.map((t) => `%${t}%`);
     const cond = ts.map((_, i) => `translate(lower(texto || ' ' || proyecto_nombre), 'áéíóúü', 'aeiouu') LIKE $${i + 1}`).join(' AND ');
-    const { rows } = await query(`SELECT * FROM (${DESTINOS_SQL}) x ${cond ? `WHERE ${cond}` : ''} ORDER BY split_part(k, '|', 1) DESC, k LIMIT 60`, params);
+    const { rows } = await query(`SELECT * FROM (${DESTINOS_SQL}) x ${cond ? `WHERE ${cond}` : ''} ORDER BY (nivel = 'centro'), split_part(k, '|', 1) DESC, k LIMIT 80`, params);
     res.json(rows);
   }));
   app.get('/api/costes-docs/pedido-lineas', ver, asyncH(async (req, res) => {
@@ -1036,11 +1077,11 @@ function montar(app, asyncH) {
       const m = b.imputacion;
       if (m && !b.general) {
         const tipo = TIPOS_COSTE[m.tipo_coste] ? m.tipo_coste : 'material';
-        let dest = { proyecto_id: Number(m.proyecto_id) || null, partida_id: Number(m.partida_id) || null, orden_id: Number(m.orden_id) || null, tarea_id: Number(m.tarea_id) || null };
+        let dest = { proyecto_id: Number(m.proyecto_id) || null, partida_id: Number(m.partida_id) || null, orden_id: Number(m.orden_id) || null, tarea_id: Number(m.tarea_id) || null, centro_id: Number(m.centro_id) || null };
         if (dest.tarea_id) { const { rows: [t] } = await query('SELECT o.id AS orden_id, o.partida_id, o.proyecto_id FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [dest.tarea_id]); if (t) dest = { ...dest, ...t }; }
         else if (dest.orden_id) { const { rows: [o] } = await query('SELECT partida_id, proyecto_id FROM ordenes WHERE id = $1', [dest.orden_id]); if (o) dest = { ...dest, ...o }; }
         else if (dest.partida_id) { const { rows: [p] } = await query('SELECT proyecto_id FROM partidas WHERE id = $1', [dest.partida_id]); if (p) dest.proyecto_id = p.proyecto_id; }
-        if (!dest.proyecto_id) throw fallo(400, 'Elige un proyecto, partida, OT o tarea');
+        if (!dest.proyecto_id && !dest.centro_id) throw fallo(400, 'Elige un proyecto, partida, OT, tarea o centro de coste');
         const { rows: [ll] } = await query('SELECT importe FROM documento_coste_lineas WHERE id = $1', [l.id]);
         await insertarImput({ query }, doc.id, l.id, { ...dest, tipo_coste: tipo, por: 'mano' }, ll.importe);
       }
@@ -1051,6 +1092,13 @@ function montar(app, asyncH) {
       for (const x of im) await query('UPDATE documento_coste_imputaciones SET importe = $2 WHERE id = $1', [x.id, r2(tot ? num(b.importe) * x.importe / tot : num(b.importe) / im.length)]);
     }
     if (b.tipo_coste !== undefined && TIPOS_COSTE[b.tipo_coste]) await query('UPDATE documento_coste_imputaciones SET tipo_coste = $2 WHERE linea_id = $1', [l.id, b.tipo_coste]);
+    // cuenta contable: a mano; si la línea no es de un artículo y el proveedor no tiene cuenta habitual, se le queda esta
+    if (b.cuenta_id !== undefined) {
+      const cid = Number(b.cuenta_id) || null;
+      await query(`UPDATE documento_coste_lineas SET cuenta_id = $2, cuenta_por = 'mano' WHERE id = $1`, [l.id, cid]);
+      if (cid && !l.catalogo_id && doc.proveedor_id) await query('UPDATE proveedores SET cuenta_gasto_id = $2 WHERE id = $1 AND cuenta_gasto_id IS NULL', [doc.proveedor_id, cid]);
+      require('./contabilidad').olvidar();
+    }
     // artículo de la lista de materiales: uno que ya existe, «no es un artículo» o crearlo (si ya existe uno igual, se usa ese)
     if (b.catalogo_id !== undefined) await query(`UPDATE documento_coste_lineas SET catalogo_id = $2, catalogo_por = 'mano', no_articulo = FALSE WHERE id = $1`, [l.id, Number(b.catalogo_id) ? await require('./articulos').vivo(Number(b.catalogo_id)) : null]);
     if (b.no_articulo !== undefined) await query('UPDATE documento_coste_lineas SET no_articulo = $2, catalogo_id = CASE WHEN $2 THEN NULL ELSE catalogo_id END WHERE id = $1', [l.id, !!b.no_articulo]);
@@ -1068,11 +1116,11 @@ function montar(app, asyncH) {
     const { rows: ls } = await query(`SELECT dl.id, dl.importe FROM documento_coste_lineas dl WHERE dl.documento_id = $1 AND dl.envio_id IS NULL AND NOT dl.general
       AND NOT EXISTS (SELECT 1 FROM documento_coste_imputaciones i WHERE i.linea_id = dl.id AND NOT i.propuesta)`, [id]);
     const m = req.body?.imputacion || {};
-    let dest = { proyecto_id: Number(m.proyecto_id) || null, partida_id: Number(m.partida_id) || null, orden_id: Number(m.orden_id) || null, tarea_id: Number(m.tarea_id) || null };
+    let dest = { proyecto_id: Number(m.proyecto_id) || null, partida_id: Number(m.partida_id) || null, orden_id: Number(m.orden_id) || null, tarea_id: Number(m.tarea_id) || null, centro_id: Number(m.centro_id) || null };
     if (dest.tarea_id) { const { rows: [t] } = await query('SELECT o.id AS orden_id, o.partida_id, o.proyecto_id FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [dest.tarea_id]); if (t) dest = { ...dest, ...t }; }
     else if (dest.orden_id) { const { rows: [o] } = await query('SELECT partida_id, proyecto_id FROM ordenes WHERE id = $1', [dest.orden_id]); if (o) dest = { ...dest, ...o }; }
     else if (dest.partida_id) { const { rows: [p] } = await query('SELECT proyecto_id FROM partidas WHERE id = $1', [dest.partida_id]); if (p) dest.proyecto_id = p.proyecto_id; }
-    if (!dest.proyecto_id && !req.body?.general) throw fallo(400, 'Elige a dónde va');
+    if (!dest.proyecto_id && !dest.centro_id && !req.body?.general) throw fallo(400, 'Elige a dónde va');
     for (const l of ls) {
       await query('DELETE FROM documento_coste_imputaciones WHERE linea_id = $1', [l.id]);
       if (req.body?.general) await query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]);

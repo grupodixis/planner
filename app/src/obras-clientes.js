@@ -188,7 +188,7 @@ async function importarClientes() {
 
 /* ---------- API ---------- */
 const CAMPOS_OBRA = { nombre: 120, direccion: 300, localidad: 80, contacto: 120, telefono: 60, acceso: 300, promotor: 160, direccion_facultativa: 160, constructora: 160, notas: 2000 };
-const CAMPOS_CLIENTE = { nombre: 200, nombre_comercial: 160, cif: 30, direccion_fiscal: 300, telefono: 60, movil: 60, email: 160, email_facturas: 160, forma_pago: 120, notas: 2000 };
+const CAMPOS_CLIENTE = { nombre: 200, nombre_comercial: 160, cif: 30, direccion_fiscal: 300, telefono: 60, movil: 60, email: 160, email_facturas: 160, forma_pago: 120, notas: 2000, cuenta_contable: 20 };
 const CAMPOS_CONTACTO = { nombre: 160, papel: 80, telefono: 60, email: 160, notas: 500 };
 function leer(b, campos) {
   const o = {};

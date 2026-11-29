@@ -113,7 +113,8 @@
     document.body.append(d); d.showModal(); q.focus();
   }
 
-  function dlgCategorias() {
+  async function dlgCategorias() {
+    const conta = await api('GET', '/api/contabilidad').catch(() => null);
     const cuerpo = el('tbody');
     const fila = (c) => {
       const ico = el('input', { type: 'text', value: c.icono || '', maxlength: 8, class: 'ar-ico', 'aria-label': 'Icono' });
@@ -121,19 +122,23 @@
       const des = el('input', { type: 'text', value: c.descripcion || '', maxlength: 300, 'aria-label': 'Qué entra' });
       const imp = el('select', { 'aria-label': 'Su coste va' }, Object.entries(IMPUTAR).map(([k, t]) => el('option', { value: k, selected: k === c.imputar }, t)));
       const act = el('input', { type: 'checkbox', checked: c.activo, 'aria-label': 'Activa' });
+      const cta = el('select', { 'aria-label': 'Cuenta de gasto' }, el('option', { value: '' }, '—'), (conta?.cuentas || []).filter((x) => x.activa && ['gasto', 'inmovilizado'].includes(x.tipo)).map((x) => el('option', { value: x.id, selected: x.id === c.cuenta_id }, `${x.codigo} ${x.nombre}`)));
+      const cen = el('select', { 'aria-label': 'Centro de coste por defecto' }, el('option', { value: '' }, '— el del proyecto'), (conta?.centros || []).filter((x) => x.activo && x.base !== 'proyecto' && x.base !== 'vehiculo' && x.base !== 'maquinaria').map((x) => el('option', { value: x.id, selected: x.id === c.centro_id }, `${x.icono || ''} ${x.nombre}`)));
+      cta.addEventListener('change', () => guardar({ cuenta_id: cta.value || null }));
+      cen.addEventListener('change', () => guardar({ centro_id: cen.value || null }));
       const guardar = async (b) => { try { est.datos.categorias = await api('PUT', `/api/articulo-categorias/${c.id}`, b); aviso('Guardado'); } catch (e) { aviso(e.message); } };
       ico.addEventListener('change', () => guardar({ icono: ico.value }));
       nom.addEventListener('change', () => guardar({ nombre: nom.value }));
       des.addEventListener('change', () => guardar({ descripcion: des.value }));
       imp.addEventListener('change', () => guardar({ imputar: imp.value }));
       act.addEventListener('change', () => guardar({ activo: act.checked }));
-      return el('tr', {}, el('td', {}, ico), el('td', {}, nom), el('td', {}, des), el('td', {}, imp), el('td', {}, act));
+      return el('tr', {}, el('td', {}, ico), el('td', {}, nom), el('td', {}, des), el('td', {}, imp), el('td', {}, cta), el('td', {}, cen), el('td', {}, act));
     };
     cuerpo.append(...est.datos.categorias.map(fila));
     const nuevo = el('input', { type: 'text', placeholder: 'Nueva categoría (p. ej. Embalaje)', maxlength: 60 });
     const d = el('dialog', { class: 'dlg ce-dlg ce-dlg-ancho' }, el('h3', {}, '⚙ Categorías de los artículos'),
       el('p', { class: 'ayuda' }, '«Su coste va» es lo que se propone en Facturas y gastos para una línea sin pedido ni proyecto: al proyecto, a gasto general o a maquinaria. Una categoría desactivada deja de ofrecerse; sus artículos la conservan.'),
-      el('table', { class: 'pr-tabla ar-cats' }, el('thead', {}, el('tr', {}, el('th', {}, 'Icono'), el('th', {}, 'Nombre'), el('th', {}, 'Qué entra'), el('th', {}, 'Su coste va'), el('th', {}, 'Activa'))), cuerpo),
+      el('table', { class: 'pr-tabla ar-cats' }, el('thead', {}, el('tr', {}, el('th', {}, 'Icono'), el('th', {}, 'Nombre'), el('th', {}, 'Qué entra'), el('th', {}, 'Su coste va'), el('th', {}, 'Cuenta contable'), el('th', {}, 'Centro por defecto'), el('th', {}, 'Activa'))), cuerpo),
       el('div', { class: 'acciones-fila ar-nueva' }, nuevo, el('button', { type: 'button', class: 'ghost', onclick: async () => {
         if (!nuevo.value.trim()) { nuevo.focus(); return; }
         try { const c = await api('POST', '/api/articulo-categorias', { nombre: nuevo.value }); est.datos.categorias.push(c); cuerpo.append(fila(c)); nuevo.value = ''; } catch (e) { aviso(e.message); }

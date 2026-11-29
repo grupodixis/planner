@@ -1973,6 +1973,37 @@ const MIGRACIONES = [
        INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_clausulas', 'true');
      END IF;
    END $$`,
+  // contabilidad: plan de cuentas (las de Contasol) y centros de coste con su categoría
+  `CREATE TABLE IF NOT EXISTS cuentas_contables (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL,
+     tipo TEXT NOT NULL DEFAULT 'gasto' CHECK (tipo IN ('gasto', 'ingreso', 'proveedor', 'acreedor', 'cliente', 'impuesto', 'inmovilizado', 'otra')),
+     claves TEXT, notas TEXT, activa BOOLEAN NOT NULL DEFAULT TRUE, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS cc_categorias (
+     id SERIAL PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, icono TEXT, base TEXT NOT NULL DEFAULT 'otra'
+       CHECK (base IN ('proyecto', 'vehiculo', 'maquinaria', 'obra', 'estructura', 'otra')),
+     descripcion TEXT, codigo_contable TEXT, cuenta_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL,
+     orden INT NOT NULL DEFAULT 0, activa BOOLEAN NOT NULL DEFAULT TRUE)`,
+  `CREATE TABLE IF NOT EXISTS centros_coste (
+     id SERIAL PRIMARY KEY, categoria_id INT NOT NULL REFERENCES cc_categorias(id), codigo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL,
+     proyecto_id INT UNIQUE REFERENCES proyectos(id) ON DELETE SET NULL, recurso_id INT UNIQUE REFERENCES recursos(id) ON DELETE SET NULL,
+     matricula TEXT, codigo_contable TEXT, notas TEXT, activo BOOLEAN NOT NULL DEFAULT TRUE, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS interno BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE documento_coste_imputaciones ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `CREATE INDEX IF NOT EXISTS dci_centro ON documento_coste_imputaciones (centro_id)`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS cuenta_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
+  `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS cuenta_por TEXT`,
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS matricula TEXT`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cuenta_gasto_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
+  `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS cuenta_contable TEXT`,
+  `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS cuenta_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
+  `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_contabilidad') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'contabilidad') WHERE clave IN ('admin', 'direccion') AND NOT ('contabilidad' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_contabilidad', 'true');
+     END IF;
+   END $$`,
 ];
 
 async function migrar() {

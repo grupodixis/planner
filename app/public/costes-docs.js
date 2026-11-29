@@ -150,14 +150,15 @@
       (() => {
         // un solo destino para todo el documento (lo habitual en albaranes y tickets): el que tienen, o elegirlo
         const imps = d.lineas.flatMap((l) => l.imputaciones);
-        const claves = new Set(imps.map((i) => [i.proyecto_id, i.partida_id, i.orden_id, i.tarea_id].join(':')));
-        const i0 = imps[0]; const txt = i0 ? [i0.proyecto, i0.tarea ? `${i0.tarea_num || ''} ${i0.tarea}` : i0.ot ? `OT ${i0.ot}` : i0.partida].filter(Boolean).join(' · ') : null;
+        const claves = new Set(imps.map((i) => [i.proyecto_id, i.partida_id, i.orden_id, i.tarea_id, i.proyecto_id ? '' : i.centro_id].join(':')));
+        const i0 = imps[0]; const txt = !i0 ? null : i0.proyecto ? [i0.proyecto, i0.tarea ? `${i0.tarea_num || ''} ${i0.tarea}` : i0.ot ? `OT ${i0.ot}` : i0.partida].filter(Boolean).join(' · ')
+          : `${i0.centro_icono || ''} ${i0.centro_codigo || ''} ${i0.centro_nombre || ''}`.trim();
         const falta = d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta));
         if (!['factura', 'abono', 'ticket', 'albaran'].includes(d.tipo)) return null;
-        return el('div', { class: 'dc-todo' }, el('span', { class: 'ayuda' }, '¿A dónde va?'),
+        return el('div', { class: 'dc-todo' }, el('span', { class: 'ayuda' }, `¿A dónde va?${d.matricula ? ` · 🚐 matrícula ${d.matricula}` : ''}`),
           el('button', { type: 'button', class: `dc-todo-btn${imps.some((i) => i.propuesta) ? ' prop' : ''}`, disabled: !ed, title: falta ? 'Imputar todas las líneas que faltan a un mismo sitio' : 'Cambiar línea a línea abajo',
             onclick: () => elegirDestino(d, null, otra, recargar) },
-          claves.size === 1 && txt ? `${txt}${imps.some((i) => i.propuesta) ? ' ?' : ''}` : claves.size > 1 ? `${claves.size} destinos (ver líneas)` : 'Elegir proyecto, partida, OT o tarea…',
+          claves.size === 1 && txt ? `${txt}${imps.some((i) => i.propuesta) ? ' ?' : ''}` : claves.size > 1 ? `${claves.size} destinos (ver líneas)` : 'Elegir proyecto, partida, OT, tarea o centro de coste…',
           imps.some((i) => i.propuesta && ['plan', 'referencia'].includes(i.por)) ? el('small', {}, i0?.por === 'plan' ? ' · de su plan del día' : ' · por la referencia del documento') : null));
       })(),
       d.correo_id ? el('p', { class: 'ayuda' }, `✉ ${d.correo_de || ''} · «${d.correo_asunto || ''}»${d.buzon ? ` · a ${d.buzon}` : ''} `, el('a', { href: `/correo.html?id=${d.correo_id}` }, 'ver correo')) : null);
@@ -168,7 +169,9 @@
       const imput = l.envio_id ? el('span', { class: 'sub' }, `🚚 reparto del envío ${l.env_codigo}`)
         : l.general ? el('span', { class: 'sub' }, 'General (no es de un proyecto)')
           : l.imputaciones.length ? el('span', {}, l.imputaciones.map((i, k) => el('span', { class: `dc-imp${i.propuesta ? ' prop' : ''}`, title: i.propuesta ? 'Propuesta: confírmala o cámbiala' : '' },
-            k ? ' + ' : '', [i.proyecto, i.tarea ? `${i.tarea_num || ''} ${i.tarea}` : i.ot ? `OT ${i.ot}` : [i.partida_codigo, i.partida].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+            k ? ' + ' : '', i.proyecto ? [i.proyecto, i.tarea ? `${i.tarea_num || ''} ${i.tarea}` : i.ot ? `OT ${i.ot}` : [i.partida_codigo, i.partida].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+              : `${i.centro_icono || ''} ${i.centro_codigo || ''} ${i.centro_nombre || ''}`.trim(),
+            !i.proyecto && i.por && POR_CENTRO[i.por] ? el('small', { class: 'sub' }, ` · ${POR_CENTRO[i.por]}`) : null,
             l.imputaciones.length > 1 ? ` (${eur(i.importe)})` : '', i.propuesta ? ' ?' : '')))
             : el('span', { class: 'neg' }, ['factura', 'abono', 'ticket'].includes(d.tipo) && Number(l.importe) ? '⚠ sin imputar' : '—');
       const tipoC = l.imputaciones[0]?.tipo_coste;
@@ -192,9 +195,12 @@
           l.recibido || (l.alb_numero && !l.albaran_doc_id) ? el('div', { class: `sub${String(l.recibido || '').startsWith('⚠') ? ' mal' : ''}` }, l.recibido || `alb. ${l.alb_numero}`) : null),
         el('td', { class: `num ${cc}` }, l.diferencia != null && Math.abs(l.diferencia) >= 0.01 ? `${l.diferencia > 0 ? '+' : ''}${eur(l.diferencia)}` : '', ct ? el('div', { class: `sub ${cc}` }, ct) : null),
         el('td', { class: 'dc-imput' }, imput, ed && !l.envio_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, l, otra, recargar) }, l.imputaciones.length || l.general ? '✎' : 'Imputar…') : null,
-          ed && l.imputaciones.some((i) => i.propuesta) ? el('button', { type: 'button', class: 'ghost mini', title: 'Confirmar la propuesta', onclick: async () => { const i = l.imputaciones[0]; if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion: { tipo_coste: i.tipo_coste, proyecto_id: i.proyecto_id, partida_id: i.partida_id, orden_id: i.orden_id, tarea_id: i.tarea_id } })) recargar(); } }, '✔') : null),
+          ed && l.imputaciones.some((i) => i.propuesta) ? el('button', { type: 'button', class: 'ghost mini', title: 'Confirmar la propuesta', onclick: async () => { const i = l.imputaciones[0]; if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion: { tipo_coste: i.tipo_coste, proyecto_id: i.proyecto_id, partida_id: i.partida_id, orden_id: i.orden_id, tarea_id: i.tarea_id, centro_id: i.proyecto_id ? null : i.centro_id } })) recargar(); } }, '✔') : null),
         el('td', {}, l.imputaciones.length ? el('select', { disabled: !ed, class: 'dc-tc', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { tipo_coste: ev.target.value })) recargar(); } },
-            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null));
+            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null),
+        el('td', {}, ['pedido'].includes(d.tipo) ? null : el('select', { disabled: !ed, class: 'dc-cta', title: CUENTA_POR[l.cuenta_por] || '', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { cuenta_id: ev.target.value || null })) recargar(); } },
+            el('option', { value: '' }, '— cuenta'), (d.cuentas || []).map((c) => el('option', { value: c.id, selected: c.id === l.cuenta_id }, `${c.codigo} ${c.nombre}`))),
+          l.cuenta_por && l.cuenta_por !== 'mano' ? el('div', { class: 'sub' }, CUENTA_POR[l.cuenta_por]) : null));
     });
     const suma = d.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0);
     // lo que dice el documento: antes del descuento habitual del albarán (en una factura, la base ya es con su descuento)
@@ -202,11 +208,11 @@
     const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto a lo pedido o a sus albaranes${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
     const tabla = el('table', { class: 'tabla-inf dc-tabla' },
       el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', {}, 'Artículo de Planéalo'), el('th', { class: 'num' }, 'Cantidad'), el('th', { class: 'num' }, 'Precio'), el('th', { class: 'num' }, 'Importe'),
-        el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste'))),
-      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 9, class: 'ayuda' }, 'Sin líneas.'))),
+        el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste'), el('th', {}, 'Cuenta'))),
+      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 10, class: 'ayuda' }, 'Sin líneas.'))),
       el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 && Math.abs(sumaDoc - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null,
           Math.abs(sumaDoc - suma) >= 0.01 ? el('span', { class: 'sub' }, ` · ${eur(sumaDoc)} en el documento, ${eur(Math.round((sumaDoc - suma) * 100) / 100)} de descuento`) : null),
-        el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 2 },
+        el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 3 },
           ed && d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta)) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, null, otra, recargar) }, 'Imputar todo lo que falta a…') : null))));
 
     // barra de acciones fija abajo
@@ -319,6 +325,8 @@
 
   // a dónde va el coste: proyecto, partida, OT o tarea (o «general»); l = null → todas las que faltan.
   // Desplegable en el que se escribe: filtra al escribir, ↑ ↓ para moverse, Intro para elegir.
+  const POR_CENTRO = { matricula: 'por la matrícula', maquina: 'máquina del repuesto', categoria: 'por la categoría del artículo', general: 'antes «general»' };
+  const CUENTA_POR = { articulo: 'por la categoría del artículo', clave: 'por el concepto', proveedor: 'la habitual del proveedor', tipo: 'por el tipo de coste', portes: 'la de lo que acompaña', mano: 'elegida a mano' };
   const DTO_TXT = { linea: 'Descuento de la propia línea', global: 'Parte del descuento al pie de la factura', linea_global: 'Descuento de la línea y parte del del pie', habitual: 'Albarán a PVP: valorado con el descuento habitual del proveedor hasta que llegue la factura' };
   // descuento de albarán a factura del proveedor: lo aprendido de sus facturas, o puesto a mano
   function dtoProveedor(d, ed, otra, recargar) {
@@ -336,23 +344,23 @@
   function elegirDestino(d, l, otra, recargar) {
     const tipo = el('select', {}, Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === (l?.imputaciones[0]?.tipo_coste || (/alquil|plataforma|gr[uú]a/i.test(l?.concepto || '') ? 'maquinaria' : 'material')) }, t)));
     const lista = el('ul', { class: 'dc-dest', role: 'listbox' });
-    const buscar = el('input', { type: 'text', role: 'combobox', 'aria-expanded': 'true', autocomplete: 'off', placeholder: 'Escribe: P-2026-0061, nombre del proyecto, partida, OT 61.02, tarea…' });
+    const buscar = el('input', { type: 'text', role: 'combobox', 'aria-expanded': 'true', autocomplete: 'off', placeholder: 'Escribe: P-2026-0061, partida, OT 61.02, tarea… o un centro: furgoneta, matrícula, sierra, taller…' });
     const actual = l?.imputaciones[0];
     const dlg = el('dialog', { class: 'dlg dc-dlg' },
       el('h3', {}, l ? `¿A dónde va «${l.concepto}»?` : '¿A dónde van las líneas que faltan?'),
       el('label', {}, 'Tipo de coste ', tipo),
       el('div', { class: 'dc-combo' }, buscar, lista),
-      actual ? el('p', { class: 'ayuda' }, `Ahora: ${[actual.proyecto, actual.partida, actual.ot ? `OT ${actual.ot}` : null, actual.tarea].filter(Boolean).join(' · ')}`) : null,
+      actual ? el('p', { class: 'ayuda' }, `Ahora: ${actual.proyecto ? [actual.proyecto, actual.partida, actual.ot ? `OT ${actual.ot}` : null, actual.tarea].filter(Boolean).join(' · ') : `${actual.centro_codigo || ''} ${actual.centro_nombre || ''}`}`) : null,
       el('div', { class: 'acciones' },
-        el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = l ? await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { general: true }) : await otra('POST', `/api/costes-docs/${d.id}/imputar-todo`, { general: true }); if (r) { dlg.close(); recargar(); } } }, 'General (no es de un proyecto)'),
+        el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = l ? await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { general: true }) : await otra('POST', `/api/costes-docs/${d.id}/imputar-todo`, { general: true }); if (r) { dlg.close(); recargar(); } } }, 'Sin centro de coste'),
         el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
     const ir = async (x) => {
-      const imputacion = { tipo_coste: tipo.value, proyecto_id: x.proyecto_id, partida_id: x.partida_id, orden_id: x.orden_id, tarea_id: x.tarea_id };
+      const imputacion = { tipo_coste: tipo.value, proyecto_id: x.proyecto_id, partida_id: x.partida_id, orden_id: x.orden_id, tarea_id: x.tarea_id, centro_id: x.centro_id };
       const r = l ? await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion }) : await otra('POST', `/api/costes-docs/${d.id}/imputar-todo`, { imputacion });
       if (r) { dlg.close(); recargar(); }
     };
     let xs = []; let sel = 0; let t;
-    const NIVEL = { proyecto: 'Proyecto', partida: 'Partida', ot: 'OT', tarea: 'Tarea' };
+    const NIVEL = { proyecto: 'Proyecto', partida: 'Partida', ot: 'OT', tarea: 'Tarea', centro: 'Centro de coste' };
     const marcar = () => [...lista.children].forEach((li, i) => { li.classList.toggle('sel', i === sel); li.setAttribute('aria-selected', i === sel); if (i === sel) li.scrollIntoView({ block: 'nearest' }); });
     const cargar = async () => {
       try { xs = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(buscar.value)}`); } catch (e) { toast(e.message, true); xs = []; }

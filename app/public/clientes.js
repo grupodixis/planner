@@ -77,7 +77,7 @@
             c('direccion_fiscal', 'Dirección fiscal', { ancho: 'c2' }), c('tipo', 'Tipo', { ancho: 'c1', opciones: TIPOS }),
             c('telefono', 'Teléfono', { ancho: 'c1', tipo: 'tel', max: 60 }), c('movil', 'Móvil', { ancho: 'c1', tipo: 'tel', max: 60 }), c('email', 'Correo general', { ancho: 'c1', tipo: 'email', max: 160 }),
             c('email_facturas', 'Correo de facturas', { ancho: 'c1', tipo: 'email', max: 160 }),
-            c('forma_pago', 'Forma de pago', { ancho: 'c1', max: 120 }), c('anticipo_pct', 'Anticipo habitual (%)', { ancho: 'c1', tipo: 'number' }), c('notas', 'Notas', { ancho: 'c1', filas: 2, max: 2000 }))),
+            c('forma_pago', 'Forma de pago', { ancho: 'c1', max: 120 }), c('anticipo_pct', 'Anticipo habitual (%)', { ancho: 'c1', tipo: 'number' }), c('cuenta_contable', 'Subcuenta en Contasol (430…)', { ancho: 'c1', max: 20 }), c('notas', 'Notas', { ancho: 'c1', filas: 2, max: 2000 }))),
         contactos(cl, ctx)),
       el('div', { class: 'fc-lado' }, el('section', { class: 'panel' }, el('h3', {}, '📁 Proyectos y obras'),
         cl.proyectos.length ? el('table', { class: 'fc-tabla' }, el('tbody', {}, cl.proyectos.map((p) => el('tr', {},

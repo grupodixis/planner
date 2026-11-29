@@ -3638,3 +3638,40 @@ body.esc-abierto { overflow: hidden; }
 .pz-dlg-cl { width: min(640px, calc(100vw - 32px)); }
 .pz-dlg-cl label { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .pz-dlg-cl textarea { font: inherit; }
+.dc-cta { max-width: 190px; font-size: 12px; }
+
+/* ---------- Centros de coste y cuentas ---------- */
+.ctb-pant { display: flex; flex-direction: column; gap: 10px; }
+.ctb-pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--linea); }
+.ctb-pest { border-radius: 8px 8px 0 0; border-bottom: none; background: transparent; color: var(--suave); }
+.ctb-pest.activa { background: var(--panel); color: var(--texto); border-color: var(--linea); }
+.ctb-cuerpo { display: flex; flex-direction: column; gap: 10px; }
+.ctb-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctb-barra .esp { flex: 1; }
+.ctb-dos { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .ctb-dos { grid-template-columns: 1fr; } }
+.ctb-tabla-caja { overflow-x: auto; }
+.ctb-fila { cursor: pointer; }
+.ctb-fila.sel td { background: rgba(90,169,240,.10); }
+.ctb-fila.off, .ctb-cuentas tr.off { opacity: .55; }
+.ctb-ficha { border: 1px solid var(--linea); border-radius: 10px; padding: 12px 14px; background: var(--panel); position: sticky; top: 70px; }
+.ctb-ficha h3 { margin: 0 0 4px; }
+.ctb-ficha h4 { margin: 14px 0 6px; }
+.ctb-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.ctb-kpis > div { border: 1px solid var(--linea); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
+.ctb-kpis b { font-size: 17px; }
+.ctb-kpis small { color: var(--suave); font-size: 11px; }
+.ctb-meses { display: flex; gap: 6px; align-items: flex-end; height: 100px; }
+.ctb-mes { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; max-width: 40px; }
+.ctb-mes i { display: block; width: 100%; background: var(--verde); border-radius: 3px 3px 0 0; }
+.ctb-mes small { font-size: 10px; color: var(--suave); }
+.ctb-internos { padding-left: 18px; margin: 4px 0 8px; }
+.ctb-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.ctb-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.ctb-cod { width: 120px; }
+.ctb-cuentas input[type=text], .ctb-cuentas input:not([type]) { width: 100%; }
+.item-interno { color: var(--azul); font-weight: 400; }
+.ar-cats select { max-width: 190px; }
+.ar-cats td:nth-child(2) { min-width: 150px; }
+.ar-cats td:nth-child(3) { min-width: 200px; width: auto; }
+dialog.ce-dlg.ce-dlg-ancho:has(.ar-cats) { width: min(1250px, calc(100vw - 32px)); }

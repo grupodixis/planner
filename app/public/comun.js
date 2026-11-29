@@ -134,6 +134,7 @@
       ['/ia.html', 'IA', ['ia', 'usuarios'], 'Herramientas de la IA, conexión de Claude Code y registro']]],
     ['Informes', [['/informes.html', 'Informes', 'informes', 'Horas, avance y planificación por periodo'],
       ['/costes.html', 'Control de costes', 'costes', 'Presupuesto, real, previsión y margen por proyecto'],
+      ['/contabilidad.html', '🧮 Centros de coste y cuentas', ['contabilidad', 'costes', 'compras', 'usuarios'], 'Lo gastado por centro de coste (proyectos, vehículos, máquinas, obras internas, estructura), plan de cuentas de Contasol y categorías'],
       ['/tarifa.html', 'Tarifa de mano de obra y maquinaria', 'costes', 'Precio de venta y coste real por rendimiento (base de Presupuestos)']]],
   ];
   // pantalla actual (un enlace con «?tipo=…» solo cuenta en esa pestaña)

@@ -27,6 +27,7 @@ const PERMISOS = {
   certificar: 'Certificaciones: condiciones, criterios de avance, preparar, aprobar y apuntar la factura y el cobro',
   aprobar_descuentos: 'Presupuestos: aprobar descuentos por encima del límite y cambiar ese límite',
   clausulas: 'Presupuestos: editar la biblioteca de cláusulas (las de cada presupuesto las cambia quien lo prepara)',
+  contabilidad: 'Contabilidad: plan de cuentas, categorías y centros de coste (obras internas, estructura) y sus códigos de Contasol',
   presupuestos: 'Presupuestos: prepararlos, pedir precio para presupuestar y recibir los avisos de las peticiones que llegan a presupuestos@',
 };
 // Permisos de un usuario «u»: los de su rol más los de sus roles añadidos (varios roles)

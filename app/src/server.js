@@ -306,6 +306,7 @@ require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, a
 require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto
 require('./certificaciones').montar(app, asyncH);   // certificaciones de proyecto (la factura sigue en Factusol)
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
+require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
 require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas extra (autoriza Dirección)
@@ -384,6 +385,7 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./compras').migrarPedidosSueltos().catch((e) => console.error('Pedidos sueltos:', e.message));
   await require('./precios').cargaInicial().catch((e) => console.error('Lista de precios:', e.message));
   await require('./articulo-categorias').sembrar().catch((e) => console.error('Categorías de artículos:', e.message));
+  await require('./contabilidad').sembrar().catch((e) => console.error('Contabilidad:', e.message));
   require('./presupuestos').normalizarUnidades().catch((e) => console.error('Presupuestos unidades:', e.message));
   require('./precios-estimar').alArrancar().catch((e) => console.error('Precios estimados:', e.message));
   await require('./correo').cargar().catch((e) => console.error('Correo:', e.message));

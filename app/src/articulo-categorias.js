@@ -158,6 +158,8 @@ function montar(app, asyncH) {
     if (b.imputar !== undefined) { if (!['proyecto', 'general', 'maquinaria'].includes(b.imputar)) throw fallo(400, 'No válido'); poner('imputar', b.imputar); }
     if (b.activo !== undefined) poner('activo', !!b.activo);
     if (b.orden !== undefined) poner('orden', Number(b.orden) || 0);
+    if (b.cuenta_id !== undefined) poner('cuenta_id', Number(b.cuenta_id) || null);
+    if (b.centro_id !== undefined) poner('centro_id', Number(b.centro_id) || null);
     if (set.length) await query(`UPDATE articulo_categorias SET ${set.join(', ')} WHERE id = $1`, v).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
     olvidar();
     res.json(await categorias());
