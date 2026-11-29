@@ -31,6 +31,7 @@ const TIPOS = {
   incidencia: { txt: 'Incidencias: nuevas en mi área, respuestas del proveedor, fechas y cierres', para: () => true },
   horas_extra: { txt: 'Horas extra: por autorizar (Dirección) o la respuesta a las que pedí', para: (u) => auth.tiene(u, 'autorizar_horas_extra') || auth.tiene(u, 'planificar') },
   oferta_recibida: { txt: 'Un proveedor responde una petición de precio en la plataforma', para: (u) => auth.tiene(u, 'compras') },
+  presupuesto_aceptado: { txt: 'Presupuestos: el cliente acepta (con su firma) o rechaza un presupuesto por su enlace', para: (u) => auth.tiene(u, 'presupuestos') || auth.tiene(u, 'componer') },
   lead_nuevo: { txt: 'Leads: un posible cliente capturado desde el móvil', para: (u) => auth.tiene(u, 'presupuestos') },
   presupuesto_dto: { txt: 'Presupuestos: descuentos que esperan aprobación (y la respuesta)', para: (u) => auth.tiene(u, 'aprobar_descuentos') || auth.tiene(u, 'presupuestos') },
   presupuesto_correo: { txt: 'Presupuestos: petición de un cliente que llega a presupuestos@ (y sus respuestas)', para: (u) => auth.tiene(u, 'presupuestos') },

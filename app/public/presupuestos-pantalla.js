@@ -276,13 +276,136 @@
             el('label', {}, el('span', {}, 'Plazo de ejecución'), campo(p.plazo || '', (v) => put({ plazo: v }, 'Guardado'), { placeholder: '3 a 4 semanas desde la confirmación' })),
             el('label', {}, el('span', {}, 'Forma de pago'), campo(p.forma_pago || '', (v) => put({ forma_pago: v }, 'Guardado'), { placeholder: '100% a la aceptación del presupuesto' })),
             el('label', {}, el('span', {}, 'Condiciones comerciales y logística (una por línea)'), campo(p.condiciones || '', (v) => put({ condiciones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'Entrega: transporte y descarga en obra…' })),
-            el('label', {}, el('span', {}, 'Exclusiones y aclaraciones técnicas (una por línea)'), campo(p.exclusiones || '', (v) => put({ exclusiones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'No incluye albañilería ni ayudas de obra…' }))))),
+            el('label', {}, el('span', {}, 'Exclusiones y aclaraciones técnicas (una por línea)'), campo(p.exclusiones || '', (v) => put({ exclusiones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'No incluye albañilería ni ayudas de obra…' })))),
+        bloqueClausulas(p),
+        bloqueAceptacion(p)),
       el('div', { class: 'pz-kpis' },
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Coste técnico'), el('b', {}, eur0(p.coste)), el('small', {}, p.real_pct == null ? '—' : `${p.real_pct} % del coste con precio real o de tarifa`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Margen'), el('b', { class: p.perdidas || p.no_cubre_gg ? 'pz-rojo' : '' }, `+ ${fmt(p.dto_total ? p.margen_real_pct : p.margen_pct)} %`), el('small', {}, p.dto_total ? `tras el descuento (sin él, +${fmt(p.margen_pct)} %)` : `GG ${fmt(p.gg_pct)} % + beneficio ${fmt(p.bi_pct)} %`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Precio de venta (sin IVA)'), el('b', { class: 'pz-verde' }, eur0(p.venta)), el('small', {}, `con IVA ${eur0(p.venta * 1.21)}${p.dto_total ? ` · dto. ${fmt(p.dto_total_pct)} %` : ''}`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Pendiente'), el('b', { class: pendientes ? 'pz-naranja' : 'pz-verde' }, pendientes ? `${pendientes} precio${pendientes === 1 ? '' : 's'}` : 'nada'),
           el('small', {}, `${p.pendientes.estimado} estimados · ${p.pendientes.solicitado} solicitados${p.pendientes.nuevos ? ` · ${p.pendientes.nuevos} nuevos` : ''}`))));
+  }
+
+  /* ---------- 📜 Cláusulas del presupuesto ---------- */
+  function bloqueClausulas(p) {
+    const cuerpo = el('div', { class: 'pz-cls' }, el('p', { class: 'ayuda' }, 'Cargando…'));
+    const n = el('span', {});
+    const caja = el('details', { class: 'pz-doc', open: est.clsAbierto ?? false, ontoggle: (ev) => { est.clsAbierto = ev.target.open; } }, el('summary', {}, '📜 Cláusulas', n), cuerpo);
+    const editable = !['aceptado', 'anulado'].includes(p.estado);
+    const pintarC = (d) => {
+      n.textContent = ` (${d.clausulas.length})`;
+      const enUso = new Set(d.clausulas.map((c) => c.clausula_id).filter(Boolean));
+      const otra = async (metodo, ruta, cuerpoR, msg) => { try { const r = await api(metodo, ruta, cuerpoR); pintarC({ ...d, ...r }); if (msg) aviso(msg); } catch (e) { aviso(e.message); } };
+      const mover = (i, k) => { const ids = d.clausulas.map((c) => c.id); const [x] = ids.splice(i, 1); ids.splice(i + k, 0, x); otra('PUT', `/api/presupuestos/${p.id}/clausulas/orden`, { ids }); };
+      const filas = d.clausulas.map((c, i) => {
+        const tit = el('input', { type: 'text', value: c.titulo, disabled: !editable, class: 'pz-cl-tit', 'aria-label': 'Título de la cláusula' });
+        const txt = el('textarea', { rows: Math.min(8, Math.max(2, Math.ceil(c.texto.length / 110))), disabled: !editable, 'aria-label': 'Texto de la cláusula' }); txt.value = c.texto;
+        tit.addEventListener('change', () => otra('PUT', `/api/presupuesto-clausulas/${c.id}`, { titulo: tit.value }, 'Guardado'));
+        txt.addEventListener('change', () => otra('PUT', `/api/presupuesto-clausulas/${c.id}`, { texto: txt.value }, 'Guardado (solo en este presupuesto)'));
+        return el('li', { class: `pz-cl${c.especial ? ' esp' : ''}${c.cambiada ? ' camb' : ''}` },
+          el('div', { class: 'pz-cl-cab' }, el('b', {}, `${i + 1}.`), tit,
+            c.especial ? el('span', { class: 'pz-chip estimado' }, 'especial') : c.cambiada ? el('span', { class: 'pz-chip solicitado', title: 'El texto es distinto del de la biblioteca' }, 'cambiada para este cliente') : null,
+            c.hay_nueva ? el('button', { type: 'button', class: 'ghost mini', title: 'La biblioteca tiene una versión más nueva', onclick: () => otra('POST', `/api/presupuesto-clausulas/${c.id}/restaurar`, null, 'Puesta la versión nueva') }, '⟳ Hay versión nueva') : null,
+            editable && c.cambiada && !c.hay_nueva ? el('button', { type: 'button', class: 'ghost mini', onclick: () => otra('POST', `/api/presupuesto-clausulas/${c.id}/restaurar`, null, 'Vuelve al texto de la biblioteca') }, '↺ Texto de la biblioteca') : null,
+            el('span', { class: 'esp' }),
+            editable && i > 0 ? el('button', { type: 'button', class: 'ghost mini', title: 'Subir', onclick: () => mover(i, -1) }, '↑') : null,
+            editable && i < d.clausulas.length - 1 ? el('button', { type: 'button', class: 'ghost mini', title: 'Bajar', onclick: () => mover(i, 1) }, '↓') : null,
+            editable ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar de este presupuesto', onclick: () => otra('DELETE', `/api/presupuesto-clausulas/${c.id}`, null, 'Quitada') }, '✕') : null),
+          txt);
+      });
+      const libres = d.biblioteca.filter((c) => !enUso.has(c.id));
+      const sel = el('select', { 'aria-label': 'Añadir de la biblioteca' }, el('option', { value: '' }, libres.length ? '＋ Añadir de la biblioteca…' : 'Ya están todas las de la biblioteca'),
+        [...new Set(libres.map((c) => c.grupo || 'Otras'))].map((g) => el('optgroup', { label: g }, libres.filter((c) => (c.grupo || 'Otras') === g).map((c) => el('option', { value: c.id }, c.titulo)))));
+      sel.addEventListener('change', () => { if (sel.value) otra('POST', `/api/presupuestos/${p.id}/clausulas`, { clausula_id: Number(sel.value) }, 'Cláusula añadida'); });
+      cuerpo.replaceChildren(
+        el('p', { class: 'ayuda' }, 'Salen numeradas en el PDF del cliente, antes de la aceptación, y el cliente las acepta al firmar. Lo que cambies aquí es solo para este presupuesto; la biblioteca no cambia. Variables: ',
+          Object.keys(d.variables).map((k, i) => [i ? ', ' : '', el('code', { title: d.variables[k] }, `{${k}}`)])),
+        d.clausulas.length ? el('ol', { class: 'pz-cls-lista' }, filas) : el('p', { class: 'ayuda' }, 'Sin cláusulas.'),
+        el('div', { class: 'pz-acc' }, editable ? sel : null,
+          editable ? el('button', { type: 'button', class: 'ghost', onclick: () => {
+            const ti = el('input', { type: 'text', placeholder: 'Título (p. ej. Plazo de entrega garantizado)' });
+            const tx = el('textarea', { rows: 5, placeholder: 'Texto de la cláusula para este cliente…' });
+            const dl = el('dialog', { class: 'dlg pz-dlg-cl' }, el('h3', {}, '＋ Cláusula especial para este presupuesto'), el('label', {}, 'Título', ti), el('label', {}, 'Texto', tx),
+              el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => dl.close() }, 'Cancelar'),
+                el('button', { type: 'button', class: 'primario', onclick: async () => { if (!ti.value.trim()) { ti.focus(); return; } await otra('POST', `/api/presupuestos/${p.id}/clausulas`, { titulo: ti.value, texto: tx.value }, 'Cláusula especial añadida'); dl.close(); } }, 'Añadir')));
+            dl.addEventListener('close', () => dl.remove()); document.body.append(dl); dl.showModal(); ti.focus();
+          } }, '＋ Cláusula especial') : null,
+          el('button', { type: 'button', class: 'ghost', onclick: () => dlgBiblioteca(() => api('GET', `/api/presupuestos/${p.id}/clausulas`).then(pintarC)) }, d.puede_biblioteca ? '⚙ Biblioteca de cláusulas' : '📚 Ver la biblioteca')));
+    };
+    api('GET', `/api/presupuestos/${p.id}/clausulas`).then(pintarC).catch((e) => cuerpo.replaceChildren(el('p', { class: 'ayuda' }, e.message)));
+    return caja;
+  }
+
+  // Biblioteca de cláusulas (la edita quien tiene el permiso «clausulas»)
+  async function dlgBiblioteca(alCerrar) {
+    let d; try { d = await api('GET', '/api/clausulas'); } catch (e) { aviso(e.message); return; }
+    const lista = el('div', { class: 'pz-bib' });
+    const pintarB = () => lista.replaceChildren(...d.clausulas.map((c) => {
+      const tit = el('input', { type: 'text', value: c.titulo, disabled: !d.puede, 'aria-label': 'Título' });
+      const grupo = el('input', { type: 'text', value: c.grupo || '', disabled: !d.puede, placeholder: 'Grupo', class: 'pz-bib-grupo', 'aria-label': 'Grupo' });
+      const txt = el('textarea', { rows: Math.min(8, Math.max(3, Math.ceil(c.texto.length / 100))), disabled: !d.puede, 'aria-label': 'Texto' }); txt.value = c.texto;
+      const def = el('input', { type: 'checkbox', checked: c.por_defecto, disabled: !d.puede });
+      const act = el('input', { type: 'checkbox', checked: c.activa, disabled: !d.puede });
+      const guardar = async (b) => { try { const n = await api('PUT', `/api/clausulas/${c.id}`, b); Object.assign(c, n); ver.textContent = `v${c.version}`; aviso(b.titulo !== undefined || b.texto !== undefined ? `Guardada (versión ${c.version})` : 'Guardado'); } catch (e) { aviso(e.message); } };
+      tit.addEventListener('change', () => guardar({ titulo: tit.value }));
+      txt.addEventListener('change', () => guardar({ texto: txt.value }));
+      grupo.addEventListener('change', () => guardar({ grupo: grupo.value }));
+      def.addEventListener('change', () => guardar({ por_defecto: def.checked }));
+      act.addEventListener('change', () => guardar({ activa: act.checked }));
+      const ver = el('button', { type: 'button', class: 'ghost mini', title: 'Versiones anteriores', onclick: async () => {
+        const vs = await api('GET', `/api/clausulas/${c.id}/versiones`).catch(() => []);
+        alert(vs.length ? vs.map((v) => `v${v.version} · ${new Date(v.cambiado).toLocaleDateString('es-ES')}${v.por ? ` · ${v.por}` : ''}\n${v.titulo}\n${v.texto}`).join('\n\n———\n\n') : 'No hay versiones anteriores.');
+      } }, `v${c.version}`);
+      return el('section', { class: `pz-bib-cl${c.activa ? '' : ' off'}` },
+        el('div', { class: 'pz-cl-cab' }, tit, grupo, el('label', { class: 'pz-bib-chk', title: 'Entra sola en los presupuestos nuevos' }, def, ' por defecto'), el('label', { class: 'pz-bib-chk' }, act, ' activa'), ver),
+        txt);
+    }));
+    pintarB();
+    const nuevo = el('input', { type: 'text', placeholder: 'Título de la cláusula nueva' });
+    const dl = el('dialog', { class: 'dlg pz-dlg-bib' }, el('h3', {}, '📚 Biblioteca de cláusulas'),
+      el('p', { class: 'ayuda' }, d.puede ? 'Las «por defecto» entran solas en los presupuestos nuevos; las demás se añaden en cada uno. Cada cambio de texto guarda la versión anterior; los presupuestos ya hechos no cambian (verán «Hay versión nueva»). Variables: ' : 'Solo la editan Administración y Dirección. ',
+        Object.keys(d.variables).map((k, i) => [i ? ', ' : '', el('code', { title: d.variables[k] }, `{${k}}`)]),
+        el('br'), el('small', {}, 'Los textos de serie son un punto de partida: conviene que los revise vuestro asesor.')),
+      lista,
+      d.puede ? el('div', { class: 'pz-acc' }, nuevo, el('button', { type: 'button', class: 'ghost', onclick: async () => {
+        if (!nuevo.value.trim()) { nuevo.focus(); return; }
+        try { const c = await api('POST', '/api/clausulas', { titulo: nuevo.value, texto: '' }); d.clausulas.push(c); nuevo.value = ''; pintarB(); lista.lastElementChild?.querySelector('textarea')?.focus(); } catch (e) { aviso(e.message); }
+      } }, '＋ Añadir')) : null,
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'primario', onclick: () => dl.close() }, 'Cerrar')));
+    dl.addEventListener('close', () => { dl.remove(); alCerrar?.(); });
+    document.body.append(dl); dl.showModal();
+  }
+
+  /* ---------- ✍ Aceptación del cliente (enlace con firma) ---------- */
+  function bloqueAceptacion(p) {
+    const caja = el('div', { class: 'pz-acept' }, el('span', { class: 'ayuda' }, '✍ Aceptación del cliente…'));
+    const pintarA = (a) => {
+      const dec = a.decision;
+      const copiar = async (url) => { try { await navigator.clipboard.writeText(url); aviso('Enlace copiado: pégalo en un correo o WhatsApp'); } catch { prompt('Copia el enlace:', url); } };
+      const crear = async (nuevo) => { try { const r = await api('POST', `/api/presupuestos/${p.id}/enlace-aceptacion`, { nuevo }); await copiar(r.enlace); const x = await api('GET', `/api/presupuestos/${p.id}/aceptacion`); pintarA(x); } catch (e) { aviso(e.message); } };
+      const partes = [el('b', {}, '✍ Aceptación del cliente')];
+      if (dec?.estado === 'aceptado') {
+        partes.push(el('span', { class: 'pz-verde' }, ` ✔ Aceptado y firmado por ${dec.nombre} (${dec.dni}) el ${new Date(dec.decidido_en).toLocaleString('es-ES')}`),
+          el('a', { class: 'boton ghost mini', href: `/api/presupuestos/${p.id}/aceptacion/${dec.id}/pdf`, target: '_blank', rel: 'noopener' }, '📄 Justificante de aceptación'),
+          el('a', { class: 'boton ghost mini', href: `/api/presupuestos/${p.id}/aceptacion/pdf-enviado`, target: '_blank', rel: 'noopener' }, '📄 PDF que aceptó'));
+      } else if (dec?.estado === 'rechazado') {
+        partes.push(el('span', { class: 'pz-rojo' }, ` ✕ Rechazado por el cliente${dec.nombre ? ` (${dec.nombre})` : ''}: «${dec.motivo}»`));
+      } else if (a.enlace) {
+        partes.push(el('span', { class: 'ayuda' }, ` Enlace enviado el ${new Date(a.congelado_en).toLocaleDateString('es-ES')}${a.vence ? ` · válido hasta el ${new Date(`${a.vence}T12:00:00`).toLocaleDateString('es-ES')}` : ''} · ${a.visto_en ? `👁 lo abrió el ${new Date(a.visto_en).toLocaleString('es-ES')}` : 'aún no lo ha abierto'}`),
+          a.cambiado_despues ? el('span', { class: 'pz-naranja' }, ' · ⚠ el presupuesto ha cambiado después: el cliente ve la versión enviada. Reenvíalo o actualiza el enlace.') : null,
+          el('button', { type: 'button', class: 'ghost mini', onclick: () => copiar(a.enlace) }, '📋 Copiar enlace'),
+          abiertoP() ? el('button', { type: 'button', class: 'ghost mini', title: 'El cliente verá el presupuesto tal como está ahora (mismo enlace)', onclick: () => crear(false) }, '⟳ Actualizar lo que ve') : null,
+          abiertoP() ? el('button', { type: 'button', class: 'ghost mini', title: 'Anula el enlace anterior', onclick: () => { if (confirm('¿Anular el enlace anterior y crear uno nuevo?')) crear(true); } }, 'Nuevo enlace') : null,
+          el('a', { class: 'boton ghost mini', href: a.enlace, target: '_blank', rel: 'noopener' }, '👁 Ver como el cliente'));
+      } else {
+        partes.push(el('span', { class: 'ayuda' }, ' Al enviar el presupuesto por correo va un enlace para que el cliente lo acepte con su firma (con código a su correo). También puedes crearlo y mandarlo por WhatsApp.'),
+          abiertoP() && p.n_partidas ? el('button', { type: 'button', class: 'ghost mini', onclick: () => crear(false) }, '🔗 Crear y copiar el enlace') : null);
+      }
+      caja.replaceChildren(...partes);
+    };
+    api('GET', `/api/presupuestos/${p.id}/aceptacion`).then(pintarA).catch(() => caja.replaceChildren());
+    return caja;
   }
 
   // 🏷 Descuento: general (% o «dejarlo en X €») + los de las partidas; margen que queda y aprobación si pasa del límite
@@ -571,7 +694,7 @@
     const bEnviar = el('button', { type: 'button', class: 'primario' }, envio ? '📨 Enviar el presupuesto' : '✉ Enviar');
     const d = el('dialog', { class: 'dlg-cos pz-dlg pz-dlg-correo' },
       el('h2', {}, envio ? `📨 Enviar ${p.codigo} al cliente` : `✉ Escribir al cliente · ${p.codigo}`),
-      el('p', { class: 'ayuda' }, `Sale de ${info.cuenta ? `${info.cuenta.direccion}` : 'la cuenta principal'}${info.en_hilo ? ', en el mismo hilo que su correo' : ''}. Cuando el cliente responda, su respuesta (y lo que adjunte) aparece en este presupuesto.${envio ? ' Al enviarlo, el presupuesto queda como «enviado».' : ''}`),
+      el('p', { class: 'ayuda' }, `Sale de ${info.cuenta ? `${info.cuenta.direccion}` : 'la cuenta principal'}${info.en_hilo ? ', en el mismo hilo que su correo' : ''}. Cuando el cliente responda, su respuesta (y lo que adjunte) aparece en este presupuesto.${envio ? ' Al enviarlo, el presupuesto queda como «enviado» y el correo lleva un enlace para que el cliente lo acepte con su firma (se añade antes de la despedida, o donde pongas {enlace_aceptacion}).' : ''}`),
       p.dto_necesita && envio ? el('p', { class: 'pz-rojo' }, `⚠ El descuento (${fmt(p.dto_max_pct)} %) está pendiente de aprobación${window.s360.tiene('aprobar_descuentos') ? ': al enviarlo quedará aprobado por ti.' : ': no se puede enviar todavía.'}`) : null,
       el('div', { class: 'pz-correo' },
         el('label', {}, el('span', {}, 'Para'), para, dl), el('label', {}, el('span', {}, 'CC'), cc),

@@ -260,6 +260,12 @@ async function pdf(p, detallado, interno = false) {
   const aj = await require('./compras').ajustes();
   const P = require('./presupuestos-pdf');
   const q = { ...p, atencion: p.atencion || p.cliente_contacto || null };
+  if (!interno) {
+    q.clausulas = await require('./presupuestos-clausulas').paraCliente(p, aj);
+    // la firma del cliente, solo mientras está aceptado (si se reabre, vuelve el hueco para firmar)
+    const { rows: [a] } = p.estado === 'aceptado' ? await query(`SELECT nombre, dni, cargo, decidido_en, firma_ruta FROM presupuesto_aceptaciones WHERE presupuesto_id = $1 AND estado = 'aceptado' ORDER BY id DESC LIMIT 1`, [p.id]) : { rows: [] };
+    q.aceptacion = a || null;
+  }
   return interno ? P.interno(q, aj) : P.cliente(q, aj, { detallado });
 }
 

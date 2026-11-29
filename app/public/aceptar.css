@@ -1,0 +1,23 @@
+/* Página pública: el cliente acepta (con su firma) o rechaza un presupuesto. Encima de oferta.css. */
+.ac-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 20px; margin: 16px 0; }
+.ac-resumen div span { display: block; color: var(--suave); font-size: 12px; }
+.ac-total { font-size: 22px; font-weight: 700; color: var(--acento); }
+.ac-pdf { display: inline-block; margin: 4px 0 12px; }
+.ac-clausulas { margin: 0; padding-left: 0; list-style: none; counter-reset: c; }
+.ac-clausulas li { margin: 0 0 10px; line-height: 1.45; }
+.ac-clausulas li b { display: block; }
+.ac-clausulas li.esp b::after { content: ' · especial para este presupuesto'; font-weight: 400; color: var(--aviso); font-size: 12px; }
+.ac-paso { border: 1px solid var(--linea); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.ac-paso h3 { margin: 0 0 10px; font-size: 16px; }
+.ac-paso.hecho { opacity: .65; }
+.ac-firma { position: relative; border: 1px dashed var(--suave); border-radius: 8px; background: #fff; touch-action: none; height: 170px; }
+.ac-firma canvas { width: 100%; height: 100%; display: block; border-radius: 8px; }
+.ac-firma .ac-linea { position: absolute; left: 8%; right: 8%; bottom: 36px; border-bottom: 1px solid #c8ccc4; pointer-events: none; }
+.ac-firma .ac-ph { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: #9aa095; font-size: 12px; pointer-events: none; }
+.ac-acepto { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-weight: 600; }
+.ac-acepto input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+.ac-codigo { font-size: 24px; letter-spacing: 6px; width: 9em; text-align: center; }
+.ac-rechazar { margin-top: 24px; color: var(--suave); font-size: 14px; }
+.ac-rechazar summary { cursor: pointer; }
+.ac-fin { text-align: center; padding: 28px 10px; }
+.ac-fin .gr { font-size: 44px; }

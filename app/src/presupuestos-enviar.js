@@ -120,13 +120,25 @@ async function enviar(id, b, req) {
   }
   const adjuntos = [];
   const pdf = tipo === 'presupuesto' ? (b.pdf === 'detallado' ? 'detallado' : 'cliente') : (['cliente', 'detallado'].includes(b.pdf) ? b.pdf : null);
-  if (pdf) adjuntos.push({ nombre: `${p.codigo}${pdf === 'detallado' ? '-detallado' : ''}.pdf`, datos: await pdfBuffer(p, pdf === 'detallado'), tipo: 'application/pdf' });
+  // presupuesto: se congela lo que se envía y va el enlace para que el cliente lo acepte con su firma
+  let cuerpoFinal = cuerpo; let congelado = null;
+  if (tipo === 'presupuesto' && b.enlace !== false) {
+    const url = await require('./presupuestos-aceptar').congelar(id, req);
+    congelado = (await query('SELECT acept_pdf FROM presupuestos WHERE id = $1', [id])).rows[0]?.acept_pdf;
+    const linea = `Puede revisarlo y aceptarlo con su firma desde este enlace:\n${url}`;
+    cuerpoFinal = cuerpo.includes('{enlace_aceptacion}') ? cuerpo.replace('{enlace_aceptacion}', url) : cuerpo.replace(/(\n\s*(Un saludo|Saludos|Atentamente)[\s\S]*)$/i, `\n\n${linea}$1`);
+    if (cuerpoFinal === cuerpo) cuerpoFinal = `${cuerpo}\n\n${linea}`;
+  }
+  if (pdf) {
+    const datos = pdf === 'cliente' && congelado ? require('fs').readFileSync(require('path').join(process.env.ARCHIVOS_DIR || require('path').join(__dirname, '..', 'datos-archivos'), congelado)) : await pdfBuffer(p, pdf === 'detallado');
+    adjuntos.push({ nombre: `${p.codigo}${pdf === 'detallado' ? '-detallado' : ''}.pdf`, datos, tipo: 'application/pdf' });
+  }
   const b0 = await cuenta();
   // en el hilo: lo último que nos escribió, o lo último que enviamos
   const hilo = ctx.ultimo || ctx.original;
   const enRespuestaA = hilo?.message_id || ctx.enviados[0]?.message_id || null;
   const referencias = [...(Array.isArray(hilo?.referencias) ? hilo.referencias : []), enRespuestaA].filter(Boolean);
-  await require('./correo').enviarDesde({ buzon: b0, para: para.join(', '), cc: cc.join(', ') || undefined, asunto, texto: cuerpo, adjuntos,
+  await require('./correo').enviarDesde({ buzon: b0, para: para.join(', '), cc: cc.join(', ') || undefined, asunto, texto: cuerpoFinal, adjuntos,
     enRespuestaA, referencias, ref: { tipo: 'presupuesto_cliente', id } });
   await query('INSERT INTO presupuesto_eventos (presupuesto_id, clase, texto) VALUES ($1, $2, $3)',
     [id, tipo === 'presupuesto' ? 'envio' : 'consulta', `${tipo === 'presupuesto' ? '📨 Presupuesto enviado' : '✉ Consulta enviada'} a ${para.join(', ')}${cc.length ? ` (cc ${cc.join(', ')})` : ''} por ${req.usuario.nombre}: «${asunto}»${adjuntos.length ? ` · ${adjuntos.map((a) => a.nombre).join(', ')}` : ''}`]);
@@ -148,4 +160,4 @@ function montar(app, asyncH) {
   app.post('/api/presupuestos/:id/correo/enviar', ver, asyncH(async (req, res) => res.json(await enviar(Number(req.params.id), req.body || {}, req))));
 }
 
-module.exports = { montar, redactar, enviar, contexto };
+module.exports = { montar, redactar, enviar, contexto, cuenta };

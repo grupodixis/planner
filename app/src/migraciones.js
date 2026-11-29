@@ -1938,6 +1938,41 @@ const MIGRACIONES = [
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_pct NUMERIC(6,2)`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_manual BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS alb_dto_muestras JSONB NOT NULL DEFAULT '[]'`,
+  // cláusulas de los presupuestos: biblioteca editable (con versiones) y las de cada presupuesto (copia editable)
+  `CREATE TABLE IF NOT EXISTS clausulas (
+     id SERIAL PRIMARY KEY, titulo TEXT NOT NULL, texto TEXT NOT NULL DEFAULT '', grupo TEXT, por_defecto BOOLEAN NOT NULL DEFAULT FALSE,
+     activa BOOLEAN NOT NULL DEFAULT TRUE, orden INT NOT NULL DEFAULT 0, version INT NOT NULL DEFAULT 1,
+     cambiado TIMESTAMPTZ NOT NULL DEFAULT now(), cambiado_por INT REFERENCES usuarios(id) ON DELETE SET NULL)`,
+  `CREATE TABLE IF NOT EXISTS clausula_versiones (
+     id SERIAL PRIMARY KEY, clausula_id INT NOT NULL REFERENCES clausulas(id) ON DELETE CASCADE, version INT NOT NULL,
+     titulo TEXT, texto TEXT, cambiado TIMESTAMPTZ NOT NULL DEFAULT now(), cambiado_por INT REFERENCES usuarios(id) ON DELETE SET NULL)`,
+  `CREATE TABLE IF NOT EXISTS presupuesto_clausulas (
+     id SERIAL PRIMARY KEY, presupuesto_id INT NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE,
+     clausula_id INT REFERENCES clausulas(id) ON DELETE SET NULL, version_base INT, titulo TEXT NOT NULL, texto TEXT NOT NULL DEFAULT '',
+     especial BOOLEAN NOT NULL DEFAULT FALSE, orden INT NOT NULL DEFAULT 0, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS presupuesto_clausulas_p ON presupuesto_clausulas (presupuesto_id)`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS clausulas_ok BOOLEAN NOT NULL DEFAULT FALSE`,
+  // aceptación del cliente con su firma por un enlace (firma electrónica simple con código por correo)
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_nonce TEXT`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_pdf TEXT`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_sha TEXT`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_datos JSONB`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_en TIMESTAMPTZ`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS acept_visto_en TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS presupuesto_aceptaciones (
+     id SERIAL PRIMARY KEY, presupuesto_id INT NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE,
+     estado TEXT NOT NULL DEFAULT 'codigo' CHECK (estado IN ('codigo', 'aceptado', 'rechazado', 'caducado')),
+     nombre TEXT, dni TEXT, cargo TEXT, email TEXT, motivo TEXT,
+     codigo_hash TEXT, codigo_en TIMESTAMPTZ, intentos INT NOT NULL DEFAULT 0, verificado_en TIMESTAMPTZ,
+     firma_ruta TEXT, pdf_sha TEXT, pdf_ruta TEXT, clausulas JSONB, importes JSONB, ip TEXT, ua TEXT,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now(), decidido_en TIMESTAMPTZ)`,
+  `CREATE INDEX IF NOT EXISTS presupuesto_aceptaciones_p ON presupuesto_aceptaciones (presupuesto_id)`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_clausulas') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'clausulas') WHERE clave IN ('admin', 'direccion') AND NOT ('clausulas' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_clausulas', 'true');
+     END IF;
+   END $$`,
 ];
 
 async function migrar() {

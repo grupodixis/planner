@@ -3616,3 +3616,25 @@ body.esc-abierto { overflow: hidden; }
 .ar-nueva { display: flex; gap: 8px; margin-top: 8px; }
 .ar-nueva input { flex: 1; }
 .dc-dto-est { color: var(--naranja); }
+
+/* ---------- Presupuestos: cláusulas y aceptación del cliente ---------- */
+.pz-cls-lista { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 10px; }
+.pz-cl { border: 1px solid var(--linea); border-radius: 8px; padding: 8px 10px; }
+.pz-cl.esp { border-color: var(--naranja); }
+.pz-cl.camb { border-left: 3px solid var(--azul); }
+.pz-cl-cab { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.pz-cl-cab .esp { flex: 1; }
+.pz-cl-tit { flex: 1; min-width: 220px; font-weight: 600; }
+.pz-cl textarea, .pz-bib-cl textarea { width: 100%; font: inherit; font-size: 13px; }
+.pz-acept { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-top: 10px; border: 1px solid var(--linea); border-radius: 8px; }
+.pz-dlg-bib { width: min(980px, calc(100vw - 32px)); max-width: none; }
+.pz-dlg-bib .acciones, .pz-dlg-cl .acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.pz-bib { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow: auto; margin: 8px 0; }
+.pz-bib-cl { border: 1px solid var(--linea); border-radius: 8px; padding: 8px 10px; }
+.pz-bib-cl.off { opacity: .55; }
+.pz-bib-cl .pz-cl-cab input[type=text]:first-child { flex: 1; min-width: 220px; font-weight: 600; }
+.pz-bib-grupo { width: 130px; }
+.pz-bib-chk { font-size: 12px; white-space: nowrap; }
+.pz-dlg-cl { width: min(640px, calc(100vw - 32px)); }
+.pz-dlg-cl label { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.pz-dlg-cl textarea { font: inherit; }

@@ -12,6 +12,7 @@ app.set('trust proxy', 'loopback, uniquelocal');
 // La importación de proyectos admite archivos grandes; el resto, 100 kB
 app.use('/api/importar', express.json({ limit: '2mb' }));
 app.use('/api/semillero', express.json({ limit: '1mb' }));
+app.use('/api/aceptar', express.json({ limit: '600kb' }));   // la firma del cliente (PNG)
 app.use(express.json({ limit: '100kb' }));
 const eventos = require('./eventos');
 app.use(eventos.notificador);   // avisa en vivo a las demás pantallas abiertas
@@ -31,6 +32,7 @@ require('./seguimiento-ext').montarPublico(app, asyncH);   // el taller externo 
 require('./transportes').montarPublico(app, asyncH);   // el transportista dice cómo va el envío a Menorca (enlace sin sesión)
 require('./incidencias').montarPublico(app, asyncH);   // el proveedor responde a una incidencia (enlace sin sesión)
 require('./pedido-transporte').montarPublico(app, asyncH);   // el proveedor confirma el pedido y cómo lo envía (enlace sin sesión)
+require('./presupuestos-aceptar').montarPublico(app, asyncH, express);   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
 require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuenta, usuarios y roles
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
@@ -322,6 +324,8 @@ require('./presupuestos').montar(app, asyncH);   // Presupuestos: capítulos ›
 require('./presupuestos-leads').montar(app, asyncH);
 require('./presupuestos-aprender').montar(app, asyncH);
 require('./presupuestos-enviar').montar(app, asyncH);
+require('./presupuestos-clausulas').montar(app, asyncH);   // cláusulas: biblioteca y las de cada presupuesto
+require('./presupuestos-aceptar').montar(app, asyncH);   // aceptación con firma del cliente por enlace (oficina)
 require('./compositor').montar(app, asyncH);   // Compositor: presupuesto → borrador de proyecto editable → importación   // Escribir al cliente y enviar el presupuesto (borrador con IA, lo envía la persona)   // Aprender de los presupuestos corregidos → propuestas para las Skills   // Leads capturados desde el móvil
 require('./presupuestos-ia').montar(app, asyncH);   // Presupuestos con IA (texto + adjuntos) y Skills de presupuestación
 require('./incidencias').montar(app, asyncH);   // incidencias: material, transporte, calidad… con reclamación y cierre
@@ -371,6 +375,7 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./buzones').migrarSalida().catch((e) => console.error('Cuentas de correo:', e.message));
   await require('./unidades').calcularCatalogo().catch((e) => console.error('Unidades:', e.message));
   await require('./presupuestos-ia').sembrarSkills().catch((e) => console.error('Skills:', e.message));
+  await require('./presupuestos-clausulas').sembrar().catch((e) => console.error('Cláusulas:', e.message));
   await require('./presupuestos-ia').reanudar().catch(() => {});
   await require('./compositor').sembrar().catch((e) => console.error('Compositor:', e.message));
   await require('./compositor').reanudar().catch(() => {});

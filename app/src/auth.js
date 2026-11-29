@@ -26,6 +26,7 @@ const PERMISOS = {
   componer: 'Compositor: convertir presupuestos en borradores de proyecto (partidas, OTs, tareas) y crearlos',
   certificar: 'Certificaciones: condiciones, criterios de avance, preparar, aprobar y apuntar la factura y el cobro',
   aprobar_descuentos: 'Presupuestos: aprobar descuentos por encima del límite y cambiar ese límite',
+  clausulas: 'Presupuestos: editar la biblioteca de cláusulas (las de cada presupuesto las cambia quien lo prepara)',
   presupuestos: 'Presupuestos: prepararlos, pedir precio para presupuestar y recibir los avisos de las peticiones que llegan a presupuestos@',
 };
 // Permisos de un usuario «u»: los de su rol más los de sus roles añadidos (varios roles)

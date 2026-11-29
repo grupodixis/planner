@@ -241,6 +241,36 @@ async function cliente(p, aj, { detallado = false } = {}) {
   if (dos) lista('Exclusiones y aclaraciones técnicas', excl, x0 + 20 + cw);
   y += hc + 6;
 
+  // cláusulas (las del presupuesto, con sus variables rellenas)
+  const cls = Array.isArray(p.clausulas) ? p.clausulas : [];
+  if (cls.length) {
+    sitio(60);
+    y += 4;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(C.osc).text('CLÁUSULAS', x0, y, { width: W, characterSpacing: 0.3 }); y += 14;
+    for (const c of cls) {
+      const t = `**${c.n}. ${c.titulo}.** ${c.texto}`;
+      sitio(alto(doc, t, W, 7.5) + 4);
+      y += rico(doc, t, x0, y, W, { size: 7.5 }) + 4;
+    }
+  }
+  // aceptación: firmada en línea por el cliente, o el hueco para firmar a mano
+  const ac = p.aceptacion;
+  sitio(110);
+  y += 6;
+  doc.roundedRect(x0, y, W, 96, 3).strokeColor(C.borde).stroke();
+  doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.osc).text('ACEPTACIÓN DEL CLIENTE', x0 + 10, y + 8, { width: W - 20 });
+  doc.font('Helvetica').fontSize(7.5).fillColor(C.texto).text(latin(`El cliente acepta este presupuesto${cls.length ? ' y sus cláusulas' : ''} y encarga los trabajos descritos.`), x0 + 10, y + 21, { width: W - 20 });
+  if (ac) {
+    const fh = new Date(ac.decidido_en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' });
+    doc.font('Helvetica').fontSize(8).fillColor(C.texto).text(latin(`Nombre: ${ac.nombre}\nDNI/NIF: ${ac.dni}${ac.cargo ? `\nCargo: ${ac.cargo}` : ''}\nFecha: ${fh}`), x0 + 10, y + 38, { width: W * 0.45, lineGap: 2 });
+    try { if (ac.firma_ruta) doc.image(require('path').join(process.env.ARCHIVOS_DIR || require('path').join(__dirname, '..', 'datos-archivos'), ac.firma_ruta), x0 + W * 0.52, y + 32, { fit: [W * 0.44, 58] }); } catch { /* sin imagen */ }
+    doc.font('Helvetica').fontSize(6.5).fillColor(C.gris2).text('Firmado electrónicamente (firma electrónica simple con correo verificado).', x0 + W * 0.52, y + 84, { width: W * 0.46 });
+  } else {
+    doc.font('Helvetica').fontSize(8).fillColor(C.gris).text('Nombre y DNI/NIF:', x0 + 10, y + 42).text('Fecha:', x0 + 10, y + 66).text('Firma:', x0 + W * 0.52, y + 42);
+    doc.moveTo(x0 + 90, y + 52).lineTo(x0 + W * 0.48, y + 52).moveTo(x0 + 45, y + 76).lineTo(x0 + W * 0.48, y + 76).strokeColor(C.borde).stroke();
+  }
+  y += 104;
+
   pies(doc, E, x0, W, p.codigo, false);
   doc.end();
   return doc;
@@ -367,4 +397,4 @@ async function interno(p, aj) {
   return doc;
 }
 
-module.exports = { cliente, interno, util: { C, num, eur, cant, ud, latin, empresa, cabecera, pies, alto, fechaLarga } };
+module.exports = { cliente, interno, util: { C, num, eur, cant, ud, latin, empresa, cabecera, pies, alto, fechaLarga, rico } };
