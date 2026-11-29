@@ -9,9 +9,10 @@
 //    pedir compra local, ticket) va a una BANDEJA DE SALIDA (IndexedDB) y se envía solo, en orden, en cuanto hay red.
 //    Mientras tanto, lo pendiente se ve ya aplicado en Mi día y en Mis compras. Las fotos sin enviar llevan un id
 //    provisional negativo que se cambia por el de verdad al enviarlas.
-const VERSION = 'v84';
+const VERSION = 'v85';
 const SHELL = `planealo-shell-${VERSION}`;
 const DATOS = 'planealo-datos-v1';
+const PLANOS = 'planealo-planos-v1';   // páginas de los planos de mis trabajos (cada revisión no cambia nunca)
 const OFFLINE = '/offline.html';
 const PAGINAS = ['/mi-dia.html', '/capturar.html', '/pin.html', '/inicio.html', OFFLINE];
 const FIJOS = ['/manifest.webmanifest', '/icono-192-v2.png', '/insignia-96.png', '/logo.svg', '/favicon.svg'];
@@ -21,6 +22,7 @@ const ESPERA_DATOS = 3500;   // ms: si la red tarda más, se enseña lo guardado
 const GET_GUARDAR = /^\/api\/(me|mi-dia|mi-dia\/(gestiones|mes|perfil|capacidades)|capturas|capturas\/(opciones|mias)|compras-locales|compras-locales\/(opciones|mias)|material\/circuito|pendientes|push\/preferencias|supervision\/(resumen|recibir|donde)|parte|compras\/pedidos|solicitudes-vacaciones|horas-extra)$/;
 // Lo que se puede apuntar sin conexión (va a la bandeja de salida)
 const COLA = [
+  ['POST', /^\/api\/mi-dia\/planos\/rev\/\d+\/visto$/],
   ['PUT', /^\/api\/mi-dia\/tramos\/\d+$/],
   ['POST', /^\/api\/mi-dia\/extra$/],
   ['DELETE', /^\/api\/mi-dia\/extra\/-?\d+$/],
@@ -256,6 +258,8 @@ async function superponer(path, datos) {
         datos.extra = (datos.extra || []).filter((x) => x.id !== Number(m[1]));
       } else if (o.url === '/api/mi-dia/enviar' && (!b.fecha || b.fecha === datos.fecha)) {
         datos.enviado = new Date(o.creado).toISOString();
+      } else if ((m = /\/api\/mi-dia\/planos\/rev\/(\d+)\/visto$/.exec(o.url))) {
+        for (const t of datos.tramos) for (const p of t.planos || []) if (p.rev_id === Number(m[1])) { p.visto = true; p.cambio = false; }
       } else if (o.url === '/api/mi-dia/llevar') {
         for (const t of datos.tramos) {
           const lista = b.tipo === 'herramienta' ? t.llevar?.herramientas : b.tipo === 'material' ? t.llevar?.materiales : t.equipos_check || t.equipos;
@@ -375,7 +379,7 @@ self.addEventListener('fetch', (e) => {
   }
   // apuntar algo: a la red; si no hay red (o ya hay cosas en la bandeja, para no cambiar el orden), a la bandeja
   if (r.method !== 'GET') {
-    if (url.pathname === '/api/logout') { e.waitUntil(caches.delete(DATOS)); return; }
+    if (url.pathname === '/api/logout') { e.waitUntil(Promise.all([caches.delete(DATOS), caches.delete(PLANOS)])); return; }
     if (!enCola(r.method, url.pathname)) return;
     e.respondWith((async () => {
       const yo = await leerUsuario();
@@ -392,6 +396,18 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // planos: primero lo guardado (una revisión no cambia), si no, la red y se guarda
+  if (/^\/api\/mi-dia\/planos\/rev\/\d+\/(pag\/\d+|archivo)$/.test(url.pathname)) {
+    e.respondWith((async () => {
+      const c = await caches.open(PLANOS);
+      const ya = await c.match(url.pathname);
+      if (ya) return ya;
+      const resp = await fetch(r);
+      if (resp.ok) await c.put(url.pathname, resp.clone());
+      return resp;
+    })());
+    return;
+  }
   // datos de la app del móvil
   if (url.pathname.startsWith('/api/')) {
     if (!GET_GUARDAR.test(url.pathname)) return;

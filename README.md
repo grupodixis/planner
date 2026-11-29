@@ -527,6 +527,34 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
   `archivos`, `/data/archivos`). Al desplegar, `desplegar-vps.sh` copia lo nuevo a
   `backups/archivos/` junto a la copia de la base de datos.
 
+## Planos y documentos (Proyectos › OT · Mi día › 📐 Planos)
+
+`src/planos.js`, `public/planos-ui.js` (oficina), `public/mi-dia-planos.js` (móvil). Diseño: `docs/diseno-planos.md`.
+
+- **Tablas**: `planos` (proyecto, OT o ninguna = del proyecto, `tareas INT[]` = para qué tareas de la OT; vacío = toda la OT;
+  `codigo`, `titulo`, `tipo` fabricación | despiece | montaje | ficha | otro), `plano_revisiones` (rev 1, 2, 3…, `rev_txt` = la
+  letra o número del nombre del archivo si lo trae, `nota` = qué cambia, archivo en disco `ARCHIVOS_DIR/planos/<id>/r<rev>/`,
+  `paginas`, `huella`) y `plano_vistos` (revisión × usuario).
+- **Subir** (permiso `proyectos` o `escandallo`; Oficina Técnica): en la ficha de la OT y en «📐 Documentos del proyecto»,
+  varios PDF (o fotos) a la vez. Del nombre se sacan nº de plano, revisión y título («ESC-02_Zanca izq RevB.pdf»); si el nº ya
+  existe en esa OT (o en el proyecto), entra como **revisión nueva** de ese plano. Mismo archivo que la vigente → 409.
+  «⬆ Rev.» sube una revisión pidiendo qué cambia. «Para»: toda la OT o tareas concretas.
+- **Páginas**: cada página del PDF se pasa a PNG (MuPDF, 2.600 px de lado largo) por detrás al subirlo y se guarda junto al PDF.
+- **Aviso** `plano` (al móvil) a los operarios con la OT (o esas tareas) planificada de hoy en adelante: «📐 ESC-01 cambia a Rev. C».
+- **Visto por** (oficina): quién ha abierto la revisión vigente y quién de los planificados no.
+- **Mi día**: `GET /api/mi-dia` lleva `planos` en cada tramo (vigentes de su tarea y del proyecto, con `visto` y `cambio`). Botón
+  **📐 Planos** en la tarjeta («1 cambia» / «2 sin ver» / «✔ vistos»), lista y visor a pantalla completa (zoom con dos dedos o
+  doble toque, páginas, PDF original, «⚠ Esto no cuadra» → Capturar con el plano escrito). Al abrir la página se marca visto
+  (`POST /api/mi-dia/planos/rev/:rid/visto`, también sin cobertura). Tarjeta en 🏠 Hoy si hay planos sin ver.
+- **Visto obligatorio**: «Hecho» y «En parte» piden antes abrir la revisión vigente (en el móvil y en `PUT /api/mi-dia/tramos/:id`, 409).
+- **Sin cobertura**: el service worker guarda las páginas (`planealo-planos-v1`, primero lo guardado: una revisión no cambia) y
+  Mi día las descarga al abrir el día; al mirar hoy se quitan las revisiones que ya no hacen falta.
+- API: `GET /api/planos?orden_id|proyecto_id`, `POST /api/planos?orden_id|proyecto_id&tipo` (cuerpo = archivo, `X-Nombre`, `X-Nota`),
+  `POST /api/planos/:id/revision`, `PUT·DELETE /api/planos/:id {titulo, codigo, tipo, tareas, nota_vigente}`,
+  `GET /api/planos/rev/:rid/archivo|pag/:n` (y lo mismo en `/api/mi-dia/planos/…` para el operario, solo de sus trabajos).
+- **Siguiente fase**: Onshape (crear el documento del proyecto desde un modelo en cliente / obra / proyecto y traer los planos
+  creando una versión), hoja de la OT con QR.
+
 ## App en el móvil (PWA)
 
 La aplicación se puede **instalar** como una app (icono en la pantalla de inicio, a pantalla

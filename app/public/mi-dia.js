@@ -59,6 +59,7 @@
     estado.fecha = estado.d.fecha;
     pintar();
     window.midiaNav?.pintarHoy();
+    window.midiaPlanos?.precargar(estado.d.tramos, estado.d.fecha === estado.d.hoy);
   }
 
   /* ---------- pintar ---------- */
@@ -180,6 +181,8 @@
     const boton = (valor, txt, clase) => el('button', {
       type: 'button', class: `md-est ${clase}${est === valor ? ' activo' : ''}`, 'aria-pressed': est === valor ? 'true' : 'false', disabled: !editar,
       onclick: () => {
+        // planos: hay que haber visto la revisión vigente
+        if (valor !== 'no' && window.midiaPlanos && !window.midiaPlanos.exigir(t)) return;
         if (valor === 'parcial') return guardar({ estado: 'parcial', desde: x?.estado === 'parcial' ? x.desde : t.desde, hasta: x?.estado === 'parcial' ? x.hasta : t.hasta });
         if (valor === 'no') { estado.abiertos.add(t.id); return pintarNo(t); }
         return guardar({ estado: 'hecho', desde: undefined, hasta: undefined, motivo: null });
@@ -191,6 +194,7 @@
         el('span', { class: 'md-t-hora' }, `${hhmm(t.desde)}–${hhmm(t.hasta)}`),
         el('span', { class: 'md-t-area' }, t.area || '')),
       el('div', { class: 'md-t-tarea' }, el('b', {}, t.orden_codigo), ` ${t.tarea}`),
+      window.midiaPlanos?.boton(t),
       t.horas_extra && t.horas_extra.estado !== 'rechazada' ? el('div', { class: `md-t-extra ${t.horas_extra.estado}` },
         t.horas_extra.estado === 'autorizada' ? `⏱ ${hhmm(t.horas_extra.desde)}–${hhmm(t.horas_extra.hasta)} horas extra autorizadas`
           : `⏳ ${hhmm(t.horas_extra.desde)}–${hhmm(t.horas_extra.hasta)} horas extra pendientes de autorizar`) : null,
@@ -344,6 +348,7 @@
     $('#enviar').onclick = enviar;
     prepararExtra();
     }
+    window.midiaPlanos?.iniciar({ repintar: () => { if (estado.d?.tramos) pintar(); window.midiaNav?.pintarHoy(); }, toast });
     window.midiaMas.iniciar({
       irADia: (f) => { estado.fecha = f; cargar().catch((e) => toast(e.message, true)); },
       recargarDia: () => cargar().catch(() => {}),

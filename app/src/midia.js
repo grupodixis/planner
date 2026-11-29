@@ -178,6 +178,8 @@ function montar(app, asyncH) {
     // lo que necesita para cada trabajo: materiales y herramientas asignados a la tarea
     const llevar = await require('./material').deTareas(tramos.map((x) => x.tarea_id), recursoId);
     for (const x of tramos) x.llevar = llevar.get(x.tarea_id) || null;
+    const planos = await require('./planos').deTareas([...new Set(tramos.map((x) => x.tarea_id))], req.usuario.id);
+    for (const x of tramos) x.planos = planos.get(x.tarea_id) || [];
     res.json({
       fecha, hoy, editable: ed.ok, no_editable: ed.ok ? null : ed.motivo,
       recurso: rec[0], comun: req.usuario.via === 'pin_comun',
@@ -296,6 +298,11 @@ function montar(app, asyncH) {
       const ed = await editable(c, tr.fecha);
       if (!ed.ok) throw fallo(409, ed.motivo);
       if (tr.cierre) throw fallo(409, 'El encargado ya lo ha confirmado');
+      // planos: hay que haber abierto la revisión vigente antes de decir que está hecho
+      if (b.estado !== 'no') {
+        const pend = await require('./planos').sinVer(c, tr.tarea_id, req.usuario.id);
+        if (pend.length) throw fallo(409, `Antes mira el plano ${pend.map((p) => [p.codigo, p.titulo].filter(Boolean).join(' ') + ` (Rev. ${p.rev_txt})`).join(', ')}`);
+      }
       let desde = tr.desde, hasta = tr.hasta;
       if (b.estado === 'parcial') {
         desde = leerHora(b.desde, 'Hora de inicio'); hasta = leerHora(b.hasta, 'Hora de fin');

@@ -151,6 +151,9 @@
     );
     pintarObras(p);
     pintarCondiciones(p);
+    let dp = $('#proyecto-planos');
+    if (!dp) { dp = el('div', { id: 'proyecto-planos' }); $('#proyecto-condiciones').after(dp); }
+    window.s360planos?.montar(dp, { proyecto_id: p.id, editar: puedePlanos(), toast });
     const im = p.ultima_importacion;
     $('#proyecto-importado').textContent = im
       ? `Importado del ${im.origen?.sistema || 'compositor'} el ${fechaHoraTxt(im.creado)}${im.usuario ? ` por ${im.usuario}` : ''}${p.ref_externa ? ` · ref. ${p.ref_externa}` : ''}. Reimportar el archivo actualiza este proyecto.`
@@ -442,8 +445,14 @@
       caja.append(el('div', { class: 'sub-barra' },
         el('button', { type: 'button', class: 'ghost mini', onclick: () => dialogoSubcontratar(o) }, '🏭 Subcontratar… (presupuesto o pedido)')));
     }
+    // planos y documentos de la OT (los sube Oficina Técnica; los operarios los ven en Mi día)
+    let pl = $('#ot-planos');
+    if (!pl) { pl = el('div', { id: 'ot-planos' }); caja.after(pl); }
+    window.s360planos?.montar(pl, { orden_id: o.id, proyecto_id: o.proyecto_id, editar: puedePlanos(), toast,
+      tareas: o.lista_tareas.map((t) => ({ id: t.id, nombre: t.nombre, numero: t.codigo })) });
     pintarTareas();
   }
+  const puedePlanos = () => !!(window.s360.tiene?.('proyectos') || window.s360.tiene?.('escandallo'));
 
   // Requisitos de una tarea: capacidades (saber hacer), tipos de recurso (con cantidad) y recursos concretos.
   // En la tabla, un botón con el resumen; al pulsarlo, un cuadro grande para marcar y guardar de una vez.

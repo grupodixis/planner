@@ -61,6 +61,9 @@
     const a = c.a;
     const d = ctx.dia?.();
     const faltanApuntar = d && d.tramos ? d.tramos.filter((t) => !t.cierre && !t.declaracion).length : 0;
+    // planos de mis trabajos de hoy que aún no he abierto (uno por plano)
+    const vistos = new Set();
+    const planosSinVer = d && d.fecha === d.hoy && d.tramos ? d.tramos.flatMap((t) => (t.planos || []).filter((p) => !p.visto && !vistos.has(p.rev_id) && vistos.add(p.rev_id)).map((p) => ({ t, p }))) : [];
     const enviarDia = d && d.fecha === d.hoy && d.editable && !d.enviado && !faltanApuntar && (d.tramos?.length || d.extra?.length);
     // [prioridad, icono, título, detalle, acción]
     return [
@@ -73,6 +76,8 @@
       c.ticket && [2, '🧾', 'Sube el ticket', `${pl(c.ticket, 'compra autorizada', 'compras autorizadas')}: haz la foto del ticket`, () => mostrar('compras')],
       c.parteN && [3, '🧾', `Parte de hoy · ${c.parteN}`, `${pl(c.parteN, 'apunte', 'apuntes')} por confirmar${c.s.parte?.sin_apuntar ? ` · ${c.s.parte.sin_apuntar} sin apuntar` : ''}`, () => mostrar('parte')],
       c.revisar && [3, '📦', `Revisar stock · ${c.revisar}`, 'Mira en el almacén cuánto hay', () => window.midiaStock.ver('revisar', true)],
+      planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
+        planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
       enviarDia && [3, '📤', 'Envía tu día', 'Lo tienes todo apuntado: mándalo al encargado', () => $('#enviar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
       c.justif && [4, '📎', pl(c.justif, 'justificante pendiente', 'justificantes pendientes'), 'Haz la foto y envíalo', () => mostrar('avisar')],
       c.perfil && [5, '👤', 'Completa tu perfil', `Faltan ${pl(c.perfil, 'dato', 'datos')}`, () => mostrar('perfil')],

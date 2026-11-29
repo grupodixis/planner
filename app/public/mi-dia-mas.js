@@ -271,10 +271,11 @@
   }
 
   // desde una tarjeta de Mi día: capturar algo de ese trabajo
-  function incidencia(tramoId) {
+  function incidencia(tramoId, texto) {
     if (!est.captura) est.captura = window.Captura.montar($('#v-capturar'), { toast, tramoId });
     mostrar('capturar');
     est.captura.elegirTramo(tramoId);
+    if (texto) est.captura.ponerTexto?.(texto);
   }
 
   // desde el ＋: capturar ya con un tipo, o escanear un documento

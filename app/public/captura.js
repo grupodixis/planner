@@ -279,6 +279,8 @@
     return {
       recargar,
       elegirTramo: (id) => { est.tramoInicial = id; if (est.op) { selDonde.value = `t${id}`; pintarOTs(); } texto.focus(); },
+      // desde un plano («⚠ Esto no cuadra»): el texto empieza con qué plano es
+      ponerTexto: (t) => { texto.value = t; texto.focus(); texto.setSelectionRange(t.length, t.length); },
       // desde el ＋ de la app: «incidencia» resalta los tipos para que elija; «lead» lo deja ya marcado
       elegirCategoria: (k) => {
         if (k === 'incidencia') { est.categoria = null; chips.classList.add('resalta'); setTimeout(() => chips.classList.remove('resalta'), 2500); }

@@ -10,6 +10,7 @@ const auth = require('./auth');
 
 const TIPOS = {
   plan: { txt: 'Cambios en mi plan de hoy o mañana', para: (u) => !!u.recurso_id },
+  plano: { txt: 'Planos nuevos o que cambian de revisión en mis trabajos', para: (u) => !!u.recurso_id },
   recordatorio: { txt: 'Recordatorio a las 17:00 si no he enviado mi día', para: (u) => auth.tiene(u, 'mi_dia') },
   vacaciones: { txt: 'Respuesta a mis peticiones de vacaciones', para: (u) => auth.tiene(u, 'mi_dia') || !!u.recurso_id },
   capturas: { txt: 'Lo que capturé se convierte en tarea o se resuelve', para: () => true },
