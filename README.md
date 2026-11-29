@@ -547,6 +547,26 @@ con PIN (si el móvil está autorizado) o con email.
   `sw.js` (service worker mínimo: no guarda nada en caché salvo la página «Sin conexión») e
   `inicio.html` (a dónde va cada uno al abrir la app).
 
+### Cómo está organizada la app (`mi-dia.html`, `public/mi-dia-nav.js`)
+
+- **Abajo, cuatro botones**: 🏠 **Hoy** · 🧰 **Gestionar** (si el rol supervisa algo: logística, parte, aprobar, dónde
+  está, autorizar compras locales; si no, 📅 **Mi mes**) · **＋** · 👤 **Yo**. Una pestaña se ilumina también en las
+  pantallas que cuelgan de ella (Aprobar → Gestionar, Vacaciones → Yo).
+- **Hoy**: arriba «Te espera», tarjetas por urgencia (aprobar, autorizar compras, retrasos · recibir, subir el ticket ·
+  parte por confirmar, revisar stock, enviar el día · justificantes · completar el perfil); las que están a 0 no salen y
+  cada una lleva directa a hacerlo. Debajo, el día del operario como siempre (al mirar otro día, solo el día). Quien no
+  tiene ficha de operario ve solo las tarjetas («✔ Todo al día» si no hay nada).
+- **Gestionar**: 📥 Recibir (pedidos de proveedor y envíos/talleres en un solo sitio, con dos pestañas si tiene los
+  dos), ✔ Aprobar, 📦 Revisar stock, 🧾 Parte de hoy, 📍 Dónde está cada cosa, 🛒 Compras locales, con su número.
+- **＋**: foto o nota, incidencia (abre Capturar con los tipos resaltados), escanear un documento, compra local,
+  no vengo / llego tarde y 🎯 lead (con el permiso de presupuestos).
+- **Yo**: Mi mes, vacaciones (los días que quedan), no vengo, justificantes, mi perfil, mis capacidades, cambiar el
+  PIN, avisos al móvil, mis pantallas del ordenador, ayuda y salir.
+- **✨ Asistente** fijo arriba (con el permiso de IA). Los números se refrescan al volver a Hoy o Gestionar (como
+  mucho cada 20 s) y al sincronizar lo apuntado sin red.
+- **Tablet común**: se entra con el PIN y va directa a Mi día, como siempre; sin Gestionar, y **Salir** arriba.
+- Los enlaces de los avisos (`?vista=recibir|aprobar|parte|compras|…`) siguen llevando a su pantalla.
+
 ## Sin conexión (app del móvil)
 
 `public/sw.js` (service worker) y `public/offline.js` (barra de estado, en Mi día y Capturar).

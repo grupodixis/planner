@@ -270,5 +270,5 @@
   const cargar = { recibir: cargarRecibir, parte: cargarParte, aprobar: cargarAprobar, donde: cargarDonde };
   window.addEventListener('planealo:sincronizado', () => { for (const [k, f] of Object.entries(cargar)) if (!$(`#v-${k}`)?.hidden) f().catch(() => {}); });
   function iniciar(p) { permisos = p || []; return resumen(); }
-  window.midiaSuper = { iniciar, resumen, opcionesMenu, cargar: (v) => cargar[v]?.() };
+  window.midiaSuper = { iniciar, resumen, opcionesMenu, ultimo: () => res, cargar: (v) => cargar[v]?.() };
 })();

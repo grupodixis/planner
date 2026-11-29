@@ -279,6 +279,13 @@
     return {
       recargar,
       elegirTramo: (id) => { est.tramoInicial = id; if (est.op) { selDonde.value = `t${id}`; pintarOTs(); } texto.focus(); },
+      // desde el ＋ de la app: «incidencia» resalta los tipos para que elija; «lead» lo deja ya marcado
+      elegirCategoria: (k) => {
+        if (k === 'incidencia') { est.categoria = null; chips.classList.add('resalta'); setTimeout(() => chips.classList.remove('resalta'), 2500); }
+        else est.categoria = k;
+        if (est.op) pintarOpciones();
+        setTimeout(() => (k === 'incidencia' ? chips : texto).scrollIntoView({ block: 'center' }), 50);
+      },
     };
   }
 

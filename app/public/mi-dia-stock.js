@@ -33,7 +33,7 @@
   const dia = (f) => (f ? new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   const hoy = () => new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10);
 
-  let d = null, vista = 'revisar', filtro = '', cuentasCache = null;
+  let d = null, vista = 'revisar', filtro = '', cuentasCache = null, solo = false;
   // incidencia que se está escribiendo (sigue abierta aunque se repinte)
   let inc = null;   // { id, texto, fotos: [{ id, url }] }
   const ESTADO = { revisar: 'sin_revisar', recibir: 'pedido' };
@@ -47,7 +47,8 @@
     await cuentas();
     pintar();
   }
-  function ver(v) { vista = v; filtro = ''; window.midiaMas.mostrar('stock'); }
+  // solo: sin las pestañas propias (Recibir y Revisar stock ya salen por separado en Gestionar)
+  function ver(v, unaSola) { vista = v; solo = !!unaSola; filtro = ''; window.midiaMas.mostrar('stock'); }
 
   function pintar() {
     const q = norm(filtro);
@@ -58,8 +59,8 @@
     const buscar = el('input', { type: 'search', class: 'md-caps-buscar', placeholder: '🔎 Buscar material, proyecto…', value: filtro, 'aria-label': 'Buscar' });
     buscar.addEventListener('input', () => { filtro = buscar.value; pintar(); const b = $('#v-stock .md-caps-buscar'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); });
     let partidaAnt = null;
-    $('#v-stock').replaceChildren(
-      el('div', { class: 'stk-tabs', role: 'tablist' },
+    $('#v-stock').replaceChildren(...[
+      solo ? null : el('div', { class: 'stk-tabs', role: 'tablist' },
         [['revisar', '📦 Revisar stock', d.cuentas.revisar], ['recibir', '🚚 Recibir', d.cuentas.recibir]].map(([k, txt, n]) => el('button', {
           type: 'button', role: 'tab', 'aria-selected': String(vista === k), class: vista === k ? 'activo' : '',
           onclick: () => { vista = k; filtro = ''; pintar(); window.scrollTo(0, 0); },
@@ -72,7 +73,7 @@
         const cab = l.partida_id !== partidaAnt ? el('h3', { class: 'stk-partida' }, `${l.proyecto_codigo} · ${l.partida_nombre}`) : null;
         partidaAnt = l.partida_id;
         return [cab, tarjeta(l)].filter(Boolean);
-      }) : [el('p', { class: 'md-vacio' }, filtro ? 'Nada coincide.' : vista === 'revisar' ? '✔ Nada por revisar.' : '✔ Nada pendiente de llegar.')]));
+      }) : [el('p', { class: 'md-vacio' }, filtro ? 'Nada coincide.' : vista === 'revisar' ? '✔ Nada por revisar.' : '✔ Nada pendiente de llegar.')])].filter(Boolean));
   }
 
   function tarjeta(l) {
@@ -185,5 +186,5 @@
 
   function iniciar() { return cuentas().catch(() => {}); }
 
-  window.midiaStock = { iniciar, cargar, ver, cuentas, cuentasYa: () => cuentasCache };
+  window.midiaStock = { iniciar, cargar, ver, cuentas, cuentasYa: () => cuentasCache, modo: () => vista };
 })();

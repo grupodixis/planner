@@ -39,17 +39,22 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa' };
+  const TITULOS = { mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa' , gestionar: '🧰 Gestionar', yo: '👤 Yo' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['dia', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    for (const v of ['dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    // la pestaña de abajo que se ilumina: la vista o la sección de la que cuelga
+    const PADRE = { stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar',
+      vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: document.querySelector('.md-tabs button[data-vista="mes"]') ? 'mes' : 'yo' };
+    const tab = document.querySelector(`.md-tabs button[data-vista="${vista}"]`) ? vista : PADRE[vista];
     document.querySelectorAll('.md-tabs button').forEach((b) => {
-      if (b.dataset.vista === vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (b.dataset.vista && b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     $('#nav-fecha').hidden = vista !== 'dia';
     $('#titulo-vista').hidden = vista === 'dia';
     $('#titulo-vista').textContent = TITULOS[vista] || '';
     window.scrollTo(0, 0);
+    window.midiaNav?.alMostrar(vista);
     if (vista === 'mes') cargarMes().catch((e) => toast(e.message, true));
     if (vista === 'perfil' || vista === 'caps') window.midiaMenu?.cargar(vista).catch((e) => toast(e.message, true));
     if (vista === 'stock') window.midiaStock?.cargar().catch((e) => toast(e.message, true));
@@ -189,7 +194,7 @@
         } }, 'Quitar aviso') : null) })),
     ].sort((a, b) => String(b.cuando).localeCompare(String(a.cuando)));
     $('#mis-avisos').replaceChildren(...(items.length ? items.map((x) => x.nodo) : [el('li', { class: 'ayuda' }, 'Nada en los últimos días.')]),
-      el('li', { class: 'ayuda' }, 'Para una avería, falta de material u otra incidencia, usa ', el('b', {}, '＋ Capturar'), '.'));
+      el('li', { class: 'ayuda' }, 'Para una avería, falta de material u otra incidencia, usa el ', el('b', {}, '＋ de abajo › Incidencia'), '.'));
   }
 
   function ajustarAus() {
@@ -225,8 +230,6 @@
   /* ---------- arranque ---------- */
   function iniciar(ctx) {
     est.ctx = ctx;
-    document.querySelectorAll('.md-tabs button[data-vista]').forEach((b) => { b.onclick = () => mostrar(b.dataset.vista); });
-    $('#cambiar-pin').onclick = cambiarPin;
     $('#mes-ant').onclick = () => { est.mes = sumarMes(est.mes, -1); cargarMes().catch((e) => toast(e.message, true)); };
     $('#mes-sig').onclick = () => { est.mes = sumarMes(est.mes, 1); cargarMes().catch((e) => toast(e.message, true)); };
 
@@ -274,6 +277,17 @@
     est.captura.elegirTramo(tramoId);
   }
 
-  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, vista: () => est.vista,
-    recargar: () => (est.vista === 'mes' ? cargarMes() : ['dia', 'perfil', 'caps'].includes(est.vista) ? null : est.vista === 'stock' ? window.midiaStock?.cargar() : est.vista === 'compras' ? window.midiaCompras?.cargar() : ['recibir', 'parte', 'aprobar', 'donde'].includes(est.vista) ? window.midiaSuper?.cargar(est.vista) : est.vista === 'capturar' ? est.captura?.recargar() : cargarGestiones()) };
+  // desde el ＋: capturar ya con un tipo, o escanear un documento
+  function categoria(k) { est.captura?.elegirCategoria?.(k); }
+  function escanear() {
+    window.s360Escaner.abrir({
+      alEnviar: async ({ ids, tipo, nota }) => {
+        const r = await api('POST', '/api/costes-docs/escaneo', { archivos: ids, tipo, nota });
+        toast(r.offline ? '📴 Sin cobertura: se enviará solo en cuanto haya' : `✔ Enviado a Compras (${r.codigo}). La IA lo lee y avisa si ya estaba cargado.`);
+      },
+    });
+  }
+
+  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
+    recargar: () => (est.vista === 'mes' ? cargarMes() : ['gestionar', 'yo'].includes(est.vista) ? window.midiaNav?.refrescar() : ['dia', 'perfil', 'caps'].includes(est.vista) ? null : est.vista === 'stock' ? window.midiaStock?.cargar() : est.vista === 'compras' ? window.midiaCompras?.cargar() : ['recibir', 'parte', 'aprobar', 'donde'].includes(est.vista) ? window.midiaSuper?.cargar(est.vista) : est.vista === 'capturar' ? est.captura?.recargar() : cargarGestiones()) };
 })();

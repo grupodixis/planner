@@ -54,10 +54,11 @@
   }
 
   async function cargar() {
-    if (estado.oficina) { window.midiaMenu?.pintarInicio($('#md-inicio'), estado.yo.nombre); return; }
+    if (estado.oficina) { window.midiaNav?.pintarHoy(); return; }
     estado.d = await api('GET', `/api/mi-dia${estado.fecha ? `?fecha=${estado.fecha}` : ''}`);
     estado.fecha = estado.d.fecha;
     pintar();
+    window.midiaNav?.pintarHoy();
   }
 
   /* ---------- pintar ---------- */
@@ -326,17 +327,13 @@
     if (estado.oficina) {
       document.body.classList.add('md-oficina');
       $('#md-nombre').textContent = yo.nombre;
-      $('#v-dia').replaceChildren($('#instalar'), $('#activar-avisos'), el('div', { id: 'md-inicio' }));
-      const tab = document.querySelector('.md-tabs button[data-vista="dia"]');
-      if (tab) tab.replaceChildren(el('span', { 'aria-hidden': 'true' }, '🏠'), 'Inicio');
-      $('#cambiar-pin').hidden = true;
+      $('#v-dia').replaceChildren($('#instalar'), $('#activar-avisos'), $('#md-pend'));
     }
     estado.pedirCompras = (yo.permisos || []).some((k) => ['pedir_compras_locales', 'autorizar_compras_locales'].includes(k));
     // quien tiene otro rol además (Logística, Operaciones…) vuelve a sus pantallas desde aquí
     const otros = (yo.permisos || []).filter((k) => k !== 'mi_dia');
-    if (otros.length && !estado.oficina) {
-      $('#mis-pantallas').hidden = false;
-      $('#mis-pantallas').href = otros.includes('planificar') ? '/' : otros.some((k) => ['logistica', 'compras', 'escandallo'].includes(k)) ? '/logistica.html' : '/proyectos.html';
+    if (otros.length) {
+      estado.misPantallas = otros.includes('planificar') ? '/' : otros.some((k) => ['logistica', 'compras', 'escandallo'].includes(k)) ? '/logistica.html' : '/proyectos.html';
     }
     window.s360pwa?.boton($('#instalar'));
     const fq = new URLSearchParams(location.search).get('fecha');
@@ -355,23 +352,26 @@
     const logistica = (yo.permisos || []).includes('logistica');
     const usaIA = !estado.d.comun && (yo.permisos || []).some((k) => k === 'ia' || k === 'usuarios');
     if (usaIA) window.s360chat?.prepararMovil(yo.nombre);
-    window.midiaMenu?.iniciar({ comun: !!estado.d.comun, logistica, compras: estado.pedirCompras, oficina: estado.oficina, ia: usaIA && !!window.s360chat });
-    if (logistica) await window.midiaStock?.iniciar();
-    if (estado.pedirCompras) await window.midiaCompras?.precargar();
+    await window.midiaMenu?.iniciar({ comun: !!estado.d.comun, oficina: estado.oficina });
     await window.midiaSuper?.iniciar(yo.permisos);
-    if (estado.oficina) await cargar();
+    const p = yo.permisos || [];
+    await window.midiaNav?.iniciar({
+      nombre: yo.nombre, oficina: estado.oficina, comun: !!estado.d.comun, logistica, compras: estado.pedirCompras,
+      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'),
+      ia: usaIA && !!window.s360chat, misPantallas: estado.d.comun ? null : estado.misPantallas || null, dia: () => (estado.oficina ? null : estado.d),
+    });
     // enlaces de los avisos: /mi-dia.html?vista=compras
     const vq = new URLSearchParams(location.search).get('vista');
-    if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'recibir', 'parte', 'aprobar', 'donde'].includes(vq)) window.midiaMas.mostrar(vq);
+    if (vq === 'recibir') window.midiaNav?.recibir('envios');
+    else if (vq === 'stock') window.midiaStock?.ver('recibir', true);
+    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil'].includes(vq)) window.midiaMas.mostrar(vq);
     // ayuda: novedades y recorrido de la primera vez (el «?» está en el menú)
     window.s360ayuda?.iniciar({ sinBoton: true, sinPista: estado.oficina, permisos: yo.permisos || [] }).catch(() => {});
     if (estado.d.comun) vigilarInactividad();
     // avisos al móvil: solo en el móvil de cada uno (en la tablet común no tiene sentido)
-    if (estado.d.comun) $('#ajustes-avisos').hidden = true;
-    else {
+    if (!estado.d.comun) {
       window.s360pwa?.avisos($('#activar-avisos'));
       window.s360pwa?.renovar();
-      $('#ajustes-avisos').onclick = () => window.s360pwa?.ajustes();
     }
     // si el encargado confirma o cambia el plan (o aprueba algo), se ve al momento
     window.s360.alCambiar(() => Promise.all([cargar(), window.midiaMas.recargar()]));

@@ -1,4 +1,4 @@
-/* App del operario: menú del botón central (todas las opciones), Mi perfil y Mis capacidades */
+/* App del operario: Mi perfil y Mis capacidades (la navegación está en mi-dia-nav.js) */
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -30,56 +30,7 @@
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   let faltanPerfil = [];
-  const cuentaTxt = (n, txt) => (n ? `${n} ${txt}` : 'Nada pendiente');
-  let ctx = { comun: false, misPantallas: null };
-
-  /* ---------- menú ---------- */
-  function opciones() {
-    const ir = (vista) => () => { cerrar(); window.midiaMas.mostrar(vista); };
-    const of = ctx.oficina; // sin ficha de operario: solo lo que hace en el móvil (supervisar, autorizar, recibir…)
-    return [
-      of ? ['🏠', 'Inicio', ir('dia')] : ['📋', 'Mi día', ir('dia')],
-      of ? null : ['📅', 'Mi mes', ir('mes')],
-      ['＋', 'Capturar', ir('capturar')],
-      of ? null : ['🌴', 'Vacaciones', ir('vac')],
-      of ? null : ['🙋', 'Avisar', ir('avisar'), 'No vengo, llego tarde, justificantes'],
-      ctx.compras && ['🛒', 'Compra local', ir('compras'),
-        [window.midiaCompras?.porAutorizarN() ? `${window.midiaCompras.porAutorizarN()} por autorizar` : null, window.midiaCompras?.pendientes() ? `${window.midiaCompras.pendientes()} autorizada(s): sube el ticket` : null].filter(Boolean).join(' · ') || 'Ferretería… con autorización',
-        !!(window.midiaCompras?.pendientes() || window.midiaCompras?.porAutorizarN())],
-      of ? null : ['👤', 'Mi perfil', ir('perfil'), faltanPerfil.length ? `Faltan ${faltanPerfil.length} dato(s)` : 'Tus datos', !!faltanPerfil.length],
-      of ? null : ['🧠', 'Mis capacidades', ir('caps'), 'Lo que sabes hacer'],
-      // logística: confirmar desde el móvil (pedir a proveedores se hace en el ordenador)
-      ctx.logistica ? ['📦', 'Revisar stock', () => { cerrar(); window.midiaStock.ver('revisar'); }, cuentaTxt(ctx.cuentas?.revisar, 'por revisar'), !!ctx.cuentas?.revisar] : null,
-      ctx.logistica ? ['🚚', 'Recibir material', () => { cerrar(); window.midiaStock.ver('recibir'); }, cuentaTxt(ctx.cuentas?.recibir, 'por llegar'), !!ctx.cuentas?.recibir] : null,
-      ctx.ia && window.s360chat ? ['✨', 'Asistente', () => { cerrar(); window.s360chat.abrir(true); }, 'Pregunta: OTs, quién está libre, pedidos…'] : null,
-      ...(window.midiaSuper?.opcionesMenu(ir) || []).reduce((a, o, i, t) => [...a, ...(i ? [] : [['§', 'Supervisar']]), o, ...(i === t.length - 1 ? [['§', '']] : [])], []),
-      ctx.comun ? null : ['🔔', 'Avisos al móvil', () => { cerrar(); window.s360pwa?.ajustes(); }],
-      ['❓', 'Ayuda', () => { cerrar(); window.s360ayuda?.abrirPanel(); }, 'Cómo se usa'],
-      ['🚪', 'Salir', () => { cerrar(); $('#salir').click(); }],
-    ].filter(Boolean);
-  }
-  function abrir() {
-    const vista = window.midiaMas.vista();
-    const mapa = { 'Mi día': 'dia', Inicio: 'dia', 'Mi mes': 'mes', Capturar: 'capturar', Vacaciones: 'vac', Avisar: 'avisar', 'Mi perfil': 'perfil', 'Mis capacidades': 'caps', 'Compra local': 'compras', 'Recibir envíos': 'recibir', 'Parte de hoy': 'parte', Aprobar: 'aprobar', 'Dónde está cada cosa': 'donde' };
-    if (ctx.logistica) ctx.cuentas = window.midiaStock?.cuentasYa() || null;
-    $('#md-menu-grid').replaceChildren(...opciones().map(([ico, txt, fn, sub, aviso]) => (ico === '§' ? el('h3', { class: 'md-menu-sec', 'aria-hidden': txt ? null : 'true' }, txt) : el('button', {
-      type: 'button', class: `md-menu-op${mapa[txt] === vista ? ' actual' : ''}${aviso ? ' aviso' : ''}`, onclick: fn,
-    }, el('span', { class: 'md-menu-ico', 'aria-hidden': 'true' }, ico), el('b', {}, txt), sub ? el('small', {}, sub) : null))));
-    const d = $('#md-menu');
-    if (!d.open) d.showModal();
-  }
-  function cerrar() { const d = $('#md-menu'); if (d.open) d.close(); }
-  // Inicio de quien no tiene ficha de operario: las mismas opciones del menú, en grande
-  function pintarInicio(caja, nombre) {
-    if (ctx.logistica) ctx.cuentas = window.midiaStock?.cuentasYa() || null;
-    const ops = opciones().filter(([, txt]) => !['Inicio', 'Salir', 'Ayuda', 'Avisos al móvil'].includes(txt));
-    caja.replaceChildren(
-      el('p', { class: 'md-resumen' }, `Hola, ${String(nombre || '').split(' ')[0]}. Desde el móvil: recibir, confirmar y aprobar; lo demás, en el ordenador.`),
-      el('div', { class: 'md-menu-grid md-inicio-grid' }, ops.map(([ico, txt, fn, sub, aviso]) => (ico === '§'
-        ? (txt ? el('h3', { class: 'md-menu-sec' }, txt) : null)
-        : el('button', { type: 'button', class: `md-menu-op${aviso ? ' aviso' : ''}`, onclick: fn },
-          el('span', { class: 'md-menu-ico', 'aria-hidden': 'true' }, ico), el('b', {}, txt), sub ? el('small', {}, sub) : null)))));
-  }
+  let ctx = { comun: false };
 
   /* ---------- Mi perfil ---------- */
   async function cargarPerfil() {
@@ -156,17 +107,13 @@
     } catch (e) { toast(e.message, true); caja.checked = !valor; caja.disabled = false; }
   }
 
-  function marcarPunto() { $('#md-menu-punto').hidden = !faltanPerfil.length; }
+  // al completar el perfil se quita el aviso de Hoy y de Yo
+  function marcarPunto() { window.midiaNav?.refrescar().catch(() => {}); }
 
   async function iniciar(c) {
     ctx = { ...ctx, ...c };
-    $('#md-menu-btn').onclick = abrir;
-    const d = $('#md-menu');
-    // pulsar fuera de la hoja la cierra
-    d.addEventListener('click', (ev) => { if (ev.target === d) cerrar(); });
     if (!ctx.oficina) { try { faltanPerfil = (await api('GET', '/api/mi-dia/perfil')).faltan; } catch { faltanPerfil = []; } }
-    marcarPunto();
   }
 
-  window.midiaMenu = { iniciar, abrir, pintarInicio, cargar: (v) => (v === 'perfil' ? cargarPerfil() : cargarCaps()) };
+  window.midiaMenu = { iniciar, faltan: () => faltanPerfil, cargar: (v) => (v === 'perfil' ? cargarPerfil() : cargarCaps()) };
 })();
