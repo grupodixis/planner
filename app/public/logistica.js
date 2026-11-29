@@ -275,6 +275,7 @@
       const inp = el('input', { inputmode: 'decimal', value: l.stock != null ? cant(l.stock) : '', placeholder: '¿cuánto?', 'aria-label': `Cuánto hay de ${l.descripcion}` });
       const guardar = () => hecho(`/api/escandallo/${l.id}/stock`, { stock: inp.value }, 'Apuntado');
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); guardar(); } });
+      out.push((l.inventario || []).length ? el('div', { class: 'inv-hint' }, '📦 En inventario: ', l.inventario.map((x) => `${String(x.cantidad).replace('.', ',')} ${x.unidad || ''} (${x.donde.join(', ')})`).join(' · ')) : null);
       out.push(el('div', { class: 'log-acc', 'data-ayuda': 'log-stock' },
         el('button', { type: 'button', class: l.stock === 0 ? 'sel no' : '', onclick: () => hecho(`/api/escandallo/${l.id}/stock`, { stock: 0 }, 'Apuntado: no hay; avisado a compras') }, 'No hay'),
         el('button', { type: 'button', class: l.stock != null && l.stock >= l.cantidad ? 'sel' : '', onclick: () => hecho(`/api/escandallo/${l.id}/stock`, { stock: l.cantidad }, 'Apuntado: hay todo') }, 'Hay todo'),
@@ -316,7 +317,7 @@
         onchange: () => hecho(`/api/escandallo/${l.id}/documentos`, { num_albaran: alb.value }, 'Nº de albarán guardado') });
       out.push(el('div', { class: 'log-acc' }, alb, el('button', { type: 'button', class: 'ghost mini', onclick: () => hecho(`/api/escandallo/${l.id}/recibir`, { deshacer: true }, 'Deshecho: vuelve a «pedido»') }, 'Deshacer recepción')));
     }
-    return out.length ? out : null;
+    return out.filter(Boolean).length ? out.filter(Boolean) : null;
   }
 
   async function init() {

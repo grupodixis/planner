@@ -555,6 +555,41 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
 - **Siguiente fase**: Onshape (crear el documento del proyecto desde un modelo en cliente / obra / proyecto y traer los planos
   creando una versión), hoja de la OT con QR.
 
+## Inventario (Compras › 📦 Inventario · móvil 🔍)
+
+`src/inventario.js`, `public/inventario.html/js` (oficina), `public/mi-dia-inventario.js` (móvil). Diseño: `docs/diseno-inventario.md` (fase 1 hecha).
+
+- **Tablas**: `ubicaciones` (código `U-0001`, tipo almacén | zona | furgoneta | obra, `padre_id`, `recepcion`; se crean Taller › Recepción
+  y Patio, una por vehículo de Centros de coste y una por obra con proyectos activos), `lotes` (código `L-AAMM-NNN`, artículo,
+  unidad, proveedor, pedido, `escandallo_id` = reservado para su partida, albarán, **colada**, `certificado_no`, `padre_id` + `largo`
+  para retales `L-…-R1`, precio, `etiqueta_en`), `stock_movimientos` (entrada | traspaso | consumo en `tarea_id` | ajuste | retal;
+  `desde_id` / `hacia_id`) y `catalogo.stock_minimo`. El certificado 3.1 son archivos `ref_tipo = 'lote_cert'` (el retal usa los
+  de su lote, y su colada).
+- **Stock** = suma de los movimientos por artículo, lote, unidad y ubicación (`SQL_STOCK`).
+- **Entradas solas**: cada línea de escandallo que pasa a `recibido` (por cualquier camino: Logística, pedido, envío, móvil) desde que
+  se instaló (`ajustes.inventario_desde`) crea su lote en Recepción (`sincronizarEntradas`, al consultar y cada minuto). Si la
+  recepción se deshace y el lote no se ha tocado, se borra.
+- **Por completar**: materia prima (o sin categoría) sin colada o sin certificado, sin etiqueta impresa, o aún en Recepción.
+  Contador en el menú (`pendientes.inv_ubicar`), en 🧰 Gestionar y en 🏠 Hoy (Logística).
+- **Etiquetas** (`GET /api/inventario/etiquetas.pdf?lotes=&ubicaciones=&formato=62x40|100x50|a4&copias=`): PDF al tamaño de la
+  etiqueta (rollo 62 mm Brother QL, 100×50 térmica, A4 adhesiva 3×8 de 70×37 mm) con QR vectorial (`qrcode`) que lleva a
+  `<APP_URL>/e/<código>` (en el móvil abre `mi-dia.html?codigo=`, en el ordenador `inventario.html?codigo=`).
+- **Móvil**: 🔍 fijo arriba (y en ＋ › Leer etiqueta). Cámara con `BarcodeDetector` o `jsQR` (`public/vendor/jsQR-1.4.0.js`, en el
+  service worker); también escribir el código. Lote: ✂ **Usar en mi trabajo** (sus tareas de hoy o buscar otra; cantidad; retal
+  opcional en m, que crea su lote y abre su etiqueta), ↔ **Mover** (escaneando la ubicación o eligiéndola), etiqueta, colada y foto
+  del certificado (Logística), historial. Ubicación: lo que hay y **⇢ Traer aquí** escaneando varios seguidos.
+  Leer una etiqueta necesita cobertura.
+- **Revisar stock** (Logística, ordenador y móvil): las líneas sin revisar enseñan «📦 En inventario: …» de ese artículo (lo libre,
+  sin reservar para otra partida).
+- **Permisos**: ver `logistica`, `compras`, `escandallo`, `planificar`, `proyectos`, `costes` y `mi_dia` (los operarios: leer,
+  usar en sus trabajos y mover); completar, entradas, ajustes, mínimos y ubicaciones: `logistica` o `compras`.
+- API: `GET /api/inventario/resumen|stock|lotes?vista=por_completar|con_stock|todos|lotes/:id|codigo/:c|movimientos|ubicaciones[/:id]|tareas?q|formatos|de-articulos?ids`,
+  `PUT /api/inventario/lotes/:id {colada, albaran, notas, certificado_no, certificado:[ids]}`, `POST …/lotes/:id/mover {hacia_id, desde_id, cantidad}`,
+  `POST …/lotes/:id/usar {tarea_id, cantidad, desde_id, retal_m}`, `POST /api/inventario/entrada|ajuste`, `PUT /api/inventario/minimo`,
+  `POST·PUT /api/inventario/ubicaciones[/:id]`.
+- **Siguientes fases**: piezas fabricadas con trazabilidad lote → pieza → obra y dossier EN 1090; conteos completos, valoración del
+  stock y coste del material consumido de almacén en Control de costes; propuesta de pedido para lo que está bajo mínimo.
+
 ## App en el móvil (PWA)
 
 La aplicación se puede **instalar** como una app (icono en la pantalla de inicio, a pantalla

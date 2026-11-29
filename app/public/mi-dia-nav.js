@@ -21,6 +21,7 @@
   let ctx = {};      // { nombre, oficina, comun, logistica, compras, ia, leads, misPantallas, dia() }
   let g = null;      // gestiones del operario (vacaciones, justificantes)
   let gestion = false;
+  let invRes = null;   // inventario: lotes por ubicar y sin etiqueta (Logística)
   const mostrar = (v) => window.midiaMas.mostrar(v);
 
   /* ---------- cuentas de lo pendiente ---------- */
@@ -49,6 +50,7 @@
       window.midiaSuper?.resumen(),
       ctx.logistica ? window.midiaStock?.cuentas().catch(() => {}) : null,
       ctx.compras ? window.midiaCompras?.precargar() : null,
+      ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
       !ctx.oficina ? window.midiaMas.gestiones().then((x) => { g = x; }).catch(() => {}) : null,
     ]);
     pintarTodo();
@@ -75,6 +77,7 @@
         () => recibir(c.envios && !c.pedidos ? 'envios' : 'pedidos')],
       c.ticket && [2, '🧾', 'Sube el ticket', `${pl(c.ticket, 'compra autorizada', 'compras autorizadas')}: haz la foto del ticket`, () => mostrar('compras')],
       c.parteN && [3, '🧾', `Parte de hoy · ${c.parteN}`, `${pl(c.parteN, 'apunte', 'apuntes')} por confirmar${c.s.parte?.sin_apuntar ? ` · ${c.s.parte.sin_apuntar} sin apuntar` : ''}`, () => mostrar('parte')],
+      invRes?.por_ubicar && [3, '🏷', `Ubicar y etiquetar · ${invRes.por_ubicar}`, 'Material recibido que espera en Recepción', () => window.midiaInv?.porCompletar()],
       c.revisar && [3, '📦', `Revisar stock · ${c.revisar}`, 'Mira en el almacén cuánto hay', () => window.midiaStock.ver('revisar', true)],
       planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
         planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
@@ -110,6 +113,7 @@
   /* ---------- 🧰 Gestionar ---------- */
   function opcionesGestionar() {
     const c = cuentas();
+    const inv = invRes || {};
     const s = c.s;
     const recibirN = c.envios + c.pedidos;
     const hayRecibir = hayRecibirEnvios() || hayRecibirPedidos();
@@ -117,6 +121,7 @@
       hayRecibir && ['📥', 'Recibir', recibirN ? [c.pedidos ? `${c.pedidos} pedido(s)` : null, c.envios ? `${c.envios} envío(s) o pieza(s)` : null].filter(Boolean).join(' · ')
         : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', recibirN, () => recibir(hayRecibirPedidos() ? 'pedidos' : 'envios')],
       s.aprobar && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
+      ctx.logistica && ['🏷', 'Recibido por ubicar', inv.por_ubicar || inv.sin_etiqueta ? [inv.por_ubicar ? `${inv.por_ubicar} en Recepción` : null, inv.sin_etiqueta ? `${inv.sin_etiqueta} sin etiqueta` : null].filter(Boolean).join(' · ') : 'Todo ubicado y etiquetado', inv.por_ubicar || 0, () => window.midiaInv?.porCompletar()],
       ctx.logistica && ['📦', 'Revisar stock', c.revisar ? 'Mira en el almacén cuánto hay' : 'Nada por revisar', c.revisar, () => window.midiaStock.ver('revisar', true)],
       s.parte && ['🧾', 'Parte de hoy', c.parteN ? `${c.parteN} por confirmar${s.parte.sin_apuntar ? ` · ${s.parte.sin_apuntar} sin apuntar` : ''}` : 'Nada por confirmar', c.parteN, () => mostrar('parte')],
       s.donde && ['📍', 'Dónde está cada cosa', c.fuera ? `${c.fuera} OT fuera${c.retrasos ? ` · ⚠ ${c.retrasos} retraso(s)` : ''}` : 'Nada fuera', c.retrasos, () => mostrar('donde')],
@@ -165,7 +170,8 @@
     return [
       ['📷', 'Foto o nota', 'A la bandeja del encargado', cap(null)],
       ['⚠', 'Incidencia', 'Avería, falta material, calidad…', cap('incidencia')],
-      window.s360Escaner && !ctx.comun ? ['📄', 'Escanear', 'Albarán, factura o ticket', () => { cerrarMas(); window.midiaMas.escanear(); }] : null,
+      ['🔍', 'Leer etiqueta', 'QR de un lote o una ubicación', () => { cerrarMas(); window.midiaInv?.leer(); }],
+      window.s360Escaner && !ctx.comun ? ['📄', 'Escanear documento', 'Albarán, factura o ticket', () => { cerrarMas(); window.midiaMas.escanear(); }] : null,
       ctx.compras ? ['🛒', 'Compra local', 'Pedir permiso para comprar', () => { cerrarMas(); mostrar('compras'); }] : null,
       ctx.oficina ? null : ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', () => { cerrarMas(); mostrar('avisar'); }],
       ctx.leads ? ['🎯', 'Lead', 'Un cliente posible para Comercial', cap('lead')] : null,

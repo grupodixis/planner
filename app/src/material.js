@@ -323,6 +323,9 @@ function montar(app, asyncH) {
     const params = [];
     if (req.query.partida) { params.push(Number(req.query.partida)); conds.push(`e.partida_id = $${params.length}`); }
     const ls = await lineas(conds.join(' AND '), params);
+    // lo que ya hay en el inventario (libre) de cada artículo, para «Revisar stock»
+    const libres = await require('./inventario').libres([...new Set(ls.filter((l) => l.estado === 'sin_revisar' && l.catalogo_id).map((l) => l.catalogo_id))]).catch(() => ({}));
+    for (const l of ls) if (l.estado === 'sin_revisar' && libres[l.catalogo_id]) l.inventario = libres[l.catalogo_id];
     const cuenta = (est) => ls.filter((l) => l.estado === est).length;
     const { rows: proveedores } = await query('SELECT id, nombre, zona, transporte, materiales FROM proveedores WHERE activo ORDER BY lower(nombre)');
     res.json({

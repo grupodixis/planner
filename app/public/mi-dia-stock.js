@@ -132,6 +132,7 @@
           botonIncidencia(l)));
     }
     if (vista === 'revisar') acciones.append(botonIncidencia(l, true));
+    if (vista === 'revisar' && (l.inventario || []).length) acciones.prepend((l.inventario || []).length ? el('div', { class: 'inv-hint' }, '📦 En inventario: ', l.inventario.map((x) => `${String(x.cantidad).replace('.', ',')} ${x.unidad || ''} (${x.donde.join(', ')})`).join(' · ')) : null);
     const abiertas = (l.incidencias || []).filter((i) => !i.resuelta_en);
     return el('article', { class: `stk-card${abiertas.length ? ' con-inc' : ''}` },
       el('div', { class: 'stk-desc' }, l.descripcion),

@@ -121,6 +121,25 @@ window.S360_AYUDA = {
       ],
     },
 
+    '/inventario.html': {
+      titulo: 'Inventario',
+      para_que: 'El material que hay de verdad, dónde está y de dónde vino: cada entrada es un lote con su etiqueta QR (y, en materia prima, su colada y su certificado 3.1 para el marcado CE). Lo que se recibe de los pedidos entra solo en «Recepción», reservado para su proyecto.',
+      esquema: {
+        titulo: 'El camino de un lote',
+        pasos: [
+          { que: 'Llega', quien: 'Al recibir el pedido entra solo en Recepción' },
+          { que: 'Se completa', quien: 'Colada, certificado 3.1 y etiqueta (Lotes › Por completar)', aqui: true },
+          { que: 'Se ubica', quien: 'Mover, o en el móvil «Traer aquí» escaneando' },
+          { que: 'Se usa', quien: 'El operario lo escanea y lo apunta en su trabajo; lo que sobra, retal' },
+        ],
+      },
+      secciones: [
+        { titulo: 'Stock', texto: 'Por artículo: cuánto hay, lo reservado para proyectos, el <b>mínimo</b> (ferretería y consumibles; aviso si lo libre baja de él) y cada lote con su ubicación. <b>✎ contar</b> pone lo que hay de verdad (ajuste). <b>＋ Entrada</b>: el inventario inicial y lo que llega sin pedido; la ferretería puede ir sin lote, solo cantidad.' },
+        { titulo: 'Lotes y etiquetas', texto: '<b>Por completar</b>: lo que falta (colada, certificado, etiqueta, sacarlo de Recepción). Marca los lotes, elige el formato (rollo de 62 mm, 100×50 o A4 adhesiva 3×8) y <b>🖨 Imprimir etiquetas</b>. En la ficha del lote: colada, subir el certificado 3.1 (PDF o foto), mover, historial y retales.' },
+        { titulo: 'Ubicaciones', texto: 'Taller y sus zonas o estanterías, patio, furgonetas (los vehículos de Centros de coste) y obras con proyectos activos. Imprime también su etiqueta: en el móvil, al escanearla se ve lo que hay y se puede traer material escaneando uno tras otro.' },
+        { titulo: 'Galvanizado', texto: 'Una etiqueta adhesiva no aguanta el baño de zinc: para lo que va a galvanizar, chapa grabada o estampada con alambre, y vuelve a etiquetarse al volver.' },
+      ],
+    },
     '/proyectos.html': {
       titulo: 'Proyectos y OTs',
       para_que: 'Cada proyecto se divide en partidas (las del presupuesto) y cada partida en órdenes de trabajo (OT) con sus tareas. Lo normal es importarlo del compositor; aquí se revisa, se completa y se prepara el material.',
@@ -520,6 +539,7 @@ window.S360_AYUDA = {
           pasos: [
             { texto: 'En un minuto te enseño cómo apuntar tu día. <b>No cambiaremos nada</b>.' },
             { sel: '.md-tramo', texto: 'Cada tarjeta es un <b>trabajo de hoy</b>: la hora, el área, la tarea y con quién vas.' },
+            { sel: '#md-escanear', opcional: true, texto: '<b>🔍</b> lee la etiqueta QR del material: para apuntar que lo usas en tu trabajo o moverlo a otro sitio.' },
             { sel: '.md-planos', opcional: true, texto: '<b>📐 Planos</b> de ese trabajo: ábrelos antes de empezar (zoom con dos dedos). Si cambian, sale «cambia»; hay que mirarlos para poder marcar «Hecho».' },
             { sel: '.md-ll-lista', opcional: true, texto: '<b>🧰 Necesitas</b>: el material y las herramientas. Marca la casilla cuando <b>tengas el material</b> y cuando <b>prepares cada herramienta</b>.' },
             { sel: '.md-botones', opcional: true, texto: 'Al terminar: <b>✓ Hecho</b>, <b>◐ En parte</b> (de qué hora a qué hora) o <b>✗ No</b> (con el motivo). Luego dinos si la tarea <b>queda terminada</b>.' },
@@ -857,5 +877,6 @@ window.S360_AYUDA = {
     { id: 80, fecha: '2026-11-29', titulo: '🧭 Menú nuevo y ⚙ Ajustes', texto: 'El menú sigue ahora la vida de un proyecto: <b>Comercial → Proyectos → Planificación → Compras → Administración → Recursos</b>. Lo económico está junto en <b>Administración</b> (Facturas y gastos, Certificaciones y cobros, Control de costes, Centros de coste, Informes de horas). Y el <b>⚙</b> de arriba reúne toda la configuración de la aplicación.', ir: '/ajustes.html' },
     { id: 81, fecha: '2026-11-29', titulo: '📱 La app del móvil, reorganizada', texto: 'Abajo, cuatro botones: <b>🏠 Hoy</b> (arriba lo que te espera, por urgencia: aprobar, recibir, justificantes…; cada tarjeta te lleva directo), <b>🧰 Gestionar</b> si tu rol supervisa (o <b>📅 Mi mes</b>), <b>＋</b> para una foto, una incidencia, escanear o una compra local, y <b>👤 Yo</b> con lo tuyo (vacaciones, perfil, PIN, avisos, ayuda y salir). <b>📥 Recibir</b> junta pedidos y envíos. El <b>✨ Asistente</b> está fijo arriba. La tablet del taller sigue igual: PIN y Mi día.', ir: '/mi-dia.html' },
     { id: 82, fecha: '2026-11-29', si: ['proyectos', 'escandallo', 'mi_dia', 'planificar'], titulo: '📐 Planos en las OT y en el móvil', texto: 'Oficina técnica sube los PDF en la ficha de la OT (varios a la vez; un nº de plano que ya existe entra como revisión nueva, con «qué cambia»). Los operarios los ven en Mi día con <b>📐 Planos</b> en cada trabajo, a pantalla completa y sin cobertura; si cambia una revisión les avisa el móvil y hay que abrirla antes de marcar «Hecho». En la OT se ve quién la ha visto.', ir: '/proyectos.html' },
+    { id: 83, fecha: '2026-11-29', si: ['logistica', 'compras', 'escandallo', 'planificar', 'mi_dia'], titulo: '📦 Inventario con lotes y etiquetas QR', texto: 'Nuevo <b>Compras › 📦 Inventario</b>. Lo que se recibe de los pedidos entra solo como <b>lote</b> en Recepción, reservado para su proyecto; Logística le pone la colada y el certificado 3.1, lo ubica e imprime la etiqueta QR. En el móvil, <b>🔍</b> arriba lee la etiqueta: <b>usar en mi trabajo</b> (y apartar un retal con su propia etiqueta), mover, o en una ubicación «Traer aquí» escaneando varios seguidos. Mínimos para ferretería y consumibles, y en «Revisar stock» se ve lo que ya hay en el inventario.', ir: '/inventario.html' },
   ],
 };

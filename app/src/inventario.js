@@ -1,0 +1,595 @@
+// Inventario: ubicaciones, lotes con colada y certificado, movimientos, stock, mínimos y etiquetas QR.
+// Diseño: docs/diseno-inventario.md (fase 1).
+//  · Cada material recibido de un pedido (partida_escandallo → 'recibido') entra solo como LOTE en «Recepción»,
+//    reservado para su partida; Logística lo completa (colada, certificado 3.1, ubicación) e imprime su etiqueta.
+//  · El stock es la suma de los movimientos (entrada, traspaso, consumo en una tarea, ajuste, retal).
+//  · La ferretería y los consumibles pueden ir sin lote (solo cantidad y mínimo).
+//  · Etiquetas en PDF al tamaño de la etiqueta con un QR que lleva a /e/<código>.
+const PDFDocument = require('pdfkit');
+const QR = require('qrcode');
+const { query, tx } = require('./db');
+const auth = require('./auth');
+const archivos = require('./archivos');
+
+const fallo = (status, msg) => Object.assign(new Error(msg), { status });
+const num = (v) => (v == null || v === '' ? null : Number(String(v).replace(',', '.')));
+const TIPOS_UB = { almacen: 'Almacén', zona: 'Zona / estantería', furgoneta: 'Furgoneta', obra: 'Obra' };
+const TIPOS_MOV = { entrada: 'Entrada', traspaso: 'Traspaso', consumo: 'Consumo', ajuste: 'Ajuste', retal: 'Retal', devolucion: 'Devolución' };
+// categorías de artículo que piden colada y certificado (EN 1090)
+const CON_COLADA = ['materia_prima'];
+
+const MIGRACIONES = [
+  `CREATE TABLE IF NOT EXISTS ubicaciones (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL, tipo TEXT NOT NULL DEFAULT 'zona',
+     padre_id INT REFERENCES ubicaciones(id) ON DELETE SET NULL,
+     recurso_id INT UNIQUE REFERENCES recursos(id) ON DELETE SET NULL,
+     obra_id INT UNIQUE REFERENCES obras(id) ON DELETE SET NULL,
+     recepcion BOOLEAN NOT NULL DEFAULT FALSE, activa BOOLEAN NOT NULL DEFAULT TRUE, orden INT NOT NULL DEFAULT 0,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS lotes (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE,
+     catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL, descripcion TEXT NOT NULL, unidad TEXT,
+     proveedor_id INT REFERENCES proveedores(id) ON DELETE SET NULL,
+     pedido_compra_id INT, escandallo_id INT UNIQUE REFERENCES partida_escandallo(id) ON DELETE SET NULL,
+     albaran TEXT, colada TEXT, certificado_no BOOLEAN NOT NULL DEFAULT FALSE,
+     padre_id INT REFERENCES lotes(id) ON DELETE SET NULL, largo NUMERIC(10,3),
+     precio NUMERIC(12,4), notas TEXT, etiqueta_en TIMESTAMPTZ,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS lotes_catalogo ON lotes (catalogo_id)`,
+  `CREATE TABLE IF NOT EXISTS stock_movimientos (
+     id SERIAL PRIMARY KEY, tipo TEXT NOT NULL,
+     catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL, lote_id INT REFERENCES lotes(id) ON DELETE CASCADE,
+     descripcion TEXT, unidad TEXT, cantidad NUMERIC(12,3) NOT NULL CHECK (cantidad > 0),
+     desde_id INT REFERENCES ubicaciones(id), hacia_id INT REFERENCES ubicaciones(id),
+     tarea_id INT REFERENCES tareas(id) ON DELETE SET NULL,
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, nota TEXT, creado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     CHECK (desde_id IS NOT NULL OR hacia_id IS NOT NULL))`,
+  `CREATE INDEX IF NOT EXISTS stock_mov_lote ON stock_movimientos (lote_id)`,
+  `CREATE INDEX IF NOT EXISTS stock_mov_cat ON stock_movimientos (catalogo_id)`,
+  `CREATE INDEX IF NOT EXISTS stock_mov_tarea ON stock_movimientos (tarea_id)`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS stock_minimo NUMERIC(12,3)`,
+];
+
+/* ---------- stock ---------- */
+// cantidad por (artículo, lote, unidad, ubicación)
+const SQL_STOCK = `
+  SELECT m.catalogo_id, m.lote_id, m.unidad, m.ub AS ubicacion_id, max(m.descripcion) AS descripcion, sum(m.q)::float AS cantidad
+    FROM (SELECT catalogo_id, lote_id, unidad, descripcion, hacia_id AS ub, cantidad AS q FROM stock_movimientos WHERE hacia_id IS NOT NULL
+          UNION ALL SELECT catalogo_id, lote_id, unidad, descripcion, desde_id, -cantidad FROM stock_movimientos WHERE desde_id IS NOT NULL) m
+   GROUP BY 1, 2, 3, 4 HAVING abs(sum(m.q)) > 0.0005`;
+
+async function stockLote(c, loteId) {
+  const { rows } = await c.query(`SELECT s.ubicacion_id, s.cantidad, u.nombre, u.codigo FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id
+     WHERE s.lote_id = $1 ORDER BY s.cantidad DESC`, [loteId]);
+  return rows;
+}
+
+/* ---------- códigos ---------- */
+async function nuevoCodigoLote(c) {
+  const pref = `L-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(2, 7).replace('-', '')}-`;
+  const { rows } = await c.query(`SELECT max(substring(codigo from '^${pref}(\\d+)$')::int) AS n FROM lotes WHERE codigo LIKE $1`, [`${pref}%`]);
+  return `${pref}${String((rows[0].n || 0) + 1).padStart(3, '0')}`;
+}
+const codigoUb = (id) => `U-${String(id).padStart(4, '0')}`;
+
+/* ---------- ubicaciones de serie ---------- */
+async function recepcion(c = { query }) {
+  const { rows } = await c.query('SELECT id FROM ubicaciones WHERE recepcion AND activa ORDER BY id LIMIT 1');
+  return rows[0]?.id;
+}
+async function sembrar() {
+  for (const sql of MIGRACIONES) await query(sql);
+  const { rows: hay } = await query('SELECT count(*)::int AS n FROM ubicaciones');
+  if (!hay[0].n) {
+    const crear = async (nombre, tipo, padre, extra = {}) => {
+      const { rows } = await query(`INSERT INTO ubicaciones (codigo, nombre, tipo, padre_id, recepcion, orden) VALUES ('tmp' || random(), $1, $2, $3, $4, $5) RETURNING id`,
+        [nombre, tipo, padre, !!extra.recepcion, extra.orden || 0]);
+      await query('UPDATE ubicaciones SET codigo = $2 WHERE id = $1', [rows[0].id, codigoUb(rows[0].id)]);
+      return rows[0].id;
+    };
+    const taller = await crear('Taller', 'almacen', null, { orden: 1 });
+    await crear('Recepción', 'zona', taller, { recepcion: true, orden: 0 });
+    await crear('Patio', 'almacen', null, { orden: 2 });
+  }
+  await sincronizarUbicaciones();
+}
+// una ubicación por furgoneta (vehículos de Centros de coste) y por obra con proyectos activos
+async function sincronizarUbicaciones() {
+  await query(`INSERT INTO ubicaciones (codigo, nombre, tipo, recurso_id, orden)
+     SELECT 'tmp' || c.recurso_id, c.nombre, 'furgoneta', c.recurso_id, 50 FROM centros_coste c JOIN cc_categorias k ON k.id = c.categoria_id
+      WHERE k.base = 'vehiculos' AND c.recurso_id IS NOT NULL AND c.activo
+        AND NOT EXISTS (SELECT 1 FROM ubicaciones u WHERE u.recurso_id = c.recurso_id)`).catch(() => {});
+  await query(`INSERT INTO ubicaciones (codigo, nombre, tipo, obra_id, orden)
+     SELECT 'tmpo' || o.id, o.nombre, 'obra', o.id, 80 FROM obras o
+      WHERE EXISTS (SELECT 1 FROM proyectos p WHERE p.obra_id = o.id AND p.estado = 'activo')
+        AND NOT EXISTS (SELECT 1 FROM ubicaciones u WHERE u.obra_id = o.id)`).catch(() => {});
+  await query(`UPDATE ubicaciones SET codigo = 'U-' || lpad(id::text, 4, '0') WHERE codigo LIKE 'tmp%'`);
+}
+
+/* ---------- lo recibido de los pedidos entra solo como lote ---------- */
+let desdeCache = null;
+async function sincronizarEntradas() {
+  if (!desdeCache) {
+    const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'inventario_desde'`);
+    if (rows.length) desdeCache = rows[0].valor;
+    else {
+      desdeCache = new Date().toISOString();
+      await query(`INSERT INTO ajustes (clave, valor) VALUES ('inventario_desde', $1) ON CONFLICT DO NOTHING`, [JSON.stringify(desdeCache)]);
+    }
+  }
+  const { rows: nuevas } = await query(
+    `SELECT e.id, e.catalogo_id, e.descripcion, e.cantidad::float, e.unidad, COALESCE(e.proveedor_id, pc.proveedor_id) AS proveedor_id, e.pedido_compra_id,
+            e.num_albaran, e.precio_pedido::float, e.recibido_por
+       FROM partida_escandallo e LEFT JOIN pedidos_compra pc ON pc.id = e.pedido_compra_id
+      WHERE e.compra = 'recibido' AND e.recibido_en >= $1 AND e.cantidad > 0
+        AND NOT EXISTS (SELECT 1 FROM lotes l WHERE l.escandallo_id = e.id) ORDER BY e.recibido_en`, [desdeCache]);
+  if (nuevas.length) {
+    await tx(async (c) => {
+      const ub = await recepcion(c);
+      for (const e of nuevas) {
+        const codigo = await nuevoCodigoLote(c);
+        const { rows: [l] } = await c.query(
+          `INSERT INTO lotes (codigo, catalogo_id, descripcion, unidad, proveedor_id, pedido_compra_id, escandallo_id, albaran, precio, creado_por)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          [codigo, e.catalogo_id, e.descripcion, e.unidad, e.proveedor_id, e.pedido_compra_id, e.id, e.num_albaran, e.precio_pedido, e.recibido_por]);
+        await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, hacia_id, usuario_id, nota)
+           VALUES ('entrada',$1,$2,$3,$4,$5,$6,$7,'Recibido del pedido')`, [e.catalogo_id, l.id, e.descripcion, e.unidad, e.cantidad, ub, e.recibido_por]);
+      }
+    });
+  }
+  // recepción deshecha: si el lote no se ha tocado, se quita
+  await query(`DELETE FROM lotes l USING partida_escandallo e WHERE e.id = l.escandallo_id AND e.compra <> 'recibido'
+     AND NOT EXISTS (SELECT 1 FROM stock_movimientos m WHERE m.lote_id = l.id AND m.tipo <> 'entrada')
+     AND NOT EXISTS (SELECT 1 FROM lotes h WHERE h.padre_id = l.id)`);
+  // el albarán puede apuntarse después
+  await query(`UPDATE lotes l SET albaran = e.num_albaran FROM partida_escandallo e WHERE e.id = l.escandallo_id AND l.albaran IS NULL AND e.num_albaran IS NOT NULL`);
+}
+
+/* ---------- ficha de un lote ---------- */
+const SQL_LOTE = `
+  SELECT l.*, l.largo::float AS largo, l.precio::float AS precio, cat.nombre AS articulo, cat.unidad AS cat_unidad, ac.clave AS categoria, ac.nombre AS categoria_nombre, ac.icono AS categoria_icono,
+         pv.nombre AS proveedor, pc.codigo AS pedido, pa.nombre AS partida, pa.codigo AS partida_codigo, pr.id AS proyecto_id, pr.codigo AS proyecto, pr.nombre AS proyecto_nombre,
+         pl.codigo AS padre_codigo, pl.colada AS padre_colada,
+         (SELECT count(*)::int FROM archivos a WHERE a.ref_tipo = 'lote_cert' AND (a.ref_id = l.id OR a.ref_id = l.padre_id)) AS n_cert
+    FROM lotes l LEFT JOIN catalogo cat ON cat.id = l.catalogo_id LEFT JOIN articulo_categorias ac ON ac.id = cat.categoria_id
+    LEFT JOIN proveedores pv ON pv.id = l.proveedor_id LEFT JOIN pedidos_compra pc ON pc.id = l.pedido_compra_id
+    LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN partidas pa ON pa.id = e.partida_id LEFT JOIN proyectos pr ON pr.id = pa.proyecto_id
+    LEFT JOIN lotes pl ON pl.id = l.padre_id`;
+const pideColada = (l) => !l.categoria || CON_COLADA.includes(l.categoria);
+function pendientesDe(l, stock) {
+  // un retal tiene la colada y el certificado de su lote
+  if (!l.colada && l.padre_colada) l.colada = l.padre_colada;
+  const p = [];
+  if (pideColada(l) && !l.colada) p.push('colada');
+  if (pideColada(l) && !l.n_cert && !l.certificado_no) p.push('certificado');
+  if (!l.etiqueta_en) p.push('etiqueta');
+  if (stock.some((s) => s.recepcion)) p.push('ubicar');
+  return p;
+}
+async function ficha(id) {
+  const { rows } = await query(`${SQL_LOTE} WHERE l.id = $1`, [id]);
+  if (!rows.length) throw fallo(404, 'Ese lote no existe');
+  const l = rows[0];
+  const [stock, { rows: movs }, cert, { rows: hijos }] = await Promise.all([
+    query(`SELECT s.ubicacion_id, s.cantidad, u.nombre, u.codigo, u.recepcion, u.tipo FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id
+            WHERE s.lote_id = $1 ORDER BY s.cantidad DESC`, [id]).then((r) => r.rows),
+    query(`SELECT m.id, m.tipo, m.cantidad::float, m.unidad, m.creado, m.nota, ud.nombre AS desde, uh.nombre AS hacia, us.nombre AS usuario,
+                  t.codigo AS tarea_codigo, t.nombre AS tarea, o.codigo AS ot
+             FROM stock_movimientos m LEFT JOIN ubicaciones ud ON ud.id = m.desde_id LEFT JOIN ubicaciones uh ON uh.id = m.hacia_id
+             LEFT JOIN usuarios us ON us.id = m.usuario_id LEFT JOIN tareas t ON t.id = m.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
+            WHERE m.lote_id = $1 ORDER BY m.creado, m.id`, [id]),
+    archivos.de('lote_cert', [id, l.padre_id].filter(Boolean)),
+    query('SELECT id, codigo, largo::float FROM lotes WHERE padre_id = $1 ORDER BY id', [id]),
+  ]);
+  l.stock = stock;
+  l.total = stock.reduce((s, x) => s + x.cantidad, 0);
+  l.movimientos = movs;
+  l.certificados = [...(cert.get(id) || []), ...(l.padre_id ? cert.get(l.padre_id) || [] : [])];
+  l.retales = hijos;
+  l.pide_colada = pideColada(l);
+  l.pendiente = pendientesDe(l, stock);
+  return l;
+}
+
+/* ---------- etiquetas (PDF con QR vectorial) ---------- */
+const FORMATOS = {
+  '62x40': { w: 62, h: 40, nombre: 'Rollo 62 mm (Brother QL) · 62×40 mm' },
+  '100x50': { w: 100, h: 50, nombre: 'Zebra / térmica · 100×50 mm' },
+  a4: { w: 70, h: 37, cols: 3, filas: 8, nombre: 'Hoja A4 adhesiva · 3×8 (70×37 mm)' },
+};
+const mm = (v) => (v * 72) / 25.4;
+function base() {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  return 'https://administrador.hamenorca.com';
+}
+function dibujarQR(doc, texto, x, y, lado) {
+  const q = QR.create(texto, { errorCorrectionLevel: 'M' });
+  const n = q.modules.size;
+  const t = lado / n;
+  doc.save().fillColor('#000');
+  for (let r = 0; r < n; r++) for (let cI = 0; cI < n; cI++) if (q.modules.get(r, cI)) doc.rect(x + cI * t, y + r * t, t + 0.01, t + 0.01);
+  doc.fill().restore();
+}
+function etiqueta(doc, e, x, y, w, h) {
+  const pad = mm(2.2);
+  const lado = Math.min(h - 2 * pad, w * 0.42);
+  dibujarQR(doc, `${base()}/e/${e.codigo}`, x + pad, y + pad, lado);
+  const tx = x + pad * 2 + lado, tw = w - lado - pad * 3;
+  const grande = h > mm(45) ? 11 : 8.5;
+  let yy = y + pad;
+  // el nombre del artículo, hasta 3 líneas
+  doc.fillColor('#000').font('Helvetica-Bold').fontSize(grande);
+  const alto = Math.min(doc.heightOfString(e.titulo, { width: tw }), grande * 1.17 * 3);
+  doc.text(e.titulo, tx, yy, { width: tw, height: alto + grande * 0.4, ellipsis: true });
+  yy += alto + 2;
+  doc.font('Helvetica').fontSize(grande * 0.68);
+  for (const l of e.lineas.filter(Boolean)) { if (yy > y + h - pad - grande * 1.9) break; doc.text(l, tx, yy, { width: tw, lineBreak: false, ellipsis: true }); yy += grande * 0.82; }
+  doc.font('Courier-Bold').fontSize(grande * 1.05).text(e.codigo, tx, y + h - pad - grande * 1.15, { width: tw, lineBreak: false });
+}
+async function datosEtiquetas({ lotes = [], ubicaciones = [] }) {
+  const out = [];
+  if (lotes.length) {
+    const { rows } = await query(`${SQL_LOTE} WHERE l.id = ANY($1) ORDER BY l.id`, [lotes]);
+    const { rows: st } = await query(`SELECT lote_id, sum(cantidad)::float AS q FROM (${SQL_STOCK}) s WHERE lote_id = ANY($1) GROUP BY 1`, [lotes]);
+    const q = new Map(st.map((r) => [r.lote_id, r.q]));
+    const fmt = (v) => String(Math.round((v || 0) * 1000) / 1000).replace('.', ',');
+    for (const l of rows) {
+      out.push({ codigo: l.codigo, titulo: l.articulo || l.descripcion, lineas: [
+        l.colada || l.padre_colada ? `Colada ${l.colada || l.padre_colada}${l.n_cert ? ' · cert. 3.1' : ''}` : null,
+        l.largo ? `Retal ${fmt(l.largo)} m de ${l.padre_codigo || ''}` : `${fmt(q.get(l.id) ?? 0)} ${l.unidad || ''}${l.proveedor ? ` · ${l.proveedor}` : ''}`,
+        l.albaran ? `Albarán ${l.albaran} · ${new Date(l.creado).toLocaleDateString('es-ES')}` : new Date(l.creado).toLocaleDateString('es-ES'),
+        l.proyecto ? `Para ${l.proyecto}` : null,
+      ] });
+    }
+    await query('UPDATE lotes SET etiqueta_en = now() WHERE id = ANY($1) AND etiqueta_en IS NULL', [lotes]);
+  }
+  if (ubicaciones.length) {
+    const { rows } = await query(`SELECT u.*, p.nombre AS padre FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id WHERE u.id = ANY($1) ORDER BY u.orden, u.id`, [ubicaciones]);
+    for (const u of rows) out.push({ codigo: u.codigo, titulo: `📍 ${u.padre ? `${u.padre} · ` : ''}${u.nombre}`.replace('📍 ', ''), lineas: [TIPOS_UB[u.tipo] || '', 'Escanea para ver lo que hay o traer material aquí'] });
+  }
+  return out;
+}
+function pdfEtiquetas(items, formato, copias = 1) {
+  const f = FORMATOS[formato] || FORMATOS['62x40'];
+  const lista = items.flatMap((e) => Array.from({ length: copias }, () => e));
+  const doc = f.cols
+    ? new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false })
+    : new PDFDocument({ size: [mm(f.w), mm(f.h)], margin: 0, autoFirstPage: false });
+  if (f.cols) {
+    const mx = (210 - f.cols * f.w) / 2, my = (297 - f.filas * f.h) / 2;
+    lista.forEach((e, i) => {
+      const k = i % (f.cols * f.filas);
+      if (!k) doc.addPage();
+      etiqueta(doc, e, mm(mx + (k % f.cols) * f.w), mm(my + Math.floor(k / f.cols) * f.h), mm(f.w), mm(f.h));
+    });
+  } else lista.forEach((e) => { doc.addPage(); etiqueta(doc, e, 0, 0, mm(f.w), mm(f.h)); });
+  if (!lista.length) doc.addPage();
+  return doc;
+}
+
+/* ---------- rutas ---------- */
+function montar(app, asyncH) {
+  const ver = auth.permiso('logistica', 'compras', 'escandallo', 'planificar', 'proyectos', 'mi_dia', 'costes');
+  const gestionar = auth.permiso('logistica', 'compras');
+  const tieneG = (u) => auth.tiene(u, 'logistica') || auth.tiene(u, 'compras');
+  // se sincroniza al consultar (y cada minuto)
+  let ultima = 0;
+  const sync = async () => { if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); } };
+  setInterval(() => sincronizarEntradas().catch(() => {}), 60 * 1000).unref();
+
+  // resumen: lo pendiente (para Gestionar y el menú)
+  app.get('/api/inventario/resumen', ver, asyncH(async (req, res) => {
+    await sync();
+    const { rows: [r] } = await query(
+      `SELECT (SELECT count(*)::int FROM lotes l JOIN (${SQL_STOCK}) s ON s.lote_id = l.id JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.recepcion) AS por_ubicar,
+              (SELECT count(*)::int FROM lotes l WHERE l.etiqueta_en IS NULL AND EXISTS (SELECT 1 FROM (${SQL_STOCK}) s WHERE s.lote_id = l.id)) AS sin_etiqueta,
+              (SELECT count(*)::int FROM catalogo c WHERE c.stock_minimo IS NOT NULL
+                  AND COALESCE((SELECT sum(cantidad) FROM (${SQL_STOCK}) s WHERE s.catalogo_id = c.id), 0) < c.stock_minimo) AS bajo_minimo`);
+    res.json(r);
+  }));
+
+  // stock agrupado por artículo
+  app.get('/api/inventario/stock', ver, asyncH(async (req, res) => {
+    await sync();
+    const q = String(req.query.q || '').trim();
+    const ub = Number(req.query.ubicacion_id) || null;
+    const { rows } = await query(
+      `SELECT s.*, u.nombre AS ubicacion, u.codigo AS ubicacion_codigo, u.recepcion, pu.nombre AS ubicacion_padre,
+              l.codigo AS lote, COALESCE(l.colada, (SELECT p2.colada FROM lotes p2 WHERE p2.id = l.padre_id)) AS colada, l.largo::float AS largo, cat.nombre AS articulo, cat.stock_minimo::float AS minimo, cat.unidad AS cat_unidad,
+              ac.nombre AS categoria, ac.icono AS categoria_icono, ac.orden AS categoria_orden,
+              pr.codigo AS reservado_proyecto, pr.estado AS reservado_estado
+         FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id LEFT JOIN ubicaciones pu ON pu.id = u.padre_id
+         LEFT JOIN lotes l ON l.id = s.lote_id LEFT JOIN catalogo cat ON cat.id = s.catalogo_id LEFT JOIN articulo_categorias ac ON ac.id = cat.categoria_id
+         LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN partidas pa ON pa.id = e.partida_id LEFT JOIN proyectos pr ON pr.id = pa.proyecto_id
+        WHERE ($1::int IS NULL OR s.ubicacion_id = $1 OR u.padre_id = $1)
+          AND ($2 = '' OR translate(lower(COALESCE(cat.nombre, s.descripcion) || ' ' || COALESCE(l.codigo, '') || ' ' || COALESCE(l.colada, '') || ' ' || u.nombre || ' ' || COALESCE(pr.codigo, '')),
+                 'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($2), 'áéíóúñ', 'aeioun') || '%')
+        ORDER BY ac.orden NULLS LAST, lower(COALESCE(cat.nombre, s.descripcion)), l.codigo NULLS LAST`, [ub, q]);
+    // artículos con mínimo y sin nada (para verlos en «bajo mínimo»)
+    const { rows: vacios } = await query(
+      `SELECT c.id AS catalogo_id, c.nombre AS articulo, c.unidad AS cat_unidad, c.stock_minimo::float AS minimo, ac.nombre AS categoria, ac.icono AS categoria_icono
+         FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id
+        WHERE c.stock_minimo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM (${SQL_STOCK}) s WHERE s.catalogo_id = c.id)`);
+    const { rows: ubs } = await query(`SELECT u.id, u.codigo, u.nombre, u.tipo, u.padre_id, u.recepcion, p.nombre AS padre FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id
+       WHERE u.activa ORDER BY COALESCE(p.orden, u.orden), COALESCE(u.padre_id, u.id), u.padre_id NULLS FIRST, u.orden, u.nombre`);
+    res.json({ filas: rows, vacios, ubicaciones: ubs, tipos_ub: TIPOS_UB });
+  }));
+
+  app.get('/api/inventario/lotes', ver, asyncH(async (req, res) => {
+    await sync();
+    const vista = req.query.vista || 'por_completar';
+    const q = String(req.query.q || '').trim();
+    const { rows } = await query(
+      `${SQL_LOTE}
+        WHERE ($1 = '' OR translate(lower(l.codigo || ' ' || COALESCE(cat.nombre, l.descripcion) || ' ' || COALESCE(l.colada, '') || ' ' || COALESCE(pv.nombre, '') || ' ' || COALESCE(pr.codigo, '') || ' ' || COALESCE(l.albaran, '')),
+                 'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($1), 'áéíóúñ', 'aeioun') || '%')
+        ORDER BY l.creado DESC, l.id DESC LIMIT 400`, [q]);
+    const ids = rows.map((l) => l.id);
+    const { rows: st } = await query(`SELECT s.lote_id, s.cantidad, u.id AS ubicacion_id, u.nombre, u.recepcion FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id WHERE s.lote_id = ANY($1)`, [ids]);
+    for (const l of rows) {
+      l.stock = st.filter((s) => s.lote_id === l.id);
+      l.total = l.stock.reduce((s, x) => s + x.cantidad, 0);
+      l.pide_colada = pideColada(l);
+      l.pendiente = pendientesDe(l, l.stock);
+    }
+    const filtra = { por_completar: (l) => l.total > 0 && l.pendiente.length, con_stock: (l) => l.total > 0, todos: () => true }[vista] || (() => true);
+    res.json({ lotes: rows.filter(filtra) });
+  }));
+
+  app.get('/api/inventario/lotes/:id', ver, asyncH(async (req, res) => { await sync(); res.json(await ficha(Number(req.params.id))); }));
+
+  // escanear: un código (o el enlace de la etiqueta) → lote o ubicación
+  app.get('/api/inventario/codigo/:codigo', ver, asyncH(async (req, res) => {
+    let c = decodeURIComponent(String(req.params.codigo)).trim();
+    const m = c.match(/\/e\/([^/?#\s]+)/); if (m) c = m[1];
+    c = c.toUpperCase();
+    await sync();
+    const { rows: l } = await query('SELECT id FROM lotes WHERE upper(codigo) = $1', [c]);
+    if (l.length) return res.json({ tipo: 'lote', lote: await ficha(l[0].id) });
+    const { rows: u } = await query('SELECT id FROM ubicaciones WHERE upper(codigo) = $1', [c]);
+    if (u.length) return res.json({ tipo: 'ubicacion', ubicacion: await fichaUbicacion(u[0].id) });
+    throw fallo(404, `No hay nada con el código ${c}`);
+  }));
+  async function fichaUbicacion(id) {
+    const { rows: [u] } = await query('SELECT u.*, p.nombre AS padre FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id WHERE u.id = $1', [id]);
+    if (!u) throw fallo(404, 'Esa ubicación no existe');
+    const { rows } = await query(
+      `SELECT s.*, l.codigo AS lote, l.colada, cat.nombre AS articulo FROM (${SQL_STOCK}) s LEFT JOIN lotes l ON l.id = s.lote_id LEFT JOIN catalogo cat ON cat.id = s.catalogo_id
+        WHERE s.ubicacion_id = $1 ORDER BY lower(COALESCE(cat.nombre, s.descripcion))`, [id]);
+    u.contenido = rows;
+    return u;
+  }
+  app.get('/api/inventario/ubicaciones/:id', ver, asyncH(async (req, res) => res.json(await fichaUbicacion(Number(req.params.id)))));
+
+  // colada, albarán, notas, certificado (archivos subidos antes con /api/archivos)
+  app.put('/api/inventario/lotes/:id', gestionar, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    await tx(async (c) => {
+      const sets = []; const vals = [];
+      const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+      if (b.colada !== undefined) poner('colada', String(b.colada || '').trim().slice(0, 60) || null);
+      if (b.albaran !== undefined) poner('albaran', String(b.albaran || '').trim().slice(0, 60) || null);
+      if (b.notas !== undefined) poner('notas', String(b.notas || '').trim().slice(0, 500) || null);
+      if (b.certificado_no !== undefined) poner('certificado_no', !!b.certificado_no);
+      if (sets.length) { vals.push(id); await c.query(`UPDATE lotes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals); }
+      if (Array.isArray(b.certificado) && b.certificado.length) await archivos.enlazar(c, b.certificado, 'lote_cert', id, req.usuario.id);
+    });
+    res.json(await ficha(id));
+  }));
+
+  // mover un lote (todo lo que hay en una ubicación, o una cantidad) a otra ubicación
+  app.post('/api/inventario/lotes/:id/mover', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const hacia = Number(b.hacia_id);
+    await tx(async (c) => {
+      const st = await stockLote(c, id);
+      if (!st.length) throw fallo(409, 'Ese lote ya no tiene existencias');
+      const desde = b.desde_id ? st.find((s) => s.ubicacion_id === Number(b.desde_id)) : st.length === 1 ? st[0] : null;
+      if (!desde) throw fallo(400, 'Está en varias ubicaciones: di de cuál sale');
+      if (desde.ubicacion_id === hacia) return;
+      const { rows: h } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa', [hacia]);
+      if (!h.length) throw fallo(400, 'Elige a dónde va');
+      const cant = b.cantidad == null || b.cantidad === '' ? desde.cantidad : num(b.cantidad);
+      if (!(cant > 0) || cant > desde.cantidad + 0.0005) throw fallo(400, `Hay ${desde.cantidad} en ${desde.nombre}`);
+      const { rows: [l] } = await c.query('SELECT catalogo_id, descripcion, unidad FROM lotes WHERE id = $1', [id]);
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, desde_id, hacia_id, usuario_id, nota)
+         VALUES ('traspaso',$1,$2,$3,$4,$5,$6,$7,$8,$9)`, [l.catalogo_id, id, l.descripcion, l.unidad, cant, desde.ubicacion_id, hacia, req.usuario.id, b.nota || null]);
+    });
+    res.json(await ficha(id));
+  }));
+
+  // usar en una tarea (consumo); opcional: lo que sobra queda como retal con su propio código y etiqueta
+  app.post('/api/inventario/lotes/:id/usar', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const tareaId = Number(b.tarea_id);
+    let retal = null;
+    await tx(async (c) => {
+      const { rows: t } = await c.query('SELECT t.id FROM tareas t WHERE t.id = $1', [tareaId]);
+      if (!t.length) throw fallo(400, 'Elige el trabajo en el que lo usas');
+      if (!tieneG(req.usuario) && !auth.tiene(req.usuario, 'planificar')) {
+        const { rows: mio } = await c.query(`SELECT 1 FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id WHERE x.tarea_id = $1 AND a.recurso_id = $2
+           UNION SELECT 1 FROM declaraciones d WHERE d.tarea_id = $1 AND d.recurso_id = $2 LIMIT 1`, [tareaId, req.usuario.recurso_id || 0]);
+        if (!mio.length) throw fallo(403, 'Ese trabajo no es tuyo');
+      }
+      const st = await stockLote(c, id);
+      const desde = b.desde_id ? st.find((s) => s.ubicacion_id === Number(b.desde_id)) : st[0];
+      if (!desde) throw fallo(409, 'Ese lote ya no tiene existencias');
+      const cant = b.cantidad == null || b.cantidad === '' ? desde.cantidad : num(b.cantidad);
+      if (!(cant > 0) || cant > desde.cantidad + 0.0005) throw fallo(400, `Hay ${desde.cantidad} en ${desde.nombre}`);
+      const { rows: [l] } = await c.query('SELECT * FROM lotes WHERE id = $1', [id]);
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, desde_id, tarea_id, usuario_id, nota)
+         VALUES ('consumo',$1,$2,$3,$4,$5,$6,$7,$8,$9)`, [l.catalogo_id, id, l.descripcion, l.unidad, cant, desde.ubicacion_id, tareaId, req.usuario.id, b.nota || null]);
+      const largo = num(b.retal_m);
+      if (largo > 0) {
+        const codigo = `${l.codigo}-R${(await c.query('SELECT count(*)::int + 1 AS n FROM lotes WHERE padre_id = $1', [id])).rows[0].n}`;
+        const ub = Number(b.retal_ubicacion_id) || desde.ubicacion_id;
+        const { rows: [r] } = await c.query(
+          `INSERT INTO lotes (codigo, catalogo_id, descripcion, unidad, proveedor_id, pedido_compra_id, albaran, colada, certificado_no, padre_id, largo, precio, creado_por)
+           VALUES ($1,$2,$3,'ud',$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, codigo`,
+          [codigo, l.catalogo_id, `${l.descripcion} · retal ${String(largo).replace('.', ',')} m`, l.proveedor_id, l.pedido_compra_id, l.albaran, l.colada, l.certificado_no, id, largo, null, req.usuario.id]);
+        // el certificado del padre vale para el retal
+        await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, hacia_id, tarea_id, usuario_id, nota)
+           VALUES ('retal',$1,$2,$3,'ud',1,$4,$5,$6,$7)`, [l.catalogo_id, r.id, `${l.descripcion} · retal`, ub, tareaId, req.usuario.id, `Sobrante de ${l.codigo}`]);
+        retal = r;
+      }
+    });
+    res.json({ lote: await ficha(id), retal });
+  }));
+
+  // entrada a mano (inventario inicial, ferretería…). Con lote si es materia prima o se pide.
+  app.post('/api/inventario/entrada', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const cant = num(b.cantidad);
+    if (!(cant > 0)) throw fallo(400, 'Pon la cantidad');
+    const ub = Number(b.ubicacion_id);
+    let cat = null;
+    if (b.catalogo_id) cat = (await query(`SELECT c.*, ac.clave AS categoria FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id WHERE c.id = $1`, [Number(b.catalogo_id)])).rows[0];
+    const descripcion = cat?.nombre || String(b.descripcion || '').trim();
+    if (!descripcion) throw fallo(400, 'Elige el artículo');
+    const unidad = String(b.unidad || cat?.unidad || 'ud').slice(0, 20);
+    const conLote = b.con_lote ?? (!cat?.categoria || CON_COLADA.includes(cat.categoria));
+    const r = await tx(async (c) => {
+      const { rows: u } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa', [ub]);
+      if (!u.length) throw fallo(400, 'Elige dónde se deja');
+      let loteId = null;
+      if (conLote) {
+        const codigo = await nuevoCodigoLote(c);
+        loteId = (await c.query(`INSERT INTO lotes (codigo, catalogo_id, descripcion, unidad, proveedor_id, albaran, colada, notas, creado_por)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          [codigo, cat?.id || null, descripcion, unidad, Number(b.proveedor_id) || null, b.albaran || null, b.colada || null, b.nota || null, req.usuario.id])).rows[0].id;
+      }
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, hacia_id, usuario_id, nota)
+         VALUES ('entrada',$1,$2,$3,$4,$5,$6,$7,$8)`, [cat?.id || null, loteId, descripcion, unidad, cant, ub, req.usuario.id, b.nota || 'Entrada a mano']);
+      return loteId;
+    });
+    res.status(201).json({ lote_id: r });
+  }));
+
+  // ajuste: lo que hay de verdad en una ubicación (conteo)
+  app.post('/api/inventario/ajuste', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const ub = Number(b.ubicacion_id);
+    const real = num(b.cantidad_real);
+    if (!(real >= 0)) throw fallo(400, 'Pon cuánto hay');
+    const loteId = Number(b.lote_id) || null;
+    const catId = Number(b.catalogo_id) || null;
+    await tx(async (c) => {
+      const { rows } = await c.query(`SELECT cantidad, unidad, descripcion, catalogo_id FROM (${SQL_STOCK}) s
+         WHERE s.ubicacion_id = $1 AND ${loteId ? 's.lote_id = $2' : 's.lote_id IS NULL AND s.catalogo_id = $2'}`, [ub, loteId || catId]);
+      const ahora = rows[0]?.cantidad || 0;
+      const dif = Math.round((real - ahora) * 1000) / 1000;
+      if (!dif) return;
+      const ref = rows[0] || (loteId ? (await c.query('SELECT unidad, descripcion, catalogo_id FROM lotes WHERE id = $1', [loteId])).rows[0] : null);
+      if (!ref) throw fallo(400, 'No hay nada de eso ahí');
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, desde_id, hacia_id, usuario_id, nota)
+         VALUES ('ajuste',$1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [ref.catalogo_id, loteId, ref.descripcion, ref.unidad, Math.abs(dif), dif < 0 ? ub : null, dif > 0 ? ub : null, req.usuario.id, b.nota || `Conteo: ${ahora} → ${real}`]);
+    });
+    res.json({ ok: true });
+  }));
+
+  app.put('/api/inventario/minimo', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    await query('UPDATE catalogo SET stock_minimo = $2 WHERE id = $1', [Number(b.catalogo_id), num(b.minimo) > 0 ? num(b.minimo) : null]);
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/inventario/movimientos', ver, asyncH(async (req, res) => {
+    const { rows } = await query(
+      `SELECT m.id, m.tipo, m.cantidad::float, m.unidad, m.creado, m.nota, COALESCE(cat.nombre, m.descripcion) AS articulo, l.codigo AS lote, l.id AS lote_id,
+              ud.nombre AS desde, uh.nombre AS hacia, us.nombre AS usuario, t.codigo AS tarea_codigo, t.nombre AS tarea
+         FROM stock_movimientos m LEFT JOIN catalogo cat ON cat.id = m.catalogo_id LEFT JOIN lotes l ON l.id = m.lote_id
+         LEFT JOIN ubicaciones ud ON ud.id = m.desde_id LEFT JOIN ubicaciones uh ON uh.id = m.hacia_id
+         LEFT JOIN usuarios us ON us.id = m.usuario_id LEFT JOIN tareas t ON t.id = m.tarea_id
+        ORDER BY m.creado DESC, m.id DESC LIMIT 300`);
+    res.json({ movimientos: rows, tipos: TIPOS_MOV });
+  }));
+
+  /* --- ubicaciones --- */
+  app.get('/api/inventario/ubicaciones', ver, asyncH(async (req, res) => {
+    await sincronizarUbicaciones();
+    const { rows } = await query(
+      `SELECT u.*, p.nombre AS padre, (SELECT count(*)::int FROM (${SQL_STOCK}) s WHERE s.ubicacion_id = u.id) AS n
+         FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id
+        ORDER BY u.activa DESC, COALESCE(p.orden, u.orden), COALESCE(u.padre_id, u.id), u.padre_id NULLS FIRST, u.orden, u.nombre`);
+    res.json({ ubicaciones: rows, tipos: TIPOS_UB });
+  }));
+  app.post('/api/inventario/ubicaciones', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const nombre = String(b.nombre || '').trim();
+    if (!nombre) throw fallo(400, 'Pon un nombre (p. ej. «A-03 Perfiles»)');
+    const tipo = TIPOS_UB[b.tipo] ? b.tipo : 'zona';
+    const { rows: [u] } = await query(`INSERT INTO ubicaciones (codigo, nombre, tipo, padre_id, orden) VALUES ('tmp' || random(), $1, $2, $3,
+       (SELECT COALESCE(max(orden), 0) + 1 FROM ubicaciones)) RETURNING id`, [nombre.slice(0, 80), tipo, Number(b.padre_id) || null]);
+    await query('UPDATE ubicaciones SET codigo = $2 WHERE id = $1', [u.id, codigoUb(u.id)]);
+    res.status(201).json({ id: u.id });
+  }));
+  app.put('/api/inventario/ubicaciones/:id', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const id = Number(req.params.id);
+    if (b.nombre !== undefined && !String(b.nombre).trim()) throw fallo(400, 'Pon un nombre');
+    if (b.activa === false) {
+      const { rows } = await query(`SELECT count(*)::int AS n FROM (${SQL_STOCK}) s WHERE s.ubicacion_id = $1`, [id]);
+      if (rows[0].n) throw fallo(409, 'Tiene material: muévelo antes de quitarla');
+    }
+    await query(`UPDATE ubicaciones SET nombre = COALESCE($2, nombre), tipo = COALESCE($3, tipo), padre_id = CASE WHEN $5 THEN $4 ELSE padre_id END, activa = COALESCE($6, activa) WHERE id = $1`,
+      [id, b.nombre ? String(b.nombre).trim().slice(0, 80) : null, TIPOS_UB[b.tipo] ? b.tipo : null, Number(b.padre_id) || null, b.padre_id !== undefined, b.activa ?? null]);
+    res.json({ ok: true });
+  }));
+
+  // tareas para «usar en…» (las abiertas; el operario ve primero las suyas en el móvil)
+  app.get('/api/inventario/tareas', ver, asyncH(async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    if (q.length < 2) return res.json({ tareas: [] });
+    const { rows } = await query(
+      `SELECT t.id, t.codigo, t.nombre, o.codigo AS ot_codigo, o.titulo AS ot_titulo
+         FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
+        WHERE NOT t.baja_presupuesto AND (pr.id IS NULL OR pr.estado = 'activo')
+          AND (t.codigo ILIKE $1 || '%' OR o.codigo ILIKE $1 || '%' OR translate(lower(t.nombre || ' ' || o.titulo || ' ' || COALESCE(pr.nombre, '')), 'áéíóúñ', 'aeioun')
+               LIKE '%' || translate(lower($1), 'áéíóúñ', 'aeioun') || '%')
+        ORDER BY t.codigo LIMIT 30`, [q]);
+    res.json({ tareas: rows });
+  }));
+
+  // etiquetas: ?lotes=1,2&ubicaciones=3&formato=62x40|100x50|a4&copias=1
+  app.get('/api/inventario/etiquetas.pdf', ver, asyncH(async (req, res) => {
+    const ids = (k) => String(req.query[k] || '').split(',').map(Number).filter(Boolean).slice(0, 500);
+    const items = await datosEtiquetas({ lotes: ids('lotes'), ubicaciones: ids('ubicaciones') });
+    const copias = Math.min(Math.max(Number(req.query.copias) || 1, 1), 20);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="etiquetas.pdf"');
+    const doc = pdfEtiquetas(items, req.query.formato, copias);
+    doc.pipe(res); doc.end();
+  }));
+  app.get('/api/inventario/formatos', ver, (req, res) => res.json(Object.fromEntries(Object.entries(FORMATOS).map(([k, f]) => [k, f.nombre]))));
+
+  // «Revisar stock» del escandallo: lo que hay en el almacén de ese artículo (libre o ya de esa línea)
+  app.get('/api/inventario/de-articulos', ver, asyncH(async (req, res) => {
+    const ids = String(req.query.ids || '').split(',').map(Number).filter(Boolean).slice(0, 500);
+    res.json(await libres(ids));
+  }));
+}
+
+// lo que hay de cada artículo sin reservar para otra partida: { catalogo_id: { cantidad, unidad, donde: [..] } }
+async function libres(catIds) {
+  if (!catIds.length) return {};
+  const { rows } = await query(
+    `SELECT s.catalogo_id, s.unidad, sum(s.cantidad)::float AS cantidad, array_agg(DISTINCT u.nombre) AS donde
+       FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id LEFT JOIN lotes l ON l.id = s.lote_id
+      WHERE s.catalogo_id = ANY($1) AND s.cantidad > 0 AND l.escandallo_id IS NULL
+      GROUP BY 1, 2`, [catIds]);
+  const out = {};
+  for (const r of rows) (out[r.catalogo_id] ||= []).push({ cantidad: r.cantidad, unidad: r.unidad, donde: r.donde });
+  return out;
+}
+
+// lotes que esperan en Recepción (para el número del menú)
+async function porUbicar() {
+  const { rows } = await query(`SELECT count(DISTINCT s.lote_id)::int AS n FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.recepcion WHERE s.lote_id IS NOT NULL`);
+  return rows[0].n;
+}
+
+module.exports = { montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };

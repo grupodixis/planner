@@ -9,13 +9,13 @@
 //    pedir compra local, ticket) va a una BANDEJA DE SALIDA (IndexedDB) y se envía solo, en orden, en cuanto hay red.
 //    Mientras tanto, lo pendiente se ve ya aplicado en Mi día y en Mis compras. Las fotos sin enviar llevan un id
 //    provisional negativo que se cambia por el de verdad al enviarlas.
-const VERSION = 'v85';
+const VERSION = 'v86';
 const SHELL = `planealo-shell-${VERSION}`;
 const DATOS = 'planealo-datos-v1';
 const PLANOS = 'planealo-planos-v1';   // páginas de los planos de mis trabajos (cada revisión no cambia nunca)
 const OFFLINE = '/offline.html';
 const PAGINAS = ['/mi-dia.html', '/capturar.html', '/pin.html', '/inicio.html', OFFLINE];
-const FIJOS = ['/manifest.webmanifest', '/icono-192-v2.png', '/insignia-96.png', '/logo.svg', '/favicon.svg'];
+const FIJOS = ['/manifest.webmanifest', '/vendor/jsQR-1.4.0.js', '/icono-192-v2.png', '/insignia-96.png', '/logo.svg', '/favicon.svg'];
 const ESPERA_DATOS = 3500;   // ms: si la red tarda más, se enseña lo guardado
 
 // Datos que se guardan para verlos sin conexión

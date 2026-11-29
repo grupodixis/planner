@@ -33,6 +33,11 @@ require('./transportes').montarPublico(app, asyncH);   // el transportista dice 
 require('./incidencias').montarPublico(app, asyncH);   // el proveedor responde a una incidencia (enlace sin sesión)
 require('./pedido-transporte').montarPublico(app, asyncH);   // el proveedor confirma el pedido y cómo lo envía (enlace sin sesión)
 require('./presupuestos-aceptar').montarPublico(app, asyncH, express);   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
+// etiqueta QR del inventario (/e/L-2611-014): en el móvil abre la app; en el ordenador, Inventario
+app.get('/e/:codigo', (req, res) => {
+  const c = encodeURIComponent(String(req.params.codigo).slice(0, 40));
+  res.redirect(/Mobi|Android|iPhone|iPad/i.test(req.headers['user-agent'] || '') ? `/mi-dia.html?codigo=${c}` : `/inventario.html?codigo=${c}`);
+});
 require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuenta, usuarios y roles
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
@@ -305,7 +310,8 @@ require('./transportes').montarGestion(app, asyncH);   // envíos península →
 require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, autorizar, ticket, cuadrar
 require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto
 require('./certificaciones').montar(app, asyncH);   // certificaciones de proyecto (la factura sigue en Factusol)
-require('./planos').montar(app, asyncH);   // planos y documentos de proyectos y OT (revisiones, visto, móvil)
+require('./planos').montar(app, asyncH);
+require('./inventario').montar(app, asyncH);   // inventario: ubicaciones, lotes, movimientos, etiquetas QR   // planos y documentos de proyectos y OT (revisiones, visto, móvil)
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
@@ -373,6 +379,7 @@ const PORT = Number(process.env.PORT || 3000);
   await esperarBD();
   await migrar();
   await require('./planos').migrar();
+  await require('./inventario').sembrar().catch((e) => console.error('Inventario:', e.message));
   await require('./obras-clientes').migrarUnaVez().catch((e) => console.error('Obras y clientes:', e.message));
   await require('./obras-clientes').importarClientes().catch((e) => console.error('Clientes de facturación:', e.message));
   await require('./buzones').migrarSalida().catch((e) => console.error('Cuentas de correo:', e.message));

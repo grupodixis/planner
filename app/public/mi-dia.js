@@ -348,6 +348,8 @@
     $('#enviar').onclick = enviar;
     prepararExtra();
     }
+    window.midiaInv?.iniciar({ toast, dia: () => (estado.oficina ? null : estado.d), permisos: yo.permisos || [] });
+    const btnEsc = $('#md-escanear'); if (btnEsc) btnEsc.onclick = () => window.midiaInv?.leer();
     window.midiaPlanos?.iniciar({ repintar: () => { if (estado.d?.tramos) pintar(); window.midiaNav?.pintarHoy(); }, toast });
     window.midiaMas.iniciar({
       irADia: (f) => { estado.fecha = f; cargar().catch((e) => toast(e.message, true)); },
@@ -367,6 +369,9 @@
     });
     // enlaces de los avisos: /mi-dia.html?vista=compras
     const vq = new URLSearchParams(location.search).get('vista');
+    const cq = new URLSearchParams(location.search).get('codigo');
+    if (cq) window.midiaInv?.abrirCodigo(cq).catch((e) => toast(e.message, true));
+    if (vq === 'inventario') window.midiaInv?.porCompletar();
     if (vq === 'recibir') window.midiaNav?.recibir('envios');
     else if (vq === 'stock') window.midiaStock?.ver('recibir', true);
     else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil'].includes(vq)) window.midiaMas.mostrar(vq);

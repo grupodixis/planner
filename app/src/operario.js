@@ -389,6 +389,7 @@ function montar(app, asyncH) {
           WHERE a.tipo = 'falta' AND a.justificante = 'pendiente'`)).rows[0].n;
     }
     Object.assign(out, await require('./material').pendientes(u));
+    if (auth.tiene(u, 'logistica')) out.inv_ubicar = await require('./inventario').porUbicar().catch(() => 0);
     if (auth.tiene(u, 'recursos')) out.cap_validar = await require('./capacidades').porValidar();
     out.incidencias = await require('./incidencias').contar(u);
     if (auth.tiene(u, 'compras')) out.costes_docs = (await query(`SELECT count(*)::int AS n FROM documentos_coste WHERE estado IN ('por_revisar', 'diferencias', 'duplicado', 'error')`)).rows[0].n;

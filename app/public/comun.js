@@ -121,6 +121,7 @@
       ['/incidencias.html', 'Incidencias', ['planificar', 'compras', 'logistica', 'proyectos', 'escandallo', 'aprobar_compras'], 'Material, transporte, calidad, averías: quién se encarga y cuándo se cierra'],
       ['/mi-dia.html', 'Mi día', 'mi_dia', 'Apuntar mi propio día']]],
     ['Compras', [['/logistica.html', 'Material de las partidas', ['logistica', 'compras', 'escandallo'], 'Stock, por pedir, pedido y recepción'],
+      ['/inventario.html', '📦 Inventario', ['logistica', 'compras', 'escandallo', 'planificar'], 'Stock por lote y ubicación, colada y certificado, etiquetas QR'],
       ['/compras.html', 'Pedidos de compra', ['compras', 'aprobar_compras', 'logistica'], 'Preparar, aprobar y enviar pedidos a proveedores'],
       ['/compras.html?vista=locales', 'Compras locales', ['compras', 'autorizar_compras_locales'], 'Autorizar y cuadrar lo que piden los operarios (ferretería…)'],
       ['/compras.html?vista=transportes', '🚚 Transportes', ['compras', 'logistica'], 'Envíos península → Menorca y lo que traen los proveedores'],
@@ -213,7 +214,9 @@
     const vista = pth === '/capturar.html' ? 'capturar' : pth === '/parte.html' ? 'parte'
       : pth === '/compras.html' && q.get('vista') === 'locales' ? 'compras'
         : pth === '/compras.html' && q.get('vista') === 'transportes' ? 'recibir'
-          : pth === '/compras.html' && q.get('pedido') ? 'aprobar' : pth === '/recursos.html' && /calendario|extras/.test(q.get('tipo') || '') ? 'aprobar' : null;
+          : pth === '/compras.html' && q.get('pedido') ? 'aprobar' : pth === '/recursos.html' && /calendario|extras/.test(q.get('tipo') || '') ? 'aprobar'
+            : pth === '/inventario.html' ? 'inventario' : null;
+    if (pth === '/inventario.html' && q.get('codigo')) return `/mi-dia.html?codigo=${encodeURIComponent(q.get('codigo'))}`;
     return `/mi-dia.html${vista ? `?vista=${vista}` : ''}`;
   }
 
@@ -351,6 +354,7 @@
     const nLog = (p.mat_revisar || 0) + (p.mat_recibir || 0) + (p.mat_comprar || 0);
     poner('/logistica.html', nLog, [p.mat_revisar && `${p.mat_revisar} material(es) por revisar en stock`,
       p.mat_comprar && `${p.mat_comprar} por pedir`, p.mat_recibir && `${p.mat_recibir} pedido(s) por recibir`].filter(Boolean).join('\n'));
+    poner('/inventario.html', p.inv_ubicar || 0, `${p.inv_ubicar} lote(s) recibido(s) por ubicar y etiquetar`);
     // en el ☰ del móvil, el total
     const tot = [...document.querySelectorAll('header a[data-menu]')].reduce((t, a) => t + Number(a.dataset.n || 0), 0);
     document.querySelector('.menu-movil-num')?.replaceChildren(...(tot ? [el('span', { class: 'menu-num' }, String(tot))] : []));
