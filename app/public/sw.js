@@ -9,7 +9,7 @@
 //    pedir compra local, ticket) va a una BANDEJA DE SALIDA (IndexedDB) y se envía solo, en orden, en cuanto hay red.
 //    Mientras tanto, lo pendiente se ve ya aplicado en Mi día y en Mis compras. Las fotos sin enviar llevan un id
 //    provisional negativo que se cambia por el de verdad al enviarlas.
-const VERSION = 'v92';
+const VERSION = 'v93';
 const SHELL = `planealo-shell-${VERSION}`;
 const DATOS = 'planealo-datos-v1';
 const PLANOS = 'planealo-planos-v1';   // páginas de los planos de mis trabajos (cada revisión no cambia nunca)
@@ -164,7 +164,7 @@ async function encolar(request, url) {
   if (op.local != null) {
     cuerpo = { ok: true, offline: true, id: op.local };
     if (url.pathname === '/api/compras-locales/nueva') {
-      try { Object.assign(cuerpo, JSON.parse(new TextDecoder().decode(body)), { codigo: 'sin enviar', estado: 'pendiente', archivos: [] }); } catch { /* */ }
+      try { Object.assign(cuerpo, JSON.parse(new TextDecoder().decode(body)), { codigo: 'sin enviar', archivos: [] }); cuerpo.estado = cuerpo.ya_comprada ? 'comprada' : 'pendiente'; } catch { /* */ }
     }
   }
   return json(cuerpo, 202);
@@ -343,7 +343,7 @@ async function superponer(path, datos) {
       const b = o.body ? leer(o) : {};
       let m;
       if (o.url === '/api/compras-locales/nueva') {
-        datos.compras.unshift({ id: o.local, codigo: 'sin enviar', estado: 'pendiente', que: b.que, importe_aprox: b.importe_aprox ? Number(b.importe_aprox) : null,
+        datos.compras.unshift({ id: o.local, codigo: 'sin enviar', estado: b.ya_comprada ? 'comprada' : 'pendiente', que: b.que || 'Lo del albarán', importe_aprox: b.importe_aprox ? Number(b.importe_aprox) : null,
           para: b.para, tarea_id: b.tarea_id, tienda_nombre: b.tienda || '', archivos: [], creado: new Date(o.creado).toISOString(), sin_enviar: true });
       } else if ((m = /\/api\/compras-locales\/(\d+)\/(ticket|anular)$/.exec(o.url))) {
         const c = datos.compras.find((x) => x.id === Number(m[1]));

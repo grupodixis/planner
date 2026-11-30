@@ -1133,6 +1133,8 @@ const MIGRACIONES = [
    END $m$`,
   // código de autorización: aleatorio y único, se genera al autorizar; el operario lo da en la tienda
   `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS codigo_aut TEXT`,
+  // comprada sin pedir antes autorización (escaneando el albarán al pedirla): la autorizan después en Facturas y gastos
+  `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS sin_autorizar BOOLEAN NOT NULL DEFAULT FALSE`,
   `CREATE UNIQUE INDEX IF NOT EXISTS compras_locales_codigo_aut_idx ON compras_locales (codigo_aut) WHERE codigo_aut IS NOT NULL`,
   // permiso «autorizar_compras_locales»: Operaciones y Administrador (una vez)
   `DO $m$ BEGIN

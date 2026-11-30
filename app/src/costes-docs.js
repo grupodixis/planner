@@ -265,7 +265,7 @@ async function leer(id) {
     proveedor_probable: provId ? (await query('SELECT nombre, cif FROM proveedores WHERE id = $1', [provId])).rows[0] : undefined,
     nuestros_pedidos_pendientes: cand.length ? cand.map((l) => ({ pedido_linea_id: l.id, pedido: l.pedido, su_numero: l.su_numero || undefined, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad, precio: l.precio })) : undefined,
     nuestros_envios: envs.length ? envs.map((e) => ({ codigo: e.codigo, recogida: e.recogida, su_referencia: e.ref_transportista, coste_acordado: e.coste })) : undefined,
-    compra_local_autorizada: cl ? { que_se_autorizo: cl.que, importe_aproximado: cl.importe_aprox, tienda: cl.tienda_nombre, codigo_autorizacion: cl.codigo_aut, nota_de_quien_autorizo: cl.nota_decision || undefined } : undefined,
+    compra_local_autorizada: cl ? { que_se_autorizo: cl.sin_autorizar ? '(nada: se compró sin autorización previa)' : cl.que, importe_aproximado: cl.importe_aprox, tienda: cl.tienda_nombre, codigo_autorizacion: cl.codigo_aut, nota_de_quien_autorizo: cl.nota_decision || undefined } : undefined,
     tipo_indicado_por_quien_lo_sube: doc.tipo_fijo ? TIPOS[doc.tipo] : undefined,
     nota_de_quien_lo_sube: doc.nota || undefined,
   });
@@ -358,6 +358,10 @@ async function procesar(id, { provPrevio = null } = {}) {
   const porId = new Map(cand.map((l) => [l.id, l]));
   const envs = await enviosCandidatos(prov.id);
   const usadas = new Set();
+  // compra local hecha sin autorización previa: todo lo del albarán lo aprueba después quien autoriza;
+  // la que se pidió con el albarán ya escaneado por quien autoriza: todo autorizado
+  const clAut = doc.compra_local_id ? (await query('SELECT sin_autorizar, decidido_por, usuario_id FROM compras_locales WHERE id = $1', [doc.compra_local_id])).rows[0] : null;
+  const fijo = !clAut ? null : clAut.sin_autorizar ? false : clAut.decidido_por && clAut.decidido_por === clAut.usuario_id ? true : null;
   const lineas = (Array.isArray(d.lineas) ? d.lineas : []).slice(0, 80).map((l, i) => {
     let importe = num(l.importe); const cantidad = num(l.cantidad); let precio = num(l.precio);
     const bruto = num(l.precio_bruto); let dto = num(l.dto_pct);
@@ -370,7 +374,7 @@ async function procesar(id, { provPrevio = null } = {}) {
     return { orden: i, concepto: texto(l.concepto, 300) || '—', cantidad, unidad: texto(l.unidad, 20), precio, importe: sgn(importe), albaran: texto(l.albaran, 40),
       precio_bruto: bruto, dto_pct: dto, importe_bruto: sgn(impBruto), dto_origen: dto != null ? 'linea' : null,
       es_portes: !!l.es_portes || PORTES.test(String(l.concepto || '')), ia_pedido: num(l.pedido_linea_id), ia_envio: texto(l.envio, 30),
-      no_autorizado: !!doc.compra_local_id && l.autorizado === false };
+      no_autorizado: !!doc.compra_local_id && (fijo != null ? !fijo : l.autorizado === false) };
   });
   // descuento al pie de la factura (comercial, pronto pago…): se reparte entre las líneas que no son portes
   let dtoGlobal = null; let dtoGlobalPct = null;

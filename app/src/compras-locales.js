@@ -128,7 +128,12 @@ function montar(app, asyncH) {
   app.post('/api/compras-locales/nueva', asyncH(async (req, res) => {
     exigePedir(req.usuario);
     const b = req.body || {};
-    const que = texto(b.que, 1000);
+    // «Ya lo he comprado»: se pide con el albarán escaneado. Quien autoriza la da por autorizada; si no, queda comprada
+    // sin autorización previa y lo que trae el albarán lo aprueba después Operaciones o Compras (Facturas y gastos).
+    const yaComprada = !!b.ya_comprada;
+    const ticket = (Array.isArray(b.archivos_ticket) ? b.archivos_ticket : []).map(Number).filter((x) => x !== 0);
+    if (yaComprada && !ticket.length) throw fallo(400, 'Escanea el albarán o ticket');
+    const que = texto(b.que, 1000) || (yaComprada ? 'Lo del albarán' : null);
     if (!que) throw fallo(400, 'Escribe qué necesitas');
     const pid = Number(b.proveedor_id) || null;
     const tienda = pid ? null : texto(b.tienda, 120);
@@ -147,8 +152,27 @@ function montar(app, asyncH) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [await siguienteCodigo(c), req.usuario.id, pid, tienda, que, imp, b.para === 'manana' ? 'manana' : 'ahora', tid]);
       await adjuntar(c, b.archivos, rows[0].id, 'compra_local', req.usuario.id);
+      if (yaComprada) {
+        const aut = puedeAutorizar(req.usuario);
+        await c.query(`UPDATE compras_locales SET estado = 'comprada', comprado_en = now(), sin_autorizar = $2, importe_real = $3, num_albaran = $4,
+             decidido_por = CASE WHEN $2 THEN NULL ELSE $5::int END, decidido_en = CASE WHEN $2 THEN NULL ELSE now() END, codigo_aut = CASE WHEN $2 THEN NULL ELSE $6 END
+           WHERE id = $1`, [rows[0].id, !aut, num(b.importe_real), texto(b.num_albaran, 60), req.usuario.id, codigoAut()]);
+        await adjuntar(c, ticket, rows[0].id, 'compra_local_ticket', req.usuario.id);
+      }
       return rows[0].id;
     });
+    if (yaComprada) {
+      // el albarán va a Facturas y gastos ya con su tarea (proyecto, OT); la IA marca lo que no estaba autorizado
+      try { await require('./costes-docs').desdeArchivos({ ids: ticket, usuario: req.usuario, tipo_doc: 'albaran', compra_local_id: id, origen: 'compra_local', nota: texto(b.nota, 300) }); }
+      catch (e) { if (e.documento) throw fallo(409, e.message); console.warn('compra local', e.message); }
+      const cl = await una(id);
+      if (cl.sin_autorizar) avisarAutorizadores({
+        titulo: `🛒 ${cl.usuario_nombre} ha comprado sin autorización previa`,
+        cuerpo: `${cl.tienda_nombre}${cl.tarea_codigo ? ` · ${cl.tarea_codigo} ${cl.tarea_nombre}` : ''} · el albarán está en Facturas y gastos para aprobarlo`, tag: `cl-${id}`,
+      });
+      require('./eventos').emitir({ ruta: 'compras-locales', quien: req.usuario.nombre });
+      return res.status(201).json(cl);
+    }
     const cl = await una(id);
     avisarAutorizadores({
       titulo: `🛒 ${cl.usuario_nombre} pide comprar${cl.importe_aprox != null ? ` · ≈ ${eur(cl.importe_aprox)}` : ''}`,

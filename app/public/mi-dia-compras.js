@@ -86,6 +86,7 @@
         }, 250);
       } });
     const que = el('textarea', { rows: 3, maxlength: 1000, placeholder: 'p. ej. 2 cajas de tacos químicos 12 mm y 4 discos de corte inox', 'aria-label': 'Qué necesitas', required: '' });
+    que.addEventListener('invalid', () => toast('Escribe qué necesitas (o, si ya lo has comprado, escanea el albarán)', true));
     const otra = el('input', { type: 'text', maxlength: 120, placeholder: 'Nombre de la tienda', 'aria-label': 'Otra tienda', hidden: sel.tienda !== 'otro' });
     const imp = el('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: '≈ €', 'aria-label': 'Importe aproximado' });
     const f = fotos('📷 Foto (opcional)');
@@ -126,7 +127,29 @@
       el('div', { class: 'md-campo' }, el('span', {}, '¿Para cuándo?'), chips([['ahora', 'Ahora'], ['manana', 'Mañana']], 'para'))),
     f.nodo,
     el('button', { type: 'submit', class: 'primario md-grande' }, 'Pedir autorización'),
-    el('p', { class: 'ayuda' }, 'A cuenta de la empresa (cuenta de crédito en la tienda). Lo autoriza Operaciones; te llega un aviso.'));
+    el('button', { type: 'button', class: 'md-grande cl-ya', onclick: yaComprado }, '📄 Ya lo he comprado: escanear el albarán'),
+    el('p', { class: 'ayuda' }, 'A cuenta de la empresa (cuenta de crédito en la tienda). Lo autoriza Operaciones; te llega un aviso. Si ya lo has comprado, escanea el albarán: queda para la tarea elegida y lo aprueban después.'));
+    // comprado sin pedirlo antes: el albarán escaneado va con la tarea (proyecto y OT) elegida
+    function yaComprado() {
+      if (pidiendo) return;
+      if (sel.tarea === 'otra' && !sel.otraTarea) { toast('Elige para qué tarea es', true); busca.focus(); return; }
+      if (sel.tienda === 'otro' && !otra.value.trim()) { toast('Escribe el nombre de la tienda', true); otra.focus(); return; }
+      window.s360Escaner.abrir({
+        titulo: '🧾 Albarán o ticket de la compra', tipos: null, pedirNota: false, boton: 'Guardar la compra',
+        ayuda: 'Foto del albarán o ticket entero (una por página). Va a la tarea que has elegido; la IA lee lo que pone y Operaciones o Compras lo aprueban.',
+        alEnviar: async ({ ids }) => {
+          pidiendo = true;
+          try {
+            const r = await api('POST', '/api/compras-locales/nueva', {
+              ya_comprada: true, archivos_ticket: ids, que: que.value, proveedor_id: sel.tienda === 'otro' ? null : sel.tienda, tienda: sel.tienda === 'otro' ? otra.value : null,
+              importe_real: imp.value, para: 'ahora', tarea_id: sel.tarea === 'otra' ? sel.otraTarea?.id : sel.tarea, archivos: f.ids,
+            });
+            toast(r.codigo ? `${r.codigo}: guardada con su albarán` : 'Guardada: se enviará al tener cobertura');
+            await cargar();
+          } finally { pidiendo = false; }
+        },
+      });
+    }
     return form;
   }
 

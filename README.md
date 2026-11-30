@@ -1254,6 +1254,11 @@ cuenta de la empresa (cuenta de crédito de la tienda), `compras_locales` (`CL-N
    mañana, u «Otra tarea…» con buscador `GET /api/compras-locales/tareas?q=` de tareas abiertas),
    importe aproximado, ahora / mañana, foto. Aviso `compra_local` a quien tiene **autorizar_compras_locales** (Operaciones y
    Administrador; contador en el menú Compras).
+   **Ya comprada**: «📄 Ya lo he comprado: escanear el albarán» en el mismo formulario (tienda y tarea obligatorias, «qué» opcional) →
+   `POST /api/compras-locales/nueva {ya_comprada: true, archivos_ticket, importe_real}` la crea ya `comprada` con el albarán, que va a
+   Facturas y gastos con la tarea (`costes-docs.desdeArchivos`). Si quien compra tiene `autorizar_compras_locales`, queda autorizada por él
+   (todas las líneas autorizadas); si no, `compras_locales.sin_autorizar`: todas las líneas salen «no autorizado» y el documento queda en
+   diferencias para que lo aprueben Operaciones o Compras (aviso a quien autoriza).
 2. **Autorizar** (Compras › Compras locales › Por autorizar, o en el móvil: Mi día › Menú › Compra local, bloque «Por
    autorizar» arriba con botones grandes, para quien tenga el permiso): ✔ / ✗ con nota (motivo obligatorio si no). Al autorizar se
    genera el **código de autorización** (`codigo_aut`): 6 caracteres al azar sin los que se confunden («7KP-3XM»), único;
