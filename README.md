@@ -581,6 +581,7 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
   opcional en m, que crea su lote y abre su etiqueta), ↔ **Mover** (escaneando la ubicación o eligiéndola), etiqueta, colada y foto
   del certificado (Logística), historial. Ubicación: lo que hay y **⇢ Traer aquí** escaneando varios seguidos.
   Leer una etiqueta necesita cobertura.
+- **Consumo al terminar la tarea** (`sincronizarConsumos`, al consultar y cada minuto): cuando una tarea con material asignado (`tarea_material`) queda `hecha` (desde `inventario_desde`), se descuenta del inventario (movimiento `consumo` con `auto = TRUE`, a la tarea): primero los lotes reservados para esa línea de escandallo y, si falta, lo libre del mismo artículo y unidad cuando no hay dónde equivocarse (un solo lote, o sin lote). Lo ya descontado a mano en la tarea (escaneando) cuenta. `tarea_material.inv_estado`: `descontado`, `elegir` (varios lotes libres: en Inventario sale arriba «¿de qué lote salió?», `GET /api/inventario/consumos`, `POST /api/inventario/consumos/:id {lote_id, cantidad | no_almacen}`; suma en el contador del menú) o `no_almacen` (no había nada en el inventario). Si la tarea deja de estar hecha, lo automático se borra y vuelve a mirarse al terminarla.
 - **Revisar stock** (Logística, ordenador y móvil): las líneas sin revisar enseñan «📦 En inventario: …» de ese artículo (lo libre,
   sin reservar para otra partida).
 - **Permisos**: ver `logistica`, `compras`, `escandallo`, `planificar`, `proyectos`, `costes` y `mi_dia` (los operarios: leer,

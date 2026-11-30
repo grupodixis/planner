@@ -19,6 +19,7 @@
     return n;
   };
   const api = (...a) => window.s360.api(...a);
+  const meter = (n, ...hijos) => n.append(...hijos.flat(Infinity).filter((h) => h != null && h !== false));
   const aviso = (m) => window.s360.aviso(m);
   const hacer = async (fn, ok) => { try { const r = await fn(); if (ok) aviso(ok); return r ?? true; } catch (e) { aviso(e.message); return null; } };
   const num = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000).replace('.', ',');
@@ -67,7 +68,7 @@
     } });
     const destino = el('select', { 'aria-label': 'Mover a' }, el('option', { value: '' }, 'Mover a…'),
       ubicaciones.filter((u) => !u.cerrada).map((u) => el('option', { value: u.id }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
-    d.append(
+    meter(d, 
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${l.codigo} · ${l.articulo || l.descripcion}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, [l.categoria_icono, l.categoria_nombre].filter(Boolean).join(' '),
         l.proveedor ? ` · ${l.proveedor}` : '', l.pedido ? ` · pedido ${l.pedido}` : '', ` · entró el ${fecha(l.creado)}`,
@@ -126,7 +127,7 @@
         } }, a.nombre, el('small', {}, ` ${a.familia || ''} · ${a.unidad || ''}`)))));
       }, 250);
     });
-    d.append(el('h2', {}, '＋ Entrada al inventario'),
+    meter(d, el('h2', {}, '＋ Entrada al inventario'),
       el('p', { class: 'ayuda' }, 'Para el inventario inicial y lo que llega sin pedido. Lo de los pedidos entra solo al recibirlo.'),
       buscar, sug,
       el('div', { class: 'inv-campos' }, el('label', {}, 'Cantidad', cant), el('label', {}, 'Unidad', unidad), el('label', {}, 'Dónde', ub)),
@@ -262,7 +263,7 @@
     ot.onchange = cargarPlanos;
     plano.onchange = () => { const x = planos.find((y) => String(y.id) === plano.value); if (x) { marca.value ||= x.codigo || ''; nombre.value ||= x.titulo || ''; } };
     await cargarPlanos();
-    d.append(el('h2', {}, `＋ Piezas de ${proyecto.codigo}`),
+    meter(d, el('h2', {}, `＋ Piezas de ${proyecto.codigo}`),
       el('p', { class: 'ayuda' }, 'Una etiqueta por unidad: «ESC-02 × 2» crea PZ-…-ESC02-1 y -2.'),
       el('div', { class: 'inv-campos' }, el('label', {}, 'OT', ot), el('label', {}, 'Plano', plano)),
       el('div', { class: 'inv-campos' }, el('label', {}, 'Marca', marca), el('label', {}, 'Nombre', nombre)),
@@ -281,7 +282,7 @@
     if (!p) return;
     const d = el('dialog', { class: 'dlg-pregunta inv-ficha' });
     const cerrar = () => { d.close(); d.remove(); pintar(); };
-    d.append(
+    meter(d, 
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${p.codigo} · ${p.marca} ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, `${p.proyecto} · OT ${p.ot || '—'}${p.plano_codigo ? ` · plano ${p.plano_codigo} Rev. ${p.plano_rev || ''}` : ''} · ${EST_PZ[p.estado]}${p.entrega ? ` · ${p.entrega}` : ''}`),
       el('h3', {}, 'Material'),
@@ -307,7 +308,7 @@
     const receptor = el('input', { placeholder: 'Quién lo recibe en obra' });
     const dni = el('input', { placeholder: 'DNI (opcional)' });
     const transporte = el('input', { value: e.transporte || '', placeholder: 'Transporte (furgoneta, camión…)', disabled: !abierto, onchange: (ev) => hacer(() => api('PUT', `/api/entregas-obra/${id}`, { transporte: ev.target.value })) });
-    d.append(
+    meter(d, 
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `🚚 ${e.codigo} · ${e.proyecto}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, `${[e.obra, e.obra_dir].filter(Boolean).join(' · ')} · ${e.estado === 'entregado' ? `entregado el ${fechaHora(e.entregado_en)} a ${e.receptor}${e.receptor_dni ? ` (${e.receptor_dni})` : ''}` : 'preparando'}`),
       el('div', { class: 'inv-campos' }, el('label', {}, 'Transporte', transporte)),
@@ -412,15 +413,37 @@
           } }, '🗑') : null))))));
   }
 
+  // tareas terminadas cuyo material puede haber salido de varios lotes: se elige de cuál (para la trazabilidad)
+  function cajaConsumos(lista) {
+    return el('div', { class: 'inv-consumos' },
+      el('h3', {}, `✂ ${lista.length} material${lista.length > 1 ? 'es' : ''} de tareas terminadas: ¿de qué lote salió?`),
+      el('p', { class: 'ayuda' }, 'Al terminar una tarea, su material sale solo del inventario. Aquí quedan los que podían salir de varios lotes del mismo artículo.'),
+      el('table', { class: 'inv-tabla' }, lista.map((t) => {
+        const falta = Math.max(t.cantidad - t.usado, 0);
+        const sel = el('select', { 'aria-label': 'Lote' }, t.lotes.map((x) => el('option', { value: x.lote_id || '' },
+          `${x.codigo || 'sin lote'}${x.colada ? ` · col. ${x.colada}` : ''} · ${num(x.cantidad)} ${t.unidad} en ${x.ubicacion}`)));
+        const cant = el('input', { type: 'number', step: 'any', min: 0, value: falta, class: 'inv-copias', 'aria-label': 'Cantidad' });
+        return el('tr', {},
+          el('td', {}, el('b', {}, t.descripcion), el('div', { class: 'ayuda' }, `${t.proyecto || ''} · ${t.numero ? `${t.numero} ` : ''}${t.tarea} · terminada el ${fecha(t.hecha_en)}`)),
+          el('td', { class: 'num' }, `${num(falta)} ${t.unidad}`),
+          el('td', {}, puede ? sel : null),
+          el('td', {}, puede ? el('span', { class: 'inv-acc' }, cant,
+            el('button', { type: 'button', class: 'primario mini', onclick: async () => { if (await hacer(() => api('POST', `/api/inventario/consumos/${t.id}`, { lote_id: sel.value || null, cantidad: cant.value }), 'Descontado')) pintar(); } }, 'Descontar'),
+            el('button', { type: 'button', class: 'ghost mini', title: 'Se compró o se cogió sin pasar por el inventario', onclick: async () => { if (await hacer(() => api('POST', `/api/inventario/consumos/${t.id}`, { no_almacen: true }))) pintar(); } }, 'No salió del almacén')) : null));
+      })));
+  }
+
   async function pintar() {
     const p = new URLSearchParams({ vista: E.vista }); if (E.vista === 'piezas' && E.proy) p.set('proyecto', E.proy); history.replaceState(null, '', `?${p}`);
     let r = {};
     try { r = await api('GET', '/api/inventario/resumen'); } catch { /* */ }
     const pest = (k, t, n) => el('button', { type: 'button', class: `ctb-pest${E.vista === k ? ' activa' : ''}`, onclick: () => { E.vista = k; pintar(); } }, t, n ? el('span', { class: 'chip inv-chip' }, String(n)) : null);
     const cuerpo = el('div', { class: 'ctb-cuerpo' }, el('p', { class: 'ayuda' }, 'Cargando…'));
-    panel().replaceChildren(
+    const porElegir = await api('GET', '/api/inventario/consumos').catch(() => []);
+    panel().replaceChildren(...[
       el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0) + (r.en_cerradas || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
-      cuerpo);
+      porElegir.length ? cajaConsumos(porElegir) : null,
+      cuerpo].filter(Boolean));
     try {
       if (!ubicaciones.length) ubicaciones = (await api('GET', '/api/inventario/stock?q=__nada__')).ubicaciones;
       await ({ stock: vistaStock, lotes: vistaLotes, piezas: vistaPiezas, movimientos: vistaMovimientos, ubicaciones: vistaUbicaciones }[E.vista] || vistaStock)(cuerpo);

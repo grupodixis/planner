@@ -3900,3 +3900,7 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .ud-tabla tr.ud-inactiva td { opacity: .5; }
 .ud-tabla tr.ud-ok td { background: color-mix(in srgb, #3a9a5b 14%, transparent); transition: background .3s; }
 .sel-ud { max-width: 9em; }
+.inv-consumos { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent); border-radius: 10px; background: color-mix(in srgb, #f59e0b 7%, transparent); }
+.inv-consumos h3 { margin: 0 0 4px; font-size: 1rem; }
+.inv-consumos .inv-acc { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.inv-consumos select { max-width: 30em; }

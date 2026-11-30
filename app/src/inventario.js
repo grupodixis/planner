@@ -50,6 +50,10 @@ const MIGRACIONES = [
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS stock_minimo NUMERIC(12,3)`,
   // obra terminada (o vehículo dado de baja) que aún tiene material: se ve para recogerlo, pero no se puede llevar nada allí
   `ALTER TABLE ubicaciones ADD COLUMN IF NOT EXISTS cerrada BOOLEAN NOT NULL DEFAULT FALSE`,
+  // consumo automático al terminar la tarea: el movimiento lleva auto; la línea de material de la tarea, cómo quedó
+  //   inv_estado: descontado (ya está) | elegir (hay varios lotes: que lo diga alguien) | no_almacen (no salió del inventario)
+  `ALTER TABLE stock_movimientos ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE tarea_material ADD COLUMN IF NOT EXISTS inv_estado TEXT`,
 ];
 
 /* ---------- stock ---------- */
@@ -153,6 +157,67 @@ async function sincronizarEntradas() {
      AND NOT EXISTS (SELECT 1 FROM lotes h WHERE h.padre_id = l.id)`);
   // el albarán puede apuntarse después
   await query(`UPDATE lotes l SET albaran = e.num_albaran FROM partida_escandallo e WHERE e.id = l.escandallo_id AND l.albaran IS NULL AND e.num_albaran IS NOT NULL`);
+}
+
+/* ---------- consumo al terminar la tarea ----------
+   Lo asignado a una tarea (tarea_material) sale del inventario cuando la tarea queda hecha:
+   1º lo reservado para esa línea de escandallo (lo recibido de su pedido), 2º lo libre del mismo artículo y unidad si no hay
+   dónde equivocarse (un solo lote, o sin lote). Si hay varios lotes libres, queda «por elegir» (lo dice Logística en Inventario).
+   Lo que ya se descontó a mano en esa tarea (escaneando) cuenta. Si la tarea vuelve a no estar hecha, lo automático se deshace. */
+async function candidatosConsumo(c, tm) {
+  const { rows } = await c.query(
+    `SELECT s.lote_id, s.ubicacion_id, s.cantidad, l.codigo, l.escandallo_id, l.colada, u.nombre AS ubicacion, u.recepcion, l.creado
+       FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id LEFT JOIN lotes l ON l.id = s.lote_id
+      WHERE s.catalogo_id = $1 AND s.unidad = $2 AND s.cantidad > 0
+        AND (l.id IS NULL OR l.escandallo_id IS NULL OR l.escandallo_id = $3)
+      ORDER BY (l.escandallo_id = $3) DESC NULLS LAST, l.creado NULLS LAST, u.recepcion, s.cantidad DESC`, [tm.catalogo_id, tm.unidad, tm.escandallo_id]);
+  return rows;
+}
+async function consumir(c, tm, filas, falta, auto, usuarioId, nota) {
+  for (const s of filas) {
+    if (falta <= 0.0005) break;
+    const q = Math.min(falta, s.cantidad);
+    await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, desde_id, tarea_id, usuario_id, nota, auto)
+       VALUES ('consumo',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [tm.catalogo_id, s.lote_id, tm.descripcion, tm.unidad, q, s.ubicacion_id, tm.tarea_id, usuarioId || null, nota, auto]);
+    falta -= q;
+  }
+  return falta;
+}
+const SQL_TM = `SELECT tm.id, tm.tarea_id, tm.escandallo_id, tm.cantidad::float AS cantidad, e.catalogo_id, e.unidad, e.descripcion, t.hecha_por,
+       COALESCE((SELECT sum(m.cantidad) FROM stock_movimientos m WHERE m.tipo = 'consumo' AND m.tarea_id = tm.tarea_id AND m.catalogo_id = e.catalogo_id AND m.unidad = e.unidad), 0)::float AS usado
+  FROM tarea_material tm JOIN partida_escandallo e ON e.id = tm.escandallo_id JOIN tareas t ON t.id = tm.tarea_id`;
+async function sincronizarConsumos() {
+  if (!desdeCache) await sincronizarEntradas();
+  // tarea que ya no está hecha: se devuelve lo descontado solo
+  await query(`DELETE FROM stock_movimientos m USING tareas t WHERE m.auto AND m.tipo = 'consumo' AND t.id = m.tarea_id AND t.estado <> 'hecha'`);
+  await query(`UPDATE tarea_material tm SET inv_estado = NULL FROM tareas t WHERE t.id = tm.tarea_id AND t.estado <> 'hecha' AND tm.inv_estado IS NOT NULL`);
+  const { rows } = await query(`${SQL_TM} WHERE t.estado = 'hecha' AND t.hecha_en >= $1 AND tm.inv_estado IS NULL AND e.catalogo_id IS NOT NULL ORDER BY t.hecha_en, tm.id`, [desdeCache]);
+  for (const tm of rows) {
+    await tx(async (c) => {
+      let falta = tm.cantidad - tm.usado;
+      let estado = 'descontado';
+      if (falta > 0.0005) {
+        const cand = await candidatosConsumo(c, tm);
+        const reservado = cand.filter((x) => x.escandallo_id === tm.escandallo_id);
+        falta = await consumir(c, tm, reservado, falta, true, tm.hecha_por, 'Automático: tarea terminada');
+        if (falta > 0.0005) {
+          const libres = cand.filter((x) => x.escandallo_id !== tm.escandallo_id);
+          const lotesLibres = new Set(libres.map((x) => x.lote_id || 0));
+          if (lotesLibres.size === 1) falta = await consumir(c, tm, libres, falta, true, tm.hecha_por, 'Automático: tarea terminada');
+          else if (lotesLibres.size > 1) estado = 'elegir';
+          else if (!reservado.length && tm.usado <= 0) estado = 'no_almacen';
+        }
+      }
+      await c.query('UPDATE tarea_material SET inv_estado = $2 WHERE id = $1', [tm.id, estado]);
+    });
+  }
+}
+async function consumosPorElegir() {
+  const { rows } = await query(`${SQL_TM.replace('t.hecha_por,', `t.hecha_por, t.nombre AS tarea, t.numero, t.hecha_en, o.codigo AS ot, pr.codigo AS proyecto,`)
+    .replace('JOIN tareas t ON t.id = tm.tarea_id', 'JOIN tareas t ON t.id = tm.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos pr ON pr.id = o.proyecto_id')}
+     WHERE tm.inv_estado = 'elegir' ORDER BY t.hecha_en`);
+  for (const tm of rows) tm.lotes = await candidatosConsumo({ query }, tm);
+  return rows;
 }
 
 /* ---------- ficha de un lote ---------- */
@@ -286,9 +351,30 @@ function montar(app, asyncH) {
   // se sincroniza al consultar (y cada minuto)
   let ultima = 0;
   const sync = async () => {
-    if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); await sincronizarUbicaciones().catch(() => {}); }
+    if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); await sincronizarUbicaciones().catch(() => {}); await sincronizarConsumos().catch((e) => console.warn('consumos', e.message)); }
   };
-  setInterval(() => { sincronizarEntradas().catch(() => {}); sincronizarUbicaciones().catch(() => {}); }, 60 * 1000).unref();
+  setInterval(() => { sincronizarEntradas().catch(() => {}); sincronizarUbicaciones().catch(() => {}); sincronizarConsumos().catch(() => {}); }, 60 * 1000).unref();
+
+  // tareas terminadas con material de varios lotes posibles: alguien dice de cuál salió (o que no salió del almacén)
+  app.get('/api/inventario/consumos', ver, asyncH(async (req, res) => { await sync(); res.json(await consumosPorElegir()); }));
+  app.post('/api/inventario/consumos/:id', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    await tx(async (c) => {
+      const { rows: [tm] } = await c.query(`${SQL_TM} WHERE tm.id = $1 AND tm.inv_estado = 'elegir' FOR UPDATE OF tm`, [Number(req.params.id)]);
+      if (!tm) throw fallo(409, 'Ya está resuelto');
+      if (b.no_almacen) return c.query(`UPDATE tarea_material SET inv_estado = 'no_almacen' WHERE id = $1`, [tm.id]);
+      const cand = (await candidatosConsumo(c, tm)).filter((x) => (x.lote_id || 0) === (Number(b.lote_id) || 0));
+      if (!cand.length) throw fallo(409, 'Ese lote ya no tiene existencias');
+      const cant = b.cantidad == null || b.cantidad === '' ? tm.cantidad - tm.usado : num(b.cantidad);
+      if (!(cant > 0)) throw fallo(400, 'Pon la cantidad');
+      const total = cand.reduce((a, x) => a + x.cantidad, 0);
+      if (cant > total + 0.0005) throw fallo(409, `En ${cand[0].codigo || 'ese stock'} solo hay ${total}: descuenta eso y luego el resto de otro lote`);
+      await consumir(c, tm, cand, cant, false, req.usuario.id, 'Tarea terminada (lote elegido)');
+      // si aún falta (salió de dos lotes), sigue por elegir
+      if (tm.usado + cant >= tm.cantidad - 0.0005) await c.query(`UPDATE tarea_material SET inv_estado = 'descontado' WHERE id = $1`, [tm.id]);
+    });
+    res.json({ ok: true });
+  }));
 
   // resumen: lo pendiente (para Gestionar y el menú)
   app.get('/api/inventario/resumen', ver, asyncH(async (req, res) => {
@@ -608,7 +694,8 @@ async function libres(catIds) {
 // lotes que esperan en Recepción (para el número del menú)
 async function porUbicar() {
   const { rows } = await query(`SELECT count(DISTINCT s.lote_id)::int AS n FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.recepcion WHERE s.lote_id IS NOT NULL`);
-  return rows[0].n;
+  const { rows: e } = await query(`SELECT count(*)::int AS n FROM tarea_material WHERE inv_estado = 'elegir'`);
+  return rows[0].n + e[0].n;
 }
 
-module.exports = { montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };
+module.exports = { sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };
