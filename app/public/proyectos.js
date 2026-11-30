@@ -154,6 +154,9 @@
     let dp = $('#proyecto-planos');
     if (!dp) { dp = el('div', { id: 'proyecto-planos' }); $('#proyecto-condiciones').after(dp); }
     window.s360planos?.montar(dp, { proyecto_id: p.id, editar: puedePlanos(), toast });
+    let dpp = $('#proyecto-presupuesto');
+    if (!dpp) { dpp = el('div', { id: 'proyecto-presupuesto' }); dp.after(dpp); }
+    window.s360presProyecto?.montar(dpp, { proyecto_id: p.id, toast });
     const im = p.ultima_importacion;
     $('#proyecto-importado').textContent = im
       ? `Importado del ${im.origen?.sistema || 'compositor'} el ${fechaHoraTxt(im.creado)}${im.usuario ? ` por ${im.usuario}` : ''}${p.ref_externa ? ` · ref. ${p.ref_externa}` : ''}. Reimportar el archivo actualiza este proyecto.`

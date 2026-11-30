@@ -326,6 +326,7 @@ require('./planificar-ot').montar(app, asyncH);   // Planificar una OT de una ve
 require('./ia').montar(app, asyncH, { puerto: Number(process.env.PORT || 3000) });   // Pasarela de IA: herramientas, registro, ajustes, claves
 require('./ia-proveedores').montar(app, asyncH, auth);   // Clave de API del proveedor de IA (cifrada)
 require('./onshape').montar(app, asyncH);   // Onshape: claves de la API (cifrada la secreta), modelo y carpeta
+require('./proyecto-presupuesto').montar(app, asyncH);   // vincular partidas de un presupuesto a las del proyecto; presupuestar el proyecto
 require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión

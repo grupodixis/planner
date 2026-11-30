@@ -66,7 +66,7 @@ async function ajustesP() {
 async function cargar(id) {
   const { rows: [p] } = await query(`
     SELECT p.*, p.gg_pct::float AS gg_pct, p.bi_pct::float AS bi_pct, c.nombre AS cliente, c.cif AS cliente_cif, c.direccion_fiscal AS cliente_direccion,
-           (SELECT cc.nombre FROM cliente_contactos cc WHERE cc.cliente_id = c.id ORDER BY cc.id LIMIT 1) AS cliente_contacto, o.nombre AS obra, o.direccion AS obra_direccion, u.nombre AS creado_por_nombre
+           (SELECT cc.nombre FROM cliente_contactos cc WHERE cc.cliente_id = c.id ORDER BY cc.id LIMIT 1) AS cliente_contacto, o.nombre AS obra, o.direccion AS obra_direccion, u.nombre AS creado_por_nombre, (SELECT px.codigo FROM proyectos px WHERE px.id = p.proyecto_id) AS proyecto_codigo
       FROM presupuestos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN obras o ON o.id = p.obra_id LEFT JOIN usuarios u ON u.id = p.creado_por
      WHERE p.id = $1`, [id]);
   if (!p) return null;
@@ -721,4 +721,4 @@ async function preciosAntiguosALista() {
   if (rows.length) console.log(`Presupuestos: ${rows.length} precio(s) corregido(s) a mano pasados a la Lista de precios`);
 }
 
-module.exports = { normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };
+module.exports = { lineaNueva, insertarLinea, siguienteCodigo, normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };
