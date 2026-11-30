@@ -23,5 +23,11 @@ Estado: **fases 1 y 2 hechas** (30/11/2026). Maqueta: «propuesta-inventario.png
 - Hecho: piezas por marca × unidad con etiqueta, estados escaneando (cortada exige lote; soldada guarda soldador y WPS), albarán de entrega a obra preparado escaneando (solo lo terminado) y firmado por quien recibe, dossier PDF con los certificados 3.1 adjuntos.
 - Pendiente: inspecciones y no conformidades por pieza, firma del receptor dibujada.
 
+## Albarán → lote → OT (hecho, 30 nov)
+Decisiones: la compra para stock deja el coste en el almacén hasta que una OT lo consume; la materia prima de una compra local crea su lote; reservar una parte de un lote para una OT lo hacen Logística (ordenador) y el encargado (móvil).
+- Cada línea de material de un albarán o factura aprobado queda unida a su lote (del pedido: el lote de la recepción; para el almacén, centro «Almacén y logística»: lote libre nuevo con su precio; compra local de materia prima: lote ya consumido en su tarea).
+- Reservar todo o una parte de un lote para una OT (la parte se separa en un lote hijo con su código y etiqueta); liberar.
+- Al terminar la tarea (o escaneando), el material sale del inventario; el de almacén pasa su coste a la OT al precio del lote.
+
 ## Fase 3
-- Conteos completos por ubicación, valoración del stock (contabilidad), coste del material de almacén consumido en Control de costes, propuesta de pedido bajo mínimo.
+- Conteos completos por ubicación, valoración del stock (contabilidad), propuesta de pedido bajo mínimo.

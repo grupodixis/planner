@@ -29,6 +29,7 @@
   let ctx = { toast: () => {}, dia: () => null, permisos: [] };
   let dlg = null;
   const puedeG = () => ctx.permisos.some((k) => k === 'logistica' || k === 'compras');
+  const puedeRes = () => ctx.permisos.some((k) => ['logistica', 'compras', 'planificar'].includes(k));
 
   function dialogo() {
     if (!dlg) {
@@ -146,7 +147,8 @@
         el('div', { class: 'tarj-inv' },
           el('b', {}, l.articulo || l.descripcion),
           el('small', {}, [l.colada ? `Colada ${l.colada}` : null, l.n_cert ? 'cert. 3.1 ✔' : null, l.proveedor, l.albaran ? `alb. ${l.albaran}` : null].filter(Boolean).join(' · ') || ' '),
-          l.proyecto ? el('small', {}, `Para ${l.proyecto} ${l.proyecto_nombre || ''}`) : null,
+          l.proyecto ? el('small', {}, `📌 Para ${l.reservado_ot ? `OT ${l.reservado_ot} · ` : ''}${l.proyecto} ${l.proyecto_nombre || ''}`) : null,
+          l.doc_codigo ? el('small', {}, `🧾 ${l.doc_tipo === 'factura' ? 'Factura' : 'Albarán'} ${l.doc_numero || l.doc_codigo}`) : null,
           l.padre_codigo ? el('small', {}, `Retal de ${l.padre_codigo}`) : null,
           l.stock.length ? l.stock.map((s) => el('small', { class: 'inv-donde-m' }, `📍 ${s.nombre} · ${num(s.cantidad)} ${l.unidad || ''}${s.recepcion ? ' (sin ubicar)' : ''}${s.cerrada ? ' (obra terminada: recógelo)' : ''}`))
             : el('small', { class: 'inv-pend' }, 'Ya no queda nada (usado).'),
@@ -154,6 +156,10 @@
           el('div', { class: 'inv-bts' },
             l.stock.length ? el('button', { type: 'button', class: 'p', onclick: () => usar(l, () => fichaLote(l, volver)) }, '✂ Usar en mi trabajo') : null,
             l.stock.length ? el('button', { type: 'button', onclick: () => mover(l, () => fichaLote(l, volver)) }, '↔ Mover') : null,
+            l.stock.length && puedeRes() ? el('button', { type: 'button', onclick: () => reservar(l, () => fichaLote(l, volver)) }, '📌 Reservar para una OT') : null,
+            l.stock.length && puedeRes() && l.proyecto ? el('button', { type: 'button', onclick: async () => {
+              try { fichaLote(await api('POST', `/api/inventario/lotes/${l.id}/liberar`), volver); ctx.toast('Liberado: queda libre en el almacén'); } catch (e) { ctx.toast(e.message, true); }
+            } }, '↩ Liberar') : null,
             el('a', { class: 'boton', href: `/api/inventario/etiquetas.pdf?lotes=${l.id}&formato=62x40`, target: '_blank', rel: 'noopener' }, '🖨 Etiqueta'),
             g ? el('button', { type: 'button', onclick: () => foto.click() }, l.n_cert ? '📄 Otro certificado' : '📷 Certificado') : null, foto)),
         g && l.pide_colada ? el('div', { class: 'tarj-inv' }, el('small', {}, 'Colada (EN 1090)'),
@@ -205,6 +211,38 @@
             if (r.retal) window.open(`/api/inventario/etiquetas.pdf?lotes=${r.retal.id}&formato=62x40`, '_blank');
           } catch (e) { ctx.toast(e.message, true); ev.target.disabled = false; }
         } }, '✔ Apuntar')));
+  }
+
+  // reservar para una OT: todo el lote o una parte (la parte se separa con su propio código y etiqueta)
+  function reservar(l, volver) {
+    const d = dialogo();
+    const total = l.stock.reduce((a, x) => a + x.cantidad, 0);
+    let ot = null;
+    const lista = el('div', { class: 'inv-tareas' });
+    const pintar = (os) => lista.replaceChildren(...os.slice(0, 8).map((o) => el('button', { type: 'button', class: `inv-tarea${ot?.id === o.id ? ' sel' : ''}`,
+      onclick: () => { ot = o; pintar(os); } }, el('b', {}, o.codigo), ` ${o.titulo}`, o.proyecto ? el('small', {}, ` · ${o.proyecto}`) : null)));
+    const buscar = el('input', { type: 'search', placeholder: '🔎 OT, proyecto u obra', class: 'inv-in' });
+    let tb;
+    const cargar = async () => { try { pintar(await api('GET', `/api/inventario/ots?q=${encodeURIComponent(buscar.value.trim())}`)); } catch (e) { ctx.toast(e.message, true); } };
+    buscar.addEventListener('input', () => { clearTimeout(tb); tb = setTimeout(cargar, 300); });
+    const cant = el('input', { type: 'number', step: 'any', min: 0, value: total, inputmode: 'decimal', class: 'inv-in' });
+    d.replaceChildren(cab(`📌 Reservar ${l.codigo}`, volver),
+      el('div', { class: 'pl-lista' },
+        el('p', { class: 'ayuda' }, `${l.articulo || l.descripcion} · hay ${num(total)} ${l.unidad || ''}`),
+        el('h3', {}, `¿Cuánto? (${l.unidad || ''})`), cant,
+        el('p', { class: 'ayuda' }, 'Si es una parte, se separa en otro lote con su código: imprímele la etiqueta y ponla en lo apartado.'),
+        el('h3', {}, '¿Para qué OT?'), buscar, lista,
+        el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
+          if (!ot) return ctx.toast('Elige la OT', true);
+          ev.currentTarget.disabled = true;
+          try {
+            const r = await api('POST', `/api/inventario/lotes/${l.id}/reservar`, { orden_id: ot.id, cantidad: cant.value });
+            ctx.toast(r.partido ? `Separado ${r.codigo} para la OT ${r.ot}: imprímele la etiqueta` : `Reservado para la OT ${r.ot}`);
+            if (r.partido) window.open(`/api/inventario/etiquetas.pdf?lotes=${r.lote_id}&formato=62x40`, '_blank');
+            fichaLote(r.lote, volver);
+          } catch (e) { ctx.toast(e.message, true); ev.target.disabled = false; }
+        } }, '📌 Reservar')));
+    cargar();
   }
 
   // mover: escaneando la ubicación o eligiéndola

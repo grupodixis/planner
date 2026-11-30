@@ -28,8 +28,8 @@
   const q0 = new URLSearchParams(location.search);
   const E = { vista: q0.get('vista') || 'stock', q: '', ub: '', vistaLotes: 'por_completar', sel: new Set(), selUb: new Set(), selPz: new Set(), soloMin: false, proy: q0.get('proyecto') || '' };
   const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción', recoger: 'en una obra terminada: recógelo' };
-  const TIPO_MOV = { entrada: '⬇ Entrada', traspaso: '↔ Traspaso', consumo: '✂ Consumo', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devolución' };
-  let puede = false;
+  const TIPO_MOV = { entrada: '⬇ Entrada', traspaso: '↔ Traspaso', consumo: '✂ Consumo', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devolución', reparto: '✂ Separado' };
+  let puede = false; let puedeRes = false;
   let ubicaciones = [];
   let formatos = {};
   const panel = () => $('#panel-inv');
@@ -52,6 +52,28 @@
       } }, '🖨 Imprimir etiquetas'));
   }
 
+  // reservar para una OT (todo o una parte, que se separa con su código) y liberar
+  function cajaReservar(l, recargar) {
+    const total = l.stock.reduce((a, x) => a + x.cantidad, 0);
+    const lista = el('datalist', { id: `ots-${l.id}` });
+    let ots = [];
+    const ot = el('input', { list: `ots-${l.id}`, placeholder: 'OT (código, proyecto…)', class: 'inv-ot', oninput: async () => {
+      try { ots = await api('GET', `/api/inventario/ots?q=${encodeURIComponent(ot.value.replace(/ · .*$/, ''))}`); lista.replaceChildren(...ots.map((o) => el('option', { value: `${o.codigo} · ${o.titulo}${o.proyecto ? ` · ${o.proyecto}` : ''}` }))); } catch { /* */ }
+    } });
+    const cant = el('input', { type: 'number', step: 'any', min: 0, value: total, class: 'inv-copias', 'aria-label': 'Cantidad' });
+    return el('div', { class: 'ctb-barra inv-reservar' }, el('b', {}, '📌 Reservar para '), ot, lista, cant, el('span', { class: 'ayuda' }, l.unidad || ''),
+      el('button', { type: 'button', onclick: async () => {
+        const o = ots.find((x) => ot.value.startsWith(`${x.codigo} ·`)) || ots.find((x) => x.codigo === ot.value.trim());
+        if (!o) return aviso('Elige la OT de la lista');
+        const r = await hacer(() => api('POST', `/api/inventario/lotes/${l.id}/reservar`, { orden_id: o.id, cantidad: cant.value }));
+        if (!r) return;
+        aviso(r.partido ? `Separado ${r.codigo} para la OT ${r.ot}: imprímele la etiqueta` : `Reservado para la OT ${r.ot}`);
+        if (r.partido) window.open(`/api/inventario/etiquetas.pdf?lotes=${r.lote_id}&formato=${localStorage.getItem('inv-formato') || '62x40'}`, '_blank');
+        recargar();
+      } }, 'Reservar'),
+      l.proyecto ? el('button', { type: 'button', class: 'ghost', title: 'Deja de estar reservado: queda libre en el almacén', onclick: async () => { if (await hacer(() => api('POST', `/api/inventario/lotes/${l.id}/liberar`), 'Liberado')) recargar(); } }, '↩ Liberar') : null);
+  }
+
   /* ---------- ficha de un lote ---------- */
   async function fichaLote(id) {
     const l = await hacer(() => api('GET', `/api/inventario/lotes/${id}`));
@@ -72,7 +94,8 @@
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${l.codigo} · ${l.articulo || l.descripcion}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, [l.categoria_icono, l.categoria_nombre].filter(Boolean).join(' '),
         l.proveedor ? ` · ${l.proveedor}` : '', l.pedido ? ` · pedido ${l.pedido}` : '', ` · entró el ${fecha(l.creado)}`,
-        l.proyecto ? ` · reservado para ${l.proyecto} ${l.proyecto_nombre || ''}${l.partida ? ` (${l.partida})` : ''}` : '',
+        l.proyecto ? ` · 📌 reservado para ${l.reservado_ot ? `la OT ${l.reservado_ot} · ` : ''}${l.proyecto} ${l.proyecto_nombre || ''}${l.partida && !l.reservado_ot ? ` (${l.partida})` : ''}` : '',
+        l.doc_codigo ? [' · ', el('a', { href: `/compras.html?vista=costes&doc=${l.doc_id}`, target: '_blank' }, `🧾 ${l.doc_tipo === 'factura' ? 'factura' : 'albarán'} ${l.doc_numero || l.doc_codigo}`)] : '',
         l.padre_codigo ? ` · retal de ${l.padre_codigo}` : ''),
       l.pendiente.length ? el('p', { class: 'inv-pend' }, '⚠ ', l.pendiente.map((p) => PEND[p]).join(' · ')) : el('p', { class: 'inv-ok' }, '✔ Completo'),
       el('div', { class: 'inv-campos' },
@@ -93,7 +116,9 @@
           if (await hacer(() => api('POST', `/api/inventario/lotes/${id}/mover`, { hacia_id: Number(destino.value), desde_id: desde }), 'Movido')) recargar();
         } }, '↔ Mover'),
         el('button', { type: 'button', class: 'ghost', onclick: () => window.open(`/api/inventario/etiquetas.pdf?lotes=${id}&formato=${localStorage.getItem('inv-formato') || '62x40'}`, '_blank') }, '🖨 Etiqueta')) : null,
-      l.retales.length ? el('p', { class: 'ayuda' }, 'Retales: ', l.retales.map((r) => `${r.codigo} (${num(r.largo)} m)`).join(', ')) : null,
+      puedeRes && l.stock.length ? cajaReservar(l, recargar) : null,
+      l.retales.some((r) => r.origen !== 'division') ? el('p', { class: 'ayuda' }, 'Retales: ', l.retales.filter((r) => r.origen !== 'division').map((r) => `${r.codigo} (${num(r.largo)} m)`).join(', ')) : null,
+      l.retales.some((r) => r.origen === 'division') ? el('p', { class: 'ayuda' }, 'Partes separadas: ', l.retales.filter((r) => r.origen === 'division').map((r) => r.codigo).join(', ')) : null,
       el('h3', {}, 'Historial'),
       el('table', { class: 'inv-tabla' }, l.movimientos.map((m) => el('tr', {},
         el('td', {}, fechaHora(m.creado)), el('td', {}, TIPO_MOV[m.tipo] || m.tipo), el('td', {}, `${num(m.cantidad)} ${m.unidad || ''}`),
@@ -189,7 +214,7 @@
         ` · ${num(f.cantidad)} ${f.unidad || ''} en `, el('b', {}, f.ubicacion_padre ? `${f.ubicacion_padre} · ${f.ubicacion}` : f.ubicacion),
         f.recepcion ? el('span', { class: 'inv-pend' }, ' (sin ubicar)') : null,
         f.cerrada ? el('span', { class: 'inv-pend' }, ' (obra terminada: recógelo)') : null,
-        f.reservado_proyecto ? el('span', { class: 'inv-res' }, ` · para ${f.reservado_proyecto}`) : null,
+        f.reservado_proyecto ? el('span', { class: 'inv-res' }, ` · para ${f.reservado_ot ? `OT ${f.reservado_ot} · ` : ''}${f.reservado_proyecto}`) : null,
         puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Contar: poner lo que hay de verdad', onclick: () => contar(f) }, '✎ contar') : null));
       filas.push(el('tr', {},
         el('td', {}, el('b', {}, a.articulo || a.descripcion)),
@@ -454,6 +479,7 @@
     let yo; try { yo = await api('GET', '/api/me'); } catch { return; }
     window.s360.iniciar(yo);
     puede = ['logistica', 'compras'].some((k) => window.s360.tiene(k));
+    puedeRes = ['logistica', 'compras', 'planificar'].some((k) => window.s360.tiene(k));
     formatos = await api('GET', '/api/inventario/formatos').catch(() => ({}));
     await pintar();
     // desde una etiqueta escaneada en el ordenador

@@ -510,7 +510,12 @@ async function procesar(id, { provPrevio = null } = {}) {
   // centro de coste de lo que no es de un proyecto: vehículo por la matrícula, máquina del repuesto, el de la categoría del artículo
   for (const l of lineas) {
     if (l.es_portes || l.pedido || l.envio || l.albDoc || l.albaran_linea) continue;
-    const cc = await CTB.centroPara({ matricula, concepto: l.concepto, catalogoId: l.catalogo_id, categoriaArt: l.cat }).catch(() => null);
+    let cc = await CTB.centroPara({ matricula, concepto: l.concepto, catalogoId: l.catalogo_id, categoriaArt: l.cat }).catch(() => null);
+    // materia prima y ferretería sin proyecto: compra para el almacén (entra al inventario y pasa a la OT al usarla)
+    if (!cc && !doc.compra_local_id && l.catalogo_id && ['materia_prima', 'ferreteria'].includes(l.cat?.clave)) {
+      const { rows: [a] } = await query(`SELECT id FROM centros_coste WHERE codigo = 'EST-ALMACEN'`);
+      if (a) cc = { id: a.id, por: 'almacen' };
+    }
     if (cc) l.centro = cc;
   }
   if (matricula && !lineas.some((l) => l.centro?.por === 'matricula')) avisos.push(`Matrícula ${matricula}: no es de ningún vehículo de Recursos (ponla en su ficha o elige el centro de coste).`);
@@ -550,7 +555,7 @@ async function procesar(id, { provPrevio = null } = {}) {
       if (dest) { imputadas.push({ l, dest }); continue; }
       // sin pedido ni proyecto en el documento: al centro de coste (vehículo por matrícula, máquina del repuesto, el de la categoría del artículo)
       if (!porRef && l.centro) {
-        const tcc = l.centro.por === 'matricula' || l.centro.por === 'maquina' || l.cat?.imputar === 'maquinaria' ? 'maquinaria' : 'otros';
+        const tcc = l.centro.por === 'almacen' ? 'material' : l.centro.por === 'matricula' || l.centro.por === 'maquina' || l.cat?.imputar === 'maquinaria' ? 'maquinaria' : 'otros';
         await insertarImput(c, id, l.id, { centro_id: l.centro.id, tipo_coste: tcc, propuesta: true, por: l.centro.por }, l.importe); continue;
       }
       if (!porRef && !l.es_portes && l.cat && l.cat.imputar !== 'proyecto') { await c.query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]); continue; }
@@ -761,6 +766,8 @@ async function aprobar(id, usuario, b = {}) {
         [a.catalogo_id, a.concepto, require('./precios').norm(a.concepto), doc.proveedor_id, a.precio, a.unidad || 'ud', a.cantidad, doc.fecha, doc.tipo === 'albaran' ? 'albaran' : 'factura', usuario.id, `${doc.codigo}${doc.numero ? ` · ${doc.numero}` : ''}`]).catch((e) => console.warn('precio del documento', e.message));
       }
     }
+    // material al inventario: cada línea con su lote (del pedido, compra para el almacén o materia prima de una compra local)
+    await require('./inventario').entradasDeDocumento(c, id, usuario.id);
   });
   if (doc.tipo === 'factura' && doc.proveedor_id) await aprenderDto(id, doc).catch((e) => console.warn('descuento de albarán', e.message));
   require('./eventos').emitir?.({ ruta: 'costes-docs' });
@@ -1155,7 +1162,10 @@ function montar(app, asyncH) {
     const { rows: [d] } = await query('SELECT estado FROM documentos_coste WHERE id = $1', [id]);
     if (!d) throw fallo(404, 'Documento no encontrado');
     if (d.estado === 'exportado') throw fallo(409, 'Ya se pasó a Contasol: deshaz antes el lote');
-    await query(`UPDATE documentos_coste SET estado = 'por_revisar', aprobado_por = NULL, aprobado_en = NULL, decision = NULL WHERE id = $1`, [id]);
+    await tx(async (c) => {
+      await c.query(`UPDATE documentos_coste SET estado = 'por_revisar', aprobado_por = NULL, aprobado_en = NULL, decision = NULL WHERE id = $1`, [id]);
+      await require('./inventario').deshacerDocumento(c, id);      // los lotes que creó, si nadie los ha tocado
+    });
     await recalcular(id);
     res.json(await detalle(id));
   }));

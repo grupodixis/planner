@@ -113,6 +113,7 @@ async function calcular(proyectoIds) {
   const subPedidos = await require('./subcontratacion').costePorTarea(tareas.map((t) => t.id));
   const transp = await require('./transportes').costePorTarea(tareas.map((t) => t.id));
   const locales = await require('./compras-locales').costePorTarea(tareas.map((t) => t.id));
+  const almacen = await require('./inventario').costeConsumos(tareas.map((t) => t.id));
   // carga de costes: documentos aprobados (por tarea o, si no, por partida / proyecto) y material pedido sin factura
   const docs = require('./costes-docs');
   const [docRows, matPend] = await Promise.all([docs.costesDe(proyectoIds), docs.materialPendiente(proyectoIds)]);
@@ -172,6 +173,8 @@ async function calcular(proyectoIds) {
     anadir(x, { tipo_coste: 'subcontratas', clase: 'recibido', importe: transp.get(t.id) || 0 });
     // compras locales (ferretería…) con su ticket: material de la tarea
     anadir(x, { tipo_coste: 'material', clase: 'facturado', importe: locales.get(t.id) || 0 });
+    // material sacado del almacén (stock comprado sin OT, entradas a mano): al precio de su lote
+    anadir(x, { tipo_coste: 'material', clase: 'recibido', importe: almacen.get(t.id) || 0 });
     // facturas, abonos, tickets y albaranes imputados a la tarea
     for (const r of docTarea.get(t.id) || []) anadir(x, r);
     // valor de lo hecho: hecha = todo lo presupuestado; en curso = proporción de horas (hasta el 90 %)
