@@ -3888,7 +3888,7 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .pz-pasos .y { background: var(--azul-bg); color: var(--texto); outline: 1px solid var(--azul); }
 
 /* ⚙ Ajustes › Unidades de medida */
-.ud-pant .aj-cab h2 a.ud-volver { color: inherit; text-decoration: none; opacity: .7; }
+.ud-pant .aj-cab h2 a.ud-volver, .os-pant .aj-cab h2 a.ud-volver { color: inherit; text-decoration: none; opacity: .7; }
 .ud-alta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--linea, #ddd); border-radius: 10px; }
 .ud-alta input { flex: 1 1 140px; min-width: 0; }
 .ud-filtro { display: inline-flex; gap: 6px; align-items: center; margin: 4px 0 8px; font-size: .9em; }
@@ -3904,3 +3904,12 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .inv-consumos h3 { margin: 0 0 4px; font-size: 1rem; }
 .inv-consumos .inv-acc { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .inv-consumos select { max-width: 30em; }
+
+/* ⚙ Ajustes › Planos y Onshape */
+.os-form { max-width: 720px; display: grid; gap: 14px; }
+.os-form fieldset { border: 1px solid var(--linea, #333); border-radius: 10px; padding: 10px 14px 14px; display: grid; gap: 8px; }
+.os-form legend { font-weight: 600; padding: 0 4px; }
+.os-form label { display: grid; gap: 4px; font-size: .9em; }
+.os-form input { width: 100%; box-sizing: border-box; }
+.os-ok { color: #3fb27f; }
+.os-mal { color: #f59e0b; }

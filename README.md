@@ -552,6 +552,7 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
 - API: `GET /api/planos?orden_id|proyecto_id`, `POST /api/planos?orden_id|proyecto_id&tipo` (cuerpo = archivo, `X-Nombre`, `X-Nota`),
   `POST /api/planos/:id/revision`, `PUT·DELETE /api/planos/:id {titulo, codigo, tipo, tareas, nota_vigente}`,
   `GET /api/planos/rev/:rid/archivo|pag/:n` (y lo mismo en `/api/mi-dia/planos/…` para el operario, solo de sus trabajos).
+- **Conexión con Onshape** (`src/onshape.js`, ⚙ Ajustes › Planos y Onshape, `onshape.html`; permiso `usuarios`): clave de acceso y clave secreta de la API (la secreta cifrada como las de correo e IA, nunca vuelve a la pantalla), documento modelo y carpeta de los clientes (por su dirección de Onshape). Al guardar se prueba sola (`GET /users/sessioninfo` con Basic auth y el nombre del modelo). API: `GET·PUT /api/onshape {access, secret, modelo_url, carpeta_url}`, `POST /api/onshape/probar`.
 - **Siguiente fase**: Onshape (crear el documento del proyecto desde un modelo en cliente / obra / proyecto y traer los planos
   creando una versión), hoja de la OT con QR.
 

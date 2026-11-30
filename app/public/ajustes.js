@@ -20,6 +20,8 @@
     ['👥', 'Usuarios y accesos', 'Quién entra y qué puede hacer', [
       ['Usuarios, roles y permisos', '/usuarios.html', 'usuarios', 'Altas, roles con sus permisos, enlaces de activación'],
       ['Entrada con PIN y dispositivos autorizados', '/usuarios.html', 'usuarios', 'Operarios con PIN, tablets comunes y móviles']]],
+    ['📐', 'Planos y Onshape', 'La conexión con Onshape para crear los documentos de los proyectos y traer sus planos', [
+      ['Conexión con Onshape', '/onshape.html', 'usuarios', 'Claves de la API, documento modelo y carpeta de los clientes']]],
     ['✉', 'Correo', 'Las cuentas de las que sale y a las que llega el correo', [
       ['Cuentas de correo', '/correo.html?cuentas=1', 'usuarios', 'Entrada y salida; para qué es cada una (compras, presupuestos, facturas y gastos); la principal']]],
     ['✨', 'Inteligencia artificial', 'El asistente, la lectura de documentos y lo que aprende', [
