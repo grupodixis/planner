@@ -1929,6 +1929,16 @@ La unidad no se escribe: se elige de una lista fija y editable.
 - **Quitar**: si nadie la usa (escandallos, pedidos, catálogo, lotes, movimientos, presupuestos, tarifa) se borra; si está en uso se desactiva (deja de ofrecerse y lo guardado se queda). Se puede reactivar.
 - API: `GET /api/unidades`, `GET /api/unidades/usos`, `POST /api/unidades`, `PUT /api/unidades/:codigo`, `DELETE /api/unidades/:codigo`. Pueden editar compras, logística, escandallo y usuarios.
 
+## Reiniciar datos (⚙ Ajustes › 🧹 Reiniciar datos)
+
+`src/reinicio.js`, `public/reinicio.html/js`. Permiso `usuarios`. Para vaciar lo de las pruebas y conservar los maestros.
+
+- **Bloques** (`BLOQUES`): proyectos y planificación, compras, facturas y gastos, presupuestos y leads, inventario (existencias), capturas/avisos/historial/IA (marcados de serie); correo entrante y ausencias (sin marcar). Se conservan siempre: empresa y ajustes, usuarios y roles, recursos, áreas, catálogo, lista de precios, proveedores, clientes, obras, tarifa, cuentas, centros, plantillas y ubicaciones.
+- **Cómo**: dentro de una transacción con `session_replication_role = replica` (hace falta superusuario; el de Docker lo es) se vacían las tablas de los bloques; los centros de coste de proyectos y los archivos (fotos/PDF) que no son de maestros se quitan; y con las claves ajenas de la base de datos se arregla lo que apunta a lo borrado (columna que admite vacío → vacío; si no, se quita la fila; se repite hasta que no queda nada).
+- **Vista previa** (`POST /api/reinicio/simular {bloques}`): lo mismo y `ROLLBACK`, con lo que se borraría tabla a tabla y lo que se arregla en lo que se conserva.
+- **Hacerlo** (`POST /api/reinicio {bloques, confirmar: 'REINICIAR', releer}`): antes, copia de las tablas que cambian en el esquema `respaldo_AAAAMMDD_HHMMSS` (con los bloques en su comentario); registro en `ajustes.reinicios`. Con `releer` (presupuestos vaciados y correo conservado) las peticiones de presupuesto del correo vuelven a la IA; a los correos de hace más de 2 días no se les manda acuse ni confirmación otra vez.
+- **Copias**: `POST /api/reinicio/copias/:nombre/restaurar {confirmar: 'RESTAURAR'}` (solo la última; sustituye lo que haya en esas tablas) y `DELETE /api/reinicio/copias/:nombre` (borra el esquema y del disco los archivos de lo vaciado: planos, adjuntos, correos, firmas).
+
 ## API
 
 | Método | Ruta | Uso |

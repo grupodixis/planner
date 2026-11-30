@@ -251,7 +251,10 @@ async function analizar(c, cfg) {
   await evento(pid, 'peticion', `📧 Petición de ${c.de_nombre || c.de_email} recibida en presupuestos@${nuevo ? ` · cliente nuevo: ${cl.nombre}` : ` · cliente: ${cl.nombre}`}.`, c.id);
   const falta = faltan(cl); const obraFalta = !d.obra?.direccion;
   let ac = null; const alertas = [];
+  // un correo de hace días (p. ej. vuelto a leer tras reiniciar los datos) no se contesta otra vez
+  const antiguo = c.fecha && Date.now() - new Date(c.fecha).getTime() > 2 * 86400000;
   if (dudosa) alertas.push('La IA no está segura de que sea una petición de presupuesto: no se ha contestado al remitente. Revísalo y, si no lo es, bórralo.');
+  else if (antiguo) alertas.push('Correo de hace días (vuelto a leer): no se ha enviado acuse de recibo.');
   else try { ac = await acuse(c, p, cl, falta, obraFalta); } catch (e) { alertas.push(`No se pudo enviar el acuse de recibo: ${e.message}`); }
   if (ac) await evento(pid, 'acuse', `✉ Acuse de recibo enviado a ${c.de_email}${ac.pidos.length ? `, pidiendo: ${ac.pidos.join(', ')}` : ''}.`, c.id);
   else if (!dudosa && !alertas.length) alertas.push('No se envió acuse de recibo (remitente automático o propio).');
@@ -291,7 +294,8 @@ async function reenviado(c, d, rv, cerrar, t0) {
   // confirmación a quien lo reenvió
   try {
     const b = await cuentaDe(c);
-    if (c.de_email && !NO_RESPONDER.test(c.de_email) && String(c.de_email).toLowerCase() !== String(b?.direccion || '').toLowerCase()) {
+    const viejo = c.fecha && Date.now() - new Date(c.fecha).getTime() > 2 * 86400000;      // vuelto a leer: no se confirma otra vez
+    if (!viejo && c.de_email && !NO_RESPONDER.test(c.de_email) && String(c.de_email).toLowerCase() !== String(b?.direccion || '').toLowerCase()) {
       const url = `${String(process.env.APP_URL || '').replace(/\/$/, '')}/presupuestos.html?id=${pid}`;
       await require('./correo').enviarDesde({ buzon: b, para: c.de_email, asunto: `Re: ${String(c.asunto || 'Presupuestar').replace(/^((re|rv|fw|fwd)\s*:\s*)+/i, '')} [${p.codigo}]`,
         texto: `Recibido: se está preparando el presupuesto ${p.codigo} para ${cl.nombre}${nuevo ? ' (cliente nuevo)' : ''}.\n${process.env.APP_URL ? `\n${url}\n` : ''}\nNo se ha escrito al cliente: el presupuesto (o lo que haya que preguntarle) se le envía desde la ficha del presupuesto.`,
