@@ -25,7 +25,7 @@
   const fecha = (f) => new Date(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
   const fechaHora = (f) => new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const q0 = new URLSearchParams(location.search);
-  const E = { vista: q0.get('vista') || 'stock', q: '', ub: '', vistaLotes: 'por_completar', sel: new Set(), selUb: new Set(), soloMin: false };
+  const E = { vista: q0.get('vista') || 'stock', q: '', ub: '', vistaLotes: 'por_completar', sel: new Set(), selUb: new Set(), selPz: new Set(), soloMin: false, proy: q0.get('proyecto') || '' };
   const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción' };
   const TIPO_MOV = { entrada: '⬇ Entrada', traspaso: '↔ Traspaso', consumo: '✂ Consumo', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devolución' };
   let puede = false;
@@ -35,7 +35,7 @@
 
   /* ---------- etiquetas ---------- */
   function barraEtiquetas(tipo) {
-    const sel = tipo === 'lotes' ? E.sel : E.selUb;
+    const sel = tipo === 'lotes' ? E.sel : tipo === 'piezas' ? E.selPz : E.selUb;
     const fmt = el('select', { 'aria-label': 'Formato de la etiqueta' }, Object.entries(formatos).map(([k, t]) => {
       let guardado = '62x40'; try { guardado = localStorage.getItem('inv-formato') || guardado; } catch { /* */ }
       return el('option', { value: k, selected: k === guardado }, t);
@@ -235,6 +235,143 @@
         : el('p', { class: 'vacio-grande' }, E.vistaLotes === 'por_completar' ? '✔ Nada por completar.' : 'No hay lotes.'));
   }
 
+
+  /* ---------- 🔩 Piezas fabricadas y entregas a obra (EN 1090) ---------- */
+  const EST_PZ = { pendiente: 'Por empezar', cortada: 'Cortada', soldada: 'Soldada', tratada: 'Tratada', en_obra: 'En obra', montada: 'Montada' };
+  const puedePz = () => ['proyectos', 'escandallo', 'planificar'].some((k) => window.s360.tiene(k));
+  const puedeEnt = () => ['logistica', 'planificar', 'proyectos'].some((k) => window.s360.tiene(k));
+  let proyectosActivos = null;
+
+  async function dlgPiezas(proyecto) {
+    const ots = (await hacer(() => api('GET', `/api/ordenes?proyecto_id=${proyecto.id}`)) || []).filter((o) => o.estado !== 'cerrada');
+    const d = el('dialog', { class: 'dlg-pregunta inv-entrada' });
+    const cerrar = () => { d.close(); d.remove(); };
+    const ot = el('select', {}, ots.map((o) => el('option', { value: o.id }, `${o.codigo} · ${o.titulo}`)));
+    const plano = el('select', {}, el('option', { value: '' }, '(sin plano)'));
+    const marca = el('input', { placeholder: 'Marca del plano (ESC-02)' });
+    const nombre = el('input', { placeholder: 'Qué es (Zanca izquierda)' });
+    const cant = el('input', { type: 'number', min: 1, max: 200, value: 1 });
+    const peso = el('input', { placeholder: 'kg (opcional)' });
+    const trat = el('select', {}, [['ninguno', 'Sin tratamiento'], ['galvanizado', 'Galvanizado'], ['pintura', 'Pintura'], ['galv_pintura', 'Galvanizado + pintura']].map(([k, t]) => el('option', { value: k }, t)));
+    let planos = [];
+    const cargarPlanos = async () => {
+      planos = ot.value ? ((await hacer(() => api('GET', `/api/planos?orden_id=${ot.value}`)))?.planos || []).filter((x) => !x.de_proyecto) : [];
+      plano.replaceChildren(el('option', { value: '' }, '(sin plano)'), ...planos.map((x) => el('option', { value: x.id }, [x.codigo, x.titulo].filter(Boolean).join(' · '))));
+    };
+    ot.onchange = cargarPlanos;
+    plano.onchange = () => { const x = planos.find((y) => String(y.id) === plano.value); if (x) { marca.value ||= x.codigo || ''; nombre.value ||= x.titulo || ''; } };
+    await cargarPlanos();
+    d.append(el('h2', {}, `＋ Piezas de ${proyecto.codigo}`),
+      el('p', { class: 'ayuda' }, 'Una etiqueta por unidad: «ESC-02 × 2» crea PZ-…-ESC02-1 y -2.'),
+      el('div', { class: 'inv-campos' }, el('label', {}, 'OT', ot), el('label', {}, 'Plano', plano)),
+      el('div', { class: 'inv-campos' }, el('label', {}, 'Marca', marca), el('label', {}, 'Nombre', nombre)),
+      el('div', { class: 'inv-campos' }, el('label', {}, 'Unidades', cant), el('label', {}, 'Tratamiento', trat), el('label', {}, 'Peso por unidad', peso)),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: cerrar }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const r = await hacer(() => api('POST', '/api/piezas', { orden_id: Number(ot.value), plano_id: plano.value || null, marca: marca.value, nombre: nombre.value,
+            cantidad: cant.value, tratamiento: trat.value, peso_kg: peso.value }), 'Piezas creadas');
+          if (r) { cerrar(); r.ids.forEach((id) => E.selPz.add(id)); pintar(); }
+        } }, 'Crear')));
+    document.body.append(d); d.showModal(); marca.focus();
+  }
+
+  async function fichaPieza(id) {
+    const p = await hacer(() => api('GET', `/api/piezas/${id}`));
+    if (!p) return;
+    const d = el('dialog', { class: 'dlg-pregunta inv-ficha' });
+    const cerrar = () => { d.close(); d.remove(); pintar(); };
+    d.append(
+      el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${p.codigo} · ${p.marca} ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
+      el('p', { class: 'ayuda' }, `${p.proyecto} · OT ${p.ot || '—'}${p.plano_codigo ? ` · plano ${p.plano_codigo} Rev. ${p.plano_rev || ''}` : ''} · ${EST_PZ[p.estado]}${p.entrega ? ` · ${p.entrega}` : ''}`),
+      el('h3', {}, 'Material'),
+      p.lotes.length ? el('ul', { class: 'inv-donde' }, p.lotes.map((l) => el('li', {}, `${l.codigo} · ${l.articulo}${l.colada ? ` · colada ${l.colada}` : ' · sin colada'}${l.n_cert ? ' · cert. 3.1 ✔' : ''}`)))
+        : el('p', { class: 'inv-pend' }, 'Sin material: se pone al marcarla «Cortada».'),
+      p.soldador ? el('p', {}, `Soldó: ${p.soldador}${p.wps ? ` · ${p.wps}` : ''}`) : null,
+      p.fotos.length ? window.s360.adjuntos(p.fotos) : null,
+      el('h3', {}, 'Historial'),
+      el('table', { class: 'inv-tabla' }, p.eventos.map((e) => el('tr', {}, el('td', {}, fechaHora(e.creado)), el('td', {}, e.que), el('td', { class: 'ayuda' }, [e.usuario, e.soldador, e.wps, e.nota].filter(Boolean).join(' · '))))));
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(); });
+    document.body.append(d); d.showModal();
+  }
+
+  async function fichaEntrega(id, proyecto) {
+    const e = await hacer(() => api('GET', `/api/entregas-obra/${id}`));
+    if (!e) return;
+    const d = el('dialog', { class: 'dlg-pregunta inv-ficha' });
+    const cerrar = () => { d.close(); d.remove(); pintar(); };
+    const recargar = () => { d.close(); d.remove(); fichaEntrega(id, proyecto); };
+    const abierto = e.estado === 'preparando' && puedeEnt();
+    const todas = abierto ? ((await hacer(() => api('GET', `/api/piezas?proyecto_id=${e.proyecto_id}`)))?.piezas || []).filter((p) => !p.entrega_id && !['en_obra', 'montada'].includes(p.estado)) : [];
+    const marcadas = new Set();
+    const receptor = el('input', { placeholder: 'Quién lo recibe en obra' });
+    const dni = el('input', { placeholder: 'DNI (opcional)' });
+    const transporte = el('input', { value: e.transporte || '', placeholder: 'Transporte (furgoneta, camión…)', disabled: !abierto, onchange: (ev) => hacer(() => api('PUT', `/api/entregas-obra/${id}`, { transporte: ev.target.value })) });
+    d.append(
+      el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `🚚 ${e.codigo} · ${e.proyecto}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
+      el('p', { class: 'ayuda' }, `${[e.obra, e.obra_dir].filter(Boolean).join(' · ')} · ${e.estado === 'entregado' ? `entregado el ${fechaHora(e.entregado_en)} a ${e.receptor}${e.receptor_dni ? ` (${e.receptor_dni})` : ''}` : 'preparando'}`),
+      el('div', { class: 'inv-campos' }, el('label', {}, 'Transporte', transporte)),
+      el('h3', {}, `Lleva ${e.piezas.length} pieza(s)${e.peso ? ` · ${num(e.peso)} kg` : ''}`),
+      e.piezas.length ? el('table', { class: 'inv-tabla' }, e.piezas.map((p) => el('tr', {}, el('td', {}, p.codigo), el('td', {}, `${p.marca} ${p.nombre}`), el('td', {}, EST_PZ[p.estado]),
+        el('td', {}, abierto ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { if (await hacer(() => api('POST', `/api/entregas-obra/${id}/piezas`, { ids: [p.id], quitar: true }))) recargar(); } }, 'Quitar') : null))))
+        : el('p', { class: 'ayuda' }, 'Aún no lleva piezas. Añádelas aquí o escaneando sus etiquetas con el móvil.'),
+      abierto && todas.length ? [el('h3', {}, 'Añadir piezas'), el('div', { class: 'inv-pz-add' }, todas.map((p) => el('label', {}, el('input', { type: 'checkbox', onchange: (ev) => (ev.target.checked ? marcadas.add(p.id) : marcadas.delete(p.id)) }),
+        ` ${p.codigo} · ${p.marca} ${p.nombre} `, el('small', { class: 'ayuda' }, EST_PZ[p.estado])))),
+      el('button', { type: 'button', onclick: async () => { if (marcadas.size && await hacer(() => api('POST', `/api/entregas-obra/${id}/piezas`, { ids: [...marcadas] }))) recargar(); } }, '＋ Añadir las marcadas')] : null,
+      abierto && e.piezas.length ? [el('h3', {}, 'Entregar'), el('div', { class: 'inv-campos' }, el('label', {}, 'Recibe', receptor), el('label', {}, 'DNI', dni)),
+        el('button', { type: 'button', class: 'primario', onclick: async () => { if (await hacer(() => api('POST', `/api/entregas-obra/${id}/entregar`, { receptor: receptor.value, receptor_dni: dni.value }), 'Entregado: las piezas están en obra')) recargar(); } }, '✔ Entregado en obra')] : null,
+      el('div', { class: 'acciones' }, el('a', { class: 'boton ghost', href: `/api/entregas-obra/${id}/pdf`, target: '_blank', rel: 'noopener' }, '📄 Albarán en PDF')));
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(); });
+    document.body.append(d); d.showModal();
+  }
+
+  async function vistaPiezas(cuerpo) {
+    if (!proyectosActivos) proyectosActivos = ((await api('GET', '/api/proyectos')) || []).filter((p) => p.estado === 'activo' || p.id === Number(E.proy));
+    const conPiezas = (await api('GET', '/api/piezas')).proyectos;
+    const n = new Map(conPiezas.map((p) => [p.id, p]));
+    const sel = el('select', { 'aria-label': 'Proyecto', onchange: (ev) => { E.proy = ev.target.value; E.selPz.clear(); pintar(); } },
+      el('option', { value: '' }, 'Elige el proyecto…'),
+      proyectosActivos.sort((a, b) => (n.has(b.id) - n.has(a.id)) || String(b.codigo).localeCompare(a.codigo))
+        .map((p) => el('option', { value: p.id, selected: String(p.id) === String(E.proy) }, `${p.codigo} · ${p.nombre}${n.has(p.id) ? ` (${n.get(p.id).n} piezas)` : ''}`)));
+    if (!E.proy) { cuerpo.replaceChildren(el('div', { class: 'ctb-barra' }, sel), el('p', { class: 'vacio-grande' }, 'Elige un proyecto para ver sus piezas, crearlas, imprimir sus etiquetas, preparar los albaranes de entrega y sacar el dossier EN 1090.')); return; }
+    const d = await api('GET', `/api/piezas?proyecto_id=${E.proy}`);
+    const pr = d.proyecto || proyectosActivos.find((p) => String(p.id) === String(E.proy));
+    const excSel = el('select', { 'aria-label': 'Clase de ejecución', disabled: !puedePz(), onchange: (ev) => hacer(() => api('PUT', `/api/piezas/proyecto/${E.proy}/exc`, { exc: ev.target.value }), 'Clase de ejecución guardada') },
+      el('option', { value: '' }, 'Clase de ejecución…'), d.exc.map((x) => el('option', { value: x, selected: pr?.exc === x }, x)));
+    const chk = (p) => el('input', { type: 'checkbox', checked: E.selPz.has(p.id), onchange: (ev) => { if (ev.target.checked) E.selPz.add(p.id); else E.selPz.delete(p.id); pintar(); } });
+    let ot = null;
+    const filas = [];
+    for (const p of d.piezas) {
+      if (p.ot !== ot) { ot = p.ot; filas.push(el('tr', { class: 'inv-grupo' }, el('td', { colspan: 8 }, `OT ${p.ot || '—'} ${p.ot_titulo || ''}`))); }
+      filas.push(el('tr', {},
+        el('td', {}, chk(p)),
+        el('td', {}, el('button', { type: 'button', class: 'inv-lote', onclick: () => fichaPieza(p.id) }, p.codigo)),
+        el('td', {}, `${p.marca} · ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`, p.plano_codigo ? el('small', { class: 'ayuda' }, ` · plano ${p.plano_codigo} Rev. ${p.plano_rev || ''}`) : null),
+        el('td', {}, p.lotes.length ? p.lotes.map((l) => el('div', {}, `${l.codigo}${l.colada ? ` · col. ${l.colada}` : ''}`)) : el('span', { class: 'ayuda' }, '—')),
+        el('td', {}, el('span', { class: `chip pz-${p.estado}` }, EST_PZ[p.estado])),
+        el('td', {}, p.soldador ? `${p.soldador}${p.wps ? ` · ${p.wps}` : ''}` : ''),
+        el('td', {}, d.tratamientos[p.tratamiento] || ''),
+        el('td', {}, p.entrega || '')));
+    }
+    cuerpo.replaceChildren(
+      el('div', { class: 'ctb-barra' }, sel, excSel, el('span', { class: 'esp' }),
+        puedePz() ? el('button', { type: 'button', class: 'primario', onclick: () => dlgPiezas(pr) }, '＋ Piezas') : null,
+        d.piezas.length ? el('a', { class: 'boton', href: `/api/piezas/dossier/${E.proy}`, target: '_blank', rel: 'noopener' }, '📄 Dossier EN 1090') : null),
+      d.piezas.length ? barraEtiquetas('piezas') : null,
+      d.piezas.length ? el('div', { class: 'ctb-tabla-caja' }, el('table', { class: 'inv-tabla' },
+        el('thead', {}, el('tr', {}, [el('input', { type: 'checkbox', 'aria-label': 'Marcar todas', onchange: (ev) => { d.piezas.forEach((p) => (ev.target.checked ? E.selPz.add(p.id) : E.selPz.delete(p.id))); pintar(); } }),
+          'Pieza', 'Marca · nombre', 'Material (lote · colada)', 'Estado', 'Soldó · WPS', 'Tratamiento', 'Albarán'].map((t) => el('th', {}, t)))), el('tbody', {}, filas)))
+        : el('p', { class: 'vacio-grande' }, 'Este proyecto aún no tiene piezas. Crea una por cada marca de los planos con «＋ Piezas».'),
+      el('h3', { class: 'inv-h3' }, '🚚 Albaranes de entrega a obra'),
+      el('div', { class: 'ctb-barra' }, puedeEnt() && d.piezas.length ? el('button', { type: 'button', onclick: async () => {
+        const e = await hacer(() => api('POST', '/api/entregas-obra', { proyecto_id: Number(E.proy) }));
+        if (e) fichaEntrega(e.id, pr);
+      } }, '＋ Nuevo albarán de entrega') : null),
+      d.entregas.length ? el('table', { class: 'inv-tabla' }, d.entregas.map((e) => el('tr', {},
+        el('td', {}, el('button', { type: 'button', class: 'inv-lote', onclick: () => fichaEntrega(e.id, pr) }, e.codigo)),
+        el('td', {}, `${e.n} pieza(s)`), el('td', {}, e.estado === 'entregado' ? `✔ entregado ${fechaHora(e.entregado_en)} · ${e.receptor}` : 'preparando'))))
+        : el('p', { class: 'ayuda' }, 'Sin albaranes todavía.'));
+  }
+
   async function vistaMovimientos(cuerpo) {
     const d = await api('GET', '/api/inventario/movimientos');
     cuerpo.replaceChildren(d.movimientos.length ? el('div', { class: 'ctb-tabla-caja' }, el('table', { class: 'inv-tabla' },
@@ -274,17 +411,17 @@
   }
 
   async function pintar() {
-    const p = new URLSearchParams({ vista: E.vista }); history.replaceState(null, '', `?${p}`);
+    const p = new URLSearchParams({ vista: E.vista }); if (E.vista === 'piezas' && E.proy) p.set('proyecto', E.proy); history.replaceState(null, '', `?${p}`);
     let r = {};
     try { r = await api('GET', '/api/inventario/resumen'); } catch { /* */ }
     const pest = (k, t, n) => el('button', { type: 'button', class: `ctb-pest${E.vista === k ? ' activa' : ''}`, onclick: () => { E.vista = k; pintar(); } }, t, n ? el('span', { class: 'chip inv-chip' }, String(n)) : null);
     const cuerpo = el('div', { class: 'ctb-cuerpo' }, el('p', { class: 'ayuda' }, 'Cargando…'));
     panel().replaceChildren(
-      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0)), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
+      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
       cuerpo);
     try {
       if (!ubicaciones.length) ubicaciones = (await api('GET', '/api/inventario/stock?q=__nada__')).ubicaciones;
-      await ({ stock: vistaStock, lotes: vistaLotes, movimientos: vistaMovimientos, ubicaciones: vistaUbicaciones }[E.vista] || vistaStock)(cuerpo);
+      await ({ stock: vistaStock, lotes: vistaLotes, piezas: vistaPiezas, movimientos: vistaMovimientos, ubicaciones: vistaUbicaciones }[E.vista] || vistaStock)(cuerpo);
     } catch (e) { cuerpo.replaceChildren(el('p', { class: 'error' }, e.message)); }
   }
 

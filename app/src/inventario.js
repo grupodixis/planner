@@ -348,6 +348,10 @@ function montar(app, asyncH) {
     if (l.length) return res.json({ tipo: 'lote', lote: await ficha(l[0].id) });
     const { rows: u } = await query('SELECT id FROM ubicaciones WHERE upper(codigo) = $1', [c]);
     if (u.length) return res.json({ tipo: 'ubicacion', ubicacion: await fichaUbicacion(u[0].id) });
+    const { rows: pz } = await query('SELECT id FROM piezas WHERE upper(codigo) = $1', [c]).catch(() => ({ rows: [] }));
+    if (pz.length) return res.json({ tipo: 'pieza', pieza: await require('./piezas').ficha(pz[0].id) });
+    const { rows: al } = await query('SELECT id FROM entregas_obra WHERE upper(codigo) = $1', [c]).catch(() => ({ rows: [] }));
+    if (al.length) return res.json({ tipo: 'entrega', entrega: await require('./piezas').fichaEntrega(al[0].id) });
     throw fallo(404, `No hay nada con el código ${c}`);
   }));
   async function fichaUbicacion(id) {
@@ -557,7 +561,7 @@ function montar(app, asyncH) {
   // etiquetas: ?lotes=1,2&ubicaciones=3&formato=62x40|100x50|a4&copias=1
   app.get('/api/inventario/etiquetas.pdf', ver, asyncH(async (req, res) => {
     const ids = (k) => String(req.query[k] || '').split(',').map(Number).filter(Boolean).slice(0, 500);
-    const items = await datosEtiquetas({ lotes: ids('lotes'), ubicaciones: ids('ubicaciones') });
+    const items = [...await require('./piezas').datosEtiquetas(ids('piezas')), ...await datosEtiquetas({ lotes: ids('lotes'), ubicaciones: ids('ubicaciones') })];
     const copias = Math.min(Math.max(Number(req.query.copias) || 1, 1), 20);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline; filename="etiquetas.pdf"');

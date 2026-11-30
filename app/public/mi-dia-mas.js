@@ -280,6 +280,7 @@
 
   // desde el ＋: capturar ya con un tipo, o escanear un documento
   function categoria(k) { est.captura?.elegirCategoria?.(k); }
+  function texto(t) { est.captura?.ponerTexto?.(t); }
   function escanear() {
     window.s360Escaner.abrir({
       alEnviar: async ({ ids, tipo, nota }) => {
@@ -289,6 +290,6 @@
     });
   }
 
-  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
+  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, texto, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
     recargar: () => (est.vista === 'mes' ? cargarMes() : ['gestionar', 'yo'].includes(est.vista) ? window.midiaNav?.refrescar() : ['dia', 'perfil', 'caps'].includes(est.vista) ? null : est.vista === 'stock' ? window.midiaStock?.cargar() : est.vista === 'compras' ? window.midiaCompras?.cargar() : ['recibir', 'parte', 'aprobar', 'donde'].includes(est.vista) ? window.midiaSuper?.cargar(est.vista) : est.vista === 'capturar' ? est.captura?.recargar() : cargarGestiones()) };
 })();

@@ -555,7 +555,7 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
 - **Siguiente fase**: Onshape (crear el documento del proyecto desde un modelo en cliente / obra / proyecto y traer los planos
   creando una versión), hoja de la OT con QR.
 
-## Inventario (Compras › 📦 Inventario · móvil 🔍)
+## Inventario y piezas (Compras › 📦 Inventario · móvil 🔍)
 
 `src/inventario.js`, `public/inventario.html/js` (oficina), `public/mi-dia-inventario.js` (móvil). Diseño: `docs/diseno-inventario.md` (fase 1 hecha).
 
@@ -587,8 +587,25 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
   `PUT /api/inventario/lotes/:id {colada, albaran, notas, certificado_no, certificado:[ids]}`, `POST …/lotes/:id/mover {hacia_id, desde_id, cantidad}`,
   `POST …/lotes/:id/usar {tarea_id, cantidad, desde_id, retal_m}`, `POST /api/inventario/entrada|ajuste`, `PUT /api/inventario/minimo`,
   `POST·PUT /api/inventario/ubicaciones[/:id]`.
-- **Siguientes fases**: piezas fabricadas con trazabilidad lote → pieza → obra y dossier EN 1090; conteos completos, valoración del
-  stock y coste del material consumido de almacén en Control de costes; propuesta de pedido para lo que está bajo mínimo.
+- **Piezas fabricadas (EN 1090)** (`src/piezas.js`; Inventario › 🔩 Piezas y entregas; móvil al escanear `PZ-…`):
+  - `proyectos.exc` (clase de ejecución EXC1–4). `piezas`: una por marca del plano y unidad (`PZ-<nº proyecto>-<marca>-<n>`), con OT,
+    plano, tratamiento (ninguno | galvanizado | pintura | galv_pintura), peso, estado, soldador y WPS, albarán. `pieza_lotes` (de qué
+    lotes sale), `pieza_eventos` (historial), fotos `ref_tipo = 'pieza'`.
+  - Estados: pendiente → **cortada** (obliga a decir el lote: los usados en la OT o escaneando) → **soldada** (quién, por defecto quien lo
+    marca, y WPS, que el móvil recuerda) → **tratada** (si lleva tratamiento) → **en obra** (al entregar su albarán) → **montada**.
+  - **Albarán de entrega a obra** (`entregas_obra`, `ALB-AAAA-NNNN`): se prepara en el ordenador o en el móvil (🧰 Gestionar › 🚚 Entregas
+    a obra, escaneando en ráfaga lo que se carga; solo piezas terminadas), se entrega con quién lo recibe (y DNI) y las piezas pasan a
+    en obra. PDF con la lista y el peso.
+  - **Dossier de trazabilidad** (`GET /api/piezas/dossier/:proyecto`): portada (proyecto, cliente, obra, EXC), piezas (material y
+    colada, fechas, soldador y WPS, tratamiento, albarán), materiales (lote, colada, proveedor, albarán, certificado), entregas y los
+    certificados 3.1 al final (las fotos como páginas; los PDF se añaden con MuPDF).
+  - Etiquetas de piezas en el mismo PDF de etiquetas (`?piezas=`), con proyecto, OT, coladas, EXC y tratamiento.
+  - API: `GET /api/piezas[?proyecto_id|orden_id]`, `GET·PUT·DELETE /api/piezas/:id`, `POST /api/piezas {orden_id, plano_id, marca, nombre,
+    cantidad, tratamiento, peso_kg}`, `POST /api/piezas/:id/estado {estado, lotes, soldador, wps, nota}`, `POST …/:id/lotes|nota`,
+    `PUT /api/piezas/proyecto/:id/exc`, `POST /api/entregas-obra`, `GET·PUT /api/entregas-obra/:id`, `POST …/:id/piezas {ids | codigo, quitar}`,
+    `POST …/:id/entregar {receptor, receptor_dni}`, `GET …/:id/pdf`.
+- **Siguientes fases**: conteos completos, valoración del stock y coste del material consumido de almacén en Control de costes;
+  propuesta de pedido para lo que está bajo mínimo; inspecciones y no conformidades por pieza (EN 1090).
 
 ## App en el móvil (PWA)
 

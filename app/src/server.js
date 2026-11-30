@@ -310,8 +310,9 @@ require('./transportes').montarGestion(app, asyncH);   // envíos península →
 require('./compras-locales').montar(app, asyncH);   // compras locales: pedir, autorizar, ticket, cuadrar
 require('./costes-docs').montar(app, asyncH);   // facturas, albaranes y gastos → coste real por proyecto
 require('./certificaciones').montar(app, asyncH);   // certificaciones de proyecto (la factura sigue en Factusol)
-require('./planos').montar(app, asyncH);
-require('./inventario').montar(app, asyncH);   // inventario: ubicaciones, lotes, movimientos, etiquetas QR   // planos y documentos de proyectos y OT (revisiones, visto, móvil)
+require('./planos').montar(app, asyncH);   // planos y documentos de proyectos y OT (revisiones, visto, móvil)
+require('./inventario').montar(app, asyncH);   // inventario: ubicaciones, lotes, movimientos, etiquetas QR
+require('./piezas').montar(app, asyncH);   // piezas fabricadas, entregas a obra y dossier EN 1090
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
@@ -380,6 +381,7 @@ const PORT = Number(process.env.PORT || 3000);
   await migrar();
   await require('./planos').migrar();
   await require('./inventario').sembrar().catch((e) => console.error('Inventario:', e.message));
+  await require('./piezas').migrar().catch((e) => console.error('Piezas:', e.message));
   await require('./obras-clientes').migrarUnaVez().catch((e) => console.error('Obras y clientes:', e.message));
   await require('./obras-clientes').importarClientes().catch((e) => console.error('Clientes de facturación:', e.message));
   await require('./buzones').migrarSalida().catch((e) => console.error('Cuentas de correo:', e.message));

@@ -3875,3 +3875,14 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .inv-dlg .md-grande { width: 100%; margin: 6px 0; } .inv-dlg a.boton.md-grande { display: block; text-align: center; }
 .inv-dlg .pl-fila.inv-fu { grid-template-columns: 1fr auto; }
 .inv-manual::placeholder { text-transform: none; }
+.inv-h3 { margin: 22px 0 6px; font-size: 15px; }
+.inv-pz-add { display: grid; gap: 3px; max-height: 240px; overflow: auto; margin: 4px 0 8px; font-size: 13px; }
+.inv-pz-add input { width: auto; min-height: 0; }
+.chip.pz-pendiente { color: var(--suave); }
+.chip.pz-cortada, .chip.pz-soldada, .chip.pz-tratada { color: var(--azul); border-color: var(--azul); }
+.chip.pz-en_obra { color: var(--naranja); border-color: var(--naranja); }
+.chip.pz-montada { color: var(--verde); border-color: var(--verde); }
+.pz-pasos { display: flex; gap: 4px; margin: 8px 0; flex-wrap: wrap; }
+.pz-pasos span { flex: 1; text-align: center; font-size: 11px; padding: 4px 2px; border-radius: 6px; background: var(--bg); color: var(--suave); min-width: 52px; }
+.pz-pasos .h { background: var(--verde-bg, #1d3325); color: var(--verde); }
+.pz-pasos .y { background: var(--azul-bg); color: var(--texto); outline: 1px solid var(--azul); }

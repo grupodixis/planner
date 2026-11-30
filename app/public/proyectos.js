@@ -450,6 +450,8 @@
     if (!pl) { pl = el('div', { id: 'ot-planos' }); caja.after(pl); }
     window.s360planos?.montar(pl, { orden_id: o.id, proyecto_id: o.proyecto_id, editar: puedePlanos(), toast,
       tareas: o.lista_tareas.map((t) => ({ id: t.id, nombre: t.nombre, numero: t.codigo })) });
+    if (!$('#ot-piezas')) pl.after(el('p', { id: 'ot-piezas', class: 'ayuda' }));
+    $('#ot-piezas').replaceChildren(el('a', { href: `/inventario.html?vista=piezas&proyecto=${o.proyecto_id}` }, '🔩 Piezas de este proyecto: etiquetas, trazabilidad, entregas a obra y dossier EN 1090 ›'));
     pintarTareas();
   }
   const puedePlanos = () => !!(window.s360.tiene?.('proyectos') || window.s360.tiene?.('escandallo'));

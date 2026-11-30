@@ -1,6 +1,6 @@
 # Inventario con lotes, etiquetas QR y trazabilidad (diseño)
 
-Estado: **fase 1 hecha** (29/11/2026). Maqueta: «propuesta-inventario.png».
+Estado: **fases 1 y 2 hechas** (30/11/2026). Maqueta: «propuesta-inventario.png».
 
 ## Decisiones
 - Se implementará **EN 1090** (marcado CE): colada y certificado 3.1 seguidos hasta cada pieza.
@@ -16,10 +16,12 @@ Estado: **fase 1 hecha** (29/11/2026). Maqueta: «propuesta-inventario.png».
 - Oficina: Stock (mínimos, contar), Lotes (por completar, imprimir etiquetas), Movimientos, Ubicaciones; entrada a mano.
 - «Revisar stock» enseña lo que ya hay en el inventario.
 
-## Fase 2 · Piezas (EN 1090)
+## Fase 2 · Piezas (EN 1090) · Hecha
 - Marcas del plano como piezas con etiqueta PZ-…: lotes y coladas consumidos, soldador (y WPS), estados cortada → soldada → tratamiento → en obra → montada escaneando.
 - Albarán de entrega a obra con la lista de piezas. Dossier de trazabilidad en PDF.
 - Galvanizado: chapa grabada con alambre; reetiquetar al volver.
+- Hecho: piezas por marca × unidad con etiqueta, estados escaneando (cortada exige lote; soldada guarda soldador y WPS), albarán de entrega a obra preparado escaneando (solo lo terminado) y firmado por quien recibe, dossier PDF con los certificados 3.1 adjuntos.
+- Pendiente: inspecciones y no conformidades por pieza, firma del receptor dibujada.
 
 ## Fase 3
 - Conteos completos por ubicación, valoración del stock (contabilidad), coste del material de almacén consumido en Control de costes, propuesta de pedido bajo mínimo.

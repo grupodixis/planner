@@ -1,0 +1,479 @@
+// Piezas fabricadas y trazabilidad (EN 1090): lote/colada → pieza → entrega a obra → montada.
+// Diseño: docs/diseno-inventario.md (fase 2).
+//  · Una pieza es una marca del plano (ESC-02) × unidades, con su etiqueta PZ-<proyecto>-<marca>-<n>.
+//  · Estados: pendiente → cortada → soldada → tratada (galvanizado / pintura) → en obra → montada (se pueden saltar).
+//  · Al cortarla se dice de qué lote(s) sale; al soldarla, quién y con qué WPS.
+//  · Albarán de entrega a obra (ALB-AAAA-NNNN) con la lista de piezas; al entregarlo, las piezas pasan a «en obra».
+//  · Dossier de trazabilidad en PDF por proyecto, con los certificados 3.1 al final.
+const PDFDocument = require('pdfkit');
+const { query, tx } = require('./db');
+const auth = require('./auth');
+const archivos = require('./archivos');
+
+const fallo = (status, msg) => Object.assign(new Error(msg), { status });
+const ESTADOS = ['pendiente', 'cortada', 'soldada', 'tratada', 'en_obra', 'montada'];
+const NOMBRE_ESTADO = { pendiente: 'Por empezar', cortada: 'Cortada', soldada: 'Soldada', tratada: 'Tratada', en_obra: 'En obra', montada: 'Montada' };
+const TRATAMIENTOS = { ninguno: 'Sin tratamiento', galvanizado: 'Galvanizado', pintura: 'Pintura', galv_pintura: 'Galvanizado + pintura' };
+const EXC = ['EXC1', 'EXC2', 'EXC3', 'EXC4'];
+
+const MIGRACIONES = [
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS exc TEXT`,
+  `CREATE TABLE IF NOT EXISTS piezas (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE,
+     proyecto_id INT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+     orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL,
+     plano_id INT REFERENCES planos(id) ON DELETE SET NULL,
+     marca TEXT NOT NULL, nombre TEXT NOT NULL, n INT NOT NULL DEFAULT 1, de INT NOT NULL DEFAULT 1,
+     tratamiento TEXT NOT NULL DEFAULT 'ninguno', peso_kg NUMERIC(10,2),
+     estado TEXT NOT NULL DEFAULT 'pendiente', soldador TEXT, wps TEXT,
+     entrega_id INT, etiqueta_en TIMESTAMPTZ, activa BOOLEAN NOT NULL DEFAULT TRUE, notas TEXT,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS piezas_proyecto ON piezas (proyecto_id) WHERE activa`,
+  `CREATE TABLE IF NOT EXISTS pieza_lotes (pieza_id INT NOT NULL REFERENCES piezas(id) ON DELETE CASCADE,
+     lote_id INT NOT NULL REFERENCES lotes(id) ON DELETE CASCADE, creado TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (pieza_id, lote_id))`,
+  `CREATE TABLE IF NOT EXISTS pieza_eventos (
+     id SERIAL PRIMARY KEY, pieza_id INT NOT NULL REFERENCES piezas(id) ON DELETE CASCADE,
+     estado TEXT, que TEXT NOT NULL, nota TEXT, soldador TEXT, wps TEXT,
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS pieza_eventos_p ON pieza_eventos (pieza_id)`,
+  `CREATE TABLE IF NOT EXISTS entregas_obra (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE,
+     proyecto_id INT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+     fecha DATE, transporte TEXT, notas TEXT, estado TEXT NOT NULL DEFAULT 'preparando',
+     receptor TEXT, receptor_dni TEXT, entregado_en TIMESTAMPTZ, entregado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+];
+async function migrar() { for (const sql of MIGRACIONES) await query(sql); }
+
+const limpiarMarca = (m) => String(m || '').toUpperCase().replace(/[^A-Z0-9.\-]+/g, '').slice(0, 20);
+const numProyecto = (codigo, id) => (String(codigo || '').match(/(\d+)\s*$/)?.[1] || String(id)).replace(/^0+/, '') || String(id);
+
+/* ---------- ficha ---------- */
+const SQL_PIEZA = `
+  SELECT pz.*, pz.peso_kg::float AS peso_kg, pr.codigo AS proyecto, pr.nombre AS proyecto_nombre, pr.exc, o.codigo AS ot, o.titulo AS ot_titulo,
+         pl.codigo AS plano_codigo, pl.titulo AS plano_titulo,
+         (SELECT v.id FROM plano_revisiones v WHERE v.plano_id = pz.plano_id ORDER BY v.rev DESC LIMIT 1) AS plano_rev_id,
+         (SELECT v.rev_txt FROM plano_revisiones v WHERE v.plano_id = pz.plano_id ORDER BY v.rev DESC LIMIT 1) AS plano_rev,
+         e.codigo AS entrega, e.estado AS entrega_estado
+    FROM piezas pz JOIN proyectos pr ON pr.id = pz.proyecto_id LEFT JOIN ordenes o ON o.id = pz.orden_id
+    LEFT JOIN planos pl ON pl.id = pz.plano_id LEFT JOIN entregas_obra e ON e.id = pz.entrega_id`;
+async function ficha(id) {
+  const { rows } = await query(`${SQL_PIEZA} WHERE pz.id = $1`, [id]);
+  if (!rows.length) throw fallo(404, 'Esa pieza no existe');
+  const p = rows[0];
+  const [{ rows: lotes }, { rows: ev }, { rows: cand }] = await Promise.all([
+    query(`SELECT l.id, l.codigo, COALESCE(l.colada, pl.colada) AS colada, COALESCE(c.nombre, l.descripcion) AS articulo,
+                  (SELECT count(*)::int FROM archivos a WHERE a.ref_tipo = 'lote_cert' AND (a.ref_id = l.id OR a.ref_id = l.padre_id)) AS n_cert
+             FROM pieza_lotes x JOIN lotes l ON l.id = x.lote_id LEFT JOIN lotes pl ON pl.id = l.padre_id LEFT JOIN catalogo c ON c.id = l.catalogo_id
+            WHERE x.pieza_id = $1 ORDER BY x.creado`, [id]),
+    query(`SELECT e.*, u.nombre AS usuario FROM pieza_eventos e LEFT JOIN usuarios u ON u.id = e.usuario_id WHERE e.pieza_id = $1 ORDER BY e.creado, e.id`, [id]),
+    // lotes usados en los trabajos de su OT (para elegir de qué material sale)
+    query(`SELECT DISTINCT l.id, l.codigo, COALESCE(l.colada, pl.colada) AS colada, COALESCE(c.nombre, l.descripcion) AS articulo
+             FROM stock_movimientos m JOIN lotes l ON l.id = m.lote_id LEFT JOIN lotes pl ON pl.id = l.padre_id LEFT JOIN catalogo c ON c.id = l.catalogo_id
+             JOIN tareas t ON t.id = m.tarea_id
+            WHERE m.tipo = 'consumo' AND t.orden_id = $1 ORDER BY l.codigo`, [p.orden_id || 0]),
+  ]);
+  const fotos = await archivos.de('pieza', [id]);
+  p.lotes = lotes;
+  p.eventos = ev;
+  p.lotes_ot = cand.filter((c) => !lotes.some((l) => l.id === c.id));
+  p.fotos = fotos.get(id) || [];
+  p.siguiente = siguiente(p);
+  return p;
+}
+// el siguiente paso que tiene sentido (sin tratamiento se salta «tratada»; «en obra» va por el albarán)
+function siguiente(p) {
+  const i = ESTADOS.indexOf(p.estado);
+  let s = ESTADOS[i + 1] || null;
+  if (s === 'tratada' && p.tratamiento === 'ninguno') s = 'en_obra';
+  if (s === 'en_obra' && !p.entrega_id) return { estado: null, nota: 'Lista: va a obra con un albarán de entrega' };
+  return s ? { estado: s, nombre: NOMBRE_ESTADO[s] } : null;
+}
+
+/* ---------- dossier EN 1090 ---------- */
+async function dossier(proyectoId) {
+  const { rows: [pr] } = await query(`SELECT p.*, c.nombre AS cliente_rs, o.nombre AS obra_nombre, o.direccion AS obra_dir
+     FROM proyectos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN obras o ON o.id = p.obra_id WHERE p.id = $1`, [proyectoId]);
+  if (!pr) throw fallo(404, 'Ese proyecto no existe');
+  const emp = (await require('./compras').ajustes()).empresa;
+  const { rows: piezas } = await query(`${SQL_PIEZA} WHERE pz.proyecto_id = $1 AND pz.activa ORDER BY pz.marca, pz.n`, [proyectoId]);
+  const ids = piezas.map((p) => p.id);
+  const { rows: pl } = await query(`SELECT x.pieza_id, l.codigo, COALESCE(l.colada, pa.colada) AS colada FROM pieza_lotes x JOIN lotes l ON l.id = x.lote_id
+     LEFT JOIN lotes pa ON pa.id = l.padre_id WHERE x.pieza_id = ANY($1)`, [ids]);
+  const { rows: ev } = await query(`SELECT e.pieza_id, e.estado, e.creado, e.soldador, e.wps, u.nombre AS usuario FROM pieza_eventos e LEFT JOIN usuarios u ON u.id = e.usuario_id
+     WHERE e.pieza_id = ANY($1) AND e.estado IS NOT NULL ORDER BY e.creado`, [ids]);
+  // materiales: los lotes de las piezas y los usados en las tareas del proyecto
+  const { rows: lotes } = await query(
+    `SELECT DISTINCT ON (l.id) l.id, l.padre_id, l.codigo, COALESCE(c.nombre, l.descripcion) AS articulo, COALESCE(l.colada, pa.colada) AS colada,
+            pv.nombre AS proveedor, COALESCE(l.albaran, pa.albaran) AS albaran, l.certificado_no, l.creado
+       FROM lotes l LEFT JOIN lotes pa ON pa.id = l.padre_id LEFT JOIN catalogo c ON c.id = l.catalogo_id LEFT JOIN proveedores pv ON pv.id = COALESCE(l.proveedor_id, pa.proveedor_id)
+      WHERE l.id IN (SELECT lote_id FROM pieza_lotes WHERE pieza_id = ANY($1))
+         OR l.id IN (SELECT m.lote_id FROM stock_movimientos m JOIN tareas t ON t.id = m.tarea_id JOIN ordenes o ON o.id = t.orden_id
+                      WHERE m.tipo = 'consumo' AND o.proyecto_id = $2)
+      ORDER BY l.id`, [ids, proyectoId]);
+  const certIds = [...new Set(lotes.flatMap((l) => [l.id, l.padre_id].filter(Boolean)))];
+  const certs = await archivos.de('lote_cert', certIds);
+  for (const l of lotes) l.certs = [...(certs.get(l.id) || []), ...(l.padre_id ? certs.get(l.padre_id) || [] : [])];
+  const { rows: entregas } = await query(`SELECT e.*, (SELECT count(*)::int FROM piezas p WHERE p.entrega_id = e.id) AS n FROM entregas_obra e WHERE e.proyecto_id = $1 ORDER BY e.id`, [proyectoId]);
+
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true });
+  const trozos = []; doc.on('data', (b) => trozos.push(b));
+  const fin = new Promise((ok) => doc.on('end', ok));
+  const W = doc.page.width - 72;
+  const f = (d) => (d ? new Date(d).toLocaleDateString('es-ES') : '');
+  const h1 = (t) => { doc.font('Helvetica-Bold').fontSize(15).fillColor('#10776c').text(t); doc.moveDown(0.3); doc.fillColor('#000'); };
+  // tabla sencilla
+  function tabla(cols, filas) {
+    const total = cols.reduce((s, c) => s + c[1], 0);
+    const anchos = cols.map((c) => (c[1] / total) * W);
+    const cab = () => {
+      let x = 36; const y = doc.y;
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555');
+      cols.forEach((c, i) => { doc.text(c[0], x + 2, y, { width: anchos[i] - 4 }); x += anchos[i]; });
+      doc.moveTo(36, y + 11).lineTo(36 + W, y + 11).strokeColor('#999').stroke(); doc.y = y + 14; doc.fillColor('#000');
+    };
+    cab();
+    for (const fi of filas) {
+      doc.font('Helvetica').fontSize(8.5);
+      const alto = Math.max(12, ...fi.map((v, i) => doc.heightOfString(String(v ?? ''), { width: anchos[i] - 4 }))) + 4;
+      if (doc.y + alto > doc.page.height - 50) { doc.addPage(); cab(); }
+      let x = 36; const y = doc.y;
+      fi.forEach((v, i) => { doc.text(String(v ?? ''), x + 2, y + 2, { width: anchos[i] - 4 }); x += anchos[i]; });
+      doc.moveTo(36, y + alto).lineTo(36 + W, y + alto).strokeColor('#ddd').stroke();
+      doc.y = y + alto;
+    }
+    doc.x = 36; doc.moveDown(0.8);
+  }
+  // portada
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#555').text(`${emp.nombre}${emp.cif ? ` · CIF ${emp.cif}` : ''}`, { align: 'right' });
+  doc.moveDown(2);
+  doc.font('Helvetica-Bold').fontSize(24).fillColor('#10776c').text('DOSSIER DE TRAZABILIDAD');
+  doc.font('Helvetica').fontSize(12).fillColor('#333').text('Estructuras de acero · UNE-EN 1090-2');
+  doc.moveDown(1.5).fillColor('#000').fontSize(12);
+  for (const [k, v] of [['Proyecto', `${pr.codigo} · ${pr.nombre}`], ['Cliente', pr.cliente_rs || pr.cliente || ''], ['Obra', [pr.obra_nombre, pr.obra_dir || pr.obra].filter(Boolean).join(' · ')],
+    ['Clase de ejecución', pr.exc || 'sin indicar'], ['Piezas', `${piezas.length}`], ['Lotes de material', `${lotes.length}`], ['Fecha', f(new Date())]]) {
+    doc.font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(v);
+  }
+  doc.moveDown(1).fontSize(9).fillColor('#555').text('Cada pieza lleva su etiqueta con código QR. Este documento relaciona cada pieza con los lotes de material (colada y certificado de inspección 3.1 según EN 10204), quién la soldó y con qué procedimiento, su tratamiento y su entrega en obra. Los certificados se adjuntan al final.');
+  // piezas
+  doc.addPage(); h1('1. Piezas');
+  const evDe = (id, est) => ev.filter((e) => e.pieza_id === id && e.estado === est).pop();
+  tabla([['Pieza', 9], ['Marca · nombre', 16], ['OT', 5], ['Plano', 7], ['Material (lote · colada)', 17], ['Cortada', 7], ['Soldada · soldador · WPS', 16], ['Tratamiento', 10], ['Entrega', 8], ['Estado', 6]],
+    piezas.map((p) => {
+      const so = evDe(p.id, 'soldada');
+      const tr = evDe(p.id, 'tratada');
+      return [p.codigo, `${p.marca} ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`, p.ot || '', p.plano_codigo ? `${p.plano_codigo} Rev. ${p.plano_rev || ''}` : '',
+        pl.filter((x) => x.pieza_id === p.id).map((x) => `${x.codigo}${x.colada ? ` · col. ${x.colada}` : ''}`).join('\n') || '—',
+        f(evDe(p.id, 'cortada')?.creado), so ? `${f(so.creado)} · ${p.soldador || so.soldador || so.usuario || ''}${p.wps ? ` · ${p.wps}` : ''}` : '',
+        `${TRATAMIENTOS[p.tratamiento] || ''}${tr ? ` · ${f(tr.creado)}` : ''}`, p.entrega ? `${p.entrega}` : '', NOMBRE_ESTADO[p.estado] || p.estado];
+    }));
+  h1('2. Materiales');
+  tabla([['Lote', 10], ['Material', 30], ['Colada', 12], ['Proveedor', 18], ['Albarán', 10], ['Certificado 3.1', 12], ['Entrada', 8]],
+    lotes.map((l) => [l.codigo, l.articulo, l.colada || '—', l.proveedor || '', l.albaran || '', l.certs.length ? `sí (${l.certs.length})` : l.certificado_no ? 'no lleva' : 'FALTA', f(l.creado)]));
+  if (entregas.length) {
+    h1('3. Entregas en obra');
+    tabla([['Albarán', 12], ['Fecha', 10], ['Piezas', 8], ['Recibió', 30], ['Transporte', 25], ['Estado', 15]],
+      entregas.map((e) => [e.codigo, f(e.entregado_en || e.fecha), e.n, [e.receptor, e.receptor_dni].filter(Boolean).join(' · '), e.transporte || '', e.estado === 'entregado' ? 'entregado' : 'preparando']));
+  }
+  // certificados en imagen: una página cada uno
+  const pdfs = [];
+  for (const l of lotes) for (const a of l.certs) {
+    const ar = await archivos.leer(a.id).catch(() => null);
+    if (!ar) continue;
+    if (/pdf/.test(ar.tipo)) { pdfs.push({ l, buf: ar.datos }); continue; }
+    if (!/jpe?g|png/.test(ar.tipo)) continue;
+    doc.addPage(); h1(`Certificado 3.1 · ${l.codigo} · ${l.articulo}${l.colada ? ` · colada ${l.colada}` : ''}`);
+    try { doc.image(ar.datos, 36, doc.y, { fit: [W, doc.page.height - doc.y - 50], align: 'center' }); } catch { doc.text('(no se ha podido incluir la imagen)'); }
+  }
+  // pie con página
+  const rango = doc.bufferedPageRange();
+  for (let i = 0; i < rango.count; i++) {
+    doc.switchToPage(i);
+    doc.page.margins.bottom = 0;   // si no, escribir el pie abre una página nueva
+    doc.font('Helvetica').fontSize(7.5).fillColor('#777').text(`${pr.codigo} · Dossier de trazabilidad · pág. ${i + 1}`, 36, doc.page.height - 28, { width: W, align: 'right', lineBreak: false });
+  }
+  doc.end();
+  await fin;
+  let buf = Buffer.concat(trozos);
+  // certificados en PDF: se añaden sus páginas al final
+  if (pdfs.length) {
+    const m = await import('mupdf');
+    const dst = new m.PDFDocument(buf);
+    for (const { buf: b } of pdfs) {
+      try { const src = new m.PDFDocument(b); for (let i = 0; i < src.countPages(); i++) dst.graftPage(-1, src, i); } catch (e) { console.warn('dossier cert', e.message); }
+    }
+    buf = Buffer.from(dst.saveToBuffer('compress').asUint8Array());
+  }
+  return { buf, nombre: `Dossier ${pr.codigo}.pdf` };
+}
+
+/* ---------- albarán de entrega a obra ---------- */
+async function fichaEntrega(id) {
+  const { rows: [e] } = await query(`SELECT e.*, pr.codigo AS proyecto, pr.nombre AS proyecto_nombre, o.nombre AS obra, o.direccion AS obra_dir
+     FROM entregas_obra e JOIN proyectos pr ON pr.id = e.proyecto_id LEFT JOIN obras o ON o.id = pr.obra_id WHERE e.id = $1`, [id]);
+  if (!e) throw fallo(404, 'Ese albarán no existe');
+  const { rows } = await query(`${SQL_PIEZA} WHERE pz.entrega_id = $1 ORDER BY pz.marca, pz.n`, [id]);
+  e.piezas = rows;
+  e.peso = rows.reduce((s, p) => s + (p.peso_kg || 0), 0);
+  return e;
+}
+async function pdfEntrega(id) {
+  const e = await fichaEntrega(id);
+  const emp = (await require('./compras').ajustes()).empresa;
+  const doc = new PDFDocument({ size: 'A4', margin: 40 });
+  const W = doc.page.width - 80;
+  doc.font('Helvetica-Bold').fontSize(12).text(emp.nombre).font('Helvetica').fontSize(8.5).fillColor('#444')
+    .text([emp.cif && `CIF ${emp.cif}`, emp.direccion, emp.telefono].filter(Boolean).join(' · '));
+  doc.moveDown(1).fillColor('#000').font('Helvetica-Bold').fontSize(16).text(`ALBARÁN DE ENTREGA ${e.codigo}`);
+  doc.font('Helvetica').fontSize(10).text(`Proyecto: ${e.proyecto} · ${e.proyecto_nombre}`).text(`Obra: ${[e.obra, e.obra_dir].filter(Boolean).join(' · ')}`)
+    .text(`Fecha: ${new Date(e.entregado_en || e.fecha || e.creado).toLocaleDateString('es-ES')}${e.transporte ? ` · Transporte: ${e.transporte}` : ''}`);
+  doc.moveDown(0.8);
+  const cols = [['Pieza', 0.2], ['Marca', 0.12], ['Descripción', 0.42], ['OT', 0.12], ['Peso kg', 0.14]];
+  let y = doc.y;
+  const fila = (vals, neg) => {
+    let x = 40;
+    doc.font(neg ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
+    const alto = Math.max(...vals.map((v, i) => doc.heightOfString(String(v), { width: cols[i][1] * W - 4 }))) + 5;
+    if (y + alto > doc.page.height - 120) { doc.addPage(); y = 40; }
+    vals.forEach((v, i) => { doc.text(String(v), x + 2, y + 2, { width: cols[i][1] * W - 4 }); x += cols[i][1] * W; });
+    y += alto; doc.moveTo(40, y).lineTo(40 + W, y).strokeColor(neg ? '#888' : '#ddd').stroke();
+  };
+  fila(cols.map((c) => c[0]), true);
+  for (const p of e.piezas) fila([p.codigo, p.marca, `${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`, p.ot || '', p.peso_kg ? String(p.peso_kg).replace('.', ',') : '']);
+  fila(['', '', `${e.piezas.length} piezas`, '', e.peso ? e.peso.toFixed(1).replace('.', ',') : ''], true);
+  doc.y = y + 20; doc.x = 40;
+  if (e.notas) doc.font('Helvetica').fontSize(9).text(`Notas: ${e.notas}`, { width: W }).moveDown(0.6);
+  doc.font('Helvetica-Bold').fontSize(10).text('Recibido en obra:');
+  doc.font('Helvetica').fontSize(10).text(e.receptor ? `${e.receptor}${e.receptor_dni ? ` · ${e.receptor_dni}` : ''} · ${new Date(e.entregado_en).toLocaleString('es-ES')}` : 'Nombre, DNI y firma: ______________________________________');
+  return doc;
+}
+
+/* ---------- etiquetas (las imprime inventario) ---------- */
+async function datosEtiquetas(ids) {
+  if (!ids.length) return [];
+  const { rows } = await query(`${SQL_PIEZA} WHERE pz.id = ANY($1) ORDER BY pz.marca, pz.n`, [ids]);
+  const { rows: cols } = await query(`SELECT x.pieza_id, string_agg(DISTINCT COALESCE(l.colada, pa.colada), ', ') AS coladas FROM pieza_lotes x JOIN lotes l ON l.id = x.lote_id
+     LEFT JOIN lotes pa ON pa.id = l.padre_id WHERE x.pieza_id = ANY($1) GROUP BY 1`, [ids]);
+  const col = new Map(cols.map((c) => [c.pieza_id, c.coladas]));
+  await query('UPDATE piezas SET etiqueta_en = now() WHERE id = ANY($1) AND etiqueta_en IS NULL', [ids]);
+  return rows.map((p) => ({ codigo: p.codigo, titulo: `${p.marca} · ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`, lineas: [
+    `${p.proyecto}${p.ot ? ` · OT ${p.ot}` : ''}`, col.get(p.id) ? `Colada ${col.get(p.id)}` : null,
+    [p.exc, p.tratamiento !== 'ninguno' ? TRATAMIENTOS[p.tratamiento] : null].filter(Boolean).join(' · ') || null] }));
+}
+
+/* ---------- rutas ---------- */
+function montar(app, asyncH) {
+  const ver = auth.permiso('logistica', 'compras', 'escandallo', 'planificar', 'proyectos', 'mi_dia', 'costes', 'certificar');
+  const definir = auth.permiso('proyectos', 'escandallo', 'planificar');
+  const entregar = auth.permiso('logistica', 'planificar', 'proyectos');
+  const evento = (c, piezaId, que, extra = {}, usuarioId) => c.query(
+    `INSERT INTO pieza_eventos (pieza_id, estado, que, nota, soldador, wps, usuario_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [piezaId, extra.estado || null, que, extra.nota || null, extra.soldador || null, extra.wps || null, usuarioId]);
+
+  // piezas de un proyecto o de una OT
+  app.get('/api/piezas', ver, asyncH(async (req, res) => {
+    const orden = Number(req.query.orden_id) || null;
+    const proy = Number(req.query.proyecto_id) || null;
+    if (!orden && !proy) {
+      // proyectos con piezas (para elegir)
+      const { rows } = await query(`SELECT pr.id, pr.codigo, pr.nombre, pr.exc, count(pz.id)::int AS n,
+          count(*) FILTER (WHERE pz.estado IN ('en_obra', 'montada'))::int AS en_obra
+         FROM proyectos pr JOIN piezas pz ON pz.proyecto_id = pr.id AND pz.activa GROUP BY pr.id ORDER BY pr.codigo DESC`);
+      return res.json({ proyectos: rows, estados: NOMBRE_ESTADO, tratamientos: TRATAMIENTOS, exc: EXC });
+    }
+    const { rows } = await query(`${SQL_PIEZA} WHERE pz.activa AND ${orden ? 'pz.orden_id = $1' : 'pz.proyecto_id = $1'} ORDER BY o.codigo NULLS FIRST, pz.marca, pz.n`, [orden || proy]);
+    const ids = rows.map((p) => p.id);
+    const { rows: pl } = await query(`SELECT x.pieza_id, l.codigo, COALESCE(l.colada, pa.colada) AS colada FROM pieza_lotes x JOIN lotes l ON l.id = x.lote_id
+       LEFT JOIN lotes pa ON pa.id = l.padre_id WHERE x.pieza_id = ANY($1)`, [ids]);
+    for (const p of rows) p.lotes = pl.filter((x) => x.pieza_id === p.id);
+    let proyecto = null;
+    const pid = proy || rows[0]?.proyecto_id || (orden ? (await query('SELECT proyecto_id FROM ordenes WHERE id = $1', [orden])).rows[0]?.proyecto_id : null);
+    if (pid) proyecto = (await query('SELECT id, codigo, nombre, exc FROM proyectos WHERE id = $1', [pid])).rows[0];
+    const { rows: entregas } = pid ? await query(`SELECT e.id, e.codigo, e.estado, e.fecha, e.entregado_en, e.receptor, (SELECT count(*)::int FROM piezas p WHERE p.entrega_id = e.id) AS n
+       FROM entregas_obra e WHERE e.proyecto_id = $1 ORDER BY e.id DESC`, [pid]) : { rows: [] };
+    res.json({ piezas: rows, proyecto, entregas, estados: NOMBRE_ESTADO, tratamientos: TRATAMIENTOS, exc: EXC });
+  }));
+  app.get('/api/piezas/:id', ver, asyncH(async (req, res) => res.json(await ficha(Number(req.params.id)))));
+
+  // crear: marca × cantidad (una pieza con etiqueta por unidad)
+  app.post('/api/piezas', definir, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const orden = Number(b.orden_id) || null;
+    let proyecto = Number(b.proyecto_id) || null;
+    if (orden) proyecto = (await query('SELECT proyecto_id FROM ordenes WHERE id = $1', [orden])).rows[0]?.proyecto_id;
+    if (!proyecto) throw fallo(400, 'Falta el proyecto');
+    const marca = limpiarMarca(b.marca);
+    if (!marca) throw fallo(400, 'Pon la marca de la pieza (la del plano, p. ej. ESC-02)');
+    const nombre = String(b.nombre || '').trim().slice(0, 120) || marca;
+    const cant = Math.min(Math.max(Number(b.cantidad) || 1, 1), 200);
+    const trat = TRATAMIENTOS[b.tratamiento] ? b.tratamiento : 'ninguno';
+    const peso = Number(String(b.peso_kg ?? '').replace(',', '.')) || null;
+    const creadas = await tx(async (c) => {
+      const { rows: [pr] } = await c.query('SELECT codigo FROM proyectos WHERE id = $1', [proyecto]);
+      const { rows: [{ ya }] } = await c.query('SELECT COALESCE(max(n), 0)::int AS ya FROM piezas WHERE proyecto_id = $1 AND marca = $2', [proyecto, marca]);
+      const ids = [];
+      for (let i = 1; i <= cant; i++) {
+        const n = ya + i;
+        const codigo = `PZ-${numProyecto(pr.codigo, proyecto)}-${marca.replace(/[.\-]/g, '')}-${n}`;
+        const { rows: [p] } = await c.query(
+          `INSERT INTO piezas (codigo, proyecto_id, orden_id, plano_id, marca, nombre, n, de, tratamiento, peso_kg, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [codigo, proyecto, orden, Number(b.plano_id) || null, marca, nombre, n, ya + cant, trat, peso, req.usuario.id]);
+        await evento(c, p.id, 'Creada', {}, req.usuario.id);
+        ids.push(p.id);
+      }
+      await c.query('UPDATE piezas SET de = $3 WHERE proyecto_id = $1 AND marca = $2', [proyecto, marca, ya + cant]);
+      return ids;
+    });
+    res.status(201).json({ ids: creadas });
+  }));
+  // una pieza por cada plano de fabricación de la OT que aún no tiene
+  app.post('/api/piezas/desde-planos', definir, asyncH(async (req, res) => {
+    const orden = Number(req.body?.orden_id);
+    const { rows } = await query(`SELECT p.id, p.codigo, p.titulo FROM planos p JOIN ordenes o ON o.id = $1
+       WHERE p.activo AND p.orden_id = $1 AND p.tipo IN ('fabricacion', 'despiece') AND p.codigo IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM piezas z WHERE z.plano_id = p.id AND z.activa)`, [orden]);
+    res.json({ planos: rows });
+  }));
+  app.put('/api/piezas/:id', definir, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const id = Number(req.params.id);
+    await query(`UPDATE piezas SET nombre = COALESCE($2, nombre), tratamiento = COALESCE($3, tratamiento), peso_kg = CASE WHEN $5 THEN $4 ELSE peso_kg END,
+       plano_id = CASE WHEN $7 THEN $6 ELSE plano_id END, notas = COALESCE($8, notas) WHERE id = $1`,
+      [id, b.nombre ? String(b.nombre).slice(0, 120) : null, TRATAMIENTOS[b.tratamiento] ? b.tratamiento : null,
+        Number(String(b.peso_kg ?? '').replace(',', '.')) || null, b.peso_kg !== undefined, Number(b.plano_id) || null, b.plano_id !== undefined, b.notas ?? null]);
+    res.json(await ficha(id));
+  }));
+  app.delete('/api/piezas/:id', definir, asyncH(async (req, res) => {
+    const { rows } = await query(`UPDATE piezas SET activa = FALSE WHERE id = $1 AND estado = 'pendiente' AND entrega_id IS NULL RETURNING id`, [Number(req.params.id)]);
+    if (!rows.length) throw fallo(409, 'Solo se quita una pieza que no ha empezado');
+    res.json({ ok: true });
+  }));
+
+  // avanzar: {estado, soldador, wps, nota, lotes: [ids]}
+  app.post('/api/piezas/:id/estado', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const est = String(b.estado || '');
+    if (!ESTADOS.includes(est) || est === 'pendiente' || est === 'en_obra') throw fallo(400, 'Paso no válido');
+    await tx(async (c) => {
+      const { rows: [p] } = await c.query('SELECT * FROM piezas WHERE id = $1 AND activa FOR UPDATE', [id]);
+      if (!p) throw fallo(404, 'Esa pieza no existe');
+      if (est === 'montada' && p.estado !== 'en_obra') throw fallo(409, 'Antes tiene que llegar a obra con un albarán');
+      for (const l of (b.lotes || []).map(Number).filter(Boolean)) await c.query('INSERT INTO pieza_lotes (pieza_id, lote_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l]);
+      if (est === 'cortada') {
+        const { rows: n } = await c.query('SELECT count(*)::int AS n FROM pieza_lotes WHERE pieza_id = $1', [id]);
+        if (!n[0].n) throw fallo(400, 'Di de qué material (lote) sale la pieza');
+      }
+      let soldador = null;
+      if (est === 'soldada') {
+        soldador = String(b.soldador || '').trim() || (req.usuario.recurso_id ? (await c.query('SELECT nombre FROM recursos WHERE id = $1', [req.usuario.recurso_id])).rows[0]?.nombre : req.usuario.nombre);
+        await c.query('UPDATE piezas SET soldador = $2, wps = $3 WHERE id = $1', [id, soldador, String(b.wps || '').trim().slice(0, 40) || null]);
+      }
+      await c.query('UPDATE piezas SET estado = $2 WHERE id = $1', [id, est]);
+      await evento(c, id, NOMBRE_ESTADO[est], { estado: est, nota: b.nota, soldador, wps: b.wps }, req.usuario.id);
+    });
+    res.json(await ficha(id));
+  }));
+  // añadir material (lote) o una foto / nota
+  app.post('/api/piezas/:id/lotes', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const l = Number(req.body?.lote_id);
+    await tx(async (c) => {
+      await c.query('INSERT INTO pieza_lotes (pieza_id, lote_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l]);
+      const { rows: [x] } = await c.query('SELECT codigo FROM lotes WHERE id = $1', [l]);
+      await evento(c, id, `Material ${x?.codigo || ''}`, {}, req.usuario.id);
+    });
+    res.json(await ficha(id));
+  }));
+  app.post('/api/piezas/:id/nota', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    await tx(async (c) => {
+      if (Array.isArray(b.archivos) && b.archivos.length) await archivos.enlazar(c, b.archivos, 'pieza', id, req.usuario.id);
+      await evento(c, id, b.archivos?.length ? '📷 Foto' : 'Nota', { nota: b.nota }, req.usuario.id);
+    });
+    res.json(await ficha(id));
+  }));
+
+  app.put('/api/piezas/proyecto/:id/exc', definir, asyncH(async (req, res) => {
+    const exc = EXC.includes(req.body?.exc) ? req.body.exc : null;
+    await query('UPDATE proyectos SET exc = $2 WHERE id = $1', [Number(req.params.id), exc]);
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/piezas/dossier/:proyecto', auth.permiso('proyectos', 'escandallo', 'planificar', 'logistica', 'compras', 'costes', 'certificar'), asyncH(async (req, res) => {
+    const d = await dossier(Number(req.params.proyecto));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.nombre)}`);
+    res.end(d.buf);
+  }));
+
+  /* --- albaranes de entrega a obra --- */
+  app.post('/api/entregas-obra', entregar, asyncH(async (req, res) => {
+    const pid = Number(req.body?.proyecto_id);
+    const e = await tx(async (c) => {
+      const anio = new Date().getFullYear();
+      const { rows: [{ n }] } = await c.query(`SELECT COALESCE(max(substring(codigo from '\\d+$')::int), 0) + 1 AS n FROM entregas_obra WHERE codigo LIKE $1`, [`ALB-${anio}-%`]);
+      return (await c.query(`INSERT INTO entregas_obra (codigo, proyecto_id, fecha, transporte, notas, creado_por) VALUES ($1,$2,(now() AT TIME ZONE 'Europe/Madrid')::date,$3,$4,$5) RETURNING id`,
+        [`ALB-${anio}-${String(n).padStart(4, '0')}`, pid, req.body?.transporte || null, req.body?.notas || null, req.usuario.id])).rows[0];
+    });
+    res.status(201).json(await fichaEntrega(e.id));
+  }));
+  app.get('/api/entregas-obra/:id', ver, asyncH(async (req, res) => res.json(await fichaEntrega(Number(req.params.id)))));
+  app.put('/api/entregas-obra/:id', entregar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    await query('UPDATE entregas_obra SET transporte = COALESCE($2, transporte), notas = COALESCE($3, notas), fecha = COALESCE($4, fecha) WHERE id = $1 AND estado = \'preparando\'',
+      [Number(req.params.id), b.transporte ?? null, b.notas ?? null, b.fecha || null]);
+    res.json(await fichaEntrega(Number(req.params.id)));
+  }));
+  // añadir o quitar piezas (por id o por código escaneado)
+  app.post('/api/entregas-obra/:id/piezas', entregar, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    await tx(async (c) => {
+      const { rows: [e] } = await c.query('SELECT * FROM entregas_obra WHERE id = $1 FOR UPDATE', [id]);
+      if (!e || e.estado !== 'preparando') throw fallo(409, 'Ese albarán ya está entregado');
+      const { rows: pz } = b.codigo
+        ? await c.query('SELECT * FROM piezas WHERE upper(codigo) = upper($1) AND activa', [String(b.codigo).trim()])
+        : await c.query('SELECT * FROM piezas WHERE id = ANY($1) AND activa', [(b.ids || []).map(Number)]);
+      if (!pz.length) throw fallo(404, 'No es una pieza');
+      for (const p of pz) {
+        if (b.quitar) { await c.query('UPDATE piezas SET entrega_id = NULL WHERE id = $1 AND entrega_id = $2', [p.id, id]); continue; }
+        if (p.proyecto_id !== e.proyecto_id) throw fallo(409, `${p.codigo} es de otro proyecto`);
+        if (['en_obra', 'montada'].includes(p.estado)) throw fallo(409, `${p.codigo} ya está en obra`);
+        if (p.entrega_id && p.entrega_id !== id) throw fallo(409, `${p.codigo} ya va en otro albarán`);
+        // a obra solo lo terminado: soldada y, si lleva tratamiento, tratada
+        const listo = p.tratamiento === 'ninguno' ? ['soldada', 'tratada'] : ['tratada'];
+        if (!listo.includes(p.estado) && !b.forzar) throw fallo(409, `${p.codigo} aún no está terminada (${NOMBRE_ESTADO[p.estado].toLowerCase()})`);
+        await c.query('UPDATE piezas SET entrega_id = $2 WHERE id = $1', [p.id, id]);
+      }
+    });
+    res.json(await fichaEntrega(id));
+  }));
+  app.post('/api/entregas-obra/:id/entregar', entregar, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    if (!String(b.receptor || '').trim()) throw fallo(400, 'Pon quién lo recibe en obra');
+    await tx(async (c) => {
+      const { rows: [e] } = await c.query('SELECT * FROM entregas_obra WHERE id = $1 FOR UPDATE', [id]);
+      if (!e || e.estado !== 'preparando') throw fallo(409, 'Ese albarán ya está entregado');
+      const { rows: pz } = await c.query('SELECT id FROM piezas WHERE entrega_id = $1', [id]);
+      if (!pz.length) throw fallo(400, 'El albarán no lleva piezas');
+      await c.query(`UPDATE entregas_obra SET estado = 'entregado', receptor = $2, receptor_dni = $3, entregado_en = now(), entregado_por = $4 WHERE id = $1`,
+        [id, String(b.receptor).trim().slice(0, 120), String(b.receptor_dni || '').trim().slice(0, 20) || null, req.usuario.id]);
+      for (const p of pz) {
+        await c.query(`UPDATE piezas SET estado = 'en_obra' WHERE id = $1`, [p.id]);
+        await evento(c, p.id, `En obra · ${e.codigo}`, { estado: 'en_obra', nota: `Recibió ${b.receptor}` }, req.usuario.id);
+      }
+    });
+    res.json(await fichaEntrega(id));
+  }));
+  app.get('/api/entregas-obra/:id/pdf', ver, asyncH(async (req, res) => {
+    const doc = await pdfEntrega(Number(req.params.id));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="albaran-entrega.pdf"');
+    doc.pipe(res); doc.end();
+  }));
+}
+
+module.exports = { migrar, montar, ficha, fichaEntrega, datosEtiquetas, ESTADOS, NOMBRE_ESTADO, TRATAMIENTOS };

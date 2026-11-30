@@ -122,6 +122,8 @@
   async function abrirCodigo(c) {
     const r = await api('GET', `/api/inventario/codigo/${encodeURIComponent(c)}`);
     if (r.tipo === 'lote') fichaLote(r.lote);
+    else if (r.tipo === 'pieza') fichaPieza(r.pieza);
+    else if (r.tipo === 'entrega') fichaEntrega(r.entrega);
     else fichaUbicacion(r.ubicacion);
     return c;
   }
@@ -272,6 +274,129 @@
     } catch (e) { ctx.toast(e.message, true); }
   }
 
+
+  /* ---------- 🔩 pieza fabricada ---------- */
+  const EST_PZ = { pendiente: 'Por empezar', cortada: 'Cortada', soldada: 'Soldada', tratada: 'Tratada', en_obra: 'En obra', montada: 'Montada' };
+  const TRAT = { ninguno: 'sin tratamiento', galvanizado: 'galvanizado', pintura: 'pintura', galv_pintura: 'galvanizado + pintura' };
+  const puedeEnt = () => ctx.permisos.some((k) => ['logistica', 'planificar', 'proyectos'].includes(k));
+  function fichaPieza(p, volver) {
+    const d = dialogo();
+    const otra = (x) => fichaPieza(x, volver);
+    const pasos = ['pendiente', 'cortada', 'soldada', ...(p.tratamiento === 'ninguno' ? [] : ['tratada']), 'en_obra', 'montada'];
+    const iAct = pasos.indexOf(p.estado);
+    const foto = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: async () => {
+      try { const ids = []; for (const f of foto.files) ids.push(await window.s360.subirArchivo(f)); otra(await api('POST', `/api/piezas/${p.id}/nota`, { archivos: ids })); ctx.toast('Foto guardada'); }
+      catch (e) { ctx.toast(e.message, true); }
+    } });
+    const sig = p.siguiente;
+    d.replaceChildren(cab(p.codigo, volver),
+      el('div', { class: 'pl-lista' },
+        el('div', { class: 'tarj-inv' },
+          el('b', {}, `${p.marca} · ${p.nombre}${p.de > 1 ? ` (${p.n}/${p.de})` : ''}`),
+          el('small', {}, `${p.proyecto}${p.ot ? ` · OT ${p.ot}` : ''}${p.exc ? ` · ${p.exc}` : ''} · ${TRAT[p.tratamiento] || ''}`),
+          p.lotes.length ? el('small', {}, `De: ${p.lotes.map((l) => `${l.codigo}${l.colada ? ` (col. ${l.colada})` : ''}`).join(', ')}`) : null,
+          p.soldador ? el('small', {}, `Soldó: ${p.soldador}${p.wps ? ` · ${p.wps}` : ''}`) : null,
+          el('div', { class: 'pz-pasos' }, pasos.map((x, i) => el('span', { class: i < iAct ? 'h' : i === iAct ? 'y' : '' }, EST_PZ[x]))),
+          sig?.estado ? el('button', { type: 'button', class: 'primario md-grande', onclick: () => avanzar(p, sig.estado, volver) }, `✔ ${sig.nombre}`)
+            : sig?.nota ? el('small', { class: 'inv-pend' }, sig.nota) : el('small', { class: 'inv-ok' }, '✔ Montada'),
+          el('div', { class: 'inv-bts' },
+            p.plano_rev_id ? el('a', { class: 'boton', href: `/api/mi-dia/planos/rev/${p.plano_rev_id}/archivo`, target: '_blank', rel: 'noopener' }, '📐 Plano') : null,
+            el('button', { type: 'button', onclick: () => foto.click() }, '📷 Foto'),
+            el('button', { type: 'button', onclick: () => { cerrar(); window.midiaMas.mostrar('capturar'); window.midiaMas.categoria('incidencia'); setTimeout(() => window.midiaMas.texto?.(`Pieza ${p.codigo} (${p.marca} ${p.nombre}): `), 200); } }, '⚠ Incidencia'),
+            el('a', { class: 'boton', href: `/api/inventario/etiquetas.pdf?piezas=${p.id}&formato=62x40`, target: '_blank', rel: 'noopener' }, '🖨 Etiqueta'), foto)),
+        p.fotos.length ? el('div', { class: 'tarj-inv' }, el('small', {}, 'Fotos'), window.s360.adjuntos(p.fotos)) : null,
+        el('div', { class: 'tarj-inv' }, el('small', {}, 'Trazabilidad'),
+          el('ul', { class: 'inv-hist' }, p.eventos.map((e) => el('li', {}, el('b', {}, new Date(e.creado).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })), ` ${e.que}`,
+            el('small', {}, [e.usuario, e.soldador && e.soldador !== e.usuario ? e.soldador : null, e.wps, e.nota].filter(Boolean).map((x) => ` · ${x}`).join(''))))))));
+  }
+  // el siguiente paso: al cortar, de qué lote; al soldar, quién y WPS
+  function avanzar(p, estado, volver) {
+    const d = dialogo();
+    const elegidos = new Set();
+    let wpsGuardado = ''; try { wpsGuardado = localStorage.getItem('pz-wps') || ''; } catch { /* */ }
+    const wps = el('input', { class: 'inv-in', value: wpsGuardado, placeholder: 'WPS (p. ej. WPS-03)' });
+    const soldador = el('input', { class: 'inv-in', placeholder: 'Quién soldó (vacío = yo)' });
+    const nota = el('input', { class: 'inv-in', placeholder: 'Nota (opcional)' });
+    const chips = el('div', { class: 'inv-tareas' });
+    const pintarChips = (lista) => chips.replaceChildren(...lista.map((l) => el('button', { type: 'button', class: `inv-tarea${elegidos.has(l.id) ? ' sel' : ''}`,
+      onclick: () => { if (elegidos.has(l.id)) elegidos.delete(l.id); else elegidos.add(l.id); pintarChips(lista); } }, el('b', {}, l.codigo), ` ${l.articulo}${l.colada ? ` · col. ${l.colada}` : ''}`)));
+    const cand = [...p.lotes_ot];
+    pintarChips(cand);
+    const guardar = async (ev) => {
+      ev.currentTarget.disabled = true;
+      try {
+        if (estado === 'soldada') { try { localStorage.setItem('pz-wps', wps.value); } catch { /* */ } }
+        const r = await api('POST', `/api/piezas/${p.id}/estado`, { estado, lotes: [...elegidos], wps: wps.value, soldador: soldador.value, nota: nota.value });
+        ctx.toast(`✔ ${EST_PZ[estado]}`);
+        fichaPieza(r, volver);
+      } catch (e) { ctx.toast(e.message, true); ev.target.disabled = false; }
+    };
+    d.replaceChildren(cab(`${p.codigo} → ${EST_PZ[estado]}`, () => fichaPieza(p, volver)),
+      el('div', { class: 'pl-lista' },
+        estado === 'cortada' ? [
+          el('h3', {}, '¿De qué material sale?'),
+          p.lotes.length ? el('p', { class: 'ayuda' }, `Ya tiene: ${p.lotes.map((l) => l.codigo).join(', ')}`) : null,
+          cand.length ? el('p', { class: 'ayuda' }, 'Lotes usados en esta OT:') : null, chips,
+          el('button', { type: 'button', class: 'md-grande', onclick: () => escanear({ titulo: '📷 Escanea el lote', ayuda: 'La etiqueta del material del que sale la pieza', volver: () => avanzar(p, estado, volver),
+            alLeer: async (c) => {
+              const r = await api('GET', `/api/inventario/codigo/${encodeURIComponent(c)}`);
+              if (r.tipo !== 'lote') throw new Error('No es la etiqueta de un lote');
+              await api('POST', `/api/piezas/${p.id}/lotes`, { lote_id: r.lote.id });
+              const x = await api('GET', `/api/piezas/${p.id}`); avanzar(x, estado, volver); return c;
+            } }) }, '📷 Escanear el lote')] : null,
+        estado === 'soldada' ? [el('h3', {}, 'Soldadura'), soldador, wps, el('p', { class: 'ayuda' }, 'El WPS se recuerda para la siguiente pieza.')] : null,
+        el('h3', {}, 'Nota'), nota,
+        el('button', { type: 'button', class: 'primario md-grande', onclick: guardar }, `✔ Marcar ${EST_PZ[estado].toLowerCase()}`)));
+  }
+
+  /* ---------- 🚚 entregas a obra ---------- */
+  async function entregas() {
+    const d = dialogo();
+    try {
+      const { proyectos } = await api('GET', '/api/piezas');
+      d.replaceChildren(cab('🚚 Entregas a obra'),
+        el('div', { class: 'pl-lista' }, el('p', { class: 'ayuda' }, 'Elige el proyecto: prepara el albarán escaneando las piezas que cargas.'),
+          proyectos.length ? proyectos.map((p) => el('button', { type: 'button', class: 'pl-fila inv-fu', onclick: () => entregasDe(p) },
+            el('span', { class: 'pl-fila-txt' }, el('b', {}, `${p.codigo} · ${p.nombre}`), el('small', {}, `${p.n} piezas · ${p.en_obra} en obra`)), el('span', { class: 'pl-ir' }, '›')))
+            : el('p', { class: 'ayuda' }, 'Ningún proyecto tiene piezas todavía.')));
+    } catch (e) { ctx.toast(e.message, true); }
+  }
+  async function entregasDe(pr) {
+    const d = dialogo();
+    const r = await api('GET', `/api/piezas?proyecto_id=${pr.id}`);
+    const listas = r.piezas.filter((p) => !p.entrega_id && !['en_obra', 'montada'].includes(p.estado)).length;
+    d.replaceChildren(cab(`🚚 ${pr.codigo}`, entregas),
+      el('div', { class: 'pl-lista' },
+        el('p', { class: 'ayuda' }, `${listas} pieza(s) aún en el taller.`),
+        puedeEnt() ? el('button', { type: 'button', class: 'primario md-grande', onclick: async () => {
+          try { fichaEntrega(await api('POST', '/api/entregas-obra', { proyecto_id: pr.id }), () => entregasDe(pr)); } catch (e) { ctx.toast(e.message, true); }
+        } }, '＋ Nuevo albarán') : null,
+        r.entregas.map((e) => el('button', { type: 'button', class: 'pl-fila inv-fu', onclick: async () => fichaEntrega(await api('GET', `/api/entregas-obra/${e.id}`), () => entregasDe(pr)) },
+          el('span', { class: 'pl-fila-txt' }, el('b', {}, e.codigo), el('small', {}, `${e.n} pieza(s) · ${e.estado === 'entregado' ? `entregado a ${e.receptor}` : 'preparando'}`)), el('span', { class: 'pl-ir' }, '›')))));
+  }
+  function fichaEntrega(e, volver) {
+    const d = dialogo();
+    const abierto = e.estado === 'preparando' && puedeEnt();
+    const recargar = async () => fichaEntrega(await api('GET', `/api/entregas-obra/${e.id}`), volver);
+    const receptor = el('input', { class: 'inv-in', placeholder: 'Quién lo recibe en obra' });
+    const dni = el('input', { class: 'inv-in', placeholder: 'DNI (opcional)' });
+    d.replaceChildren(cab(`🚚 ${e.codigo}`, volver),
+      el('div', { class: 'pl-lista' },
+        el('div', { class: 'tarj-inv' }, el('b', {}, `${e.proyecto} · ${e.proyecto_nombre}`), el('small', {}, [e.obra, e.obra_dir].filter(Boolean).join(' · ')),
+          el('small', {}, e.estado === 'entregado' ? `✔ Entregado a ${e.receptor} · ${new Date(e.entregado_en).toLocaleString('es-ES')}` : 'Preparando')),
+        abierto ? el('button', { type: 'button', class: 'primario md-grande', onclick: () => escanear({ titulo: `＋ Cargar en ${e.codigo}`, ayuda: 'Escanea las piezas que cargas, una tras otra', rafaga: true,
+          volver: recargar,
+          alLeer: async (c) => { if (!c.startsWith('PZ-')) throw new Error('No es la etiqueta de una pieza'); await api('POST', `/api/entregas-obra/${e.id}/piezas`, { codigo: c }); return c; } }) }, '📷 Cargar piezas (escanear varias)') : null,
+        el('h3', {}, `Lleva ${e.piezas.length} pieza(s)${e.peso ? ` · ${num(e.peso)} kg` : ''}`),
+        e.piezas.map((p) => el('div', { class: 'pl-fila inv-fu' }, el('span', { class: 'pl-fila-txt' }, el('b', {}, `${p.marca} · ${p.nombre}`), el('small', {}, `${p.codigo} · ${EST_PZ[p.estado]}`)),
+          abierto ? el('button', { type: 'button', class: 'ghost', onclick: async () => { try { await api('POST', `/api/entregas-obra/${e.id}/piezas`, { ids: [p.id], quitar: true }); recargar(); } catch (er) { ctx.toast(er.message, true); } } }, 'Quitar') : el('span'))),
+        abierto && e.piezas.length ? [el('h3', {}, 'Al dejarlo en obra'), receptor, dni,
+          el('button', { type: 'button', class: 'primario md-grande', onclick: async () => {
+            try { await api('POST', `/api/entregas-obra/${e.id}/entregar`, { receptor: receptor.value, receptor_dni: dni.value }); ctx.toast('✔ Entregado: las piezas están en obra'); recargar(); } catch (er) { ctx.toast(er.message, true); }
+          } }, '✔ Entregado en obra')] : null,
+        el('a', { class: 'boton md-grande', href: `/api/entregas-obra/${e.id}/pdf`, target: '_blank', rel: 'noopener' }, '📄 Albarán en PDF')));
+  }
+
   function iniciar(c) { ctx = { ...ctx, ...c }; }
-  window.midiaInv = { iniciar, leer, abrirCodigo, porCompletar, escanear };
+  window.midiaInv = { iniciar, leer, abrirCodigo, porCompletar, escanear, entregas };
 })();
