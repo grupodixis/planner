@@ -34,6 +34,7 @@
     const est = { planos: [], tipos: {}, abierto: ABIERTOS.has(o.proyecto_id) };
     const q = o.orden_id ? `orden_id=${o.orden_id}` : `proyecto_id=${o.proyecto_id}`;
     const cargar = async () => {
+      api('GET', `/api/proyectos/${o.proyecto_id}/onshape`).then((x) => { est.onshape = x; pintar(); }).catch(() => {});
       try { const d = await api('GET', `/api/planos?${q}`); est.planos = o.orden_id ? d.planos : d.planos.filter((p) => p.de_proyecto); est.tipos = d.tipos; pintar(); }
       catch (e) { caja.replaceChildren(el('p', { class: 'error' }, e.message)); }
     };
@@ -133,7 +134,18 @@
         o.orden_id && deProy.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'Del proyecto (salen en todas sus OT)')) : null, deProy.map(fila)))
         : el('p', { class: 'ayuda' }, o.orden_id ? 'Sin planos todavía.' : 'Sin documentos del proyecto. Lo que subas aquí sale en todas sus OT.');
       const n = est.planos.length;
-      const cuerpo = el('div', { class: 'pl-cuerpo' }, zona, tabla);
+      const os = est.onshape;
+      const lineaOs = !os ? null : os.url
+        ? el('p', { class: 'pl-onshape' }, '🟦 Onshape: ', el('a', { href: os.url, target: '_blank', rel: 'noopener' }, 'abrir el documento del proyecto ↗'),
+          os.por ? el('span', { class: 'ayuda' }, ` · creado por ${os.por}`) : null, os.aviso ? el('div', { class: 'pl-aviso' }, `⚠ ${os.aviso}`) : null)
+        : !o.orden_id && o.editar ? (os.conectado
+          ? el('p', { class: 'pl-onshape' }, el('button', { type: 'button', class: 'ghost', onclick: async (ev) => {
+            ev.target.disabled = true; ev.target.textContent = 'Creando en Onshape…';
+            try { const r = await api('POST', `/api/proyectos/${o.proyecto_id}/onshape`); toast(r.aviso ? `Creado, con un aviso: ${r.aviso}` : `Creado en Onshape: «${r.nombre}»`, !!r.aviso); window.open(r.url, '_blank'); cargar(); }
+            catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = '🟦 Crear su documento en Onshape'; }
+          } }, '🟦 Crear su documento en Onshape'), el('span', { class: 'ayuda' }, ' en la carpeta cliente › obra'))
+          : el('p', { class: 'ayuda pl-onshape' }, '🟦 Onshape sin conectar (⚙ Ajustes › Planos y Onshape)')) : null;
+      const cuerpo = el('div', { class: 'pl-cuerpo' }, lineaOs, zona, tabla);
       if (o.orden_id) {
         caja.replaceChildren(el('section', { class: 'pl-bloque' }, el('h3', {}, '📐 Planos y documentos', n ? el('span', { class: 'chip' }, `${n}`) : null), cuerpo));
       } else {
