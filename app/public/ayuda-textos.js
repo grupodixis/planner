@@ -121,6 +121,10 @@ window.S360_AYUDA = {
       ],
     },
 
+    '/unidades.html': {
+      titulo: 'Unidades de medida',
+      texto: 'La lista de unidades que se eligen (desplegable) en escandallos, pedidos e inventario. <b>Dar de alta</b>: código corto (lo que se guarda, no se cambia), nombre y magnitud. <b>Sinónimos</b>: otras formas de escribirla («m, metros» → ml) para reconocerla en presupuestos importados y albaranes. <b>Quitar</b> borra la unidad si nadie la usa; si está en uso se <b>desactiva</b>: deja de ofrecerse y lo guardado se queda.',
+    },
     '/inventario.html': {
       titulo: 'Inventario',
       para_que: 'El material que hay de verdad, dónde está y de dónde vino: cada entrada es un lote con su etiqueta QR (y, en materia prima, su colada y su certificado 3.1 para el marcado CE). Lo que se recibe de los pedidos entra solo en «Recepción», reservado para su proyecto.',
@@ -880,5 +884,6 @@ window.S360_AYUDA = {
     { id: 82, fecha: '2026-11-29', si: ['proyectos', 'escandallo', 'mi_dia', 'planificar'], titulo: '📐 Planos en las OT y en el móvil', texto: 'Oficina técnica sube los PDF en la ficha de la OT (varios a la vez; un nº de plano que ya existe entra como revisión nueva, con «qué cambia»). Los operarios los ven en Mi día con <b>📐 Planos</b> en cada trabajo, a pantalla completa y sin cobertura; si cambia una revisión les avisa el móvil y hay que abrirla antes de marcar «Hecho». En la OT se ve quién la ha visto.', ir: '/proyectos.html' },
     { id: 83, fecha: '2026-11-29', si: ['logistica', 'compras', 'escandallo', 'planificar', 'mi_dia'], titulo: '📦 Inventario con lotes y etiquetas QR', texto: 'Nuevo <b>Compras › 📦 Inventario</b>. Lo que se recibe de los pedidos entra solo como <b>lote</b> en Recepción, reservado para su proyecto; Logística le pone la colada y el certificado 3.1, lo ubica e imprime la etiqueta QR. En el móvil, <b>🔍</b> arriba lee la etiqueta: <b>usar en mi trabajo</b> (y apartar un retal con su propia etiqueta), mover, o en una ubicación «Traer aquí» escaneando varios seguidos. Mínimos para ferretería y consumibles, y en «Revisar stock» se ve lo que ya hay en el inventario.', ir: '/inventario.html' },
     { id: 84, fecha: '2026-11-30', si: ['logistica', 'compras', 'escandallo', 'planificar', 'proyectos', 'mi_dia'], titulo: '🔩 Piezas con trazabilidad y dossier EN 1090', texto: 'En <b>Inventario › Piezas y entregas</b>: cada marca del plano es una pieza con su etiqueta QR. En el móvil, al escanearla: <b>Cortada</b> (de qué lote y colada sale), <b>Soldada</b> (quién y WPS), <b>Tratada</b> y, en obra, <b>Montada</b>. Las piezas van a obra con un <b>albarán de entrega</b> que se prepara escaneando lo que se carga (🧰 Gestionar › Entregas a obra) y firma quien lo recibe. Y el <b>dossier de trazabilidad EN 1090</b> en PDF, con los certificados 3.1.', ir: '/inventario.html?vista=piezas' },
+    { id: 85, fecha: '2026-11-30', si: ['compras', 'logistica', 'escandallo', 'usuarios'], titulo: '📏 Unidades de medida fijas', texto: 'La unidad ya no se escribe: se <b>elige de una lista</b> en el escandallo, en las líneas de pedido y en las entradas de inventario. Lo escrito hasta ahora se ha pasado a la unidad que corresponde («Metros» → ml, «uds» → ud). La lista se cuida en <b>⚙ Ajustes › Compras › Unidades de medida</b>: dar de alta, cambiar nombre y sinónimos, o quitar (si está en uso se desactiva).', ir: '/unidades.html' },
   ],
 };

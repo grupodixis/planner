@@ -190,7 +190,7 @@
       const nueva = !l;
       const desc = el('input', { class: 'llv-desc', value: l?.descripcion || '', maxlength: 200, placeholder: nueva ? 'Escribe un material… (p. ej. «tubo cuad 40»)' : '', 'aria-label': 'Material' });
       const cantI = el('input', { class: 'llv-cant', value: cant(l?.cantidad), inputmode: 'decimal', placeholder: 'Cant.', 'aria-label': 'Cantidad' });
-      const ud = el('input', { class: 'llv-ud', value: l?.unidad || '', maxlength: 20, placeholder: 'ud', 'aria-label': 'Unidad' });
+      const ud = window.s360.selUnidad(l?.unidad || 'ud', { class: 'llv-ud' });
       const nota = el('input', { class: 'llv-nota', value: l?.nota || '', maxlength: 300, placeholder: 'Nota', 'aria-label': 'Nota' });
       const guardar = async (cambio) => {
         if (nueva) return;
@@ -200,7 +200,7 @@
       autocompletar(desc, {
         tipo: 'material', puedeAñadir: editar,
         alElegir: (c) => {
-          if (!ud.value && c.unidad) ud.value = c.unidad;
+          if (c.unidad && (nueva || !l.unidad)) ud.poner(c.unidad);
           if (!nueva) guardar({ descripcion: c.nombre, catalogo_id: c.id, ...(c.unidad && !l.unidad ? { unidad: c.unidad } : {}) });
           cantI.focus(); cantI.select();
         },
@@ -222,7 +222,7 @@
         } catch (e) { toast(e.message, true); }
       };
       for (const inp of [cantI, ud, nota]) inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (nueva) crear(); else inp.blur(); } });
-      if (!editar) for (const x of [desc, cantI, ud, nota]) x.readOnly = true;
+      if (!editar) { for (const x of [desc, cantI, nota]) x.readOnly = true; ud.disabled = true; }
       const nAdj = nueva ? 0 : (l.archivos || []).length + (l.enlaces || []).length;
       const clip = nueva ? el('span') : el('button', { type: 'button', class: `ghost mini esc-clip${nAdj ? ' con' : ''}`, tabindex: '-1',
         title: 'Fotos, PDF y enlaces del material', 'aria-expanded': String(abiertos.has(l.id)),

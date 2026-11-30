@@ -35,6 +35,7 @@
       ['Capacidades', '/capacidades.html', ['recursos', 'planificar'], 'Lo que hay que saber hacer y quién lo sabe']]],
     ['🛒', 'Compras', 'Artículos, documentos y proveedores', [
       ['Categorías de los artículos', '/precios.html?vista=articulos&categorias=1', ['compras', 'logistica', 'usuarios'], 'Materia prima, ferretería, consumibles, repuestos…: su cuenta y su centro'],
+      ['Unidades de medida', '/unidades.html', ['compras', 'logistica', 'escandallo', 'usuarios'], 'ml, m², barra, caja…: las que se eligen en escandallos, pedidos e inventario'],
       ['Tolerancia de las facturas', '/compras.html?vista=costes', 'compras', 'Diferencia que se acepta con el pedido (botón ⚙ abajo, en Facturas y gastos)']]],
     ['📐', 'Presupuestos', 'Márgenes, descuentos y lo que firma el cliente', [
       ['Límite de descuento y correos de la casa', '/presupuestos.html?ajustes=1', ['presupuestos', 'costes', 'aprobar_descuentos'], 'A partir de qué descuento hace falta aprobación; correos que reenvían peticiones'],

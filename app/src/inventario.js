@@ -468,7 +468,7 @@ function montar(app, asyncH) {
     if (b.catalogo_id) cat = (await query(`SELECT c.*, ac.clave AS categoria FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id WHERE c.id = $1`, [Number(b.catalogo_id)])).rows[0];
     const descripcion = cat?.nombre || String(b.descripcion || '').trim();
     if (!descripcion) throw fallo(400, 'Elige el artículo');
-    const unidad = String(b.unidad || cat?.unidad || 'ud').slice(0, 20);
+    const unidad = await require('./unidades-medida').exigir(b.unidad || cat?.unidad);
     const conLote = b.con_lote ?? (!cat?.categoria || CON_COLADA.includes(cat.categoria));
     const r = await tx(async (c) => {
       const { rows: u } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa AND NOT cerrada', [ub]);

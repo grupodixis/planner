@@ -447,6 +447,55 @@
     return { get ultimo() { return quien; } };
   }
 
+
+  /* ---------- unidades de medida: siempre de la lista (⚙ Ajustes › Unidades de medida) ---------- */
+  let unidadesP = null;
+  const MAG = { cantidad: 'Cantidad', longitud: 'Longitud', superficie: 'Superficie', volumen: 'Volumen', masa: 'Peso', tiempo: 'Tiempo', otra: 'Otras' };
+  function unidades(recargar) {
+    if (recargar) unidadesP = null;
+    return (unidadesP ||= api('GET', '/api/unidades').then((d) => d.unidades).catch(() => { unidadesP = null; return []; }));
+  }
+  const sinAc = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\.$/, '');
+  function codigoUnidad(lista, t) {
+    const k = sinAc(t);
+    if (!k) return null;
+    for (const u of lista) if ([u.codigo, u.nombre, ...String(u.sinonimos || '').split(',')].some((x) => sinAc(x) === k || sinAc(x) === k.replace(/s$/, ''))) return u.codigo;
+    return null;
+  }
+  // <select> de unidades; .poner(texto) elige la que corresponde (p. ej. la del artículo del catálogo)
+  function selUnidad(valor, attrs = {}) {
+    const s = document.createElement('select');
+    s.className = `sel-ud ${attrs.class || ''}`.trim();
+    s.setAttribute('aria-label', attrs.label || 'Unidad');
+    const opt = (v, txt, title) => { const o = document.createElement('option'); o.value = v; o.textContent = txt || v; if (title) o.title = title; return o; };
+    s.append(opt(valor || 'ud')); s.value = valor || 'ud'; s.dataset.prev = s.value;
+    s.addEventListener('change', (ev) => {
+      if (s.value !== '__gestionar') { s.dataset.prev = s.value; return; }
+      ev.stopImmediatePropagation(); s.value = s.dataset.prev; window.open('/unidades.html', '_blank');
+    });
+    const pintar = (lista) => {
+      const actual = codigoUnidad(lista, s.value) || s.value || 'ud';
+      const grupos = new Map();
+      for (const u of lista.filter((x) => x.activa || x.codigo === actual)) {
+        if (!grupos.has(u.magnitud)) grupos.set(u.magnitud, []);
+        grupos.get(u.magnitud).push(u);
+      }
+      const hijos = [];
+      for (const [m, us] of grupos) {
+        const g = document.createElement('optgroup'); g.label = MAG[m] || m;
+        for (const u of us) g.append(opt(u.codigo, u.codigo, u.nombre));
+        hijos.push(g);
+      }
+      if (!lista.some((u) => u.codigo === actual)) hijos.unshift(opt(actual, `${actual} (no está en la lista)`));
+      if (['compras', 'logistica', 'escandallo', 'usuarios'].some(tiene)) hijos.push(opt('__gestionar', '⚙ Unidades…'));
+      s.replaceChildren(...hijos);
+      s.value = actual; s.dataset.prev = actual;
+    };
+    unidades().then(pintar);
+    s.poner = (t) => unidades().then((lista) => { const c = codigoUnidad(lista, t); if (c) { if (![...s.options].some((o) => o.value === c)) pintar(lista); s.value = c; s.dataset.prev = c; } });
+    return s;
+  }
+
   window.s360 = { iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
-    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario };
+    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
 })();

@@ -1891,6 +1891,18 @@ El proveedor cotiza en su unidad (hierro en €/kg o €/t, tubo en €/barra) y
   - **Lista de precios** (`precios.precio_base` / `unidad_base` / `precio_orig` / `unidad_orig`): todo en la unidad base, con lo cotizado debajo. El precio habitual se convierte a la unidad de cada línea.
   - Así lo usará **Presupuestos**.
 
+## Unidades de medida (⚙ Ajustes › Compras › Unidades de medida)
+
+La unidad no se escribe: se elige de una lista fija y editable.
+
+- Tabla `unidades_medida`: `codigo` (lo que se guarda: ud, ml, m2, barra…; no cambia), `nombre`, `magnitud` (cantidad, longitud, superficie, volumen, masa, tiempo, otra), `sinonimos` («m, metros, mts»), `activa`, `de_serie`. Módulo `src/unidades-medida.js`.
+- **De serie**: ud, ml, m2, m3, kg, t, l, barra, chapa, tablero, panel, caja, paquete, bobina, rollo, saco, botella, juego, par, h, jornada, km.
+- **Al instalar** (una vez, ajuste `unidades_sembradas`) se normaliza lo escrito a mano en escandallos, lotes, movimientos y líneas de pedido («Metros» → ml). Lo que no se reconoce se da de alta tal cual con magnitud «otra», para revisarlo.
+- **Al guardar** (escandallo, línea de pedido, entrada de inventario) el servidor exige una unidad de la lista (`exigir`): acepta el código, el nombre o un sinónimo y guarda el código; si no está, responde 400 y dice dónde darla de alta.
+- **Pantallas**: desplegable agrupado por magnitud (`s360.selUnidad`) en el escandallo, el pedido manual y la entrada de inventario. Al elegir un artículo del catálogo se pone su unidad. Con permiso, la última opción «⚙ Unidades…» abre la lista.
+- **Quitar**: si nadie la usa (escandallos, pedidos, catálogo, lotes, movimientos, presupuestos, tarifa) se borra; si está en uso se desactiva (deja de ofrecerse y lo guardado se queda). Se puede reactivar.
+- API: `GET /api/unidades`, `GET /api/unidades/usos`, `POST /api/unidades`, `PUT /api/unidades/:codigo`, `DELETE /api/unidades/:codigo`. Pueden editar compras, logística, escandallo y usuarios.
+
 ## API
 
 | Método | Ruta | Uso |

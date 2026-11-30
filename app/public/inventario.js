@@ -110,7 +110,7 @@
     const buscar = el('input', { placeholder: '🔎 Artículo de la lista (o escríbelo)', autocomplete: 'off' });
     const sug = el('ul', { class: 'inv-sug' });
     const cant = el('input', { type: 'number', step: 'any', min: 0, placeholder: 'Cantidad' });
-    const unidad = el('input', { placeholder: 'Unidad', value: 'ud' });
+    const unidad = window.s360.selUnidad('ud');
     const ub = el('select', {}, ubicaciones.filter((u) => !u.cerrada).map((u) => el('option', { value: u.id, selected: u.recepcion }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
     const conLote = el('input', { type: 'checkbox', checked: true });
     const colada = el('input', { placeholder: 'Colada (si la tiene)' });
@@ -122,7 +122,7 @@
         if (buscar.value.trim().length < 2) return sug.replaceChildren();
         const r = await hacer(() => api('GET', `/api/catalogo-llevar?q=${encodeURIComponent(buscar.value)}&limite=12`)) || [];
         sug.replaceChildren(...r.map((a) => el('li', {}, el('button', { type: 'button', onclick: () => {
-          art = a; buscar.value = a.nombre; unidad.value = a.unidad || 'ud'; sug.replaceChildren();
+          art = a; buscar.value = a.nombre; unidad.poner(a.unidad || 'ud'); sug.replaceChildren();
         } }, a.nombre, el('small', {}, ` ${a.familia || ''} · ${a.unidad || ''}`)))));
       }, 250);
     });

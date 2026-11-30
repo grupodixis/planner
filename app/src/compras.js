@@ -368,11 +368,11 @@ function montar(app, asyncH) {
           const desc = texto(l.descripcion, 300);
           if (l.id) {
             await c.query(`UPDATE pedido_compra_lineas SET descripcion = COALESCE($3, descripcion), cantidad = COALESCE($4, cantidad), unidad = COALESCE($5, unidad), precio = $6, orden = $7
-                            WHERE id = $1 AND pedido_id = $2`, [Number(l.id), id, desc, cant, texto(l.unidad, 20), precio, i++]);
+                            WHERE id = $1 AND pedido_id = $2`, [Number(l.id), id, desc, cant, await require('./unidades-medida').exigir(l.unidad), precio, i++]);
           } else {
             if (!desc) continue;
             await c.query(`INSERT INTO pedido_compra_lineas (pedido_id, descripcion, cantidad, unidad, precio, orden) VALUES ($1,$2,$3,$4,$5,$6)`,
-              [id, desc, cant || 0, texto(l.unidad, 20), precio, i++]);
+              [id, desc, cant || 0, await require('./unidades-medida').exigir(l.unidad), precio, i++]);
           }
         }
       }

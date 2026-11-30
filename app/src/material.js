@@ -119,7 +119,7 @@ function montar(app, asyncH) {
     const { rows } = await query(
       `INSERT INTO partida_escandallo (partida_id, catalogo_id, descripcion, cantidad, unidad, nota, orden, creado_por)
        VALUES ($1, $2, $3, $4, $5, $6, COALESCE((SELECT max(orden) FROM partida_escandallo WHERE partida_id = $1), 0) + 1, $7) RETURNING id`,
-      [pa.id, b.catalogo_id ? Number(b.catalogo_id) : null, descripcion, cantidad, texto(b.unidad, 20), texto(b.nota, 300), req.usuario.id]);
+      [pa.id, b.catalogo_id ? Number(b.catalogo_id) : null, descripcion, cantidad, await require('./unidades-medida').exigir(b.unidad), texto(b.nota, 300), req.usuario.id]);
     catalogo.usado(Number(b.catalogo_id));
     res.status(201).json(await linea(rows[0].id));
   }));
@@ -131,7 +131,7 @@ function montar(app, asyncH) {
     if ('descripcion' in b) { o.descripcion = texto(b.descripcion, 200); if (!o.descripcion) throw fallo(400, 'Escribe el material'); }
     if ('catalogo_id' in b) o.catalogo_id = b.catalogo_id ? Number(b.catalogo_id) : null;
     if ('cantidad' in b) { o.cantidad = numero(b.cantidad); if (o.cantidad == null) throw fallo(400, 'Falta la cantidad'); }
-    if ('unidad' in b) o.unidad = texto(b.unidad, 20);
+    if ('unidad' in b) o.unidad = await require('./unidades-medida').exigir(b.unidad);
     if ('nota' in b) o.nota = texto(b.nota, 300);
     if ('enlaces' in b) {
       o.enlaces = (Array.isArray(b.enlaces) ? b.enlaces : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 10);
