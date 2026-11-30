@@ -24,7 +24,7 @@
     return d;
   }
   const num = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000).replace('.', ',');
-  const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción: ubícalo' };
+  const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción: ubícalo', recoger: 'en una obra terminada: recógelo' };
   const TIPO_MOV = { entrada: '⬇ Entró', traspaso: '↔ Movido', consumo: '✂ Usado', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devuelto' };
   let ctx = { toast: () => {}, dia: () => null, permisos: [] };
   let dlg = null;
@@ -148,7 +148,7 @@
           el('small', {}, [l.colada ? `Colada ${l.colada}` : null, l.n_cert ? 'cert. 3.1 ✔' : null, l.proveedor, l.albaran ? `alb. ${l.albaran}` : null].filter(Boolean).join(' · ') || ' '),
           l.proyecto ? el('small', {}, `Para ${l.proyecto} ${l.proyecto_nombre || ''}`) : null,
           l.padre_codigo ? el('small', {}, `Retal de ${l.padre_codigo}`) : null,
-          l.stock.length ? l.stock.map((s) => el('small', { class: 'inv-donde-m' }, `📍 ${s.nombre} · ${num(s.cantidad)} ${l.unidad || ''}${s.recepcion ? ' (sin ubicar)' : ''}`))
+          l.stock.length ? l.stock.map((s) => el('small', { class: 'inv-donde-m' }, `📍 ${s.nombre} · ${num(s.cantidad)} ${l.unidad || ''}${s.recepcion ? ' (sin ubicar)' : ''}${s.cerrada ? ' (obra terminada: recógelo)' : ''}`))
             : el('small', { class: 'inv-pend' }, 'Ya no queda nada (usado).'),
           g && l.pendiente.length ? el('small', { class: 'inv-pend' }, `⚠ ${l.pendiente.map((p) => PEND[p]).join(' · ')}`) : null,
           el('div', { class: 'inv-bts' },
@@ -211,7 +211,7 @@
   async function mover(l, volver) {
     const d = dialogo();
     let ubs = [];
-    try { ubs = (await api('GET', '/api/inventario/ubicaciones')).ubicaciones.filter((u) => u.activa); } catch (e) { ctx.toast(e.message, true); }
+    try { ubs = (await api('GET', '/api/inventario/ubicaciones')).ubicaciones.filter((u) => u.activa && !u.cerrada); } catch (e) { ctx.toast(e.message, true); }
     const desdeSel = el('select', { class: 'inv-in' }, l.stock.map((s) => el('option', { value: s.ubicacion_id }, `${s.nombre} (${num(s.cantidad)})`)));
     const cant = el('input', { type: 'number', step: 'any', min: 0, placeholder: 'todo', inputmode: 'decimal', class: 'inv-in' });
     const ir = async (hacia) => {

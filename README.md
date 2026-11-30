@@ -560,7 +560,9 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
 `src/inventario.js`, `public/inventario.html/js` (oficina), `public/mi-dia-inventario.js` (móvil). Diseño: `docs/diseno-inventario.md` (fase 1 hecha).
 
 - **Tablas**: `ubicaciones` (código `U-0001`, tipo almacén | zona | furgoneta | obra, `padre_id`, `recepcion`; se crean Taller › Recepción
-  y Patio, una por vehículo de Centros de coste y una por obra con proyectos activos), `lotes` (código `L-AAMM-NNN`, artículo,
+  y Patio, una por vehículo de Centros de coste y una por obra con proyectos activos; cuando la obra ya no tiene proyectos activos —o el
+  vehículo se da de baja— se desactiva sola, y si aún tiene material queda `cerrada`: se ve para recogerlo («recoger» en Por completar),
+  no se puede llevar nada allí y desaparece al vaciarse; si el proyecto se reabre, vuelve), `lotes` (código `L-AAMM-NNN`, artículo,
   unidad, proveedor, pedido, `escandallo_id` = reservado para su partida, albarán, **colada**, `certificado_no`, `padre_id` + `largo`
   para retales `L-…-R1`, precio, `etiqueta_en`), `stock_movimientos` (entrada | traspaso | consumo en `tarea_id` | ajuste | retal;
   `desde_id` / `hacia_id`) y `catalogo.stock_minimo`. El certificado 3.1 son archivos `ref_tipo = 'lote_cert'` (el retal usa los

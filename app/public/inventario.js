@@ -26,7 +26,7 @@
   const fechaHora = (f) => new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const q0 = new URLSearchParams(location.search);
   const E = { vista: q0.get('vista') || 'stock', q: '', ub: '', vistaLotes: 'por_completar', sel: new Set(), selUb: new Set(), selPz: new Set(), soloMin: false, proy: q0.get('proyecto') || '' };
-  const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción' };
+  const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción', recoger: 'en una obra terminada: recógelo' };
   const TIPO_MOV = { entrada: '⬇ Entrada', traspaso: '↔ Traspaso', consumo: '✂ Consumo', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devolución' };
   let puede = false;
   let ubicaciones = [];
@@ -66,7 +66,7 @@
       if (ids.length && await hacer(() => api('PUT', `/api/inventario/lotes/${id}`, { certificado: ids }), 'Certificado guardado')) recargar();
     } });
     const destino = el('select', { 'aria-label': 'Mover a' }, el('option', { value: '' }, 'Mover a…'),
-      ubicaciones.map((u) => el('option', { value: u.id }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
+      ubicaciones.filter((u) => !u.cerrada).map((u) => el('option', { value: u.id }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
     d.append(
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${l.codigo} · ${l.articulo || l.descripcion}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, [l.categoria_icono, l.categoria_nombre].filter(Boolean).join(' '),
@@ -84,7 +84,7 @@
             onchange: (ev) => hacer(() => api('PUT', `/api/inventario/lotes/${id}`, { certificado_no: ev.target.checked })).then(recargar) }), ' no lleva') : null, subirCert)),
       el('h3', {}, `Dónde está · ${num(l.total)} ${l.unidad || ''}`),
       l.stock.length ? el('ul', { class: 'inv-donde' }, l.stock.map((s) => el('li', {}, el('b', {}, `${num(s.cantidad)} ${l.unidad || ''}`), ` en ${s.nombre}`,
-        s.recepcion ? el('span', { class: 'inv-pend' }, ' (sin ubicar)') : null))) : el('p', { class: 'ayuda' }, 'Ya no queda nada (consumido).'),
+        s.recepcion ? el('span', { class: 'inv-pend' }, ' (sin ubicar)') : null, s.cerrada ? el('span', { class: 'inv-pend' }, ' (obra terminada: recógelo)') : null))) : el('p', { class: 'ayuda' }, 'Ya no queda nada (consumido).'),
       puede && l.stock.length ? el('div', { class: 'ctb-barra' }, destino,
         el('button', { type: 'button', onclick: async () => {
           if (!destino.value) return aviso('Elige a dónde');
@@ -111,7 +111,7 @@
     const sug = el('ul', { class: 'inv-sug' });
     const cant = el('input', { type: 'number', step: 'any', min: 0, placeholder: 'Cantidad' });
     const unidad = el('input', { placeholder: 'Unidad', value: 'ud' });
-    const ub = el('select', {}, ubicaciones.map((u) => el('option', { value: u.id, selected: u.recepcion }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
+    const ub = el('select', {}, ubicaciones.filter((u) => !u.cerrada).map((u) => el('option', { value: u.id, selected: u.recepcion }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
     const conLote = el('input', { type: 'checkbox', checked: true });
     const colada = el('input', { placeholder: 'Colada (si la tiene)' });
     const albaran = el('input', { placeholder: 'Albarán (opcional)' });
@@ -187,6 +187,7 @@
         f.colada ? el('small', {}, ` col. ${f.colada}`) : null,
         ` · ${num(f.cantidad)} ${f.unidad || ''} en `, el('b', {}, f.ubicacion_padre ? `${f.ubicacion_padre} · ${f.ubicacion}` : f.ubicacion),
         f.recepcion ? el('span', { class: 'inv-pend' }, ' (sin ubicar)') : null,
+        f.cerrada ? el('span', { class: 'inv-pend' }, ' (obra terminada: recógelo)') : null,
         f.reservado_proyecto ? el('span', { class: 'inv-res' }, ` · para ${f.reservado_proyecto}`) : null,
         puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Contar: poner lo que hay de verdad', onclick: () => contar(f) }, '✎ contar') : null));
       filas.push(el('tr', {},
@@ -397,13 +398,14 @@
         if (await hacer(() => api('POST', '/api/inventario/ubicaciones', { nombre: nombre.value, tipo: tipo.value, padre_id: padre.value || null }), 'Ubicación creada')) pintar();
       } }, '＋ Añadir')) : null,
       barraEtiquetas('ubicaciones'),
-      el('p', { class: 'ayuda' }, 'Las furgonetas salen de los vehículos de Centros de coste y las obras, de las obras con proyectos activos. «Recepción» es donde entra lo que llega de los pedidos.'),
+      el('p', { class: 'ayuda' }, 'Las furgonetas salen de los vehículos de Centros de coste y las obras, de las obras con proyectos activos: cuando la obra termina (o el vehículo se da de baja) se quitan solas; si aún tienen material, quedan marcadas para recogerlo y no se puede llevar nada más allí. «Recepción» es donde entra lo que llega de los pedidos.'),
       el('table', { class: 'inv-tabla' },
         el('thead', {}, el('tr', {}, ['', 'Código', 'Ubicación', 'Tipo', 'Lo que hay', ''].map((t) => el('th', {}, t)))),
         el('tbody', {}, activas.map((u) => el('tr', {},
           el('td', {}, chk(u)), el('td', {}, el('code', {}, u.codigo)),
           el('td', { class: u.padre_id ? 'inv-hijo' : '' }, puede ? el('input', { value: u.nombre, onchange: (ev) => hacer(() => api('PUT', `/api/inventario/ubicaciones/${u.id}`, { nombre: ev.target.value }), 'Guardado') }) : u.nombre,
-            u.recepcion ? el('small', { class: 'ayuda' }, ' (entrada de los pedidos)') : null),
+            u.recepcion ? el('small', { class: 'ayuda' }, ' (entrada de los pedidos)') : null,
+            u.cerrada ? el('small', { class: 'inv-pend' }, ' (terminada: se quita sola al recoger el material)') : null),
           el('td', {}, d.tipos[u.tipo] || u.tipo), el('td', { class: 'num' }, u.n ? `${u.n} artículo(s)` : '—'),
           el('td', {}, puede && !u.recepcion ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => {
             if (window.confirm(`¿Quitar «${u.nombre}»?`) && await hacer(() => api('PUT', `/api/inventario/ubicaciones/${u.id}`, { activa: false }), 'Quitada')) pintar();
@@ -417,7 +419,7 @@
     const pest = (k, t, n) => el('button', { type: 'button', class: `ctb-pest${E.vista === k ? ' activa' : ''}`, onclick: () => { E.vista = k; pintar(); } }, t, n ? el('span', { class: 'chip inv-chip' }, String(n)) : null);
     const cuerpo = el('div', { class: 'ctb-cuerpo' }, el('p', { class: 'ayuda' }, 'Cargando…'));
     panel().replaceChildren(
-      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
+      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0) + (r.en_cerradas || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
       cuerpo);
     try {
       if (!ubicaciones.length) ubicaciones = (await api('GET', '/api/inventario/stock?q=__nada__')).ubicaciones;

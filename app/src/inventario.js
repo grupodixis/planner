@@ -48,6 +48,8 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS stock_mov_cat ON stock_movimientos (catalogo_id)`,
   `CREATE INDEX IF NOT EXISTS stock_mov_tarea ON stock_movimientos (tarea_id)`,
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS stock_minimo NUMERIC(12,3)`,
+  // obra terminada (o vehículo dado de baja) que aún tiene material: se ve para recogerlo, pero no se puede llevar nada allí
+  `ALTER TABLE ubicaciones ADD COLUMN IF NOT EXISTS cerrada BOOLEAN NOT NULL DEFAULT FALSE`,
 ];
 
 /* ---------- stock ---------- */
@@ -104,6 +106,14 @@ async function sincronizarUbicaciones() {
       WHERE EXISTS (SELECT 1 FROM proyectos p WHERE p.obra_id = o.id AND p.estado = 'activo')
         AND NOT EXISTS (SELECT 1 FROM ubicaciones u WHERE u.obra_id = o.id)`).catch(() => {});
   await query(`UPDATE ubicaciones SET codigo = 'U-' || lpad(id::text, 4, '0') WHERE codigo LIKE 'tmp%'`);
+  // las obras sin proyectos activos (y las furgonetas dadas de baja) se quitan; si aún tienen material, quedan «cerradas» para recogerlo
+  const viva = `CASE u.tipo
+      WHEN 'obra' THEN EXISTS (SELECT 1 FROM obras o JOIN proyectos p ON p.obra_id = o.id AND p.estado = 'activo' WHERE o.id = u.obra_id AND o.activo)
+      ELSE EXISTS (SELECT 1 FROM centros_coste c WHERE c.recurso_id = u.recurso_id AND c.activo) END`;
+  const conMaterial = `EXISTS (SELECT 1 FROM (${SQL_STOCK}) s WHERE s.ubicacion_id = u.id)`;
+  await query(`UPDATE ubicaciones u SET activa = TRUE, cerrada = FALSE WHERE (u.obra_id IS NOT NULL OR u.recurso_id IS NOT NULL) AND ${viva} AND (NOT u.activa OR u.cerrada)`);
+  await query(`UPDATE ubicaciones u SET activa = ${conMaterial}, cerrada = ${conMaterial}
+     WHERE (u.obra_id IS NOT NULL OR u.recurso_id IS NOT NULL) AND NOT ${viva} AND (u.activa OR u.cerrada)`);
 }
 
 /* ---------- lo recibido de los pedidos entra solo como lote ---------- */
@@ -164,6 +174,7 @@ function pendientesDe(l, stock) {
   if (pideColada(l) && !l.n_cert && !l.certificado_no) p.push('certificado');
   if (!l.etiqueta_en) p.push('etiqueta');
   if (stock.some((s) => s.recepcion)) p.push('ubicar');
+  if (stock.some((s) => s.cerrada)) p.push('recoger');
   return p;
 }
 async function ficha(id) {
@@ -171,7 +182,7 @@ async function ficha(id) {
   if (!rows.length) throw fallo(404, 'Ese lote no existe');
   const l = rows[0];
   const [stock, { rows: movs }, cert, { rows: hijos }] = await Promise.all([
-    query(`SELECT s.ubicacion_id, s.cantidad, u.nombre, u.codigo, u.recepcion, u.tipo FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id
+    query(`SELECT s.ubicacion_id, s.cantidad, u.nombre, u.codigo, u.recepcion, u.cerrada, u.tipo FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id
             WHERE s.lote_id = $1 ORDER BY s.cantidad DESC`, [id]).then((r) => r.rows),
     query(`SELECT m.id, m.tipo, m.cantidad::float, m.unidad, m.creado, m.nota, ud.nombre AS desde, uh.nombre AS hacia, us.nombre AS usuario,
                   t.codigo AS tarea_codigo, t.nombre AS tarea, o.codigo AS ot
@@ -274,8 +285,10 @@ function montar(app, asyncH) {
   const tieneG = (u) => auth.tiene(u, 'logistica') || auth.tiene(u, 'compras');
   // se sincroniza al consultar (y cada minuto)
   let ultima = 0;
-  const sync = async () => { if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); } };
-  setInterval(() => sincronizarEntradas().catch(() => {}), 60 * 1000).unref();
+  const sync = async () => {
+    if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); await sincronizarUbicaciones().catch(() => {}); }
+  };
+  setInterval(() => { sincronizarEntradas().catch(() => {}); sincronizarUbicaciones().catch(() => {}); }, 60 * 1000).unref();
 
   // resumen: lo pendiente (para Gestionar y el menú)
   app.get('/api/inventario/resumen', ver, asyncH(async (req, res) => {
@@ -283,6 +296,7 @@ function montar(app, asyncH) {
     const { rows: [r] } = await query(
       `SELECT (SELECT count(*)::int FROM lotes l JOIN (${SQL_STOCK}) s ON s.lote_id = l.id JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.recepcion) AS por_ubicar,
               (SELECT count(*)::int FROM lotes l WHERE l.etiqueta_en IS NULL AND EXISTS (SELECT 1 FROM (${SQL_STOCK}) s WHERE s.lote_id = l.id)) AS sin_etiqueta,
+              (SELECT count(DISTINCT s.lote_id)::int FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.cerrada) AS en_cerradas,
               (SELECT count(*)::int FROM catalogo c WHERE c.stock_minimo IS NOT NULL
                   AND COALESCE((SELECT sum(cantidad) FROM (${SQL_STOCK}) s WHERE s.catalogo_id = c.id), 0) < c.stock_minimo) AS bajo_minimo`);
     res.json(r);
@@ -294,7 +308,7 @@ function montar(app, asyncH) {
     const q = String(req.query.q || '').trim();
     const ub = Number(req.query.ubicacion_id) || null;
     const { rows } = await query(
-      `SELECT s.*, u.nombre AS ubicacion, u.codigo AS ubicacion_codigo, u.recepcion, pu.nombre AS ubicacion_padre,
+      `SELECT s.*, u.nombre AS ubicacion, u.codigo AS ubicacion_codigo, u.recepcion, u.cerrada, pu.nombre AS ubicacion_padre,
               l.codigo AS lote, COALESCE(l.colada, (SELECT p2.colada FROM lotes p2 WHERE p2.id = l.padre_id)) AS colada, l.largo::float AS largo, cat.nombre AS articulo, cat.stock_minimo::float AS minimo, cat.unidad AS cat_unidad,
               ac.nombre AS categoria, ac.icono AS categoria_icono, ac.orden AS categoria_orden,
               pr.codigo AS reservado_proyecto, pr.estado AS reservado_estado
@@ -310,7 +324,7 @@ function montar(app, asyncH) {
       `SELECT c.id AS catalogo_id, c.nombre AS articulo, c.unidad AS cat_unidad, c.stock_minimo::float AS minimo, ac.nombre AS categoria, ac.icono AS categoria_icono
          FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id
         WHERE c.stock_minimo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM (${SQL_STOCK}) s WHERE s.catalogo_id = c.id)`);
-    const { rows: ubs } = await query(`SELECT u.id, u.codigo, u.nombre, u.tipo, u.padre_id, u.recepcion, p.nombre AS padre FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id
+    const { rows: ubs } = await query(`SELECT u.id, u.codigo, u.nombre, u.tipo, u.padre_id, u.recepcion, u.cerrada, p.nombre AS padre FROM ubicaciones u LEFT JOIN ubicaciones p ON p.id = u.padre_id
        WHERE u.activa ORDER BY COALESCE(p.orden, u.orden), COALESCE(u.padre_id, u.id), u.padre_id NULLS FIRST, u.orden, u.nombre`);
     res.json({ filas: rows, vacios, ubicaciones: ubs, tipos_ub: TIPOS_UB });
   }));
@@ -325,7 +339,7 @@ function montar(app, asyncH) {
                  'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($1), 'áéíóúñ', 'aeioun') || '%')
         ORDER BY l.creado DESC, l.id DESC LIMIT 400`, [q]);
     const ids = rows.map((l) => l.id);
-    const { rows: st } = await query(`SELECT s.lote_id, s.cantidad, u.id AS ubicacion_id, u.nombre, u.recepcion FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id WHERE s.lote_id = ANY($1)`, [ids]);
+    const { rows: st } = await query(`SELECT s.lote_id, s.cantidad, u.id AS ubicacion_id, u.nombre, u.recepcion, u.cerrada FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id WHERE s.lote_id = ANY($1)`, [ids]);
     for (const l of rows) {
       l.stock = st.filter((s) => s.lote_id === l.id);
       l.total = l.stock.reduce((s, x) => s + x.cantidad, 0);
@@ -393,8 +407,9 @@ function montar(app, asyncH) {
       const desde = b.desde_id ? st.find((s) => s.ubicacion_id === Number(b.desde_id)) : st.length === 1 ? st[0] : null;
       if (!desde) throw fallo(400, 'Está en varias ubicaciones: di de cuál sale');
       if (desde.ubicacion_id === hacia) return;
-      const { rows: h } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa', [hacia]);
+      const { rows: h } = await c.query('SELECT id, cerrada FROM ubicaciones WHERE id = $1 AND activa', [hacia]);
       if (!h.length) throw fallo(400, 'Elige a dónde va');
+      if (h[0].cerrada) throw fallo(409, 'Esa obra está terminada: no se puede llevar material allí');
       const cant = b.cantidad == null || b.cantidad === '' ? desde.cantidad : num(b.cantidad);
       if (!(cant > 0) || cant > desde.cantidad + 0.0005) throw fallo(400, `Hay ${desde.cantidad} en ${desde.nombre}`);
       const { rows: [l] } = await c.query('SELECT catalogo_id, descripcion, unidad FROM lotes WHERE id = $1', [id]);
@@ -456,7 +471,7 @@ function montar(app, asyncH) {
     const unidad = String(b.unidad || cat?.unidad || 'ud').slice(0, 20);
     const conLote = b.con_lote ?? (!cat?.categoria || CON_COLADA.includes(cat.categoria));
     const r = await tx(async (c) => {
-      const { rows: u } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa', [ub]);
+      const { rows: u } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa AND NOT cerrada', [ub]);
       if (!u.length) throw fallo(400, 'Elige dónde se deja');
       let loteId = null;
       if (conLote) {
