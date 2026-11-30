@@ -122,6 +122,7 @@
         : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', recibirN, () => recibir(hayRecibirPedidos() ? 'pedidos' : 'envios')],
       s.aprobar && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
       ctx.logistica && ['🏷', 'Recibido por ubicar', inv.por_ubicar || inv.sin_etiqueta ? [inv.por_ubicar ? `${inv.por_ubicar} en Recepción` : null, inv.sin_etiqueta ? `${inv.sin_etiqueta} sin etiqueta` : null].filter(Boolean).join(' · ') : 'Todo ubicado y etiquetado', inv.por_ubicar || 0, () => window.midiaInv?.porCompletar()],
+      ctx.logistica && ['📦', 'Cargar stock', 'Meter lo que hay en el almacén, en ráfaga, con su precio', 0, () => window.midiaInv?.cargarStock()],
       (ctx.logistica || s.parte || s.donde) && ['🚚', 'Entregas a obra', 'Albarán escaneando las piezas que cargas', 0, () => window.midiaInv?.entregas()],
       ctx.logistica && ['📦', 'Revisar stock', c.revisar ? 'Mira en el almacén cuánto hay' : 'Nada por revisar', c.revisar, () => window.midiaStock.ver('revisar', true)],
       s.parte && ['🧾', 'Parte de hoy', c.parteN ? `${c.parteN} por confirmar${s.parte.sin_apuntar ? ` · ${s.parte.sin_apuntar} sin apuntar` : ''}` : 'Nada por confirmar', c.parteN, () => mostrar('parte')],

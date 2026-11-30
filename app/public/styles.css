@@ -3936,3 +3936,17 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .pp-map select { width: 100%; }
 .pp-av-part { font-weight: 600; margin-top: 6px; font-size: .9em; }
 .pp-avisos summary { cursor: pointer; }
+.md-ll-uso { font-size: .82em; color: #3fb27f; }
+.md-ll-uso:not(.ok) { color: var(--tenue, #9aa); }
+.md-ll-esc { margin-left: 8px; font-size: .85em; padding: 2px 8px; }
+.inv-uso .inv-uso-tit { color: #ef4444; margin: 0 0 6px; }
+.inv-uso { border: 2px solid #ef4444; }
+.inv-uso-lista { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.inv-uso-bts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.inv-uso-bts .activo { outline: 2px solid #3fb27f; }
+.inv-cant { display: flex; gap: 8px; }
+.inv-cant > :first-child { flex: 1; }
+.inv-cargados { padding-left: 18px; font-size: .9em; }
+.inv-sinprecio summary { cursor: pointer; }
+.inv-provs { max-height: 260px; overflow: auto; display: grid; gap: 2px; margin: 6px 0; }
+.inv-op { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }

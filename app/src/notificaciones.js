@@ -25,6 +25,7 @@ const TIPOS = {
   mat_tarde: { txt: 'Material que llega después del día planificado de la tarea', para: (u) => auth.tiene(u, 'planificar') || auth.tiene(u, 'escandallo') },
   mat_pedido: { txt: 'Material pedido al proveedor (cuándo llega)', para: (u) => auth.tiene(u, 'logistica') || auth.tiene(u, 'escandallo') },
   mat_incidencia: { txt: 'Incidencia con un material (dañado, incompleto, no llegó…)', para: (u) => auth.tiene(u, 'compras') || auth.tiene(u, 'escandallo') || u.rol === 'operaciones' || (u.roles_extra || []).includes('operaciones') },
+  inv_sobrante: { txt: 'Inventario: material sobrante de una OT terminada que vuelve a estar libre', para: (u) => auth.tiene(u, 'logistica') },
   mat_recibido: { txt: 'Ya ha llegado el material de mis tareas', para: () => true },
   compra_local: { txt: 'Compras locales: pedir autorización, autorizada o no, falta el ticket', para: () => true },
   coste_doc: { txt: 'Facturas y albaranes leídos por la IA, por revisar o con diferencias', para: (u) => auth.tiene(u, 'compras') },

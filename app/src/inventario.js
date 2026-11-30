@@ -61,6 +61,10 @@ const MIGRACIONES = [
      ADD COLUMN IF NOT EXISTS origen TEXT, ADD COLUMN IF NOT EXISTS orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL,
      ADD COLUMN IF NOT EXISTS liberado BOOLEAN NOT NULL DEFAULT FALSE`,
   `CREATE INDEX IF NOT EXISTS lotes_doc_linea ON lotes (doc_linea_id)`,
+  // precio: del lote (albarán, pedido, a mano o tomado de la lista de precios) y, sin lote (cajones de ferretería), el de su entrada
+  `ALTER TABLE lotes ADD COLUMN IF NOT EXISTS precio_origen TEXT`,
+  `ALTER TABLE stock_movimientos ADD COLUMN IF NOT EXISTS precio NUMERIC(12,4)`,
+  // material de una tarea que el operario dice que usó sin escanear (op_usado → Logística elige el lote) o que no usó (op_no)
 ];
 // para qué está reservado un lote: la partida de su pedido (si no se liberó) o la OT a la que se reservó
 const SQL_RESERVA = `LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id AND NOT l.liberado LEFT JOIN ordenes ro ON ro.id = l.orden_id
@@ -170,6 +174,46 @@ async function sincronizarEntradas() {
   await query(`UPDATE lotes l SET albaran = e.num_albaran FROM partida_escandallo e WHERE e.id = l.escandallo_id AND l.albaran IS NULL AND e.num_albaran IS NOT NULL`);
 }
 
+/* ---------- comprobar lo que se usa (al escanear) ----------
+   · reservado para otra OT: no (que Logística lo libere o lo cambie);
+   · previsto para otra partida (lo recibido de su pedido) o un artículo que la tarea no lleva: hay que confirmarlo. */
+async function comprobarUso(c, { lote, catalogoId, tareaId, confirmado }) {
+  const { rows: [t] } = await c.query(`SELECT t.id, t.orden_id, o.partida_id, o.codigo FROM tareas t LEFT JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1`, [tareaId]);
+  if (lote?.orden_id && lote.orden_id !== t?.orden_id) {
+    const { rows: [o] } = await c.query('SELECT codigo FROM ordenes WHERE id = $1', [lote.orden_id]);
+    throw fallo(409, `Este material está reservado para la OT ${o?.codigo || ''}: no es para este trabajo. Si hay que usarlo, que Logística lo libere.`);
+  }
+  if (confirmado) return;
+  const dudas = [];
+  if (lote?.escandallo_id && !lote.liberado && !lote.orden_id) {
+    const { rows: [e] } = await c.query(`SELECT e.partida_id, pa.codigo, pa.nombre, pr.codigo AS proyecto FROM partida_escandallo e JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE e.id = $1`, [lote.escandallo_id]);
+    if (e && e.partida_id !== t?.partida_id) dudas.push(`Estaba previsto para ${e.proyecto} · ${e.codigo || ''} ${e.nombre}.`);
+  }
+  if (catalogoId) {
+    const { rows: lleva } = await c.query(`SELECT 1 FROM tarea_material tm JOIN partida_escandallo e ON e.id = tm.escandallo_id WHERE tm.tarea_id = $1 AND e.catalogo_id = $2`, [tareaId, catalogoId]);
+    const { rows: alguno } = await c.query('SELECT 1 FROM tarea_material WHERE tarea_id = $1 LIMIT 1', [tareaId]);
+    if (!lleva.length && alguno.length) dudas.push('Tu trabajo no lleva este material.');
+  }
+  if (dudas.length) throw Object.assign(fallo(409, `${dudas.join(' ')} ¿Seguro que lo usas aquí?`), { datos: { confirmar: true } });
+}
+
+// para Mi día: cuánto se ha escaneado de cada material de cada tarea  →  Map('tarea:catalogo' → cantidad)
+async function usadosDeTareas(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const { rows } = await query(`SELECT tarea_id, catalogo_id, sum(cantidad)::float AS n FROM stock_movimientos WHERE tipo = 'consumo' AND tarea_id = ANY($1) GROUP BY 1, 2`, [ids]);
+  for (const r of rows) out.set(`${r.tarea_id}:${r.catalogo_id}`, r.n);
+  return out;
+}
+
+/* ---------- ajustes (⚙ Ajustes › Inventario) ----------
+   al_terminar: qué pasa en Mi día al marcar «Hecho» con material sin escanear: aviso (en rojo, con escanear o marcar) | bloquear | nada */
+const CFG_DEF = { al_terminar: 'aviso' };
+async function cfg() {
+  const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'inventario_cfg'`);
+  return { ...CFG_DEF, ...(rows[0]?.valor || {}) };
+}
+
 /* ---------- consumo al terminar la tarea ----------
    Lo asignado a una tarea (tarea_material) sale del inventario cuando la tarea queda hecha:
    1º lo reservado para esa línea de escandallo (lo recibido de su pedido), 2º lo libre del mismo artículo y unidad si no hay
@@ -200,34 +244,83 @@ const SQL_TM = `SELECT tm.id, tm.tarea_id, tm.escandallo_id, tm.cantidad::float 
   FROM tarea_material tm JOIN partida_escandallo e ON e.id = tm.escandallo_id JOIN tareas t ON t.id = tm.tarea_id`;
 async function sincronizarConsumos() {
   if (!desdeCache) await sincronizarEntradas();
-  // tarea que ya no está hecha: se devuelve lo descontado solo
+  // lo que se descontó solo con la versión anterior, si la tarea ya no está hecha, se devuelve
   await query(`DELETE FROM stock_movimientos m USING tareas t WHERE m.auto AND m.tipo = 'consumo' AND t.id = m.tarea_id AND t.estado <> 'hecha'`);
-  await query(`UPDATE tarea_material tm SET inv_estado = NULL FROM tareas t WHERE t.id = tm.tarea_id AND t.estado <> 'hecha' AND tm.inv_estado IS NOT NULL`);
-  const { rows } = await query(`${SQL_TM} WHERE t.estado = 'hecha' AND t.hecha_en >= $1 AND tm.inv_estado IS NULL AND e.catalogo_id IS NOT NULL ORDER BY t.hecha_en, tm.id`, [desdeCache]);
+  await query(`UPDATE tarea_material tm SET inv_estado = NULL FROM tareas t WHERE t.id = tm.tarea_id AND t.estado <> 'hecha' AND tm.inv_estado IN ('descontado', 'elegir', 'confirmar', 'no_almacen')`);
+  // tarea terminada: lo usado se apunta escaneando. Lo que falta por escanear queda «por confirmar» para Logística (nada sale solo)
+  const { rows } = await query(`${SQL_TM} WHERE t.estado = 'hecha' AND t.hecha_en >= $1 AND (tm.inv_estado IS NULL OR tm.inv_estado = 'op_usado') AND e.catalogo_id IS NOT NULL ORDER BY t.hecha_en, tm.id`, [desdeCache]);
   for (const tm of rows) {
-    await tx(async (c) => {
-      let falta = tm.cantidad - tm.usado;
-      let estado = 'descontado';
-      if (falta > 0.0005) {
-        const cand = await candidatosConsumo(c, tm);
-        const reservado = cand.filter((x) => x.reservado);
-        falta = await consumir(c, tm, reservado, falta, true, tm.hecha_por, 'Automático: tarea terminada');
-        if (falta > 0.0005) {
-          const libres = cand.filter((x) => !x.reservado);
-          const lotesLibres = new Set(libres.map((x) => x.lote_id || 0));
-          if (lotesLibres.size === 1) falta = await consumir(c, tm, libres, falta, true, tm.hecha_por, 'Automático: tarea terminada');
-          else if (lotesLibres.size > 1) estado = 'elegir';
-          else if (!reservado.length && tm.usado <= 0) estado = 'no_almacen';
-        }
-      }
-      await c.query('UPDATE tarea_material SET inv_estado = $2 WHERE id = $1', [tm.id, estado]);
-    });
+    let estado = 'descontado';
+    if (tm.cantidad - tm.usado > 0.0005) {
+      const cand = await candidatosConsumo({ query }, tm);
+      estado = cand.length || tm.inv_estado === 'op_usado' ? 'confirmar' : tm.usado > 0 ? 'descontado' : 'no_almacen';
+    }
+    await query('UPDATE tarea_material SET inv_estado = $2 WHERE id = $1', [tm.id, estado]);
   }
 }
+
+/* ---------- lo que sobra al terminar la OT se libera solo ----------
+   Reservado para una OT cerrada o con todas sus tareas hechas, o «previsto» para una partida cuyas OTs están todas terminadas:
+   lo que queda vuelve a estar libre en el almacén y se avisa a Logística. */
+async function liberarSobrantes() {
+  const { rows } = await query(`
+    WITH st AS (SELECT lote_id, sum(cantidad)::float AS hay FROM (${SQL_STOCK}) s WHERE lote_id IS NOT NULL GROUP BY 1 HAVING sum(cantidad) > 0),
+         ot_fin AS (SELECT o.id FROM ordenes o WHERE o.estado = 'cerrada'
+                    OR (EXISTS (SELECT 1 FROM tareas t WHERE t.orden_id = o.id) AND NOT EXISTS (SELECT 1 FROM tareas t WHERE t.orden_id = o.id AND t.estado <> 'hecha' AND NOT t.baja_presupuesto)))
+    SELECT l.id, l.codigo, l.descripcion, l.unidad, st.hay, COALESCE(o.codigo, pa.codigo) AS de, (l.orden_id IS NOT NULL) AS por_ot
+      FROM lotes l JOIN st ON st.lote_id = l.id
+      LEFT JOIN ordenes o ON o.id = l.orden_id
+      LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN partidas pa ON pa.id = e.partida_id
+     WHERE (l.orden_id IN (SELECT id FROM ot_fin))
+        OR (l.orden_id IS NULL AND l.escandallo_id IS NOT NULL AND NOT l.liberado AND EXISTS (SELECT 1 FROM ordenes o2 WHERE o2.partida_id = e.partida_id)
+            AND NOT EXISTS (SELECT 1 FROM ordenes o2 WHERE o2.partida_id = e.partida_id AND o2.id NOT IN (SELECT id FROM ot_fin)))`);
+  if (!rows.length) return;
+  await query('UPDATE lotes SET orden_id = NULL, liberado = (escandallo_id IS NOT NULL) WHERE id = ANY($1)', [rows.map((r) => r.id)]);
+  const N = require('./notificaciones');
+  N.avisarLuego(N.conPermiso('logistica'), 'inv_sobrante', {
+    titulo: `📦 Sobrante liberado (${rows.length})`,
+    cuerpo: rows.slice(0, 4).map((r) => `${r.codigo}: ${+r.hay.toFixed(2)} ${r.unidad || ''} (${r.por_ot ? 'OT' : 'partida'} ${r.de || ''})`).join(' · '),
+    url: '/inventario.html?vista=lotes', tag: 'inv-sobrante',
+  });
+}
+
+/* ---------- precio de todo ----------
+   Lote sin precio: toma el último de la lista de precios de su artículo, pasado a su unidad (precio_origen = 'lista').
+   Los que siguen sin precio salen en Inventario › 💶 Sin precio (ponerlo o pedirlo a los proveedores). */
+async function precioDeLista(catalogoId, unidad) {
+  const h = await require('./precios').habitual({ catalogo_id: catalogoId });
+  if (!h || h.precio == null) return null;
+  const p = await require('./unidades').precioEn(catalogoId, h.precio, h.unidad, unidad);
+  return p == null ? null : { precio: +p.toFixed(4), fecha: h.fecha, proveedor: h.proveedor, origen: h.origen };
+}
+async function sincronizarPrecios() {
+  const { rows } = await query(`SELECT id, catalogo_id, unidad FROM lotes WHERE precio IS NULL AND catalogo_id IS NOT NULL AND (precio_origen IS NULL OR precio_origen = 'lista') LIMIT 300`);
+  for (const l of rows) {
+    const p = await precioDeLista(l.catalogo_id, l.unidad).catch(() => null);
+    if (p && p.origen !== 'estimado') await query(`UPDATE lotes SET precio = $2, precio_origen = 'lista' WHERE id = $1 AND precio IS NULL`, [l.id, p.precio]);
+  }
+}
+async function sinPrecio() {
+  const { rows } = await query(`
+    SELECT s.catalogo_id, s.unidad, max(s.descripcion) AS descripcion, sum(s.cantidad)::float AS cantidad,
+           array_agg(DISTINCT l.codigo) FILTER (WHERE l.codigo IS NOT NULL) AS lotes, count(*) FILTER (WHERE s.lote_id IS NULL)::int AS sin_lote
+      FROM (${SQL_STOCK}) s LEFT JOIN lotes l ON l.id = s.lote_id
+     WHERE s.cantidad > 0 AND s.catalogo_id IS NOT NULL AND COALESCE(l.precio, (SELECT pl.precio FROM lotes pl WHERE pl.id = l.padre_id)) IS NULL
+       AND (s.lote_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM stock_movimientos m WHERE m.tipo = 'entrada' AND m.lote_id IS NULL AND m.catalogo_id = s.catalogo_id AND m.unidad = s.unidad AND m.precio IS NOT NULL))
+     GROUP BY 1, 2 ORDER BY 3`);
+  const out = [];
+  for (const r of rows) {
+    const p = await precioDeLista(r.catalogo_id, r.unidad).catch(() => null);
+    if (p && p.origen !== 'estimado' && !r.sin_lote) continue;      // los lotes lo tomarán solos
+    out.push({ ...r, estimado: p && p.origen === 'estimado' ? p.precio : null, lista: p && p.origen !== 'estimado' ? p : null });
+  }
+  return out;
+}
+
 async function consumosPorElegir() {
   const { rows } = await query(`${SQL_TM.replace('t.hecha_por,', `t.hecha_por, t.nombre AS tarea, t.numero, t.hecha_en, o.codigo AS ot, pr.codigo AS proyecto,`)
     .replace('JOIN tareas t ON t.id = tm.tarea_id', 'JOIN tareas t ON t.id = tm.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos pr ON pr.id = o.proyecto_id')}
-     WHERE tm.inv_estado = 'elegir' ORDER BY t.hecha_en`);
+     WHERE tm.inv_estado IN ('elegir', 'confirmar') ORDER BY t.hecha_en`);
   for (const tm of rows) tm.lotes = await candidatosConsumo({ query }, tm);
   return rows;
 }
@@ -291,13 +384,17 @@ async function costeConsumos(tareaIds) {
   const out = new Map();
   if (!tareaIds.length) return out;
   const { rows } = await query(
-    `SELECT m.tarea_id, sum(m.cantidad * COALESCE(l.precio, pl.precio, 0))::float AS importe
-       FROM stock_movimientos m JOIN lotes l ON l.id = m.lote_id LEFT JOIN lotes pl ON pl.id = l.padre_id
+    `SELECT m.tarea_id, m.catalogo_id, m.unidad, m.cantidad::float AS cantidad, m.lote_id,
+            COALESCE(l.precio, pl.precio, CASE WHEN m.lote_id IS NULL THEN (SELECT e.precio FROM stock_movimientos e WHERE e.tipo = 'entrada' AND e.lote_id IS NULL AND e.catalogo_id = m.catalogo_id AND e.unidad = m.unidad AND e.precio IS NOT NULL ORDER BY e.creado DESC LIMIT 1) END)::float AS precio
+       FROM stock_movimientos m LEFT JOIN lotes l ON l.id = m.lote_id LEFT JOIN lotes pl ON pl.id = l.padre_id
       WHERE m.tipo = 'consumo' AND m.tarea_id = ANY($1)
         AND NOT (l.escandallo_id IS NOT NULL AND NOT l.liberado AND l.escandallo_id IN (SELECT e.id FROM partida_escandallo e JOIN ordenes o ON o.partida_id = e.partida_id JOIN tareas t ON t.orden_id = o.id WHERE t.id = m.tarea_id))
-        AND COALESCE(l.origen, '') NOT IN ('compra_local', 'retal')
-      GROUP BY 1`, [tareaIds]);
-  for (const r of rows) out.set(r.tarea_id, r.importe);
+        AND COALESCE(l.origen, '') NOT IN ('compra_local', 'retal')`, [tareaIds]);
+  for (const r of rows) {
+    // sin precio todavía: el de la lista de precios de ahora
+    const p = r.precio ?? (r.catalogo_id ? (await precioDeLista(r.catalogo_id, r.unidad).catch(() => null))?.precio : null) ?? 0;
+    out.set(r.tarea_id, (out.get(r.tarea_id) || 0) + r.cantidad * p);
+  }
   return out;
 }
 
@@ -463,16 +560,16 @@ function montar(app, asyncH) {
   // se sincroniza al consultar (y cada minuto)
   let ultima = 0;
   const sync = async () => {
-    if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); await sincronizarUbicaciones().catch(() => {}); await sincronizarConsumos().catch((e) => console.warn('consumos', e.message)); }
+    if (Date.now() - ultima > 5000) { ultima = Date.now(); await sincronizarEntradas().catch((e) => console.warn('inventario', e.message)); await sincronizarUbicaciones().catch(() => {}); await sincronizarConsumos().catch((e) => console.warn('consumos', e.message)); await liberarSobrantes().catch((e) => console.warn('sobrantes', e.message)); await sincronizarPrecios().catch(() => {}); }
   };
-  setInterval(() => { sincronizarEntradas().catch(() => {}); sincronizarUbicaciones().catch(() => {}); sincronizarConsumos().catch(() => {}); }, 60 * 1000).unref();
+  setInterval(() => { sincronizarEntradas().catch(() => {}); sincronizarUbicaciones().catch(() => {}); sincronizarConsumos().catch(() => {}); liberarSobrantes().catch(() => {}); sincronizarPrecios().catch(() => {}); }, 60 * 1000).unref();
 
   // tareas terminadas con material de varios lotes posibles: alguien dice de cuál salió (o que no salió del almacén)
   app.get('/api/inventario/consumos', ver, asyncH(async (req, res) => { await sync(); res.json(await consumosPorElegir()); }));
   app.post('/api/inventario/consumos/:id', gestionar, asyncH(async (req, res) => {
     const b = req.body || {};
     await tx(async (c) => {
-      const { rows: [tm] } = await c.query(`${SQL_TM} WHERE tm.id = $1 AND tm.inv_estado = 'elegir' FOR UPDATE OF tm`, [Number(req.params.id)]);
+      const { rows: [tm] } = await c.query(`${SQL_TM} WHERE tm.id = $1 AND tm.inv_estado IN ('elegir', 'confirmar') FOR UPDATE OF tm`, [Number(req.params.id)]);
       if (!tm) throw fallo(409, 'Ya está resuelto');
       if (b.no_almacen) return c.query(`UPDATE tarea_material SET inv_estado = 'no_almacen' WHERE id = $1`, [tm.id]);
       const cand = (await candidatosConsumo(c, tm)).filter((x) => (x.lote_id || 0) === (Number(b.lote_id) || 0));
@@ -637,6 +734,7 @@ function montar(app, asyncH) {
       const cant = b.cantidad == null || b.cantidad === '' ? desde.cantidad : num(b.cantidad);
       if (!(cant > 0) || cant > desde.cantidad + 0.0005) throw fallo(400, `Hay ${desde.cantidad} en ${desde.nombre}`);
       const { rows: [l] } = await c.query('SELECT * FROM lotes WHERE id = $1', [id]);
+      await comprobarUso(c, { lote: l, catalogoId: l.catalogo_id, tareaId, confirmado: b.confirmado });
       await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, desde_id, tarea_id, usuario_id, nota)
          VALUES ('consumo',$1,$2,$3,$4,$5,$6,$7,$8,$9)`, [l.catalogo_id, id, l.descripcion, l.unidad, cant, desde.ubicacion_id, tareaId, req.usuario.id, b.nota || null]);
       const largo = num(b.retal_m);
@@ -654,6 +752,110 @@ function montar(app, asyncH) {
       }
     });
     res.json({ lote: await ficha(id), retal });
+  }));
+
+  // coger de un cajón o estante sin lote (tornillos…): se escanea la ubicación y se dice cuánto (en su unidad o en otra equivalente)
+  app.post('/api/inventario/usar', ver, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const tareaId = Number(b.tarea_id);
+    await tx(async (c) => {
+      const { rows: t } = await c.query('SELECT 1 FROM tareas WHERE id = $1', [tareaId]);
+      if (!t.length) throw fallo(400, 'Elige el trabajo en el que lo usas');
+      if (!tieneG(req.usuario) && !auth.tiene(req.usuario, 'planificar')) {
+        const { rows: mio } = await c.query(`SELECT 1 FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id WHERE x.tarea_id = $1 AND a.recurso_id = $2
+           UNION SELECT 1 FROM declaraciones d WHERE d.tarea_id = $1 AND d.recurso_id = $2 LIMIT 1`, [tareaId, req.usuario.recurso_id || 0]);
+        if (!mio.length) throw fallo(403, 'Ese trabajo no es tuyo');
+      }
+      const catId = Number(b.catalogo_id) || null; const ub = Number(b.ubicacion_id);
+      const { rows: [st] } = await c.query(`SELECT s.unidad, s.cantidad, s.descripcion FROM (${SQL_STOCK}) s WHERE s.lote_id IS NULL AND s.ubicacion_id = $1
+          AND s.catalogo_id IS NOT DISTINCT FROM $2 AND s.unidad = $3 AND s.cantidad > 0`, [ub, catId, b.unidad]);
+      if (!st) throw fallo(409, 'Ahí ya no queda de eso');
+      let cant = num(b.cantidad);
+      if (b.en_unidad && b.en_unidad !== st.unidad) {
+        const U = require('./unidades');
+        const v = U.convertirCantidad(cant, b.en_unidad, st.unidad, (await U.deCatalogo(catId))?.factores);
+        if (v == null) throw fallo(400, `No sé pasar ${b.en_unidad} a ${st.unidad} en este artículo`);
+        cant = +v.toFixed(4);
+      }
+      if (!(cant > 0) || cant > st.cantidad + 0.0005) throw fallo(400, `Hay ${+st.cantidad.toFixed(3)} ${st.unidad}`);
+      await comprobarUso(c, { catalogoId: catId, tareaId, confirmado: b.confirmado });
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, descripcion, unidad, cantidad, desde_id, tarea_id, usuario_id, nota)
+         VALUES ('consumo',$1,$2,$3,$4,$5,$6,$7,$8)`, [catId, st.descripcion, st.unidad, cant, ub, tareaId, req.usuario.id, b.nota || null]);
+    });
+    res.json({ ok: true });
+  }));
+  // unidades a las que se puede pasar un artículo (para coger tornillos por kg, por caja…)
+  app.get('/api/inventario/unidades/:catalogo', ver, asyncH(async (req, res) => {
+    const U = require('./unidades');
+    const m = await U.deCatalogo(Number(req.params.catalogo));
+    const de = String(req.query.de || m?.base || 'ud');
+    const out = [de];
+    for (const u of ['ud', 'kg', 'ml', 'm2', 'barra', 'caja', 'paquete', 'l']) if (u !== de && U.convertirCantidad(1, u, de, m?.factores) != null) out.push(u);
+    res.json(out);
+  }));
+
+  // material de una tarea en Mi día: el operario dice que lo usó sin escanear (Logística elige el lote) o que no lo usó
+  app.put('/api/inventario/tarea-material/:id', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const v = { usado: 'op_usado', no: 'op_no' }[req.body?.uso] ?? null;
+    if (req.body?.uso !== null && !v) throw fallo(400, 'Di si lo has usado o no');
+    if (!tieneG(req.usuario) && !auth.tiene(req.usuario, 'planificar')) {
+      const { rows: mio } = await query(`SELECT 1 FROM tarea_material tm JOIN tramos x ON x.tarea_id = tm.tarea_id JOIN tramo_asignaciones a ON a.tramo_id = x.id WHERE tm.id = $1 AND a.recurso_id = $2 LIMIT 1`, [id, req.usuario.recurso_id || 0]);
+      if (!mio.length) throw fallo(403, 'Ese trabajo no es tuyo');
+    }
+    await query(`UPDATE tarea_material SET inv_estado = $2 WHERE id = $1 AND (inv_estado IS NULL OR inv_estado IN ('op_usado', 'op_no'))`, [id, v]);
+    res.json({ ok: true });
+  }));
+
+  // ⚙ Ajustes › Inventario
+  app.get('/api/inventario/ajustes', ver, asyncH(async (req, res) => res.json(await cfg())));
+  app.put('/api/inventario/ajustes', auth.permiso('logistica', 'compras', 'usuarios'), asyncH(async (req, res) => {
+    const v = await cfg();
+    if (['aviso', 'bloquear', 'nada'].includes(req.body?.al_terminar)) v.al_terminar = req.body.al_terminar;
+    await query(`INSERT INTO ajustes (clave, valor) VALUES ('inventario_cfg', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
+    res.json(v);
+  }));
+
+  // 💶 sin precio: ponerlo (a todo lo de ese artículo y unidad sin precio; también queda en la lista de precios) o pedirlo a proveedores
+  app.get('/api/inventario/sin-precio', ver, asyncH(async (req, res) => res.json(await sinPrecio())));
+  app.put('/api/inventario/precio', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const cat = Number(b.catalogo_id); const p = num(b.precio);
+    if (!cat || !(p >= 0) || !b.unidad) throw fallo(400, 'Pon el precio');
+    await tx(async (c) => {
+      await c.query(`UPDATE lotes SET precio = $3, precio_origen = 'mano' WHERE catalogo_id = $1 AND unidad = $2 AND precio IS NULL`, [cat, b.unidad, p]);
+      await c.query(`UPDATE stock_movimientos SET precio = $3 WHERE tipo = 'entrada' AND lote_id IS NULL AND catalogo_id = $1 AND unidad = $2 AND precio IS NULL`, [cat, b.unidad, p]);
+      const { rows: [a] } = await c.query('SELECT nombre FROM catalogo WHERE id = $1', [cat]);
+      await c.query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, precio, unidad, fecha, origen, via, usuario_id, nota) VALUES ($1,$2,$3,$4,$5,CURRENT_DATE,'manual','inventario',$6,'Precio puesto en el inventario')`,
+        [cat, a?.nombre, require('./precios').norm(a?.nombre || ''), p, b.unidad, req.usuario.id]).catch((e) => console.warn('precio inventario', e.message));
+    });
+    res.json(await sinPrecio());
+  }));
+  app.post('/api/inventario/pedir-precio', gestionar, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const provs = [...new Set((b.proveedor_ids || []).map(Number).filter(Number.isInteger))].slice(0, 20);
+    if (!provs.length) throw fallo(400, 'Elige al menos un proveedor');
+    const quiero = new Set((b.claves || []).map(String));
+    const items = (await sinPrecio()).filter((x) => quiero.has(`${x.catalogo_id}|${x.unidad}`));
+    if (!items.length) throw fallo(400, 'Marca algún artículo');
+    const sid = await tx(async (c) => {
+      const codigo = await require('./solicitudes').siguienteCodigo(c);
+      const { rows: [s] } = await c.query(`INSERT INTO solicitudes_precio (codigo, notas, creado_por, motivo) VALUES ($1,$2,$3,'inventario') RETURNING id`,
+        [codigo, String(b.notas || '').slice(0, 2000) || 'Precio actual del material que tenemos en el almacén (para valorarlo).', req.usuario.id]);
+      for (const [i, x] of items.entries()) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, catalogo_id, descripcion, cantidad, unidad, orden) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [s.id, x.catalogo_id, x.descripcion, +x.cantidad.toFixed(3), x.unidad, i]);
+      for (const pv of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [s.id, pv]);
+      return s.id;
+    });
+    const envio = { enviados: [], sin_correo: [], errores: [] };
+    if (b.enviar) {
+      const Sol = require('./solicitudes'); const s = await Sol.solicitud(sid);
+      for (const pv of s.proveedores) {
+        if (!pv.email) { envio.sin_correo.push(pv.proveedor); continue; }
+        try { envio.enviados.push(await Sol.enviarAProveedor(sid, pv.id, {}, req)); } catch (e) { envio.errores.push(`${pv.proveedor}: ${e.message}`); }
+      }
+    }
+    res.status(201).json({ solicitud_id: sid, envio });
   }));
 
   // reservar (todo o una parte) para una OT; liberar. Logística/Compras y quien planifica (encargado), también desde el móvil
@@ -691,18 +893,21 @@ function montar(app, asyncH) {
       const { rows: u } = await c.query('SELECT id FROM ubicaciones WHERE id = $1 AND activa AND NOT cerrada', [ub]);
       if (!u.length) throw fallo(400, 'Elige dónde se deja');
       let loteId = null;
+      const precio = b.precio === '' || b.precio == null ? null : num(b.precio);
       if (conLote) {
         const codigo = await nuevoCodigoLote(c);
-        loteId = (await c.query(`INSERT INTO lotes (origen, codigo, catalogo_id, descripcion, unidad, proveedor_id, albaran, colada, notas, creado_por)
-           VALUES ('mano',$1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-          [codigo, cat?.id || null, descripcion, unidad, Number(b.proveedor_id) || null, b.albaran || null, b.colada || null, b.nota || null, req.usuario.id])).rows[0].id;
+        loteId = (await c.query(`INSERT INTO lotes (origen, codigo, catalogo_id, descripcion, unidad, proveedor_id, albaran, colada, notas, creado_por, precio, precio_origen)
+           VALUES ('mano',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [codigo, cat?.id || null, descripcion, unidad, Number(b.proveedor_id) || null, b.albaran || null, b.colada || null, b.nota || null, req.usuario.id, precio, precio == null ? null : 'mano'])).rows[0].id;
       }
-      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, hacia_id, usuario_id, nota)
-         VALUES ('entrada',$1,$2,$3,$4,$5,$6,$7,$8)`, [cat?.id || null, loteId, descripcion, unidad, cant, ub, req.usuario.id, b.nota || 'Entrada a mano']);
+      await c.query(`INSERT INTO stock_movimientos (tipo, catalogo_id, lote_id, descripcion, unidad, cantidad, hacia_id, usuario_id, nota, precio)
+         VALUES ('entrada',$1,$2,$3,$4,$5,$6,$7,$8,$9)`, [cat?.id || null, loteId, descripcion, unidad, cant, ub, req.usuario.id, b.nota || 'Entrada a mano', conLote ? null : precio]);
       return loteId;
     });
-    res.status(201).json({ lote_id: r });
+    res.status(201).json({ lote_id: r, lote: r ? await ficha(r) : null });
   }));
+  // precio que propone la lista para un artículo en una unidad (Cargar stock)
+  app.get('/api/inventario/precio-lista', ver, asyncH(async (req, res) => res.json(await precioDeLista(Number(req.query.catalogo_id), String(req.query.unidad || 'ud')).catch(() => null))));
 
   // ajuste: lo que hay de verdad en una ubicación (conteo)
   app.post('/api/inventario/ajuste', gestionar, asyncH(async (req, res) => {
@@ -825,8 +1030,8 @@ async function libres(catIds) {
 // lotes que esperan en Recepción (para el número del menú)
 async function porUbicar() {
   const { rows } = await query(`SELECT count(DISTINCT s.lote_id)::int AS n FROM (${SQL_STOCK}) s JOIN ubicaciones u ON u.id = s.ubicacion_id AND u.recepcion WHERE s.lote_id IS NOT NULL`);
-  const { rows: e } = await query(`SELECT count(*)::int AS n FROM tarea_material WHERE inv_estado = 'elegir'`);
+  const { rows: e } = await query(`SELECT count(*)::int AS n FROM tarea_material WHERE inv_estado IN ('elegir', 'confirmar')`);
   return rows[0].n + e[0].n;
 }
 
-module.exports = { entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };
+module.exports = { cfg, usadosDeTareas, entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };

@@ -469,7 +469,7 @@ async function deTareas(ids, recursoId = null) {
   ids = [...new Set((ids || []).map(Number).filter(Boolean))];
   if (!ids.length) return out;
   const [{ rows: mats }, { rows: herr }] = await Promise.all([
-    query(`SELECT m.id, m.tarea_id, m.cantidad::float, e.descripcion, e.unidad, e.stock::float, e.compra, e.cantidad::float AS total,
+    query(`SELECT m.id, m.tarea_id, m.cantidad::float, m.inv_estado, e.catalogo_id, e.descripcion, e.unidad, e.stock::float, e.compra, e.cantidad::float AS total,
                   e.fecha_prevista, pr.nombre AS proveedor, e.recibido_en,
                   -- incidencias sin resolver del material (dañado, incompleto, no llegó…)
                   COALESCE((SELECT json_agg(json_build_object('id', i.id, 'codigo', i.codigo, 'texto', COALESCE(i.texto, i.titulo), 'autor', u.nombre, 'creado', i.creado,
@@ -493,7 +493,7 @@ async function deTareas(ids, recursoId = null) {
   for (const m of mats) {
     const x = de(m.tarea_id);
     const est = estado({ stock: m.stock, cantidad: m.total, compra: m.compra });
-    x.materiales.push({ id: m.id, recibido_por: quien('material', m.id), mio: mio('material', m.id), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, estado: est,
+    x.materiales.push({ id: m.id, catalogo_id: m.catalogo_id, uso: m.inv_estado, recibido_por: quien('material', m.id), mio: mio('material', m.id), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, estado: est,
       fecha_prevista: est === 'pedido' ? m.fecha_prevista : null, proveedor: est === 'pedido' ? m.proveedor : null, incidencias: m.incidencias });
     if (m.incidencias.length) x.incidencias = (x.incidencias || 0) + m.incidencias.length;
     if (!x.estado || PESO[est] > PESO[x.estado]) x.estado = est;

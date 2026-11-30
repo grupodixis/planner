@@ -20,12 +20,12 @@
     const r = await fetch(url, { method: metodo, credentials: 'same-origin', headers: cuerpo ? { 'Content-Type': 'application/json' } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
     if (r.status === 401) { location.replace('/pin.html'); throw new Error('Sesión caducada'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || (navigator.onLine ? `Error ${r.status}` : 'Sin cobertura: hace falta conexión para leer la etiqueta'));
+    if (!r.ok) throw Object.assign(new Error(d.error || (navigator.onLine ? `Error ${r.status}` : 'Sin cobertura: hace falta conexión para leer la etiqueta')), { datos: d });
     return d;
   }
   const num = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000).replace('.', ',');
   const PEND = { colada: 'falta colada', certificado: 'falta certificado 3.1', etiqueta: 'sin etiqueta', ubicar: 'en Recepción: ubícalo', recoger: 'en una obra terminada: recógelo' };
-  const TIPO_MOV = { entrada: '⬇ Entró', traspaso: '↔ Movido', consumo: '✂ Usado', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devuelto' };
+  const TIPO_MOV = { entrada: '⬇ Entró', traspaso: '↔ Movido', consumo: '✂ Usado', ajuste: '± Ajuste', retal: '♻ Retal', devolucion: '↩ Devuelto', reparto: '✂ Separado' };
   let ctx = { toast: () => {}, dia: () => null, permisos: [] };
   let dlg = null;
   const puedeG = () => ctx.permisos.some((k) => k === 'logistica' || k === 'compras');
@@ -147,7 +147,7 @@
         el('div', { class: 'tarj-inv' },
           el('b', {}, l.articulo || l.descripcion),
           el('small', {}, [l.colada ? `Colada ${l.colada}` : null, l.n_cert ? 'cert. 3.1 ✔' : null, l.proveedor, l.albaran ? `alb. ${l.albaran}` : null].filter(Boolean).join(' · ') || ' '),
-          l.proyecto ? el('small', {}, `📌 Para ${l.reservado_ot ? `OT ${l.reservado_ot} · ` : ''}${l.proyecto} ${l.proyecto_nombre || ''}`) : null,
+          l.proyecto ? el('small', {}, `${l.reservado_ot ? `📌 Para la OT ${l.reservado_ot} · ` : 'Previsto para '}${l.proyecto} ${l.proyecto_nombre || ''}`) : null,
           l.doc_codigo ? el('small', {}, `🧾 ${l.doc_tipo === 'factura' ? 'Factura' : 'Albarán'} ${l.doc_numero || l.doc_codigo}`) : null,
           l.padre_codigo ? el('small', {}, `Retal de ${l.padre_codigo}`) : null,
           l.stock.length ? l.stock.map((s) => el('small', { class: 'inv-donde-m' }, `📍 ${s.nombre} · ${num(s.cantidad)} ${l.unidad || ''}${s.recepcion ? ' (sin ubicar)' : ''}${s.cerrada ? ' (obra terminada: recógelo)' : ''}`))
@@ -175,10 +175,19 @@
   }
 
   // usar en un trabajo: los míos de hoy primero; también buscar otra tarea
+  // el servidor pide confirmar (material previsto para otra partida, o que la tarea no lleva): se pregunta y se repite
+  async function conConfirmar(hacer) {
+    try { return await hacer(false); } catch (e) {
+      if (!e.datos?.confirmar) throw e;
+      if (!window.confirm(`⚠ ${e.message}`)) return null;
+      return hacer(true);
+    }
+  }
+  let tareaPara = null;      // al escanear desde un trabajo de Mi día, ese trabajo ya va elegido
   function usar(l, volver) {
     const d = dialogo();
     const desde = l.stock[0];
-    let tarea = null;
+    let tarea = tareaPara;
     const dia = ctx.dia?.();
     const mios = [];
     const vistos = new Set();
@@ -205,7 +214,9 @@
           if (!tarea) return ctx.toast('Elige el trabajo', true);
           ev.currentTarget.disabled = true;
           try {
-            const r = await api('POST', `/api/inventario/lotes/${l.id}/usar`, { tarea_id: tarea.id, cantidad: cant.value, desde_id: desde.ubicacion_id, retal_m: retal.value || null });
+            const r = await conConfirmar((confirmado) => api('POST', `/api/inventario/lotes/${l.id}/usar`, { tarea_id: tarea.id, cantidad: cant.value, desde_id: desde.ubicacion_id, retal_m: retal.value || null, confirmado }));
+            if (!r) { ev.target.disabled = false; return; }
+            ctx.alUsar?.();
             ctx.toast(r.retal ? `Apuntado · retal ${r.retal.codigo}: imprímele la etiqueta` : 'Apuntado en el trabajo');
             fichaLote(r.lote, volver && (() => volver()));
             if (r.retal) window.open(`/api/inventario/etiquetas.pdf?lotes=${r.retal.id}&formato=62x40`, '_blank');
@@ -288,11 +299,160 @@
           } }) }, '⇢ Traer aquí (escanear varios)'),
         el('h3', {}, `Lo que hay (${u.contenido.length})`),
         u.contenido.length ? u.contenido.map((x) => el('button', { type: 'button', class: 'pl-fila inv-fu', onclick: async () => {
-          if (!x.lote_id) return;
+          if (!x.lote_id) return coger(u, x, () => fichaUbicacion(u, volver));
           try { fichaLote(await api('GET', `/api/inventario/lotes/${x.lote_id}`), () => fichaUbicacion(u, volver)); } catch (e) { ctx.toast(e.message, true); }
         } }, el('span', { class: 'pl-fila-txt' }, el('b', {}, x.articulo || x.descripcion), el('small', {}, `${x.lote || 'sin lote'}${x.colada ? ` · col. ${x.colada}` : ''} · ${num(x.cantidad)} ${x.unidad || ''}`)),
-        x.lote_id ? el('span', { class: 'pl-ir' }, '›') : el('span'))) : el('p', { class: 'ayuda' }, 'Vacío.')));
+        x.lote_id ? el('span', { class: 'pl-ir' }, '›') : el('span', { class: 'pl-ir' }, '✂'))) : el('p', { class: 'ayuda' }, 'Vacío.')));
   }
+
+  // coger de un cajón sin lote (tornillos…): cuánto y en qué unidad (las que tengan equivalencia)
+  async function coger(u, x, volver) {
+    const d = dialogo();
+    let tarea = tareaPara;
+    const mios = []; const vistos = new Set();
+    for (const t of ctx.dia?.()?.tramos || []) if (!vistos.has(t.tarea_id)) { vistos.add(t.tarea_id); mios.push({ id: t.tarea_id, codigo: t.tarea_codigo || t.orden_codigo, nombre: t.tarea }); }
+    if (tarea && !mios.some((t) => t.id === tarea.id)) mios.unshift(tarea);
+    const lista = el('div', { class: 'inv-tareas' });
+    const pintarLista = (ts) => lista.replaceChildren(...ts.map((t) => el('button', { type: 'button', class: `inv-tarea${tarea?.id === t.id ? ' sel' : ''}`,
+      onclick: () => { tarea = t; pintarLista(ts); } }, el('b', {}, t.codigo || ''), ` ${t.nombre}`)));
+    pintarLista(mios);
+    const buscar = el('input', { type: 'search', placeholder: '🔎 Otra tarea (OT, nombre…)', class: 'inv-in' });
+    let tb;
+    buscar.addEventListener('input', () => { clearTimeout(tb); tb = setTimeout(async () => {
+      if (buscar.value.trim().length < 2) return pintarLista(mios);
+      try { pintarLista((await api('GET', `/api/inventario/tareas?q=${encodeURIComponent(buscar.value)}`)).tareas); } catch (e) { ctx.toast(e.message, true); }
+    }, 300); });
+    const cant = el('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', class: 'inv-in', placeholder: 'Cantidad' });
+    const ud = el('select', { class: 'inv-in' }, el('option', { value: x.unidad }, x.unidad));
+    if (x.catalogo_id) api('GET', `/api/inventario/unidades/${x.catalogo_id}?de=${encodeURIComponent(x.unidad)}`).then((us) => ud.replaceChildren(...us.map((v) => el('option', { value: v }, v)))).catch(() => {});
+    d.replaceChildren(cab(`✂ Coger de ${u.nombre}`, volver),
+      el('div', { class: 'pl-lista' },
+        el('p', { class: 'ayuda' }, `${x.articulo || x.descripcion} · hay ${num(x.cantidad)} ${x.unidad || ''}`),
+        el('h3', {}, '¿En qué trabajo?'), lista, buscar,
+        el('h3', {}, '¿Cuánto?'), el('div', { class: 'inv-cant' }, cant, ud),
+        el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
+          if (!tarea) return ctx.toast('Elige el trabajo', true);
+          if (!(Number(cant.value) > 0)) return ctx.toast('Pon cuánto coges', true);
+          ev.currentTarget.disabled = true;
+          try {
+            const r = await conConfirmar((confirmado) => api('POST', '/api/inventario/usar', { tarea_id: tarea.id, catalogo_id: x.catalogo_id, ubicacion_id: u.id, unidad: x.unidad, cantidad: cant.value, en_unidad: ud.value, confirmado }));
+            if (!r) { ev.target.disabled = false; return; }
+            ctx.alUsar?.(); ctx.toast('Apuntado en el trabajo');
+            fichaUbicacion(await api('GET', `/api/inventario/ubicaciones/${u.id}`), volver);
+          } catch (e) { ctx.toast(e.message, true); ev.target.disabled = false; }
+        } }, '✔ Apuntar')));
+  }
+
+  /* ---------- material del trabajo: escanear al usarlo y aviso al marcar «Hecho» ---------- */
+  let cfgP = null;
+  const cfgInv = () => (cfgP ||= api('GET', '/api/inventario/ajustes').catch(() => ({ al_terminar: 'aviso' })));
+  const sinEscanear = (t) => (t.llevar?.materiales || []).filter((m) => m.catalogo_id && (m.usado || 0) < m.cantidad - 0.0005 && !['op_usado', 'op_no', 'descontado', 'no_almacen'].includes(m.uso));
+  function escanearPara(t) {
+    tareaPara = { id: t.tarea_id, codigo: t.tarea_codigo || t.orden_codigo, nombre: t.tarea };
+    escanear({ titulo: `🔍 Material para ${tareaPara.codigo || ''}`, ayuda: 'Escanea la etiqueta del material (o la del cajón, si no tiene)', alLeer: abrirCodigo });
+  }
+  // devuelve true si se puede marcar «Hecho»
+  async function exigirUso(t) {
+    const pend = sinEscanear(t);
+    if (!pend.length) return true;
+    const c = await cfgInv();
+    if (c.al_terminar === 'nada') return true;
+    return new Promise((fin) => {
+      const d = el('dialog', { class: 'dlg-pregunta inv-uso' });
+      const marcas = new Map();
+      const bloquear = c.al_terminar === 'bloquear';
+      const ok = el('button', { type: 'button', class: bloquear ? 'primario' : 'peligro', disabled: bloquear }, bloquear ? '✓ Marcar hecho' : 'Marcar hecho igualmente');
+      const revisar = () => { if (bloquear) ok.disabled = pend.some((m) => !marcas.has(m.id)); };
+      const fila = (m) => {
+        const elegir = (uso, b) => async () => {
+          try { await api('PUT', `/api/inventario/tarea-material/${m.id}`, { uso }); m.uso = uso === 'usado' ? 'op_usado' : 'op_no'; marcas.set(m.id, uso);
+            b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('activo', x === b)); revisar(); } catch (e) { ctx.toast(e.message, true); }
+        };
+        const bU = el('button', { type: 'button', class: 'mini' }, 'Usado sin escanear');
+        const bN = el('button', { type: 'button', class: 'mini' }, 'No lo he usado');
+        bU.onclick = elegir('usado', bU); bN.onclick = elegir('no', bN);
+        return el('li', {}, el('b', {}, `${num(m.cantidad - (m.usado || 0))} ${m.unidad || ''}`), ` ${m.descripcion}`, m.usado ? el('small', {}, ` (escaneado ${num(m.usado)})`) : null,
+          el('div', { class: 'inv-uso-bts' }, el('button', { type: 'button', class: 'mini primario', onclick: () => { d.close(); d.remove(); fin(false); escanearPara(t); } }, '🔍 Escanear'), bU, bN));
+      };
+      ok.onclick = () => { d.close(); d.remove(); fin(true); };
+      d.append(el('h3', { class: 'inv-uso-tit' }, '⚠ Material sin escanear'),
+        el('p', {}, 'Escanea la etiqueta de lo que has usado (o la del cajón), o di qué pasó con cada uno.'),
+        el('ul', { class: 'inv-uso-lista' }, pend.map(fila)),
+        el('div', { class: 'acciones' }, el('button', { type: 'button', onclick: () => { d.close(); d.remove(); fin(false); } }, 'Volver'), ok));
+      d.addEventListener('cancel', (ev) => { ev.preventDefault(); d.close(); d.remove(); fin(false); });
+      document.body.append(d); d.showModal();
+    });
+  }
+
+  /* ---------- 📦 Cargar stock (Logística, en ráfaga) ---------- */
+  async function cargarStock(volver) {
+    const d = dialogo();
+    let ub = null; let art = null;
+    const hechos = [];
+    let ubics = [];
+    try { ubics = (await api('GET', '/api/inventario/ubicaciones')).ubicaciones || []; } catch (e) { ctx.toast(e.message, true); }
+    const selUb = el('select', { class: 'inv-in' }, el('option', { value: '' }, '— ¿Dónde? —'), ubics.filter((u) => u.activa !== false && !u.cerrada).map((u) => el('option', { value: u.id }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
+    selUb.onchange = () => { ub = ubics.find((u) => String(u.id) === selUb.value) || null; };
+    const buscar = el('input', { type: 'search', placeholder: '🔎 Artículo (HEB 100, tornillo M10…)', class: 'inv-in' });
+    const sug = el('div', { class: 'inv-tareas' });
+    const cant = el('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', placeholder: 'Cantidad', class: 'inv-in' });
+    const ud = window.s360?.selUnidad ? window.s360.selUnidad('ud', { class: 'inv-in' }) : el('input', { class: 'inv-in', value: 'ud' });
+    const colada = el('input', { placeholder: 'Colada (materia prima)', class: 'inv-in' });
+    const precio = el('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', placeholder: '€ por unidad (si lo sabes)', class: 'inv-in' });
+    const notaPrecio = el('small', { class: 'ayuda' });
+    const listaHechos = el('ul', { class: 'inv-cargados' });
+    const btImp = el('a', { class: 'boton md-grande', target: '_blank', rel: 'noopener', hidden: true }, '🖨 Imprimir etiquetas');
+    const verHechos = () => {
+      listaHechos.replaceChildren(...hechos.map((h) => el('li', {}, `${h.codigo || 'sin lote'} · ${num(h.cant)} ${h.ud} ${h.art}${h.precio ? '' : ' · sin precio'} → ${h.ub}`)));
+      const ids = hechos.filter((h) => h.lote_id).map((h) => h.lote_id);
+      btImp.hidden = !ids.length; btImp.textContent = `🖨 Imprimir etiquetas (${ids.length})`;
+      btImp.href = `/api/inventario/etiquetas.pdf?lotes=${ids.join(',')}&formato=62x40`;
+    };
+    const proponerPrecio = async () => {
+      notaPrecio.textContent = '';
+      if (!art) return;
+      try {
+        const p = await api('GET', `/api/inventario/precio-lista?catalogo_id=${art.id}&unidad=${encodeURIComponent(ud.value)}`);
+        if (p?.precio != null && !precio.value) { precio.value = p.precio; notaPrecio.textContent = `${p.origen === 'estimado' ? 'Estimado' : `Lista de precios${p.proveedor ? ` · ${p.proveedor}` : ''}`}: revísalo`; }
+      } catch { /* */ }
+    };
+    ud.addEventListener('change', () => { precio.value = ''; proponerPrecio(); });
+    let tb;
+    buscar.addEventListener('input', () => { clearTimeout(tb); tb = setTimeout(async () => {
+      if (buscar.value.trim().length < 2) return sug.replaceChildren();
+      try {
+        const r = await api('GET', `/api/catalogo-llevar?tipo=material&q=${encodeURIComponent(buscar.value)}`);
+        sug.replaceChildren(...(r.items || r || []).slice(0, 8).map((a) => el('button', { type: 'button', class: 'inv-tarea', onclick: () => {
+          art = a; buscar.value = a.nombre; sug.replaceChildren(); precio.value = '';
+          if (ud.poner) ud.poner(a.unidad || 'ud'); else ud.value = a.unidad || 'ud';
+          setTimeout(proponerPrecio, 300); cant.focus();
+        } }, a.nombre)));
+      } catch (e) { ctx.toast(e.message, true); }
+    }, 300); });
+    d.replaceChildren(cab('📦 Cargar stock', volver),
+      el('div', { class: 'pl-lista' },
+        el('p', { class: 'ayuda' }, 'Elige o escanea dónde está y ve metiendo lo que hay, uno tras otro. Materia prima: con lote y etiqueta. Ferretería: al cajón, sin lote.'),
+        el('h3', {}, '📍 ¿Dónde?'), el('div', { class: 'inv-cant' }, selUb, el('button', { type: 'button', onclick: () => escanear({ titulo: '📍 Escanea la ubicación', volver: () => cargarStock(volver),
+          alLeer: async (c) => { const r = await api('GET', `/api/inventario/codigo/${encodeURIComponent(c)}`); if (r.tipo !== 'ubicacion') throw new Error('No es la etiqueta de una ubicación'); cerrar(); await cargarStock(volver); const s2 = dlg.querySelector('select'); s2.value = r.ubicacion.id; s2.dispatchEvent(new Event('change')); return c; } }) }, '🔍')),
+        el('h3', {}, '¿Qué?'), buscar, sug,
+        el('div', { class: 'inv-cant' }, cant, ud), colada, precio, notaPrecio,
+        el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
+          if (!ub) return ctx.toast('Elige dónde está', true);
+          if (!art) return ctx.toast('Elige el artículo de la lista', true);
+          if (!(Number(cant.value) > 0)) return ctx.toast('Pon la cantidad', true);
+          ev.currentTarget.disabled = true;
+          try {
+            const r = await api('POST', '/api/inventario/entrada', { catalogo_id: art.id, cantidad: cant.value, unidad: ud.value, ubicacion_id: ub.id, colada: colada.value || null, precio: precio.value, nota: 'Carga de stock' });
+            hechos.unshift({ lote_id: r.lote_id, codigo: r.lote?.codigo, cant: Number(cant.value), ud: ud.value, art: art.nombre, precio: precio.value || r.lote?.precio, ub: ub.nombre });
+            verHechos(); ctx.toast(r.lote?.codigo ? `${r.lote.codigo} cargado` : 'Cargado en el cajón');
+            art = null; buscar.value = ''; cant.value = ''; colada.value = ''; precio.value = ''; notaPrecio.textContent = ''; buscar.focus();
+          } catch (e) { ctx.toast(e.message, true); }
+          ev.target.disabled = false;
+        } }, '＋ Cargar y siguiente'),
+        el('h3', {}, 'Cargado ahora'), listaHechos, btImp));
+    selUb.value = ub?.id || '';
+  }
+
 
   /* ---------- lo recibido por completar (Logística) ---------- */
   async function porCompletar() {
@@ -436,5 +596,5 @@
   }
 
   function iniciar(c) { ctx = { ...ctx, ...c }; }
-  window.midiaInv = { iniciar, leer, abrirCodigo, porCompletar, escanear, entregas };
+  window.midiaInv = { iniciar, leer, abrirCodigo, porCompletar, escanear, entregas, exigirUso, escanearPara, cargarStock, sinEscanear };
 })();

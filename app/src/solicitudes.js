@@ -159,7 +159,7 @@ function montar(app, asyncH) {
               COALESCE((SELECT string_agg(DISTINCT pr.codigo, ', ') FROM solicitud_lineas l JOIN partida_escandallo e ON e.id = l.escandallo_id
                  JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE l.solicitud_id = s.id),
                 (SELECT '🏭 OT ' || o.codigo || ' ' || o.titulo FROM ordenes o WHERE o.id = s.orden_id),
-                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id)) AS proyectos, s.tipo, s.motivo
+                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id), CASE WHEN s.motivo = 'inventario' THEN '📦 para valorar el inventario' END) AS proyectos, s.tipo, s.motivo
          FROM solicitudes_precio s
         WHERE s.estado = 'abierta' OR s.creado > now() - interval '90 days'
         ORDER BY (s.estado = 'abierta') DESC, s.creado DESC LIMIT 200`);
@@ -335,7 +335,8 @@ function montar(app, asyncH) {
   // Crear un pedido por proveedor con lo elegido; lo no elegido vuelve a «Por pedir». La petición se cierra.
   app.post('/api/compras/solicitudes/:id/pedidos', pCompras, asyncH(async (req, res) => {
     { const { rows: [m] } = await query('SELECT motivo FROM solicitudes_precio WHERE id = $1', [Number(req.params.id)]);
-      if (m?.motivo === 'presupuesto') throw fallo(400, 'Es una petición para presupuestar: los precios se aplican en el presupuesto, no se crean pedidos'); }
+      if (m?.motivo === 'presupuesto') throw fallo(400, 'Es una petición para presupuestar: los precios se aplican en el presupuesto, no se crean pedidos');
+      if (m?.motivo === 'inventario') throw fallo(400, 'Es una petición para valorar el inventario: los precios van a la lista de precios, no se crean pedidos'); }
     const id = Number(req.params.id);
     const creados = await tx(async (c) => {
       const s = await abierta(id, c);

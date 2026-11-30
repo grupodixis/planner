@@ -94,7 +94,7 @@
       el('div', { class: 'inv-ficha-cab' }, el('h2', {}, `${l.codigo} · ${l.articulo || l.descripcion}`), el('button', { type: 'button', class: 'ghost', onclick: cerrar }, '✕')),
       el('p', { class: 'ayuda' }, [l.categoria_icono, l.categoria_nombre].filter(Boolean).join(' '),
         l.proveedor ? ` · ${l.proveedor}` : '', l.pedido ? ` · pedido ${l.pedido}` : '', ` · entró el ${fecha(l.creado)}`,
-        l.proyecto ? ` · 📌 reservado para ${l.reservado_ot ? `la OT ${l.reservado_ot} · ` : ''}${l.proyecto} ${l.proyecto_nombre || ''}${l.partida && !l.reservado_ot ? ` (${l.partida})` : ''}` : '',
+        l.proyecto ? ` · ${l.reservado_ot ? `📌 reservado para la OT ${l.reservado_ot} · ` : 'previsto para '}${l.proyecto} ${l.proyecto_nombre || ''}${l.partida && !l.reservado_ot ? ` (${l.partida})` : ''}` : '',
         l.doc_codigo ? [' · ', el('a', { href: `/compras.html?vista=costes&doc=${l.doc_id}`, target: '_blank' }, `🧾 ${l.doc_tipo === 'factura' ? 'factura' : 'albarán'} ${l.doc_numero || l.doc_codigo}`)] : '',
         l.padre_codigo ? ` · retal de ${l.padre_codigo}` : ''),
       l.pendiente.length ? el('p', { class: 'inv-pend' }, '⚠ ', l.pendiente.map((p) => PEND[p]).join(' · ')) : el('p', { class: 'inv-ok' }, '✔ Completo'),
@@ -140,6 +140,7 @@
     const ub = el('select', {}, ubicaciones.filter((u) => !u.cerrada).map((u) => el('option', { value: u.id, selected: u.recepcion }, `${u.padre ? `${u.padre} · ` : ''}${u.nombre}`)));
     const conLote = el('input', { type: 'checkbox', checked: true });
     const colada = el('input', { placeholder: 'Colada (si la tiene)' });
+    const precio = el('input', { type: 'number', step: 'any', min: 0, placeholder: 'si no, el de la lista' });
     const albaran = el('input', { placeholder: 'Albarán (opcional)' });
     let t;
     buscar.addEventListener('input', () => {
@@ -157,13 +158,13 @@
       buscar, sug,
       el('div', { class: 'inv-campos' }, el('label', {}, 'Cantidad', cant), el('label', {}, 'Unidad', unidad), el('label', {}, 'Dónde', ub)),
       el('label', { class: 'inv-chk' }, conLote, ' Con lote y etiqueta (materia prima; la ferretería puede ir sin lote, solo cantidad)'),
-      el('div', { class: 'inv-campos' }, el('label', {}, 'Colada', colada), el('label', {}, 'Albarán', albaran)),
+      el('div', { class: 'inv-campos' }, el('label', {}, 'Colada', colada), el('label', {}, 'Albarán', albaran), el('label', {}, '€ por unidad', precio)),
       el('div', { class: 'acciones' },
         el('button', { type: 'button', class: 'ghost', onclick: cerrar }, 'Cancelar'),
         el('button', { type: 'button', class: 'primario', onclick: async () => {
           const r = await hacer(() => api('POST', '/api/inventario/entrada', {
             catalogo_id: art?.id, descripcion: buscar.value, cantidad: cant.value, unidad: unidad.value, ubicacion_id: Number(ub.value),
-            con_lote: conLote.checked, colada: colada.value, albaran: albaran.value,
+            con_lote: conLote.checked, colada: colada.value, albaran: albaran.value, precio: precio.value,
           }), 'Entrada guardada');
           if (!r) return;
           cerrar(); await pintar();
@@ -214,7 +215,7 @@
         ` · ${num(f.cantidad)} ${f.unidad || ''} en `, el('b', {}, f.ubicacion_padre ? `${f.ubicacion_padre} · ${f.ubicacion}` : f.ubicacion),
         f.recepcion ? el('span', { class: 'inv-pend' }, ' (sin ubicar)') : null,
         f.cerrada ? el('span', { class: 'inv-pend' }, ' (obra terminada: recógelo)') : null,
-        f.reservado_proyecto ? el('span', { class: 'inv-res' }, ` · para ${f.reservado_ot ? `OT ${f.reservado_ot} · ` : ''}${f.reservado_proyecto}`) : null,
+        f.reservado_proyecto ? el('span', { class: 'inv-res' }, ` · ${f.reservado_ot ? `para OT ${f.reservado_ot} · ` : 'previsto para '}${f.reservado_proyecto}`) : null,
         puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Contar: poner lo que hay de verdad', onclick: () => contar(f) }, '✎ contar') : null));
       filas.push(el('tr', {},
         el('td', {}, el('b', {}, a.articulo || a.descripcion)),
@@ -441,8 +442,8 @@
   // tareas terminadas cuyo material puede haber salido de varios lotes: se elige de cuál (para la trazabilidad)
   function cajaConsumos(lista) {
     return el('div', { class: 'inv-consumos' },
-      el('h3', {}, `✂ ${lista.length} material${lista.length > 1 ? 'es' : ''} de tareas terminadas: ¿de qué lote salió?`),
-      el('p', { class: 'ayuda' }, 'Al terminar una tarea, su material sale solo del inventario. Aquí quedan los que podían salir de varios lotes del mismo artículo.'),
+      el('h3', {}, `✂ ${lista.length} material${lista.length > 1 ? 'es' : ''} de tareas terminadas sin escanear: ¿de qué lote salió?`),
+      el('p', { class: 'ayuda' }, 'Lo usado se apunta escaneando la etiqueta en el móvil. Aquí queda lo que no se escaneó (o el operario marcó «usado sin escanear»): elige de dónde salió, o «No salió del almacén».'),
       el('table', { class: 'inv-tabla' }, lista.map((t) => {
         const falta = Math.max(t.cantidad - t.usado, 0);
         const sel = el('select', { 'aria-label': 'Lote' }, t.lotes.map((x) => el('option', { value: x.lote_id || '' },
@@ -458,6 +459,74 @@
       })));
   }
 
+  // 💶 material sin precio: ponerlo (va también a la lista de precios) o pedírselo a proveedores
+  function cajaSinPrecio(lista) {
+    const marcas = new Set();
+    const det = el('details', { class: 'inv-consumos inv-sinprecio' },
+      el('summary', {}, el('b', {}, `💶 ${lista.length} artículo${lista.length > 1 ? 's' : ''} del almacén sin precio`)),
+      el('p', { class: 'ayuda' }, 'Sin precio, lo que una OT gaste de ellos cuesta 0 €. Pon el precio o pídeselo a proveedores (la respuesta entra en la lista de precios y los lotes lo toman solos).'),
+      el('table', { class: 'inv-tabla' }, lista.map((x) => {
+        const k = `${x.catalogo_id}|${x.unidad}`;
+        const pr = el('input', { type: 'number', step: 'any', min: 0, class: 'inv-copias', placeholder: x.estimado ? `≈ ${num(x.estimado)}` : '€', 'aria-label': 'Precio' });
+        return el('tr', {},
+          el('td', {}, el('input', { type: 'checkbox', 'aria-label': 'Pedir precio', onchange: (ev) => { if (ev.target.checked) marcas.add(k); else marcas.delete(k); } })),
+          el('td', {}, el('b', {}, x.descripcion), el('div', { class: 'ayuda' }, [x.lotes?.length ? x.lotes.join(', ') : null, x.sin_lote ? 'en cajón' : null, x.estimado ? `estimado ${num(x.estimado)} €/${x.unidad}` : null].filter(Boolean).join(' · '))),
+          el('td', { class: 'num' }, `${num(x.cantidad)} ${x.unidad}`),
+          el('td', {}, el('span', { class: 'inv-acc' }, pr, el('span', { class: 'ayuda' }, `€/${x.unidad}`),
+            el('button', { type: 'button', class: 'mini', onclick: async () => { if (!(Number(pr.value) >= 0) || pr.value === '') return aviso('Pon el precio');
+              if (await hacer(() => api('PUT', '/api/inventario/precio', { catalogo_id: x.catalogo_id, unidad: x.unidad, precio: pr.value }), 'Precio puesto')) pintar(); } }, 'Poner'))));
+      })),
+      el('div', { class: 'ctb-barra' }, el('button', { type: 'button', onclick: () => {
+        if (!marcas.size) return aviso('Marca los artículos');
+        pedirPrecio([...marcas]);
+      } }, '✉ Pedir precio de lo marcado…')));
+    return det;
+  }
+  async function pedirPrecio(claves) {
+    let provs = [];
+    try { provs = await api('GET', '/api/proveedores'); } catch { /* */ }
+    const elegidos = new Set();
+    const d = el('dialog', { class: 'dlg-pregunta' });
+    const cerrar = () => { d.close(); d.remove(); };
+    const filtro = el('input', { type: 'search', placeholder: '🔎 Proveedor' });
+    const lista = el('div', { class: 'inv-provs' });
+    const pintarP = () => lista.replaceChildren(...provs.filter((p) => p.activo !== false && (!filtro.value || p.nombre.toLowerCase().includes(filtro.value.toLowerCase()))).slice(0, 40)
+      .map((p) => el('label', { class: 'inv-chk' }, el('input', { type: 'checkbox', checked: elegidos.has(p.id), onchange: (ev) => { if (ev.target.checked) elegidos.add(p.id); else elegidos.delete(p.id); } }), ` ${p.nombre}${p.email ? '' : ' (sin correo)'}`)));
+    filtro.oninput = pintarP; pintarP();
+    const enviar = el('input', { type: 'checkbox', checked: true });
+    d.append(el('h2', {}, `✉ Pedir precio (${claves.length} artículo${claves.length > 1 ? 's' : ''})`),
+      el('p', { class: 'ayuda' }, 'Se crea una petición de precio en Compras («para valorar el inventario») con estos artículos y las cantidades que hay.'),
+      filtro, lista, el('label', { class: 'inv-chk' }, enviar, ' Enviar ya por correo (con el enlace para responder)'),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: cerrar }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const r = await hacer(() => api('POST', '/api/inventario/pedir-precio', { claves, proveedor_ids: [...elegidos], enviar: enviar.checked }));
+          if (!r) return;
+          cerrar();
+          aviso(`Petición creada${r.envio.enviados.length ? ` · enviada a ${r.envio.enviados.length}` : ''}${r.envio.sin_correo.length ? ` · sin correo: ${r.envio.sin_correo.join(', ')}` : ''}`);
+        } }, 'Pedir precio')));
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(); });
+    document.body.append(d); d.showModal();
+  }
+  // ⚙ Ajustes › Inventario
+  async function dlgAjustes() {
+    const c = await api('GET', '/api/inventario/ajustes');
+    const d = el('dialog', { class: 'dlg-pregunta' });
+    const cerrar = () => { d.close(); d.remove(); };
+    const op = (v, t, ayuda) => el('label', { class: 'inv-op' }, el('input', { type: 'radio', name: 'al-terminar', value: v, checked: c.al_terminar === v }), el('span', {}, el('b', {}, t), el('br'), el('small', { class: 'ayuda' }, ayuda)));
+    d.append(el('h2', {}, '⚙ Inventario'),
+      el('h3', {}, 'Al marcar «Hecho» en Mi día con material sin escanear'),
+      op('aviso', 'Aviso en rojo', 'Puede escanear, marcar «usado sin escanear» o «no lo he usado», o seguir igualmente.'),
+      op('bloquear', 'No deja marcarlo', 'Hasta que escanee o diga qué pasó con cada material.'),
+      op('nada', 'Sin aviso', 'Lo que no se escanee queda «por confirmar» para Logística.'),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: cerrar }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const v = d.querySelector('input[name="al-terminar"]:checked')?.value;
+          if (await hacer(() => api('PUT', '/api/inventario/ajustes', { al_terminar: v }), 'Guardado')) cerrar();
+        } }, 'Guardar')));
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(); });
+    document.body.append(d); d.showModal();
+  }
+
   async function pintar() {
     const p = new URLSearchParams({ vista: E.vista }); if (E.vista === 'piezas' && E.proy) p.set('proyecto', E.proy); history.replaceState(null, '', `?${p}`);
     let r = {};
@@ -465,9 +534,11 @@
     const pest = (k, t, n) => el('button', { type: 'button', class: `ctb-pest${E.vista === k ? ' activa' : ''}`, onclick: () => { E.vista = k; pintar(); } }, t, n ? el('span', { class: 'chip inv-chip' }, String(n)) : null);
     const cuerpo = el('div', { class: 'ctb-cuerpo' }, el('p', { class: 'ayuda' }, 'Cargando…'));
     const porElegir = await api('GET', '/api/inventario/consumos').catch(() => []);
+    const sinPrecio = puede ? await api('GET', '/api/inventario/sin-precio').catch(() => []) : [];
     panel().replaceChildren(...[
       el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0) + (r.en_cerradas || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
       porElegir.length ? cajaConsumos(porElegir) : null,
+      sinPrecio.length ? cajaSinPrecio(sinPrecio) : null,
       cuerpo].filter(Boolean));
     try {
       if (!ubicaciones.length) ubicaciones = (await api('GET', '/api/inventario/stock?q=__nada__')).ubicaciones;
@@ -482,6 +553,7 @@
     puedeRes = ['logistica', 'compras', 'planificar'].some((k) => window.s360.tiene(k));
     formatos = await api('GET', '/api/inventario/formatos').catch(() => ({}));
     await pintar();
+    if (q0.get('ajustes')) dlgAjustes().catch((e) => aviso(e.message));
     // desde una etiqueta escaneada en el ordenador
     const cod = q0.get('codigo');
     if (cod) {

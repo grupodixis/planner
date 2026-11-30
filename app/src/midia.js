@@ -178,6 +178,9 @@ function montar(app, asyncH) {
     // lo que necesita para cada trabajo: materiales y herramientas asignados a la tarea
     const llevar = await require('./material').deTareas(tramos.map((x) => x.tarea_id), recursoId);
     for (const x of tramos) x.llevar = llevar.get(x.tarea_id) || null;
+    // material: cuánto se ha escaneado ya en cada tarea (para avisar al marcar «Hecho»)
+    const usados = await require('./inventario').usadosDeTareas(tramos.map((x) => x.tarea_id)).catch(() => new Map());
+    for (const x of tramos) for (const m of x.llevar?.materiales || []) m.usado = usados.get(`${x.tarea_id}:${m.catalogo_id}`) || 0;
     const planos = await require('./planos').deTareas([...new Set(tramos.map((x) => x.tarea_id))], req.usuario.id);
     for (const x of tramos) x.planos = planos.get(x.tarea_id) || [];
     res.json({

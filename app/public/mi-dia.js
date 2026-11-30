@@ -153,11 +153,15 @@
       el('div', { class: 'md-ll-tit' }, '🧰 Necesitas',
         todo ? el('span', { class: 'md-ll-okt' }, ' · todo listo ✔')
           : falta ? el('span', { class: 'md-ll-aviso' }, ` · ${falta} material${falta > 1 ? 'es' : ''} aún no disponible${falta > 1 ? 's' : ''}`) : null),
-      L.materiales.length ? el('div', { class: 'md-ll-sub' }, `Material · recibido ${recib}/${L.materiales.length}`) : null,
+      L.materiales.length ? el('div', { class: 'md-ll-sub' }, `Material · recibido ${recib}/${L.materiales.length}`,
+        L.materiales.some((m) => m.catalogo_id) && dia <= (estado.d?.hoy || dia) ? el('button', { type: 'button', class: 'md-ll-esc', onclick: () => window.midiaInv?.escanearPara(t) }, '🔍 Escanear lo que uso') : null) : null,
       L.materiales.length ? el('ul', { class: 'md-ll-lista' }, L.materiales.map((m) => {
         const tarde = m.estado === 'pedido' && m.fecha_prevista && m.fecha_prevista > dia;
         const [cl, txt] = m.mio ? ['ok', '✔ recibido'] : tarde ? ['falta', ''] : EST_MAT[m.estado] || ['', ''];
-        return fila('material', m, [el('b', {}, cantTxt(m.cantidad, m.unidad)), ` ${m.descripcion}`],
+        const uso = !m.catalogo_id ? null : (m.usado || 0) >= m.cantidad - 0.0005 ? el('span', { class: 'md-ll-uso ok' }, '✂ usado')
+          : m.uso === 'op_usado' ? el('span', { class: 'md-ll-uso' }, '✂ usado sin escanear') : m.uso === 'op_no' ? el('span', { class: 'md-ll-uso' }, 'no usado')
+            : (m.usado ? el('span', { class: 'md-ll-uso' }, `✂ ${cantTxt(m.usado, m.unidad)} usado`) : null);
+        return fila('material', m, [el('b', {}, cantTxt(m.cantidad, m.unidad)), ` ${m.descripcion}`, uso ? [' ', uso] : null],
           el('span', { class: `md-ll-est ${m.incidencias?.length && !m.mio ? 'falta' : cl}` }, m.incidencias?.length && !m.mio ? `⚠ ${m.incidencias[m.incidencias.length - 1].texto}`
             : !m.mio && m.estado === 'pedido' && m.fecha_prevista ? `${tarde ? '⚠' : '🚚'} llega ${diaTxt(m.fecha_prevista)}` : txt));
       })) : null,
@@ -180,9 +184,11 @@
 
     const boton = (valor, txt, clase) => el('button', {
       type: 'button', class: `md-est ${clase}${est === valor ? ' activo' : ''}`, 'aria-pressed': est === valor ? 'true' : 'false', disabled: !editar,
-      onclick: () => {
+      onclick: async () => {
         // planos: hay que haber visto la revisión vigente
         if (valor !== 'no' && window.midiaPlanos && !window.midiaPlanos.exigir(t)) return;
+        // material: escaneado lo que se ha usado (aviso en rojo, o bloqueo, según ⚙ Ajustes › Inventario)
+        if (valor === 'hecho' && window.midiaInv && !(await window.midiaInv.exigirUso(t))) return;
         if (valor === 'parcial') return guardar({ estado: 'parcial', desde: x?.estado === 'parcial' ? x.desde : t.desde, hasta: x?.estado === 'parcial' ? x.hasta : t.hasta });
         if (valor === 'no') { estado.abiertos.add(t.id); return pintarNo(t); }
         return guardar({ estado: 'hecho', desde: undefined, hasta: undefined, motivo: null });
@@ -348,7 +354,7 @@
     $('#enviar').onclick = enviar;
     prepararExtra();
     }
-    window.midiaInv?.iniciar({ toast, dia: () => (estado.oficina ? null : estado.d), permisos: yo.permisos || [] });
+    window.midiaInv?.iniciar({ toast, dia: () => (estado.oficina ? null : estado.d), permisos: yo.permisos || [], alUsar: () => cargar().catch(() => {}) });
     const btnEsc = $('#md-escanear'); if (btnEsc) btnEsc.onclick = () => window.midiaInv?.leer();
     window.midiaPlanos?.iniciar({ repintar: () => { if (estado.d?.tramos) pintar(); window.midiaNav?.pintarHoy(); }, toast });
     window.midiaMas.iniciar({
