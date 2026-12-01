@@ -4081,3 +4081,4 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .ar-cats tr.ar-sub td:first-child { padding-left: 18px; }
 .tf-pag { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0; }
 .tf-pag-n { width: 64px; }
+.tf-imp { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -1603,6 +1603,18 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
 - **Proveedores de un artículo**: `GET /api/catalogo/:id/proveedores` → por proveedor, su último precio real (sin estimados), sus
   referencias de tarifa (precio por unidad, formato, si sigue en la web) y cómo lo llama (alias); el más barato marcado. Botón
   «🏷 N proveedores» en Artículos (`n_prov` en `/api/articulos`) y 🏷 junto al artículo vinculado en la tarifa (`s360.proveedoresDe`).
+- **Lista en un archivo** (tipo `archivo`, para tarifas que no se pueden leer de la web, p. ej. Cortizo Center, que pide
+  contraseña): «⬆ Cargar lista (CSV/Excel)» en la tarifa → `POST /api/tarifas/:id/importar?nombre=&quitar=1` (cuerpo = el
+  archivo; CSV con cualquier separador, o .xlsx con `exceljs`). `importarArchivo` reconoce las columnas por su nombre
+  (referencia, descripción, familia/sistema, grupo/serie, subgrupo, unidad, precio, precio con IVA, por paquete, marca, imagen,
+  url, formato) en cualquier orden, y **las que no reconoce las guarda como medidas** (así entran kg/m, dm²/m…). Una fila por
+  referencia; las repetidas se saltan. Guarda el precio anterior cuando cambia, rehace la lista de precios de lo vinculado y,
+  con `quitar=1`, marca como inactivo lo que no venga. Estas tarifas no las toca el lector web.
+- **Unidad de la tarifa** (`tarifa_articulos.unidad`): el precio puede ser por metro (perfiles), por m², por kg o por unidad.
+  `aLista` registra el precio en esa unidad (y `precios.enBase` lo pasa a la unidad base del artículo), y el alta por grupos crea
+  el material con ella (un perfil entra en **ml**, no en ud).
+- **Categoría de los artículos de una tarifa** (`config.categoria_id`, desplegable en «⚙ Cómo lee»): la categoría principal
+  dentro de la que se crean las subcategorías de sus grupos. Sin ella, la adivina el sistema (Ferretería por defecto).
 - **Webs de otros proveedores** (tipo `web`, lector genérico `leerGenerica`): datos estructurados schema.org en JSON-LD
   (`Product`, `ProductGroup` con `hasVariant`, `@graph`, `Offer`/`AggregateOffer`, `BreadcrumbList` → familia › grupo ›
   subgrupo). Referencia = `sku` | `mpn` | `gtin`. `config.base`, `sitemap` (si no, `<web>/sitemap.xml`; sigue índices de sitemaps

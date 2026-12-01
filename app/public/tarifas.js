@@ -63,6 +63,12 @@
           campo('pausa_min', 'number', 'Pausa entre páginas, de (s)', { min: 3, max: 120 }), campo('pausa_max', 'number', 'a (s)', { min: 4, max: 300 }),
           campo('cada_dias', 'number', 'Vuelve a pasar cada (días)', { min: 1, max: 90 }),
           campo('dto_pct', 'number', 'Nuestro descuento sobre su precio (%)', { min: 0, max: 90, step: '0.5' }),
+          el('label', {}, 'Categoría de sus artículos', (() => {
+            const sel = el('select', {}, el('option', { value: '' }, 'La que diga el sistema'),
+              (d.categorias || []).filter((x) => x.activo && !x.padre_id).map((x) => el('option', { value: x.id, selected: x.id === Number(c.categoria_id) ? true : null }, `${x.icono || ''} ${x.nombre}`.trim())));
+            sel.addEventListener('change', async () => { try { await api('PUT', `/api/tarifas/${t.id}`, { categoria_id: sel.value || null }); aviso('Guardado: se aplica a los artículos que se añadan'); cargar(); } catch (e) { aviso(e.message); } });
+            return sel;
+          })()),
           el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.siempre, onchange: async (e) => { await api('PUT', `/api/tarifas/${t.id}`, { siempre: e.target.checked }); cargar(); } }), ' Leer también de día (fuera del horario)'),
           t.tipo === 'web' ? [
             el('label', {}, 'Web', el('input', { type: 'text', value: c.base || '', disabled: true })),
@@ -72,7 +78,29 @@
         el('div', { class: 'ctb-barra' },
           el('button', { type: 'button', class: 'ghost', onclick: async () => { await api('PUT', `/api/tarifas/${t.id}`, { activa: !t.activa }); cargar(); } }, t.activa ? '⏸ Parar el lector' : '▶ Activar el lector'),
           el('button', { type: 'button', class: 'ghost', onclick: async () => { if (!window.confirm('¿Empezar una vuelta nueva ya (en su horario)?')) return; await api('PUT', `/api/tarifas/${t.id}`, { vuelta_ya: true }); aviso('Empieza en cuanto toque'); cargar(); } }, '⟳ Vuelta nueva'),
-          el('button', { type: 'button', class: 'ghost', onclick: () => probar(t) }, '🔎 Probar una página'))) : null);
+          t.tipo === 'archivo' ? null : el('button', { type: 'button', class: 'ghost', onclick: () => probar(t) }, '🔎 Probar una página'),
+          importarArchivo(t))) : null);
+  }
+
+  // cargar la lista desde un CSV o un Excel (tarifas que no se leen de la web)
+  function importarArchivo(t) {
+    const quitar = el('input', { type: 'checkbox' });
+    const ent = el('input', { type: 'file', accept: '.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true, onchange: async (ev) => {
+      const f = ev.target.files[0]; ev.target.value = '';
+      if (!f) return;
+      aviso(`Cargando ${f.name}…`);
+      try {
+        const r = await fetch(`/api/tarifas/${t.id}/importar?nombre=${encodeURIComponent(f.name)}${quitar.checked ? '&quitar=1' : ''}`,
+          { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'No se ha podido cargar');
+        aviso(`${j.filas} filas: ${j.nuevas} nuevas, ${j.cambiadas} con precio nuevo, ${j.iguales} igual${j.iguales === 1 ? '' : 'es'}${j.sin_precio ? `, ${j.sin_precio} sin precio` : ''}${j.quitadas ? `, ${j.quitadas} ya no están` : ''}`);
+        cargar();
+      } catch (e) { aviso(e.message); }
+    } });
+    return el('span', { class: 'tf-imp' },
+      el('label', { class: 'boton ghost', title: 'Un CSV o un Excel con una fila por referencia. Reconoce las columnas por su nombre: referencia, descripción, familia/sistema, grupo/serie, subgrupo, unidad, precio, por paquete, marca, imagen. Las columnas que no reconoce se guardan como medidas.' }, '⬆ Cargar lista (CSV/Excel)', ent),
+      el('label', { class: 'check', title: 'Lo que no venga en el archivo se marca como «ya no está en la tarifa» (sus precios dejan de contar)' }, quitar, ' y quitar lo que no venga'));
   }
 
   async function probar(t) {
