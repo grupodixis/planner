@@ -28,14 +28,14 @@
   async function cargar() {
     const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.prov ? { proveedor: est.prov } : {}) });
     est.datos = await api('GET', `/api/precios?${q}`);
-    if ($('#pr-cat').options.length <= 1) $('#pr-cat').append(...(est.datos.categorias || []).filter((c) => c.activo).map((c) => el('option', { value: c.id }, `${c.icono || ''} ${c.nombre}`)), el('option', { value: 'sin' }, 'Sin categoría'));
+    if ($('#pr-cat').options.length <= 1) $('#pr-cat').append(...(est.datos.categorias || []).filter((c) => c.activo).map((c) => el('option', { value: c.id }, c.padre_id ? `\u00a0\u00a0\u00a0↳ ${c.nombre}` : `${c.icono || ''} ${c.nombre}`)), el('option', { value: 'sin' }, 'Sin categoría'));
     if ($('#pr-prov').options.length <= 1) $('#pr-prov').replaceChildren(el('option', { value: '' }, 'Todos los proveedores'), ...est.datos.proveedores.map((p) => el('option', { value: p.id, selected: String(p.id) === est.prov }, p.nombre)));
     pintar();
   }
   const esEst = (p) => p.ultimo_origen === 'estimado';
   const catTxt = (id) => { const c = id && (est.datos.categorias || []).find((x) => x.id === id); return c ? `${c.icono || ''} ${c.nombre}`.trim() : null; };
   function lista() {
-    return est.datos.precios.filter((p) => (!est.cat || (est.cat === 'sin' ? !p.categoria_id : String(p.categoria_id) === est.cat)) && (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
+    return est.datos.precios.filter((p) => (!est.cat || (est.cat === 'sin' ? !p.categoria_id : String(p.categoria_id) === est.cat || String((est.datos.categorias || []).find((c) => c.id === p.categoria_id)?.padre_id) === est.cat)) && (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
   }
   function pintar() {
     const ps = lista();

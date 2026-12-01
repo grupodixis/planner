@@ -4,7 +4,10 @@
    · Cada categoría dice a dónde va su coste por defecto (imputar): a un proyecto, general (taller, oficina) o maquinaria.
      En Facturas y gastos, una línea sin pedido ni proyecto de un artículo «general» o «maquinaria» se propone como general.
    · Los artículos se clasifican solos por su familia y su nombre (categoria_manual = FALSE); lo que alguien cambia a mano
-     queda fijo. Los repuestos pueden decir de qué máquinas son (catalogo.maquinas, recursos de tipo máquina). */
+     queda fijo. Los repuestos pueden decir de qué máquinas son (catalogo.maquinas, recursos de tipo máquina).
+   · Subcategorías (padre_id, un solo nivel): p. ej. Ferretería › Aire comprimido y engrase. Las crea a mano Compras o solas
+     las tarifas de proveedor (su grupo). Heredan de su categoría la clave (materia prima, repuesto…), la cuenta y el centro;
+     filtrar por una categoría incluye sus subcategorías. */
 const { query } = require('./db');
 const auth = require('./auth');
 
@@ -33,9 +36,33 @@ const RE_REPUESTO = /\b(repuesto|recambio|rodamientos?|escobillas?|correa de tra
 
 let cats = null;
 async function categorias() {
-  if (!cats) cats = (await query('SELECT * FROM articulo_categorias ORDER BY orden, id')).rows;
+  // las principales por su orden y, detrás de cada una, sus subcategorías por nombre
+  if (!cats) {
+    cats = (await query(`SELECT c.*, p.clave AS padre_clave, p.nombre AS padre_nombre FROM articulo_categorias c LEFT JOIN articulo_categorias p ON p.id = c.padre_id
+      ORDER BY COALESCE(p.orden, c.orden), COALESCE(c.padre_id, c.id), c.padre_id NULLS FIRST, lower(c.nombre)`)).rows;
+  }
   return cats;
 }
+// la subcategoría «nombre» dentro de la categoría padreId (la crea si no existe; hereda icono y a dónde va el coste)
+async function subcategoria(nombre, padreId) {
+  const n = texto(nombre, 60); if (!n || !padreId) return padreId || null;
+  const { rows: [p] } = await query('SELECT * FROM articulo_categorias WHERE id = $1', [padreId]);
+  if (!p) return null;
+  if (p.padre_id) return subcategoria(n, p.padre_id);
+  const { rows: [ya] } = await query('SELECT id FROM articulo_categorias WHERE padre_id = $1 AND lower(nombre) = lower($2)', [padreId, n]);
+  if (ya) return ya.id;
+  // el nombre es único en toda la lista: si ya lo usa otra, se le añade su categoría
+  for (const nom of [n, `${n} (${p.nombre})`.slice(0, 60)]) {
+    const { rows: [c] } = await query(`INSERT INTO articulo_categorias (nombre, icono, imputar, orden, padre_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
+      [nom, p.icono, p.imputar, p.orden, padreId]);
+    if (c) { olvidar(); return c.id; }
+    const { rows: [otra] } = await query('SELECT id FROM articulo_categorias WHERE padre_id = $1 AND lower(nombre) = lower($2)', [padreId, nom]);
+    if (otra) return otra.id;
+  }
+  return padreId;
+}
+// ids de una categoría y sus subcategorías
+async function conSubs(id) { return [id, ...(await categorias()).filter((c) => c.padre_id === id).map((c) => c.id)]; }
 const olvidar = () => { cats = null; };
 
 // la categoría que le toca a un artículo por su tipo, nombre y familia (o null si no se sabe)
@@ -76,7 +103,8 @@ async function clasificar(ids = null) {
 // la categoría de un artículo, con su «a dónde va el coste»
 async function deArticulo(id) {
   if (!id) return null;
-  const { rows: [c] } = await query('SELECT ac.* FROM catalogo c JOIN articulo_categorias ac ON ac.id = c.categoria_id WHERE c.id = $1', [id]);
+  const { rows: [c] } = await query(`SELECT ac.*, COALESCE(ac.clave, p.clave) AS clave, COALESCE(ac.cuenta_id, p.cuenta_id) AS cuenta_id, COALESCE(ac.centro_id, p.centro_id) AS centro_id
+      FROM catalogo c JOIN articulo_categorias ac ON ac.id = c.categoria_id LEFT JOIN articulo_categorias p ON p.id = ac.padre_id WHERE c.id = $1`, [id]);
   return c || null;
 }
 
@@ -96,7 +124,7 @@ function montar(app, asyncH) {
     const base = cond.join(' AND ');
     const vBase = [...v];
     if (cat === 'sin') cond.push('c.categoria_id IS NULL');
-    else if (Number(cat)) { v.push(Number(cat)); cond.push(`c.categoria_id = $${v.length}`); }
+    else if (Number(cat)) { v.push(await conSubs(Number(cat))); cond.push(`c.categoria_id = ANY($${v.length})`); }
     const { rows } = await query(
       `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.categoria_id, c.categoria_manual, c.maquinas, c.origen, c.foto_id,
               (SELECT count(*)::int FROM partida_escandallo e WHERE e.catalogo_id = c.id) AS n_esc,
@@ -143,12 +171,14 @@ function montar(app, asyncH) {
   app.get('/api/articulo-categorias', ver, asyncH(async (req, res) => res.json(await categorias())));
   app.post('/api/articulo-categorias', editar, asyncH(async (req, res) => {
     const nombre = texto(req.body?.nombre, 60); if (!nombre) throw fallo(400, 'Falta el nombre');
-    const imputar = ['proyecto', 'general', 'maquinaria'].includes(req.body?.imputar) ? req.body.imputar : 'proyecto';
+    const padre = Number(req.body?.padre_id) ? (await categorias()).find((x) => x.id === Number(req.body.padre_id) && !x.padre_id) : null;
+    if (req.body?.padre_id && !padre) throw fallo(400, 'Categoría principal no válida');
+    const imputar = ['proyecto', 'general', 'maquinaria'].includes(req.body?.imputar) ? req.body.imputar : padre?.imputar || 'proyecto';
     const { rows: [c] } = await query(
-      `INSERT INTO articulo_categorias (nombre, icono, descripcion, imputar, orden) VALUES ($1,$2,$3,$4,(SELECT COALESCE(max(orden), 0) + 10 FROM articulo_categorias)) RETURNING *`,
-      [nombre, texto(req.body?.icono, 8), texto(req.body?.descripcion, 300), imputar]).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
+      `INSERT INTO articulo_categorias (nombre, icono, descripcion, imputar, orden, padre_id) VALUES ($1,$2,$3,$4,COALESCE($6, (SELECT COALESCE(max(orden), 0) + 10 FROM articulo_categorias)),$5) RETURNING *`,
+      [nombre, texto(req.body?.icono, 8) || padre?.icono || null, texto(req.body?.descripcion, 300), imputar, padre?.id || null, padre?.orden ?? null]).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
     olvidar();
-    res.status(201).json(c);
+    res.status(201).json((await categorias()).find((x) => x.id === c.id) || c);
   }));
   app.put('/api/articulo-categorias/:id', editar, asyncH(async (req, res) => {
     const b = req.body || {}; const id = Number(req.params.id); const set = []; const v = [id];
@@ -161,10 +191,17 @@ function montar(app, asyncH) {
     if (b.orden !== undefined) poner('orden', Number(b.orden) || 0);
     if (b.cuenta_id !== undefined) poner('cuenta_id', Number(b.cuenta_id) || null);
     if (b.centro_id !== undefined) poner('centro_id', Number(b.centro_id) || null);
+    if (b.padre_id !== undefined) {
+      const pid = Number(b.padre_id) || null; const cs = await categorias();
+      if (pid && (pid === id || !cs.some((x) => x.id === pid && !x.padre_id))) throw fallo(400, 'Categoría principal no válida');
+      if (pid && cs.some((x) => x.padre_id === id)) throw fallo(400, 'Esta categoría tiene subcategorías: no puede ir dentro de otra');
+      poner('padre_id', pid);
+      if (pid) { v.push(pid); set.push(`orden = (SELECT orden FROM articulo_categorias WHERE id = $${v.length})`); }
+    }
     if (set.length) await query(`UPDATE articulo_categorias SET ${set.join(', ')} WHERE id = $1`, v).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
     olvidar();
     res.json(await categorias());
   }));
 }
 
-module.exports = { montar, sembrar, clasificar, categorias, deArticulo, adivinar };
+module.exports = { montar, sembrar, clasificar, categorias, deArticulo, adivinar, subcategoria, olvidar };

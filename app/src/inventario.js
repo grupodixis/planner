@@ -336,7 +336,7 @@ async function entradasDeDocumento(c, docId, usuarioId) {
   if (!doc || !['albaran', 'factura', 'ticket'].includes(doc.tipo)) return 0;
   const cl = doc.compra_local_id ? (await c.query('SELECT cl.tarea_id FROM compras_locales cl WHERE cl.id = $1', [doc.compra_local_id])).rows[0] : null;
   const { rows: ls } = await c.query(
-    `SELECT dl.*, dl.cantidad::float AS cant, dl.precio::float AS pre, cat.nombre AS articulo, cat.unidad AS cat_unidad, ac.clave AS categoria, pl.escandallo_id,
+    `SELECT dl.*, dl.cantidad::float AS cant, dl.precio::float AS pre, cat.nombre AS articulo, cat.unidad AS cat_unidad, COALESCE(ac.clave, (SELECT pc.clave FROM articulo_categorias pc WHERE pc.id = ac.padre_id)) AS categoria, pl.escandallo_id,
             (SELECT bool_and(cc.codigo = 'EST-ALMACEN') FROM documento_coste_imputaciones i JOIN centros_coste cc ON cc.id = i.centro_id WHERE i.linea_id = dl.id) AS almacen
        FROM documento_coste_lineas dl LEFT JOIN catalogo cat ON cat.id = dl.catalogo_id LEFT JOIN articulo_categorias ac ON ac.id = cat.categoria_id
        LEFT JOIN pedido_compra_lineas pl ON pl.id = dl.pedido_linea_id
@@ -430,7 +430,7 @@ async function reservar(c, id, { orden_id, cantidad, desde_id }, usuarioId) {
 
 /* ---------- ficha de un lote ---------- */
 const SQL_LOTE = `
-  SELECT l.*, l.largo::float AS largo, l.precio::float AS precio, cat.nombre AS articulo, cat.unidad AS cat_unidad, ac.clave AS categoria, ac.nombre AS categoria_nombre, ac.icono AS categoria_icono,
+  SELECT l.*, l.largo::float AS largo, l.precio::float AS precio, cat.nombre AS articulo, cat.unidad AS cat_unidad, COALESCE(ac.clave, (SELECT pc.clave FROM articulo_categorias pc WHERE pc.id = ac.padre_id)) AS categoria, ac.nombre AS categoria_nombre, ac.icono AS categoria_icono,
          pv.nombre AS proveedor, pc.codigo AS pedido, pa.nombre AS partida, pa.codigo AS partida_codigo, pr.id AS proyecto_id, pr.codigo AS proyecto, pr.nombre AS proyecto_nombre,
          ro.codigo AS reservado_ot, ro.titulo AS reservado_ot_titulo, dc.codigo AS doc_codigo, dc.numero AS doc_numero, dc.tipo AS doc_tipo,
          pl.codigo AS padre_codigo, pl.colada AS padre_colada,
@@ -884,7 +884,7 @@ function montar(app, asyncH) {
     if (!(cant > 0)) throw fallo(400, 'Pon la cantidad');
     const ub = Number(b.ubicacion_id);
     let cat = null;
-    if (b.catalogo_id) cat = (await query(`SELECT c.*, ac.clave AS categoria FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id WHERE c.id = $1`, [Number(b.catalogo_id)])).rows[0];
+    if (b.catalogo_id) cat = (await query(`SELECT c.*, COALESCE(ac.clave, (SELECT pc.clave FROM articulo_categorias pc WHERE pc.id = ac.padre_id)) AS categoria FROM catalogo c LEFT JOIN articulo_categorias ac ON ac.id = c.categoria_id WHERE c.id = $1`, [Number(b.catalogo_id)])).rows[0];
     const descripcion = cat?.nombre || String(b.descripcion || '').trim();
     if (!descripcion) throw fallo(400, 'Elige el artículo');
     const unidad = await require('./unidades-medida').exigir(b.unidad || cat?.unidad);

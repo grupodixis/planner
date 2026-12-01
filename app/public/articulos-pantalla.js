@@ -23,6 +23,9 @@
   const est = { q: '', cat: '', tipo: '', datos: null, sel: new Set(), caja: null };
   const catDe = (id) => est.datos.categorias.find((c) => c.id === id);
   const catTxt = (c) => (c ? `${c.icono || ''} ${c.nombre}`.trim() : '');
+  // opciones de un desplegable: las principales y, sangradas debajo, sus subcategorías
+  const opcionesCat = (cs, sel = null) => cs.map((x) => el('option', { value: x.id, selected: x.id === sel }, x.padre_id ? `\u00a0\u00a0\u00a0↳ ${x.nombre}` : catTxt(x)));
+  const subsDe = (id) => est.datos.categorias.filter((c) => c.padre_id === id);
 
   async function cargar() {
     const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.cat ? { categoria: est.cat } : {}), ...(est.tipo ? { tipo: est.tipo } : {}) });
@@ -40,7 +43,7 @@
     const filas = d.articulos.map((a) => {
       const c = catDe(a.categoria_id);
       const sel = el('select', { disabled: !puede, 'aria-label': `Categoría de ${a.nombre}` },
-        el('option', { value: '' }, '— sin categoría'), d.categorias.filter((x) => x.activo || x.id === a.categoria_id).map((x) => el('option', { value: x.id, selected: x.id === a.categoria_id }, catTxt(x))));
+        el('option', { value: '' }, '— sin categoría'), opcionesCat(d.categorias.filter((x) => x.activo || x.id === a.categoria_id), a.categoria_id));
       sel.addEventListener('change', async () => {
         try { await api('PUT', `/api/articulos/${a.id}`, { categoria_id: sel.value || null }); a.categoria_id = Number(sel.value) || null; a.categoria_manual = true; aviso('Categoría guardada'); cargarCuentas(); pintar(); } catch (e) { aviso(e.message); }
       });
@@ -69,7 +72,14 @@
         el('span', { class: 'ayuda' }, d.articulos.length >= 600 ? 'Se ven los 600 primeros: busca para afinar' : `${d.articulos.length} artículo(s)`),
         puede ? el('button', { type: 'button', class: 'ghost', onclick: dlgCategorias }, '⚙ Categorías') : null),
       el('p', { class: 'ayuda' }, 'Para qué se usa cada artículo. El sistema los clasifica solo por su familia y su nombre (marcados «automática»); lo que cambies a mano queda fijo. Un consumible, EPI o repuesto que llega en una factura sin pedido ni proyecto se propone como gasto general. A los repuestos se les puede decir de qué máquina son.'),
-      el('div', { class: 'ar-chips' }, chip('', 'Todas', total), d.categorias.filter((c) => c.activo).map((c) => chip(String(c.id), catTxt(c), d.cuentas[c.id], c.descripcion)), chip('sin', '❔ Sin categoría', d.cuentas.sin, 'Los que el sistema no ha sabido clasificar')),
+      el('div', { class: 'ar-chips' }, chip('', 'Todas', total), d.categorias.filter((c) => c.activo && !c.padre_id).map((c) => chip(String(c.id), catTxt(c), subsDe(c.id).reduce((n, x) => n + (d.cuentas[x.id] || 0), d.cuentas[c.id] || 0), c.descripcion)), chip('sin', '❔ Sin categoría', d.cuentas.sin, 'Los que el sistema no ha sabido clasificar')),
+      (() => {   // subcategorías de la categoría elegida (o de la de la subcategoría elegida)
+        const actual = catDe(Number(est.cat)); const padre = actual?.padre_id || actual?.id;
+        const subs = padre ? subsDe(padre).filter((x) => x.activo) : [];
+        return subs.length ? el('div', { class: 'ar-chips ar-subchips' }, el('span', { class: 'ayuda' }, `${catDe(padre).nombre} ›`),
+          chip(String(padre), 'Todas', subs.reduce((n, x) => n + (d.cuentas[x.id] || 0), d.cuentas[padre] || 0)),
+          subs.map((x) => chip(String(x.id), x.nombre, d.cuentas[x.id], x.descripcion))) : null;
+      })(),
       el('div', { id: 'ar-barra-sel' }),
       el('div', { class: 'tabla-scroll ar-lista' }, el('table', { class: 'pr-tabla ar-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, puede ? todos : ''), el('th', {}, 'Artículo'), el('th', {}, 'Categoría'), el('th', {}, 'Máquinas'), el('th', { class: 'n' }, 'Uso'))),
@@ -92,7 +102,7 @@
     if (!est.sel.size || !est.datos.puede) { caja.replaceChildren(); caja.className = ''; return; }
     caja.className = 'ar-barra-sel';
     const sel = el('select', { 'aria-label': 'Nueva categoría' }, el('option', { value: '' }, 'Elige la categoría…'),
-      est.datos.categorias.filter((c) => c.activo).map((c) => el('option', { value: c.id }, catTxt(c))), el('option', { value: 'auto' }, '🔄 La que diga el sistema'), el('option', { value: 'ninguna' }, '— Sin categoría'));
+      opcionesCat(est.datos.categorias.filter((c) => c.activo)), el('option', { value: 'auto' }, '🔄 La que diga el sistema'), el('option', { value: 'ninguna' }, '— Sin categoría'));
     caja.replaceChildren(el('b', {}, `${est.sel.size} marcado(s)`), ' → ', sel,
       el('button', { type: 'button', class: 'primario', onclick: async () => {
         if (!sel.value) { sel.focus(); return; }
@@ -130,8 +140,11 @@
       const des = el('input', { type: 'text', value: c.descripcion || '', maxlength: 300, 'aria-label': 'Qué entra' });
       const imp = el('select', { 'aria-label': 'Su coste va' }, Object.entries(IMPUTAR).map(([k, t]) => el('option', { value: k, selected: k === c.imputar }, t)));
       const act = el('input', { type: 'checkbox', checked: c.activo, 'aria-label': 'Activa' });
-      const cta = el('select', { 'aria-label': 'Cuenta de gasto' }, el('option', { value: '' }, '—'), (conta?.cuentas || []).filter((x) => x.activa && ['gasto', 'inmovilizado'].includes(x.tipo)).map((x) => el('option', { value: x.id, selected: x.id === c.cuenta_id }, `${x.codigo} ${x.nombre}`)));
-      const cen = el('select', { 'aria-label': 'Centro de coste por defecto' }, el('option', { value: '' }, '— el del proyecto'), (conta?.centros || []).filter((x) => x.activo && x.base !== 'proyecto' && x.base !== 'vehiculo' && x.base !== 'maquinaria').map((x) => el('option', { value: x.id, selected: x.id === c.centro_id }, `${x.icono || ''} ${x.nombre}`)));
+      const pad = el('select', { 'aria-label': 'Dentro de', disabled: subsDe(c.id).length > 0, title: subsDe(c.id).length ? 'Tiene subcategorías: es una categoría principal' : '' },
+        el('option', { value: '' }, '— principal'), est.datos.categorias.filter((x) => !x.padre_id && x.id !== c.id).map((x) => el('option', { value: x.id, selected: x.id === c.padre_id }, catTxt(x))));
+      pad.addEventListener('change', async () => { await guardar({ padre_id: pad.value || null }); pintarCats(); });
+      const cta = el('select', { 'aria-label': 'Cuenta de gasto' }, el('option', { value: '' }, c.padre_id ? '— la de su categoría' : '—'), (conta?.cuentas || []).filter((x) => x.activa && ['gasto', 'inmovilizado'].includes(x.tipo)).map((x) => el('option', { value: x.id, selected: x.id === c.cuenta_id }, `${x.codigo} ${x.nombre}`)));
+      const cen = el('select', { 'aria-label': 'Centro de coste por defecto' }, el('option', { value: '' }, c.padre_id ? '— el de su categoría' : '— el del proyecto'), (conta?.centros || []).filter((x) => x.activo && x.base !== 'proyecto' && x.base !== 'vehiculo' && x.base !== 'maquinaria').map((x) => el('option', { value: x.id, selected: x.id === c.centro_id }, `${x.icono || ''} ${x.nombre}`)));
       cta.addEventListener('change', () => guardar({ cuenta_id: cta.value || null }));
       cen.addEventListener('change', () => guardar({ centro_id: cen.value || null }));
       const guardar = async (b) => { try { est.datos.categorias = await api('PUT', `/api/articulo-categorias/${c.id}`, b); aviso('Guardado'); } catch (e) { aviso(e.message); } };
@@ -140,16 +153,18 @@
       des.addEventListener('change', () => guardar({ descripcion: des.value }));
       imp.addEventListener('change', () => guardar({ imputar: imp.value }));
       act.addEventListener('change', () => guardar({ activo: act.checked }));
-      return el('tr', {}, el('td', {}, ico), el('td', {}, nom), el('td', {}, des), el('td', {}, imp), el('td', {}, cta), el('td', {}, cen), el('td', {}, act));
+      return el('tr', { class: c.padre_id ? 'ar-sub' : '' }, el('td', {}, ico), el('td', {}, c.padre_id ? '↳ ' : '', nom), el('td', {}, pad), el('td', {}, des), el('td', {}, imp), el('td', {}, cta), el('td', {}, cen), el('td', {}, act));
     };
-    cuerpo.append(...est.datos.categorias.map(fila));
+    const pintarCats = () => cuerpo.replaceChildren(...est.datos.categorias.map(fila));
+    pintarCats();
     const nuevo = el('input', { type: 'text', placeholder: 'Nueva categoría (p. ej. Embalaje)', maxlength: 60 });
+    const nuevoPadre = el('select', { 'aria-label': 'Dentro de' }, el('option', { value: '' }, 'Principal'), est.datos.categorias.filter((x) => !x.padre_id).map((x) => el('option', { value: x.id }, `dentro de ${catTxt(x)}`)));
     const d = el('dialog', { class: 'dlg ce-dlg ce-dlg-ancho' }, el('h3', {}, '⚙ Categorías de los artículos'),
-      el('p', { class: 'ayuda' }, '«Su coste va» es lo que se propone en Facturas y gastos para una línea sin pedido ni proyecto: al proyecto, a gasto general o a maquinaria. Una categoría desactivada deja de ofrecerse; sus artículos la conservan.'),
-      el('table', { class: 'pr-tabla ar-cats' }, el('thead', {}, el('tr', {}, el('th', {}, 'Icono'), el('th', {}, 'Nombre'), el('th', {}, 'Qué entra'), el('th', {}, 'Su coste va'), el('th', {}, 'Cuenta contable'), el('th', {}, 'Centro por defecto'), el('th', {}, 'Activa'))), cuerpo),
-      el('div', { class: 'acciones-fila ar-nueva' }, nuevo, el('button', { type: 'button', class: 'ghost', onclick: async () => {
+      el('p', { class: 'ayuda' }, 'Una subcategoría va «dentro de» una principal y hereda su cuenta y su centro si no se le pone otro; las tarifas de proveedor crean solas la de su grupo (Ferretería › Aire comprimido y engrase). «Su coste va» es lo que se propone en Facturas y gastos para una línea sin pedido ni proyecto: al proyecto, a gasto general o a maquinaria. Una categoría desactivada deja de ofrecerse; sus artículos la conservan.'),
+      el('table', { class: 'pr-tabla ar-cats' }, el('thead', {}, el('tr', {}, el('th', {}, 'Icono'), el('th', {}, 'Nombre'), el('th', {}, 'Dentro de'), el('th', {}, 'Qué entra'), el('th', {}, 'Su coste va'), el('th', {}, 'Cuenta contable'), el('th', {}, 'Centro por defecto'), el('th', {}, 'Activa'))), cuerpo),
+      el('div', { class: 'acciones-fila ar-nueva' }, nuevo, nuevoPadre, el('button', { type: 'button', class: 'ghost', onclick: async () => {
         if (!nuevo.value.trim()) { nuevo.focus(); return; }
-        try { const c = await api('POST', '/api/articulo-categorias', { nombre: nuevo.value }); est.datos.categorias.push(c); cuerpo.append(fila(c)); nuevo.value = ''; } catch (e) { aviso(e.message); }
+        try { await api('POST', '/api/articulo-categorias', { nombre: nuevo.value, padre_id: nuevoPadre.value || null }); est.datos.categorias = await api('GET', '/api/articulo-categorias'); pintarCats(); nuevo.value = ''; } catch (e) { aviso(e.message); }
       } }, '＋ Añadir')),
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'primario', onclick: () => d.close() }, 'Cerrar')));
     d.addEventListener('close', () => { d.remove(); cargar(); });

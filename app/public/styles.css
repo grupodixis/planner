@@ -4077,3 +4077,5 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .tf-web input[type=url], .tf-web input[type=text] { min-width: 260px; }
 .prov-art { width: min(760px, 94vw); }
 .prov-art tr.prov-mejor td { background: color-mix(in srgb, var(--ok, #2a7) 10%, transparent); }
+.ar-subchips { margin-top: -4px; padding-left: 14px; border-left: 2px solid var(--borde, #ddd); }
+.ar-cats tr.ar-sub td:first-child { padding-left: 18px; }

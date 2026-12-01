@@ -377,6 +377,7 @@ async function anadirIds(t, ids, por, prog = null) {
     if (prog) prog.hechas++;
   }
   if (prog) { prog.enlazadas += enlazadas; prog.creadas += creadas; }
+  await categorizar([...new Set((await query('SELECT catalogo_id FROM tarifa_articulos WHERE id = ANY($1) AND catalogo_id IS NOT NULL', [rows.map((a) => a.id)])).rows.map((x) => x.catalogo_id))]).catch((e) => console.warn('[tarifas] categoría:', e.message));
   require('./catalogo').olvidarCache?.();
   claves = null;
   return { enlazadas, creadas };
@@ -400,6 +401,30 @@ async function anadirGrupos(t, grupos, usuario) {
   } catch (e) { prog.error = e.message; console.warn('[tarifas] alta:', e.message); }
   prog.en_marcha = false; prog.fin = new Date().toISOString();
   setTimeout(() => fotosPendientes().catch(() => {}), 5000);
+}
+/* Categoría de lo que viene de una tarifa: una subcategoría con el nombre de su grupo en la tarifa (Aire comprimido y engrase,
+   Tornillos…), dentro de la categoría que ya le haya puesto el sistema o, si no, la que diga su familia (herramientas, EPI,
+   consumibles) o Ferretería. Lo puesto a mano no se toca; tampoco lo que ya está en una subcategoría. Familia «Añadidos» → su grupo. */
+const PADRE_TARIFA = [[/herramient/i, 'herramienta'], [/\bepis?\b|protecci[oó]n (laboral|personal)|vestuario|ropa de trabajo/i, 'epi'], [/abrasiv|soldadura|lubricant|qu[ií]mic|consumible/i, 'consumible']];
+async function categorizar(ids = null) {
+  const ac = require('./articulo-categorias');
+  const { rows } = await query(`SELECT DISTINCT ON (c.id) c.id, c.familia, c.categoria_id, ta.familia AS tf, ta.grupo AS tg
+      FROM catalogo c JOIN tarifa_articulos ta ON ta.catalogo_id = c.id
+     WHERE NOT c.categoria_manual AND COALESCE(ta.grupo, ta.familia) IS NOT NULL ${ids ? 'AND c.id = ANY($1)' : ''}
+       AND (c.categoria_id IS NULL OR c.categoria_id IN (SELECT id FROM articulo_categorias WHERE padre_id IS NULL))
+     ORDER BY c.id, ta.activo DESC, ta.id`, ids ? [ids] : []);
+  if (!rows.length) return 0;
+  const cs = await ac.categorias();
+  const top = (k) => cs.find((c) => c.clave === k && c.activo && !c.padre_id)?.id || null;
+  for (const r of rows) {
+    const g = r.tg || r.tf;
+    const padre = r.categoria_id || top((PADRE_TARIFA.find(([re]) => re.test(`${r.tf || ''} ${r.tg || ''}`)) || [])[1]) || top('ferreteria');
+    if (!padre) continue;
+    const sub = await ac.subcategoria(g, padre);
+    await query(`UPDATE catalogo SET categoria_id = $2, familia = CASE WHEN familia IS NULL OR familia = 'Añadidos' THEN $3 ELSE familia END WHERE id = $1 AND NOT categoria_manual`, [r.id, sub, g]);
+  }
+  require('./catalogo').olvidarCache?.();
+  return rows.length;
 }
 const casaSeguido = (cfg, a) => (cfg.seguir || []).some((g) => ['familia', 'grupo', 'subgrupo'].every((k) => !g[k] || g[k] === a[k]));
 
@@ -500,6 +525,9 @@ async function nuevaRonda(t, T, ua) {
 }
 function programar() {
   setInterval(() => { if (fila.length < 5) preparar().then(fotosPendientes).catch(() => {}); }, 3 * 60000).unref();
+  // lo que ya se añadió sin subcategoría (y lo que alguien devuelva a «la que diga el sistema»)
+  setTimeout(() => preparar().then(() => categorizar()).then((n) => n && console.log(`[tarifas] ${n} artículos con subcategoría`)).catch((e) => console.warn('[tarifas] categoría:', e.message)), 20000).unref();
+  setInterval(() => categorizar().catch(() => {}), 10 * 60000).unref();
   setInterval(async () => {
     if (ocupado) return; ocupado = true;
     try { await paso(); } catch (e) { console.warn('[tarifas]', e.message); } finally { ocupado = false; }
@@ -624,7 +652,7 @@ function montar(app, asyncH) {
     if (!a) throw fallo(404, 'No existe');
     if (cid && !(await query('SELECT 1 FROM catalogo WHERE id = $1', [cid])).rows.length) throw fallo(400, 'Ese artículo no existe');
     await query('UPDATE tarifa_articulos SET catalogo_id = $2, vinculado_por = $3, vinculado_en = now() WHERE id = $1', [id, cid, cid ? req.usuario.nombre : null]);
-    if (cid) { const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, cid); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), cid); fotoDe(cid).catch(() => {}); }
+    if (cid) { const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, cid); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), cid); fotoDe(cid).catch(() => {}); await categorizar([cid]).catch(() => {}); }
     await aLista(id);
     res.json({ ok: true });
   }));
@@ -638,6 +666,7 @@ function montar(app, asyncH) {
     const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, m.id); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), m.id);
     await aLista(id);
     fotoDe(m.id).catch(() => {});
+    await categorizar([m.id]).catch(() => {});
     claves = null;
     res.json({ ok: true, catalogo: m });
   }));

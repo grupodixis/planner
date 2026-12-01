@@ -1934,6 +1934,8 @@ const MIGRACIONES = [
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS categoria_manual BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS maquinas INT[] NOT NULL DEFAULT '{}'`,
   `CREATE INDEX IF NOT EXISTS catalogo_categoria ON catalogo (categoria_id)`,
+  // subcategorías (p. ej. Ferretería › Aire comprimido y engrase): heredan de su categoría a dónde va el coste, la cuenta y el centro
+  `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS padre_id INT REFERENCES articulo_categorias(id) ON DELETE SET NULL`,
   // descuentos: albaranes valorados a PVP (tarifa) que la factura rebaja; descuentos por línea y al pie de la factura
   `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS precio_bruto NUMERIC(14,4)`,
   `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS dto_pct NUMERIC(6,2)`,
