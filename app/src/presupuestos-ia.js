@@ -56,7 +56,7 @@ Clara, para el cliente: qué es, dimensiones principales, material, acabado y qu
 const REGLAS_BASE = `# Reglas generales de presupuestación · HAM Menorca
 
 ## Quiénes somos
-Carpintería metálica, cerrajería y herrería en Menorca: estructuras, escaleras, barandillas, rejas, puertas y cancelas, pérgolas y marquesinas, montaje en obra. La carpintería de aluminio (ventanas, cerramientos) se presupuesta aparte.
+Carpintería metálica, cerrajería y herrería en Menorca: estructuras, escaleras, barandillas, rejas, puertas y cancelas, pérgolas y marquesinas, montaje en obra. La carpintería de aluminio y PVC (ventanas, mallorquinas, cerramientos; marca ALUFAC) se presupuesta con sus propias Skills.
 
 ## Cómo se usan las Skills aquí
 Las demás Skills vienen del presupuestador anterior. En Planéalo:
@@ -91,6 +91,8 @@ Validez 30 días; pago 100 % a la aceptación. Si el cliente pide otra cosa, pon
 - Si falta un dato (medida, acabado, altura, si se monta o no), suponer lo habitual y apuntarlo en «dudas». Mejor una duda que un dato inventado.
 `;
 const normal = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const SIN_ALUMINIO = 'La carpintería de aluminio (ventanas, cerramientos) se presupuesta aparte.';
+const CON_ALUMINIO = 'La carpintería de aluminio y PVC (ventanas, mallorquinas, cerramientos; marca ALUFAC) se presupuesta con sus propias Skills.';
 async function sembrarSkills() {
   await query(`INSERT INTO presupuesto_skills (nombre, contenido, siempre) VALUES ('Reglas generales', $1, TRUE) ON CONFLICT (nombre) DO NOTHING`, [REGLAS_BASE]);
   // Reglas generales sin tocar desde la v1 → v2 (guardando la anterior en el historial)
@@ -98,6 +100,10 @@ async function sembrarSkills() {
   if (r && r.contenido === REGLAS_V1) {
     await query('INSERT INTO presupuesto_skill_versiones (skill_id, version, contenido, cambiado_por, cambiado_en) VALUES ($1,$2,$3,$4,$5)', [r.id, r.version, r.contenido, r.cambiado_por, r.cambiado_en]);
     await query('UPDATE presupuesto_skills SET contenido = $2, version = version + 1, cambiado_por = NULL, cambiado_en = now() WHERE id = $1', [r.id, REGLAS_BASE]);
+  } else if (r && r.contenido.includes(SIN_ALUMINIO)) {
+    // la carpintería de aluminio ya se presupuesta aquí (con sus Skills): se cambia solo esa frase, aunque el resto esté editado
+    await query('INSERT INTO presupuesto_skill_versiones (skill_id, version, contenido, cambiado_por, cambiado_en) VALUES ($1,$2,$3,$4,$5)', [r.id, r.version, r.contenido, r.cambiado_por, r.cambiado_en]);
+    await query('UPDATE presupuesto_skills SET contenido = $2, version = version + 1, cambiado_por = NULL, cambiado_en = now() WHERE id = $1', [r.id, r.contenido.replace(SIN_ALUMINIO, CON_ALUMINIO)]);
   }
 }
 
