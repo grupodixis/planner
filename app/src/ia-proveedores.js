@@ -178,27 +178,43 @@ function montar(app, asyncH, auth) {
     res.json(await vista());
   }));
 
-  // Probar si el modelo activo BUSCA DE VERDAD en internet. Se le pregunta algo que no puede saber de memoria
-  // y se mira si queda rastro de la busqueda (que ha buscado y que paginas ha abierto).
+  // Probar si el modelo activo BUSCA DE VERDAD en internet. Se le pregunta algo que no puede saber de memoria y se
+  // mira si queda rastro de la busqueda. Se prueban varias formas de pedir la herramienta porque cada familia de
+  // modelos la llama de una manera y algunas la aceptan sin usarla.
+  const VARIANTES = [
+    { nombre: 'googleSearch + pensar alto', tool: { googleSearch: {} }, pensar: 'high' },
+    { nombre: 'google_search + pensar alto', tool: { google_search: {} }, pensar: 'high' },
+    { nombre: 'googleSearch + pensar medio', tool: { googleSearch: {} }, pensar: 'medium' },
+    { nombre: 'googleSearch sin pensar', tool: { googleSearch: {} }, pensar: null },
+    { nombre: 'google_search_retrieval', tool: { google_search_retrieval: {} }, pensar: 'high' },
+  ];
   app.post('/api/ia/probar-busqueda', admin, asyncH(async (req, res) => {
     const cfg = await activo();
     if (!cfg?.clave) throw fallo(400, 'No hay ningun proveedor de IA configurado');
-    const correoIA = require('./correo-ia');
-    const op = { buscar: true, pensarAlto: true, ms: 120000, maxTokens: 1500 };
-    const t0 = Date.now();
-    let datos = null; let error = null;
-    try {
-      const r = await correoIA.llamarIA(cfg,
-        'Buscas en internet y respondes solo con JSON. Usa SIEMPRE la busqueda de Google: no contestes de memoria.',
-        'Busca en internet el titular principal que hay AHORA MISMO en la portada de https://www.menorca.info y responde {"titular":"","fecha_de_hoy":"AAAA-MM-DD","url":""}',
-        [], op);
-      datos = r.datos;
-    } catch (e) { error = e.message; }
-    res.json({
-      proveedor: cfg.proveedor, modelo: cfg.modelo, segundos: Math.round((Date.now() - t0) / 1000),
-      busco: op.busco !== false, busquedas: op.busquedas || [], paginas: op.webs || [],
-      sin_buscar: op.sinBuscar || null, sin_pensar: op.sinPensar || null, datos, error,
-    });
+    if (cfg.proveedor !== 'google') throw fallo(400, 'De momento esta prueba solo vale para Google (Gemini)');
+    const iaChat = require('./ia-chat');
+    const url = `${process.env.IA_GEMINI_URL || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(cfg.modelo)}:generateContent`;
+    const pregunta = 'Dime el titular principal que hay AHORA MISMO en la portada de https://www.menorca.info y de que pagina exacta lo has sacado.';
+    const salida = [];
+    for (const v of VARIANTES) {
+      const t0 = Date.now();
+      const cuerpo = {
+        systemInstruction: { parts: [{ text: 'Busca en internet antes de responder. No contestes de memoria.' }] },
+        contents: [{ role: 'user', parts: [{ text: pregunta }] }],
+        tools: [v.tool],
+        generationConfig: { maxOutputTokens: 1200, ...(v.pensar ? { thinkingConfig: { thinkingLevel: v.pensar } } : {}) },
+      };
+      try {
+        const j = await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo, 120000);
+        const gm = j.candidates?.[0]?.groundingMetadata;
+        const partes = j.candidates?.[0]?.content?.parts || [];
+        salida.push({ variante: v.nombre, segundos: Math.round((Date.now() - t0) / 1000), error: null,
+          busquedas: (gm?.webSearchQueries || []).slice(0, 6),
+          paginas: [...new Set((gm?.groundingChunks || []).map((c) => c.web?.uri).filter(Boolean))].slice(0, 6),
+          respuesta: partes.filter((x) => x.text && !x.thought).map((x) => x.text).join('').slice(0, 300) });
+      } catch (e) { salida.push({ variante: v.nombre, segundos: Math.round((Date.now() - t0) / 1000), error: e.message.slice(0, 200) }); }
+    }
+    res.json({ proveedor: cfg.proveedor, modelo: cfg.modelo, pruebas: salida });
   }));
 }
 
