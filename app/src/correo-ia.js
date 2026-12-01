@@ -198,11 +198,30 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
   };
   const aviso = { texto: null };
   const r = await iaChat.conReintento(paso, cfg, aviso, async () => {});
-  let t = String(r.texto || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-  const i = t.indexOf('{'); const k = t.lastIndexOf('}');
-  if (i < 0 || k < i) throw fallo(502, 'La IA no devolvió datos legibles');
-  t = t.slice(i, k + 1);
-  try { return { datos: JSON.parse(t), aviso: aviso.texto, uso: r.uso }; } catch { throw fallo(502, 'La IA devolvió un JSON no válido'); }
+  const datos = sacarJSON(r.texto);
+  if (!datos) throw fallo(502, 'La IA no devolvió datos legibles');
+  return { datos, aviso: aviso.texto, uso: r.uso };
+}
+
+// La IA puede dejar texto alrededor del JSON, sobre todo cuando ha tenido que buscar en internet antes de responder
+// (exigirle «solo JSON» hace que se salte la búsqueda). Se coge el último bloque ```json y, si no hay, el último
+// objeto {...} completo del texto.
+function sacarJSON(txt) {
+  const t = String(txt || '').trim();
+  const bloques = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1].trim());
+  const objetos = [];
+  let prof = 0; let ini = -1; let cadena = false; let escape = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (cadena) { if (escape) escape = false; else if (c === '\\') escape = true; else if (c === '"') cadena = false; continue; }
+    if (c === '"') { cadena = true; continue; }
+    if (c === '{') { if (!prof) ini = i; prof++; }
+    else if (c === '}' && prof) { prof--; if (!prof) objetos.push(t.slice(ini, i + 1)); }
+  }
+  for (const cand of [...bloques.reverse(), ...objetos.reverse()]) {
+    try { const d = JSON.parse(cand); if (d && typeof d === 'object' && !Array.isArray(d)) return d; } catch { /* se prueba el siguiente */ }
+  }
+  return null;
 }
 
 // Después de la IA: si un PDF es NUESTRA petición devuelta con los precios escritos, se leen directamente (sin IA) y

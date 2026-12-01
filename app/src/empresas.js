@@ -88,11 +88,15 @@ Reglas, importantes:
 - De cada dato, di de qué página lo has sacado en "fuentes": la URL DE LA PÁGINA QUE HAS ABIERTO de verdad, no la portada del
   directorio ni una URL compuesta por ti.
 
-Responde SOLO con este JSON, sin texto alrededor:
+Hazlo SIEMPRE en dos pasos, y no te saltes el primero:
+1) BUSCA en Google. Escribe en una o dos líneas qué has buscado y qué has encontrado.
+2) TERMINA con el resultado dentro de un bloque \`\`\`json … \`\`\` con esta forma exacta (no pongas nada después):
 {"razon_social":"","nombre_comercial":"","cif":"","forma_juridica":"","direccion_fiscal":"","cp":"","localidad":"",
  "provincia":"","telefono":"","email":"","email_facturas":"","web":"","cnae":"","actividad":"","fecha_constitucion":"",
  "situacion":"","confianza":0.0,"dudas":[],"fuentes":[{"url":"","que":"razón social, CIF y domicilio"}],
- "candidatas":[{"razon_social":"","cif":"","localidad":"","por_que":""}]}`;
+ "candidatas":[{"razon_social":"","cif":"","localidad":"","por_que":""}]}
+\`\`\`
+Si no has buscado, no puedes rellenar nada: devuelve el JSON con los campos vacíos y dilo en "dudas".`;
 
 async function buscarEnInternet(pregunta) {
   const iaCfg = require('./ia-proveedores');
@@ -132,7 +136,7 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
   if (texto(nombre)) partes.push(`Nombre: ${texto(nombre)}`);
   if (ficha?.localidad) partes.push(`Localidad que tenemos anotada: ${ficha.localidad}`);
   if (ficha?.web) partes.push(`Web que tenemos anotada: ${ficha.web}`);
-  partes.push('Es una empresa española. Busca sus datos y responde solo con el JSON.');
+  partes.push('Es una empresa española. Búscala en internet y termina con el bloque ```json.');
   const r = await buscarEnInternet(partes.join('\n'));
   const d = r.datos || {};
   const deMemoria = 'Lo de abajo sale solo de lo que el modelo recuerda de memoria, y eso se inventa nombres, direcciones y teléfonos con mucha facilidad: no apliques nada sin comprobarlo tú.';
