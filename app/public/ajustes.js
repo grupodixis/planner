@@ -22,6 +22,8 @@
       ['Entrada con PIN y dispositivos autorizados', '/usuarios.html', 'usuarios', 'Operarios con PIN, tablets comunes y móviles']]],
     ['📐', 'Planos y Onshape', 'La conexión con Onshape para crear los documentos de los proyectos y traer sus planos', [
       ['Conexión con Onshape', '/onshape.html', 'usuarios', 'Claves de la API, documento modelo y carpeta de los clientes']]],
+    ['🛟', 'Copias de seguridad', 'Copias cifradas cada noche en vuestro Google Drive, y cómo recuperar todo si cae el servidor', [
+      ['Copias de seguridad', '/copias.html', 'usuarios', 'Google Drive, contraseña de las copias, hora, estado y copias hechas']]],
     ['🧹', 'Reiniciar datos', 'Vaciar lo de las pruebas conservando áreas, recursos, catálogo, proveedores, clientes…', [
       ['Reiniciar datos', '/reinicio.html', 'usuarios', 'Elegir qué se vacía, vista previa, copia antes de borrar y restaurar']]],
     ['✉', 'Correo', 'Las cuentas de las que sale y a las que llega el correo', [

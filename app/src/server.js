@@ -328,6 +328,8 @@ require('./ia-proveedores').montar(app, asyncH, auth);   // Clave de API del pro
 require('./onshape').montar(app, asyncH);   // Onshape: claves de la API (cifrada la secreta), modelo y carpeta
 require('./proyecto-presupuesto').montar(app, asyncH);   // vincular partidas de un presupuesto a las del proyecto; presupuestar el proyecto
 require('./reinicio').montar(app, asyncH);   // ⚙ Ajustes › Reiniciar datos (con vista previa y copia)
+require('./copias').montar(app, asyncH);   // ⚙ Ajustes › Copias de seguridad (cifradas, a Google Drive)
+require('./copias').programar();
 require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión

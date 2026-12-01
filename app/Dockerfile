@@ -3,6 +3,9 @@ FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
+# pg_dump para las copias de seguridad (misma versión que la base de datos: 16) y tar para los archivos
+RUN apk add --no-cache postgresql16-client tar
+
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 

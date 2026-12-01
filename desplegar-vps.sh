@@ -14,7 +14,10 @@
 #                              si la nueva versión no arranca)
 #   --puerto 8380              puerto local (solo 127.0.0.1)
 #   --dir /opt/s360            carpeta de instalación
-#   --restaurar copia.sql      carga una copia de la base de datos (pg_dump en texto)
+#   --restaurar copia.sql      carga una copia de la base de datos: .sql, .sql.gz o la copia cifrada
+#                              .sql.gz.s360 de ⚙ Ajustes › Copias de seguridad (pide su contraseña o S360_CLAVE)
+#   --restaurar-archivos a,b,c copias de los archivos (.tar.gz o .tar.gz.s360), en orden: la completa y
+#                              después las de «nuevos» (ver docs/recuperacion.md)
 #   --si-hay-cambios           (lo usa el temporizador) solo actúa si GitHub tiene algo nuevo
 #
 # Se puede ejecutar las veces que haga falta.
@@ -24,6 +27,7 @@ REPO="https://github.com/grupodixis/planner.git"
 DIR="/opt/s360"
 PUERTO="8380"
 RESTAURAR=""
+RESTAURAR_ARCHIVOS=""
 DOMINIO=""
 EMAIL=""
 AUTO=0
@@ -33,6 +37,7 @@ while [ $# -gt 0 ]; do
     --puerto) PUERTO="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
     --restaurar) RESTAURAR="$(readlink -f "$2")"; shift 2 ;;
+    --restaurar-archivos) RESTAURAR_ARCHIVOS="$2"; shift 2 ;;
     --dominio) DOMINIO="$2"; shift 2 ;;
     --email) EMAIL="$2"; shift 2 ;;
     --auto) AUTO=1; shift ;;
@@ -179,14 +184,41 @@ if [ "$NUEVO" = 0 ] && docker compose ps --status running db 2>/dev/null | grep 
   fi
 fi
 
+# copia cifrada (.s360) → se descifra con herramientas/copias/descifrar.js dentro de un contenedor de Node
+descifrar_a() {   # $1 = copia (ruta absoluta), salida por la salida estándar
+  if [ -z "${S360_CLAVE:-}" ]; then read -r -s -p "Contraseña de las copias: " S360_CLAVE </dev/tty; echo; export S360_CLAVE; fi
+  docker run --rm -i -e S360_CLAVE -v "$DIR/herramientas/copias:/h:ro" -v "$(dirname "$1"):/c:ro" node:22-alpine \
+    node /h/descifrar.js "/c/$(basename "$1")" -
+}
+leer_copia() {    # $1 = copia → contenido sin cifrar ni comprimir (SQL) o tar.gz, por la salida estándar
+  case "$1" in
+    *.s360) descifrar_a "$1" ;;
+    *) cat "$1" ;;
+  esac
+}
+
 if [ -n "$RESTAURAR" ]; then
   paso "Restaurando la copia $RESTAURAR"
   docker compose up -d db
   until docker compose exec -T db pg_isready -U s360 -d s360 >/dev/null 2>&1; do sleep 2; done
   docker compose stop web >/dev/null 2>&1 || true
   docker compose exec -T db psql -q -U s360 -d postgres -c "DROP DATABASE IF EXISTS s360 WITH (FORCE)" -c "CREATE DATABASE s360 OWNER s360"
-  docker compose exec -T db psql -q -U s360 -d s360 < "$RESTAURAR" >/dev/null
+  case "$RESTAURAR" in
+    *.gz.s360|*.gz) leer_copia "$RESTAURAR" | gunzip | docker compose exec -T db psql -q -U s360 -d s360 >/dev/null ;;
+    *) leer_copia "$RESTAURAR" | docker compose exec -T db psql -q -U s360 -d s360 >/dev/null ;;
+  esac
   echo "Copia restaurada."
+fi
+
+if [ -n "$RESTAURAR_ARCHIVOS" ]; then
+  paso "Restaurando los archivos"
+  docker compose up -d web >/dev/null
+  IFS=',' read -r -a COPIAS_ARCH <<< "$RESTAURAR_ARCHIVOS"
+  for c in "${COPIAS_ARCH[@]}"; do
+    c="$(readlink -f "$c")"; echo "  · $(basename "$c")"
+    leer_copia "$c" | docker compose exec -T web sh -c 'mkdir -p /data/archivos && tar -xzf - -C /data/archivos'
+  done
+  echo "Archivos restaurados."
 fi
 
 responde() {

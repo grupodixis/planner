@@ -1940,6 +1940,23 @@ La unidad no se escribe: se elige de una lista fija y editable.
 - **Hacerlo** (`POST /api/reinicio {bloques, confirmar: 'REINICIAR', releer}`): antes, copia de las tablas que cambian en el esquema `respaldo_AAAAMMDD_HHMMSS` (con los bloques en su comentario); registro en `ajustes.reinicios`. Con `releer` (presupuestos vaciados y correo conservado) las peticiones de presupuesto del correo vuelven a la IA; a los correos de hace más de 2 días no se les manda acuse ni confirmación otra vez.
 - **Copias**: `POST /api/reinicio/copias/:nombre/restaurar {confirmar: 'RESTAURAR'}` (solo la última; sustituye lo que haya en esas tablas) y `DELETE /api/reinicio/copias/:nombre` (borra el esquema y del disco los archivos de lo vaciado: planos, adjuntos, correos, firmas).
 
+
+## Copias de seguridad (⚙ Ajustes › 🛟 Copias de seguridad)
+
+Cada noche (02:30 de serie) y justo al arrancar una versión nueva, Planéalo copia la **base de datos**
+(pg_dump comprimido) y los **archivos** (completa el domingo, solo los nuevos el resto de días),
+las **cifra** con la contraseña de las copias (AES-256-GCM) y las sube a **Google Drive**
+(carpeta «Planéalo · copias de seguridad», comprobando el MD5). Además deja las últimas en el
+propio servidor (`ARCHIVOS_DIR/.copias`). Retención en Drive: 30 diarias, 12 semanales, 12 mensuales.
+Si falla o no hay copia en 26 h, avisa a los administradores.
+
+Para conectar Drive: en Google Cloud se crea un cliente OAuth «Aplicación web» con la URI de
+redirección que muestra la pantalla, se escriben su id y secreto, y «Conectar Google Drive».
+Permiso solo `drive.file` (ve únicamente lo que crea Planéalo).
+
+Restaurar: `./desplegar-vps.sh --restaurar copia.sql.gz.s360` y
+`--restaurar-archivos completa.s360,nuevos1.s360,…`. Procedimiento completo ante un desastre en
+[docs/recuperacion.md](docs/recuperacion.md). Descifrar a mano: `herramientas/copias/descifrar.js`.
 ## API
 
 | Método | Ruta | Uso |
