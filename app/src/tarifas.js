@@ -633,15 +633,18 @@ function montar(app, asyncH) {
     await preparar();
     const tid = Number(req.params.id);
     const q = String(req.query.q || '').trim();
+    const por = [25, 50, 100, 200].includes(Number(req.query.por)) ? Number(req.query.por) : 50;
+    const pagina = Math.max(1, Math.min(100000, Math.floor(Number(req.query.pagina) || 1)));
     const w = ['a.tarifa_id = $1']; const v = [tid];
     for (const pal of q.split(/\s+/).filter(Boolean).slice(0, 8)) { v.push(`%${pal}%`); w.push(`(a.nombre ILIKE $${v.length} OR a.ref ILIKE $${v.length} OR a.marca ILIKE $${v.length} OR a.producto ILIKE $${v.length})`); }
-    if (req.query.vista === 'vinculados') w.push('a.catalogo_id IS NOT NULL');
+    if (req.query.vista === 'vinculados') w.push('a.catalogo_id IS NOT NULL', 'a.activo');
+    else if (req.query.vista === 'sin_vincular') w.push('a.catalogo_id IS NULL', 'a.activo');
     else if (req.query.vista === 'cambios') w.push(`a.precio_anterior IS NOT NULL AND a.cambiado_en > now() - interval '30 days'`);
     else if (req.query.vista === 'inactivos') w.push('NOT a.activo'); else w.push('a.activo');
     const { rows } = await query(`SELECT a.id, a.ref, a.nombre, a.producto, a.marca, a.familia, a.grupo, a.subgrupo, a.medidas, a.formato, a.por_paquete::float, a.precio::float,
         a.precio_iva::float, a.disponible, a.url, a.imagen, a.catalogo_id, c.nombre AS catalogo, c.unidad AS catalogo_unidad, c.foto_id, a.visto_en, a.precio_anterior::float, a.cambiado_en, a.activo
       FROM tarifa_articulos a LEFT JOIN catalogo c ON c.id = a.catalogo_id WHERE ${w.join(' AND ')}
-      ORDER BY ${req.query.vista === 'cambios' ? 'a.cambiado_en DESC' : 'a.familia, a.grupo, a.producto, a.ref'} LIMIT 200`, v);
+      ORDER BY ${req.query.vista === 'cambios' ? 'a.cambiado_en DESC, a.id' : 'a.familia, a.grupo, a.subgrupo, a.producto, a.ref, a.id'} LIMIT ${por} OFFSET ${(pagina - 1) * por}`, v);
     const { clave } = require('./articulos');
     const mapa = await catalogoPorClave();
     for (const r of rows) {
@@ -649,7 +652,7 @@ function montar(app, asyncH) {
       if (!r.catalogo_id) { const m = mapa.get(clave(nombreCorto(r))); if (m && m.length === 1) r.propuesta = m[0]; }
     }
     const { rows: [n] } = await query(`SELECT count(*)::int AS n FROM tarifa_articulos a WHERE ${w.join(' AND ')}`, v);
-    res.json({ articulos: rows, total: n.n });
+    res.json({ articulos: rows, total: n.n, pagina, por, paginas: Math.max(1, Math.ceil(n.n / por)) });
   }));
   // vincular con un artículo del catálogo (o quitar el vínculo)
   app.put('/api/tarifas/articulos/:id', editar, asyncH(async (req, res) => {

@@ -20,7 +20,8 @@
   const eur = (n, d = 4) => (n == null ? '—' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: d })} €`);
   const cuando = (f) => (f ? new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
   const panel = () => document.querySelector('#panel-tf');
-  let d = null; let actual = null; let vista = 'todos'; let q = ''; let refresco = null;
+  let d = null; let actual = null; let vista = 'todos'; let q = ''; let refresco = null; let pagina = 1; let por = 50;
+  try { por = Number(localStorage.getItem('tf-por')) || 50; } catch { /* sin almacenamiento */ }
 
   async function cargar() {
     d = await api('GET', '/api/tarifas');
@@ -175,9 +176,22 @@
   async function buscar() {
     if (!actual || !res) return;
     try {
-      const r = await api('GET', `/api/tarifas/${actual}/articulos?vista=${vista}&q=${encodeURIComponent(q)}`);
+      const r = await api('GET', `/api/tarifas/${actual}/articulos?vista=${vista}&q=${encodeURIComponent(q)}&pagina=${pagina}&por=${por}`);
+      if (r.pagina > r.paginas && pagina > 1) { pagina = r.paginas; return buscar(); }
+      const ir = (n) => { pagina = Math.max(1, Math.min(r.paginas, n)); buscar(); res.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+      const desde = r.total ? (r.pagina - 1) * r.por + 1 : 0; const hasta = Math.min(r.total, r.pagina * r.por);
+      const paginador = () => el('div', { class: 'tf-pag' },
+        el('span', { class: 'ayuda' }, r.total ? `${desde.toLocaleString('es-ES')}–${hasta.toLocaleString('es-ES')} de ${r.total.toLocaleString('es-ES')}` : 'Ninguna'),
+        r.paginas > 1 ? [
+          el('button', { type: 'button', class: 'ghost mini', disabled: r.pagina <= 1, onclick: () => ir(1), title: 'Primera' }, '«'),
+          el('button', { type: 'button', class: 'ghost mini', disabled: r.pagina <= 1, onclick: () => ir(r.pagina - 1) }, '‹ Anterior'),
+          el('label', { class: 'ayuda' }, 'Página ', el('input', { type: 'number', min: 1, max: r.paginas, value: r.pagina, class: 'tf-pag-n', onchange: (e) => ir(Number(e.target.value) || 1) }), ` de ${r.paginas}`),
+          el('button', { type: 'button', class: 'ghost mini', disabled: r.pagina >= r.paginas, onclick: () => ir(r.pagina + 1) }, 'Siguiente ›'),
+          el('button', { type: 'button', class: 'ghost mini', disabled: r.pagina >= r.paginas, onclick: () => ir(r.paginas), title: 'Última' }, '»')] : null,
+        el('label', { class: 'ayuda' }, ' · ', el('select', { onchange: (e) => { por = Number(e.target.value); try { localStorage.setItem('tf-por', por); } catch { /* */ } pagina = 1; buscar(); } },
+          [25, 50, 100, 200].map((n) => el('option', { value: n, selected: n === r.por ? true : null }, `${n} por página`)))));
       res.replaceChildren(
-        el('p', { class: 'ayuda' }, r.total > r.articulos.length ? `${r.total.toLocaleString('es-ES')} encontradas; se ven las ${r.articulos.length} primeras: afina la búsqueda.` : `${r.total} encontradas.`),
+        paginador(),
         r.articulos.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'tabla tf-tabla' },
           el('thead', {}, el('tr', {}, ['Referencia', 'Artículo', 'Formato', 'Precio', 'Por unidad', 'Nuestro artículo', ''].map((x) => el('th', {}, x)))),
           el('tbody', {}, r.articulos.map((a) => el('tr', { class: a.activo ? '' : 'tf-inactivo' },
@@ -196,7 +210,8 @@
                 if (!nombre) return;
                 try { const x = await api('POST', `/api/tarifas/articulos/${a.id}/crear`, { nombre }); aviso(x.catalogo.ya_existia ? `Ya existía: «${x.catalogo.nombre}». Vinculado.` : 'Creado y vinculado'); buscar(); } catch (e) { aviso(e.message); }
               } }, '＋ Crear')] : null,
-            a.url ? el('a', { href: a.url, target: '_blank', rel: 'noopener', class: 'ghost mini', title: 'Ver en su web' }, '↗') : null)))))) : null);
+            a.url ? el('a', { href: a.url, target: '_blank', rel: 'noopener', class: 'ghost mini', title: 'Ver en su web' }, '↗') : null)))))) : null,
+        r.articulos.length > 10 && r.paginas > 1 ? paginador() : null);
     } catch (e) { aviso(e.message); }
   }
 
@@ -206,11 +221,11 @@
     const t = d.tarifas.find((x) => x.id === actual);
     const nueva = d.puede ? el('details', { class: 'tf-nueva' }, el('summary', {}, '＋ Nueva tarifa'), formNueva()) : null;
     if (!t) { panel().replaceChildren(...[cab, el('p', { class: 'ayuda' }, 'Todavía no hay ninguna tarifa.'), nueva].filter(Boolean)); return; }
-    const sel = d.tarifas.length > 1 ? el('select', { onchange: (e) => { actual = Number(e.target.value); pintar(); } }, d.tarifas.map((x) => el('option', { value: x.id, selected: x.id === actual ? true : null }, x.proveedor))) : null;
+    const sel = d.tarifas.length > 1 ? el('select', { onchange: (e) => { actual = Number(e.target.value); pagina = 1; pintar(); } }, d.tarifas.map((x) => el('option', { value: x.id, selected: x.id === actual ? true : null }, x.proveedor))) : null;
     const inp = el('input', { type: 'search', value: q, placeholder: 'Buscar: «din 933 m8», «FP54574», «broca hss 6»…' });
-    let t0; inp.addEventListener('input', () => { q = inp.value; clearTimeout(t0); t0 = setTimeout(buscar, 300); });
-    const vistas = el('div', { class: 'ctb-barra' }, [['todos', 'Todas'], ['vinculados', '🔗 Vinculadas'], ['cambios', '↕ Cambios de precio (30 días)'], ['inactivos', 'Ya no están en la web']]
-      .map(([k, n]) => el('button', { type: 'button', class: vista === k ? 'primario mini' : 'ghost mini', onclick: () => { vista = k; pintar(); } }, n)));
+    let t0; inp.addEventListener('input', () => { q = inp.value; pagina = 1; clearTimeout(t0); t0 = setTimeout(buscar, 300); });
+    const vistas = el('div', { class: 'ctb-barra' }, [['todos', 'Todas'], ['sin_vincular', '○ Sin vincular'], ['vinculados', '🔗 Vinculadas'], ['cambios', '↕ Cambios de precio (30 días)'], ['inactivos', 'Ya no están en la web']]
+      .map(([k, n]) => el('button', { type: 'button', class: vista === k ? 'primario mini' : 'ghost mini', onclick: () => { vista = k; pagina = 1; pintar(); } }, n)));
     res = el('div', {});
     panel().replaceChildren(...[cab, sel, cabTarifa(t), el('div', { class: 'tf-buscar' }, inp), vistas, res, nueva].filter(Boolean));
     buscar();

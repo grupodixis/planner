@@ -4079,3 +4079,5 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .prov-art tr.prov-mejor td { background: color-mix(in srgb, var(--ok, #2a7) 10%, transparent); }
 .ar-subchips { margin-top: -4px; padding-left: 14px; border-left: 2px solid var(--borde, #ddd); }
 .ar-cats tr.ar-sub td:first-child { padding-left: 18px; }
+.tf-pag { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0; }
+.tf-pag-n { width: 64px; }

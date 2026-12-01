@@ -1609,7 +1609,7 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
   y prefiere los de productos), `patron` (solo URLs que lo contengan) e `iva_incluido` (por defecto sí: ÷ 1,21). Mismo ritmo,
   horario y robots.txt que el de Rationalstock.
 - API: `GET·POST /api/tarifas {proveedor_id, tipo, dto_pct, base, sitemap, patron, iva_incluido}`, `PUT /api/tarifas/:id {desde, hasta, pausa_min, pausa_max, cada_dias, dto_pct, siempre, activa,
-  vuelta_ya, sitemap, patron, iva_incluido}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|vinculados|cambios|inactivos`,
+  vuelta_ya, sitemap, patron, iva_incluido}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|sin_vincular|vinculados|cambios|inactivos&pagina&por=25|50|100|200` (→ `total`, `paginas`),
   `PUT /api/tarifas/articulos/:id {catalogo_id}`, `POST /api/tarifas/articulos/:id/crear {nombre}`, `GET /api/tarifas/articulos/:id/historial`,
   `GET /api/tarifas-buscar?q` (todas las tarifas, lo vinculado primero).
 
