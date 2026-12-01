@@ -200,12 +200,22 @@ async function informe({ desde, hasta, categoria = null }) {
     `SELECT p.centro_id, to_char(g.fecha, 'YYYY-MM') AS mes, sum(g.horas)::float AS horas, sum(g.horas * COALESCE(g.coste_hora, r.coste_hora, 0))::float AS importe
        FROM registros g JOIN recursos r ON r.id = g.recurso_id JOIN tareas t ON t.id = g.tarea_id JOIN ordenes o ON o.id = t.orden_id JOIN proyectos p ON p.id = o.proyecto_id
       WHERE g.tipo = 'productivo' AND g.fecha BETWEEN $1 AND $2 AND p.centro_id IS NOT NULL GROUP BY 1, 2`, v);
+  /* Ingresos: lo certificado y aprobado de cada proyecto va a su centro. Se cuenta por la fecha de la factura si ya
+     está facturada y, si no, por la de aprobación: es cuando el ingreso se ha ganado. Sin ingresos no hay margen. */
+  const { rows: ing } = await query(
+    `SELECT p.centro_id, to_char(COALESCE(ce.factura_fecha, ce.aprobada_en::date), 'YYYY-MM') AS mes,
+            sum(ce.base)::float AS base, count(*)::int AS n,
+            sum(ce.base) FILTER (WHERE ce.cobrada_en IS NOT NULL)::float AS cobrado
+       FROM certificaciones ce JOIN proyectos p ON p.id = ce.proyecto_id
+      WHERE ce.estado IN ('aprobada', 'facturada', 'cobrada') AND p.centro_id IS NOT NULL
+        AND COALESCE(ce.factura_fecha, ce.aprobada_en::date) BETWEEN $1 AND $2
+      GROUP BY 1, 2`, v);
   const { rows: centros } = await query(
     `SELECT c.*, k.nombre AS categoria, k.icono, k.base, r.nombre AS recurso, p.codigo AS proyecto_codigo, p.estado AS proyecto_estado,
             (SELECT json_agg(json_build_object('id', x.id, 'codigo', x.codigo, 'nombre', x.nombre, 'estado', x.estado) ORDER BY x.id) FROM proyectos x WHERE x.interno AND x.centro_id = c.id) AS internos
        FROM centros_coste c JOIN cc_categorias k ON k.id = c.categoria_id LEFT JOIN recursos r ON r.id = c.recurso_id LEFT JOIN proyectos p ON p.id = c.proyecto_id
       ${categoria ? 'WHERE c.categoria_id = $1' : ''} ORDER BY k.orden, c.codigo`, categoria ? [categoria] : []);
-  const por = new Map(centros.map((c) => [c.id, { ...c, total: 0, mano_obra: 0, horas: 0, tipos: {}, cuentas: {}, meses: {} }]));
+  const por = new Map(centros.map((c) => [c.id, { ...c, total: 0, mano_obra: 0, horas: 0, tipos: {}, cuentas: {}, meses: {}, ingresos: 0, cobrado: 0, certificaciones: 0, meses_ingreso: {} }]));
   for (const d of docs) {
     const c = por.get(d.centro_id); if (!c) continue;
     c.total += d.importe; c.tipos[d.tipo_coste] = (c.tipos[d.tipo_coste] || 0) + d.importe;
@@ -215,9 +225,25 @@ async function informe({ desde, hasta, categoria = null }) {
     const c = por.get(m.centro_id); if (!c) continue;
     c.total += m.importe; c.mano_obra += m.importe; c.horas += m.horas; c.meses[m.mes] = (c.meses[m.mes] || 0) + m.importe;
   }
+  for (const x of ing) {
+    const c = por.get(x.centro_id); if (!c) continue;
+    c.ingresos += x.base || 0; c.cobrado += x.cobrado || 0; c.certificaciones += x.n;
+    c.meses_ingreso[x.mes] = (c.meses_ingreso[x.mes] || 0) + (x.base || 0);
+  }
+  // margen por centro: lo ganado menos lo que ha costado (solo donde hay ingresos que medir)
+  const r2c = (n) => Math.round(n * 100) / 100;
+  for (const c of por.values()) {
+    c.total = r2c(c.total); c.ingresos = r2c(c.ingresos); c.cobrado = r2c(c.cobrado); c.mano_obra = r2c(c.mano_obra);
+    c.margen = c.ingresos ? r2c(c.ingresos - c.total) : null;
+    c.margen_pct = c.ingresos ? Math.round(((c.ingresos - c.total) / c.ingresos) * 100) : null;
+  }
   // sin centro: lo imputado a nada (para que no se pierda)
   const sinCentro = docs.filter((d) => !d.centro_id).reduce((s, d) => s + d.importe, 0);
-  return { centros: [...por.values()], sin_centro: Math.round(sinCentro * 100) / 100 };
+  const tot = (f) => r2c([...por.values()].reduce((a0, c) => a0 + (f(c) || 0), 0));
+  return {
+    centros: [...por.values()], sin_centro: r2c(sinCentro),
+    totales: { coste: tot((c) => c.total), ingresos: tot((c) => c.ingresos), cobrado: tot((c) => c.cobrado) },
+  };
 }
 
 /* ---------- rutas ---------- */

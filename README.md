@@ -627,8 +627,14 @@ Para apuntar cualquier cosa en el momento y que alguien la lleve a término.
     cantidad, tratamiento, peso_kg}`, `POST /api/piezas/:id/estado {estado, lotes, soldador, wps, nota}`, `POST …/:id/lotes|nota`,
     `PUT /api/piezas/proyecto/:id/exc`, `POST /api/entregas-obra`, `GET·PUT /api/entregas-obra/:id`, `POST …/:id/piezas {ids | codigo, quitar}`,
     `POST …/:id/entregar {receptor, receptor_dni}`, `GET …/:id/pdf`.
-- **Siguientes fases**: conteos completos, valoración del stock y coste del material consumido de almacén en Control de costes;
-  propuesta de pedido para lo que está bajo mínimo; inspecciones y no conformidades por pieza (EN 1090).
+- **💶 Valoración** (pestaña del Inventario, permiso de costes): qué vale lo que hay, artículo a artículo. El precio de cada
+  cosa sale por este orden: el de **su lote** (lo que costó de verdad) → el de su lote padre → el **precio medio ponderado**
+  de las entradas de ese artículo (`preciosMedios()`, 24 meses, lotes y entradas sin lote) → la lista de precios. Lo que no
+  tiene precio **no suma** y sale marcado. Es el mismo precio con el que el material de almacén entra en el coste de los
+  proyectos (`costeConsumos`): antes, un lote sin precio se valoraba al precio de HOY de la lista, que no es lo que costó.
+  `GET /api/inventario/valoracion?q&ubicacion_id`.
+- **Siguientes fases**: conteos completos; propuesta de pedido para lo que está bajo mínimo; inspecciones y no conformidades
+  por pieza (EN 1090).
 
 ## App en el móvil (PWA)
 
@@ -1983,7 +1989,8 @@ Proveedores) y del cliente (Comercial › Clientes), con el permiso de edición 
 - **Fichas**: proveedor (subcuenta 400/410 y cuenta de gasto habitual), cliente (subcuenta 430), categorías de artículo (cuenta y centro por defecto).
 - **Informe** (`GET /api/centros-coste/informe?desde&hasta`): por categoría y centro, lo de los documentos aprobados (por tipo de coste, por cuenta y por mes; sin los albaranes ya facturados) y la mano de obra de los partes (horas × coste/hora). Ficha del centro con sus proyectos internos y sus datos.
 - API: `GET /api/contabilidad`, `PUT /api/contabilidad/ajustes`, `POST·PUT /api/cuentas-contables[/:id]`, `POST·PUT /api/cc-categorias[/:id]`, `POST·PUT /api/centros-coste[/:id]`, `POST /api/centros-coste/:id/proyecto`.
-- **Siguientes fases**: exportar a Contasol (facturas recibidas con cuenta, IVA, departamento y subdepartamento), amortizaciones de vehículos y máquinas, reparto de la estructura, ingresos por centro.
+- **Ingresos y margen por centro**: lo **certificado y aprobado** de cada proyecto (`certificaciones` en estado aprobada, facturada o cobrada) va al centro de su proyecto, por la fecha de la factura o, si aún no la tiene, por la de aprobación. El informe trae por centro `ingresos`, `cobrado`, `certificaciones`, `margen` (ingresos − coste) y `margen_pct` (verde ≥ 25 %, naranja 10-25 %, rojo por debajo), y `totales` del periodo. Los centros sin ingresos no enseñan margen: no hay nada que medir.
+- **Siguientes fases**: exportar a Contasol (facturas recibidas con cuenta, IVA, departamento y subdepartamento), amortizaciones de vehículos y máquinas, reparto de la estructura.
 
 ## Tarifa de mano de obra y maquinaria (Informes › Tarifa)
 

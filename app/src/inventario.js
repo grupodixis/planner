@@ -13,6 +13,7 @@ const archivos = require('./archivos');
 
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
 const num = (v) => (v == null || v === '' ? null : Number(String(v).replace(',', '.')));
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const TIPOS_UB = { almacen: 'Almacén', zona: 'Zona / estantería', furgoneta: 'Furgoneta', obra: 'Obra' };
 const TIPOS_MOV = { entrada: 'Entrada', traspaso: 'Traspaso', consumo: 'Consumo', ajuste: 'Ajuste', retal: 'Retal', devolucion: 'Devolución' };
 // categorías de artículo que piden colada y certificado (EN 1090)
@@ -317,6 +318,88 @@ async function sinPrecio() {
   return out;
 }
 
+/* ---------- Qué vale lo que hay en el almacén ----------
+   El precio de cada cosa sale, por este orden: el de SU LOTE (lo que costó de verdad) → el de su lote padre →
+   el precio medio ponderado de las entradas de ese artículo (PMP, 24 meses) → la lista de precios → nada.
+   El PMP es lo que faltaba: antes, un lote sin precio se valoraba al precio de HOY de la lista, que no es lo que
+   costó. Se enseña siempre de dónde sale el precio, para saber de qué fiarse. */
+const MESES_PMP = 24;
+
+// Precio medio ponderado de las entradas de cada artículo+unidad (lotes y entradas sin lote)
+async function preciosMedios() {
+  const { rows } = await query(
+    `SELECT catalogo_id, unidad, sum(importe)::float AS importe, sum(cantidad)::float AS cantidad, count(*)::int AS entradas
+       FROM (
+         SELECT l.catalogo_id, m.unidad, m.cantidad * l.precio AS importe, m.cantidad
+           FROM stock_movimientos m JOIN lotes l ON l.id = m.lote_id
+          WHERE m.tipo = 'entrada' AND l.precio IS NOT NULL AND l.catalogo_id IS NOT NULL
+            AND m.creado > now() - ($1 || ' months')::interval
+         UNION ALL
+         SELECT m.catalogo_id, m.unidad, m.cantidad * m.precio AS importe, m.cantidad
+           FROM stock_movimientos m
+          WHERE m.tipo = 'entrada' AND m.lote_id IS NULL AND m.precio IS NOT NULL AND m.catalogo_id IS NOT NULL
+            AND m.creado > now() - ($1 || ' months')::interval
+       ) e
+      GROUP BY 1, 2 HAVING sum(cantidad) > 0`, [String(MESES_PMP)]);
+  const m = new Map();
+  for (const r of rows) m.set(`${r.catalogo_id}|${String(r.unidad || '').toLowerCase()}`, { precio: r.importe / r.cantidad, entradas: r.entradas, cantidad: r.cantidad });
+  return m;
+}
+const pmpDe = (m, catalogoId, unidad) => m.get(`${catalogoId}|${String(unidad || '').toLowerCase()}`) || null;
+
+// Lo que hay en el almacén, artículo a artículo, con su precio, de dónde sale y cuánto vale
+async function valoracion({ q = '', ubicacion_id = null } = {}) {
+  const { rows } = await query(
+    `SELECT s.catalogo_id, s.unidad, max(COALESCE(cat.nombre, s.descripcion)) AS descripcion, sum(s.cantidad)::float AS cantidad,
+            max(ac.nombre) AS categoria, max(ac.icono) AS categoria_icono, min(ac.orden) AS categoria_orden,
+            sum(s.cantidad * COALESCE(l.precio, pl.precio))::float AS importe_lote,
+            sum(s.cantidad) FILTER (WHERE COALESCE(l.precio, pl.precio) IS NOT NULL)::float AS cant_lote,
+            count(DISTINCT s.lote_id)::int AS lotes
+       FROM (${SQL_STOCK}) s
+       LEFT JOIN lotes l ON l.id = s.lote_id LEFT JOIN lotes pl ON pl.id = l.padre_id
+       LEFT JOIN catalogo cat ON cat.id = s.catalogo_id LEFT JOIN articulo_categorias ac ON ac.id = cat.categoria_id
+       LEFT JOIN ubicaciones u ON u.id = s.ubicacion_id
+      WHERE s.cantidad > 0
+        AND ($1::int IS NULL OR s.ubicacion_id = $1 OR u.padre_id = $1)
+        AND ($2 = '' OR translate(lower(COALESCE(cat.nombre, s.descripcion)), 'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($2), 'áéíóúñ', 'aeioun') || '%')
+      GROUP BY 1, 2
+      ORDER BY min(ac.orden) NULLS LAST, 3`, [ubicacion_id, q]);
+  const pmp = await preciosMedios();
+  const filas = [];
+  for (const r of rows) {
+    const conLote = r.cant_lote || 0;
+    const resto = Math.max(0, r.cantidad - conLote);
+    let precioResto = null; let deDonde = null;
+    if (resto > 0.0005 && r.catalogo_id) {
+      const p = pmpDe(pmp, r.catalogo_id, r.unidad);
+      if (p) { precioResto = p.precio; deDonde = `media de ${p.entradas} entrada${p.entradas > 1 ? 's' : ''}`; }
+      else {
+        const li = await precioDeLista(r.catalogo_id, r.unidad).catch(() => null);
+        if (li?.precio) { precioResto = li.precio; deDonde = li.origen === 'estimado' ? 'estimado (no hay compras)' : 'lista de precios'; }
+      }
+    }
+    const importe = (r.importe_lote || 0) + (precioResto != null ? resto * precioResto : 0);
+    const sinPrecioCant = precioResto == null ? resto : 0;
+    filas.push({
+      catalogo_id: r.catalogo_id, descripcion: r.descripcion, unidad: r.unidad, categoria: r.categoria, categoria_icono: r.categoria_icono,
+      cantidad: r2(r.cantidad), lotes: r.lotes,
+      cantidad_con_lote: r2(conLote), importe_lote: r2(r.importe_lote || 0),
+      cantidad_sin_lote: r2(resto), precio_resto: precioResto == null ? null : Math.round(precioResto * 10000) / 10000, de_donde: deDonde,
+      sin_precio: r2(sinPrecioCant),
+      valor: r2(importe), precio_medio: r.cantidad > 0 ? Math.round((importe / r.cantidad) * 10000) / 10000 : null,
+    });
+  }
+  const sum = (f) => r2(filas.reduce((a0, x) => a0 + f(x), 0));
+  return {
+    meses_pmp: MESES_PMP,
+    total: sum((x) => x.valor),
+    total_con_lote: sum((x) => x.importe_lote),
+    articulos: filas.length,
+    sin_precio: filas.filter((x) => x.sin_precio > 0).length,
+    filas,
+  };
+}
+
 async function consumosPorElegir() {
   const { rows } = await query(`${SQL_TM.replace('t.hecha_por,', `t.hecha_por, t.nombre AS tarea, t.numero, t.hecha_en, o.codigo AS ot, pr.codigo AS proyecto,`)
     .replace('JOIN tareas t ON t.id = tm.tarea_id', 'JOIN tareas t ON t.id = tm.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos pr ON pr.id = o.proyecto_id')}
@@ -390,9 +473,14 @@ async function costeConsumos(tareaIds) {
       WHERE m.tipo = 'consumo' AND m.tarea_id = ANY($1)
         AND NOT (l.escandallo_id IS NOT NULL AND NOT l.liberado AND l.escandallo_id IN (SELECT e.id FROM partida_escandallo e JOIN ordenes o ON o.partida_id = e.partida_id JOIN tareas t ON t.orden_id = o.id WHERE t.id = m.tarea_id))
         AND COALESCE(l.origen, '') NOT IN ('compra_local', 'retal')`, [tareaIds]);
+  // Sin precio en el lote: antes se valoraba al precio de HOY de la lista, que no es lo que costó. Ahora va primero el
+  // precio medio ponderado de las entradas de ese artículo (lo que de verdad hemos pagado por él).
+  const pmp = rows.some((r) => r.precio == null) ? await preciosMedios() : new Map();
   for (const r of rows) {
-    // sin precio todavía: el de la lista de precios de ahora
-    const p = r.precio ?? (r.catalogo_id ? (await precioDeLista(r.catalogo_id, r.unidad).catch(() => null))?.precio : null) ?? 0;
+    const p = r.precio
+      ?? (r.catalogo_id ? pmpDe(pmp, r.catalogo_id, r.unidad)?.precio : null)
+      ?? (r.catalogo_id ? (await precioDeLista(r.catalogo_id, r.unidad).catch(() => null))?.precio : null)
+      ?? 0;
     out.set(r.tarea_id, (out.get(r.tarea_id) || 0) + r.cantidad * p);
   }
   return out;
@@ -818,6 +906,11 @@ function montar(app, asyncH) {
 
   // 💶 sin precio: ponerlo (a todo lo de ese artículo y unidad sin precio; también queda en la lista de precios) o pedirlo a proveedores
   app.get('/api/inventario/sin-precio', ver, asyncH(async (req, res) => res.json(await sinPrecio())));
+  // Qué vale lo que hay en el almacén, artículo a artículo
+  app.get('/api/inventario/valoracion', ver, asyncH(async (req, res) => {
+    await sync();
+    res.json(await valoracion({ q: String(req.query.q || '').trim(), ubicacion_id: Number(req.query.ubicacion_id) || null }));
+  }));
   app.put('/api/inventario/precio', gestionar, asyncH(async (req, res) => {
     const b = req.body || {};
     const cat = Number(b.catalogo_id); const p = num(b.precio);
@@ -1034,4 +1127,4 @@ async function porUbicar() {
   return rows[0].n + e[0].n;
 }
 
-module.exports = { cfg, usadosDeTareas, entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS };
+module.exports = { cfg, usadosDeTareas, entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS, valoracion, preciosMedios };

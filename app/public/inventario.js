@@ -187,6 +187,38 @@
   }
 
   /* ---------- pestañas ---------- */
+  /* 💶 Valoración: qué vale lo que hay. El precio de cada cosa sale de su lote (lo que costó), del precio medio de
+     las entradas de ese artículo o, en último caso, de la lista; siempre se dice de dónde, para saber de qué fiarse. */
+  async function vistaValoracion(cuerpo) {
+    const d = await api('GET', `/api/inventario/valoracion?q=${encodeURIComponent(E.q)}${E.ub ? `&ubicacion_id=${E.ub}` : ''}`);
+    const eur = (n) => `${Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    const n3 = (n) => Number(n || 0).toLocaleString('es-ES', { maximumFractionDigits: 3 });
+    const dePrecio = (f) => (f.sin_precio ? el('span', { class: 'inv-sinp' }, `sin precio: ${n3(f.sin_precio)} ${f.unidad || ''}`)
+      : !f.de_donde ? el('span', { class: 'ayuda' }, 'de su lote')
+        : f.cantidad_con_lote ? el('span', { class: 'ayuda' }, `de lote y ${f.de_donde}`) : el('span', { class: 'ayuda' }, f.de_donde));
+    cuerpo.replaceChildren(
+      el('div', { class: 'inv-val-cab' },
+        el('div', {}, el('b', {}, eur(d.total)), el('div', { class: 'ayuda' }, 'valor del almacén')),
+        el('div', {}, el('b', {}, eur(d.total_con_lote)), el('div', { class: 'ayuda' }, 'de lotes con su precio de compra')),
+        el('div', {}, el('b', {}, String(d.articulos)), el('div', { class: 'ayuda' }, 'artículos con existencias')),
+        d.sin_precio ? el('div', {}, el('b', { class: 'inv-sinp' }, String(d.sin_precio)), el('div', { class: 'ayuda' }, 'sin precio: no suman')) : null),
+      el('p', { class: 'ayuda' }, 'El precio sale, por este orden: el de su ',
+        el('b', {}, 'lote'), ' (lo que costó de verdad), el ', el('b', {}, 'precio medio ponderado'),
+        ` de las entradas de ese artículo (${d.meses_pmp} meses) y, si no hay compras, la lista de precios. `,
+        'Lo que no tiene precio no suma: sale marcado para que se le ponga. Es el mismo precio con el que el material de almacén entra en el coste de los proyectos.'),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'tabla inv-val' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Artículo'), el('th', { class: 'num' }, 'Existencias'), el('th', { class: 'num' }, 'Precio medio'),
+          el('th', { class: 'num' }, 'Valor'), el('th', {}, 'De dónde sale el precio'), el('th', { class: 'num' }, 'Lotes'))),
+        el('tbody', {}, d.filas.length ? d.filas.map((f) => el('tr', { class: f.sin_precio ? 'inv-fila-sinp' : '' },
+          el('td', {}, f.categoria_icono ? `${f.categoria_icono} ` : '', el('b', {}, f.descripcion)),
+          el('td', { class: 'num' }, `${n3(f.cantidad)} ${f.unidad || ''}`),
+          el('td', { class: 'num' }, f.precio_medio ? eur(f.precio_medio) : '—'),
+          el('td', { class: 'num' }, el('b', {}, eur(f.valor))),
+          el('td', {}, dePrecio(f)),
+          el('td', { class: 'num' }, f.lotes || '—')))
+          : el('tr', {}, el('td', { colspan: 6 }, 'No hay existencias con este filtro.'))))));
+  }
+
   async function vistaStock(cuerpo) {
     const d = await api('GET', `/api/inventario/stock?q=${encodeURIComponent(E.q)}${E.ub ? `&ubicacion_id=${E.ub}` : ''}`);
     ubicaciones = d.ubicaciones;
@@ -536,13 +568,13 @@
     const porElegir = await api('GET', '/api/inventario/consumos').catch(() => []);
     const sinPrecio = puede ? await api('GET', '/api/inventario/sin-precio').catch(() => []) : [];
     panel().replaceChildren(...[
-      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0) + (r.en_cerradas || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones')),
+      el('div', { class: 'ctb-pestanas' }, pest('stock', '📦 Stock', r.bajo_minimo), pest('lotes', '🏷 Lotes', (r.por_ubicar || 0) + (r.sin_etiqueta || 0) + (r.en_cerradas || 0)), pest('piezas', '🔩 Piezas y entregas'), pest('movimientos', '↔ Movimientos'), pest('ubicaciones', '📍 Ubicaciones'), puede ? pest('valoracion', '💶 Valoración') : null),
       porElegir.length ? cajaConsumos(porElegir) : null,
       sinPrecio.length ? cajaSinPrecio(sinPrecio) : null,
       cuerpo].filter(Boolean));
     try {
       if (!ubicaciones.length) ubicaciones = (await api('GET', '/api/inventario/stock?q=__nada__')).ubicaciones;
-      await ({ stock: vistaStock, lotes: vistaLotes, piezas: vistaPiezas, movimientos: vistaMovimientos, ubicaciones: vistaUbicaciones }[E.vista] || vistaStock)(cuerpo);
+      await ({ stock: vistaStock, lotes: vistaLotes, piezas: vistaPiezas, movimientos: vistaMovimientos, ubicaciones: vistaUbicaciones, valoracion: vistaValoracion }[E.vista] || vistaStock)(cuerpo);
     } catch (e) { cuerpo.replaceChildren(el('p', { class: 'error' }, e.message)); }
   }
 

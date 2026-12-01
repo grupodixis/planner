@@ -4123,3 +4123,18 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .dc-rep { display: grid; gap: .3rem; margin: .3rem 0 .6rem; }
 .dc-rep-fila { display: grid; grid-template-columns: 1fr 8rem auto; gap: .4rem; align-items: center; }
 .dc-rep-fila input { text-align: right; }
+
+/* 💶 Valoración del almacén */
+.inv-val-cab { display: flex; gap: 1.6rem; flex-wrap: wrap; margin: .4rem 0 .6rem; }
+.inv-val-cab b { font-size: 1.35rem; }
+.inv-val { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.inv-val th { text-align: left; font-weight: 500; color: var(--suave); font-size: 12px; padding: 6px 10px; white-space: nowrap; }
+.inv-val td { padding: 6px 10px; border-top: 1px solid var(--linea); }
+.inv-val td.num, .inv-val th.num { text-align: right; white-space: nowrap; }
+.inv-sinp { color: var(--naranja, #e0a030); }
+.inv-fila-sinp td { background: rgba(224, 160, 48, .07); }
+
+/* Margen por centro de coste */
+.ctb-ok { color: var(--verde, #4caf50); }
+.ctb-ojo { color: var(--naranja, #e0a030); }
+.ctb-mal { color: var(--rojo, #e06060); }

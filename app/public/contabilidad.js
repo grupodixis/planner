@@ -70,14 +70,17 @@
       const xs = cs.filter((c) => (!E.cat || c.categoria_id === E.cat) && (!t || `${c.codigo} ${c.nombre} ${c.matricula || ''} ${c.categoria}`.toLowerCase().includes(t))
         && (c.total || c.activo || E.q)).sort((a, b) => b.total - a.total || a.codigo.localeCompare(b.codigo));
       tabla.replaceChildren(el('table', { class: 'tabla-inf ctb-tabla' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Centro de coste'), el('th', { class: 'num' }, 'Total'), el('th', { class: 'num' }, 'Mano de obra'),
+        el('thead', {}, el('tr', {}, el('th', {}, 'Centro de coste'), el('th', { class: 'num' }, 'Coste'), el('th', { class: 'num' }, 'Ingresos'), el('th', { class: 'num' }, 'Margen'), el('th', { class: 'num' }, 'Mano de obra'),
           Object.values(TIPOS).map((x) => el('th', { class: 'num' }, x)))),
         el('tbody', {}, xs.length ? xs.map((c) => el('tr', { class: `ctb-fila${c.id === E.centro ? ' sel' : ''}${c.activo ? '' : ' off'}`, onclick: () => { E.centro = c.id; url(); pintarTabla(); pintarFicha(); } },
           el('td', {}, el('b', {}, `${c.icono || ''} ${c.codigo}`), ' ', c.nombre, el('div', { class: 'sub' }, [c.categoria, c.matricula, c.codigo_contable ? `Contasol ${c.codigo_contable}` : null, c.activo ? null : 'inactivo'].filter(Boolean).join(' · '))),
           el('td', { class: 'num' }, el('b', {}, c.total ? eur0(c.total) : '—')),
+          el('td', { class: 'num' }, c.ingresos ? [eur0(c.ingresos), c.certificaciones ? el('div', { class: 'sub' }, `${c.certificaciones} cert.`) : null] : '—'),
+          el('td', { class: `num${c.margen_pct == null ? '' : c.margen_pct >= 25 ? ' ctb-ok' : c.margen_pct >= 10 ? ' ctb-ojo' : ' ctb-mal'}` },
+            c.margen == null ? '—' : [el('b', {}, eur0(c.margen)), el('div', { class: 'sub' }, `${c.margen_pct} %`)]),
           el('td', { class: 'num' }, c.mano_obra ? [eur0(c.mano_obra), el('div', { class: 'sub' }, `${Math.round(c.horas)} h`)] : '—'),
           Object.keys(TIPOS).map((k) => el('td', { class: 'num' }, c.tipos[k] ? eur0(c.tipos[k]) : '—'))))
-          : el('tr', {}, el('td', { colspan: 7, class: 'ayuda' }, 'Nada en este periodo.')))));
+          : el('tr', {}, el('td', { colspan: 9, class: 'ayuda' }, 'Nada en este periodo.')))));
     };
     const pintarFicha = () => {
       const c = cs.find((x) => x.id === E.centro);
@@ -91,7 +94,9 @@
         el('h3', {}, `${c.icono || ''} ${c.codigo} · ${c.nombre}`),
         el('p', { class: 'sub' }, [c.categoria, c.recurso ? `recurso: ${c.recurso}` : null, c.proyecto_codigo ? el('a', { href: `/costes.html?proyecto=${c.proyecto_id}` }, `control de costes de ${c.proyecto_codigo} →`) : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))),
         el('div', { class: 'ctb-kpis' },
-          el('div', {}, el('small', {}, 'Total'), el('b', {}, eur(c.total))),
+          el('div', {}, el('small', {}, 'Coste'), el('b', {}, eur(c.total))),
+          c.ingresos ? el('div', {}, el('small', {}, 'Ingresos certificados'), el('b', {}, eur(c.ingresos)), el('small', {}, c.cobrado ? `${eur(c.cobrado)} cobrado` : 'sin cobrar aún')) : null,
+          c.margen != null ? el('div', {}, el('small', {}, 'Margen'), el('b', { class: c.margen_pct >= 25 ? 'ctb-ok' : c.margen_pct >= 10 ? 'ctb-ojo' : 'ctb-mal' }, eur(c.margen)), el('small', {}, `${c.margen_pct} %`)) : null,
           el('div', {}, el('small', {}, 'Mano de obra'), el('b', {}, eur(c.mano_obra)), el('small', {}, `${Math.round(c.horas * 10) / 10} h`)),
           el('div', {}, el('small', {}, 'Gastos (documentos)'), el('b', {}, eur(c.total - c.mano_obra)))),
         cuentas.length ? [el('h4', {}, 'Por cuenta contable'), el('table', { class: 'tabla-inf' }, el('tbody', {}, cuentas.map(([k, v]) => el('tr', {}, el('td', {}, k ? `${k.codigo} ${k.nombre}` : el('span', { class: 'neg' }, 'sin cuenta')), el('td', { class: 'num' }, eur(v))))))] : null,

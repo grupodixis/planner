@@ -950,5 +950,17 @@ un desplegable para cambiar a qué factura corresponde, con las reclamadas prime
 <b>3) Repartir una línea.</b> En «¿A dónde va?» hay un botón <b>➗ Repartir entre varias</b>: una entrega o un alquiler que va a dos
 o tres partidas se reparte con el importe de cada una (o en blanco, a partes iguales).`,
     },
+    {
+      id: 107,
+      fecha: '2026-12-01',
+      titulo: '💶 Qué vale el almacén, y margen por centro de coste',
+      texto: `<b>Valoración del almacén</b> (Inventario › 💶 Valoración): qué vale lo que hay, artículo a artículo. El precio sale de
+<b>su lote</b> (lo que costó de verdad), del <b>precio medio ponderado</b> de las entradas de ese artículo o, si no hay compras, de la
+lista de precios; siempre se dice de dónde. Lo que no tiene precio no suma y sale marcado para que se le ponga.
+Esto corrige también el coste de los proyectos: el material de almacén sin precio de lote se valoraba al precio de HOY de la lista,
+que no es lo que costó. Ahora va primero la media de lo que hemos pagado de verdad.
+<b>Margen por centro de coste</b> (Informes › 🧮 Centros de coste): el informe llevaba solo costes, así que no había con qué
+compararlos. Ahora cada centro trae los <b>ingresos certificados</b> de su proyecto, lo cobrado y el <b>margen</b> en euros y en %.`,
+    },
   ],
 };
