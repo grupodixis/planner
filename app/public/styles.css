@@ -3963,3 +3963,5 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .rs-final { margin-top: 12px; gap: 8px; }
 .rs-confirmar { max-width: 220px; }
 .rs-resultado { margin-top: 10px; }
+.cl-resultados .cl-ot { font-size: .8em; opacity: .7; padding: 8px 2px 2px; list-style: none; }
+.cl-resultados { max-height: 50vh; overflow: auto; }

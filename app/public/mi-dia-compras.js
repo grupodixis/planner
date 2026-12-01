@@ -69,22 +69,24 @@
     const elegida = el('div', { class: 'cl-elegida', hidden: true });
     const resultados = el('ul', { class: 'cl-resultados' });
     let tBusca;
-    const busca = el('input', { type: 'search', placeholder: 'Busca por OT, tarea u obra (p. ej. 61.03 o «pérgola»)', 'aria-label': 'Buscar tarea', hidden: sel.tarea !== 'otra',
-      oninput: () => {
-        clearTimeout(tBusca);
-        tBusca = setTimeout(async () => {
+    // la lista sale al elegir «Otra tarea…» (agrupada por OT); escribir la filtra
+    const listar = async () => {
           try {
             const { tareas } = await api('GET', `/api/compras-locales/tareas?q=${encodeURIComponent(busca.value)}`);
-            resultados.replaceChildren(...tareas.map((t) => el('li', {}, el('button', { type: 'button', onclick: () => {
+            let otAnt = null;
+            resultados.replaceChildren(...tareas.flatMap((t) => [t.ot_codigo !== otAnt && (otAnt = t.ot_codigo) ? el('li', { class: 'cl-ot' }, `OT ${t.ot_codigo} · ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`) : null,
+              el('li', {}, el('button', { type: 'button', onclick: () => {
               sel.otraTarea = t; resultados.replaceChildren(); busca.hidden = true;
               elegida.hidden = false;
               elegida.replaceChildren(el('span', {}, el('b', {}, t.codigo), ` ${t.nombre}`, el('small', {}, ` · OT ${t.ot_codigo} ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`)),
-                el('button', { type: 'button', class: 'ghost mini', onclick: () => { sel.otraTarea = null; elegida.hidden = true; busca.hidden = false; busca.focus(); } }, 'Cambiar'));
-            } }, el('b', {}, t.codigo), ` ${t.nombre}`, el('small', {}, ` · OT ${t.ot_codigo} ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`)))));
-            if (!tareas.length && busca.value.trim().length >= 2) resultados.replaceChildren(el('li', { class: 'ayuda' }, 'No hay tareas abiertas con eso.'));
+                el('button', { type: 'button', class: 'ghost mini', onclick: () => { sel.otraTarea = null; elegida.hidden = true; busca.hidden = false; listar(); } }, 'Cambiar'));
+            } }, el('b', {}, t.codigo), ` ${t.nombre}`))]).filter(Boolean));
+            if (!tareas.length) resultados.replaceChildren(el('li', { class: 'ayuda' }, busca.value.trim().length >= 2 ? 'No hay tareas abiertas con eso.' : 'No hay tareas abiertas en OTs abiertas.'));
           } catch (e) { toast(e.message, true); }
-        }, 250);
-      } });
+    };
+    const busca = el('input', { type: 'search', placeholder: 'Busca por OT, tarea u obra (p. ej. 61.03 o «pérgola»)', 'aria-label': 'Buscar tarea', hidden: sel.tarea !== 'otra',
+      oninput: () => { clearTimeout(tBusca); tBusca = setTimeout(listar, 250); } });
+    if (sel.tarea === 'otra') setTimeout(listar, 0);
     const que = el('textarea', { rows: 3, maxlength: 1000, placeholder: 'p. ej. 2 cajas de tacos químicos 12 mm y 4 discos de corte inox', 'aria-label': 'Qué necesitas', required: '' });
     que.addEventListener('invalid', () => toast('Escribe qué necesitas (o, si ya lo has comprado, escanea el albarán)', true));
     const otra = el('input', { type: 'text', maxlength: 120, placeholder: 'Nombre de la tienda', 'aria-label': 'Otra tienda', hidden: sel.tienda !== 'otro' });
@@ -119,7 +121,7 @@
       chips([...op.trabajos.map((t) => [t.id, `${t.codigo} ${t.nombre}`]), ['otra', 'Otra tarea…']], 'tarea', () => {
         const otra = sel.tarea === 'otra';
         busca.hidden = !otra || !!sel.otraTarea; elegida.hidden = !otra || !sel.otraTarea; resultados.hidden = !otra;
-        if (otra && !sel.otraTarea) busca.focus();
+        if (otra && !sel.otraTarea) listar();
       }),
       busca, resultados, elegida),
     el('div', { class: 'cl-dos' },

@@ -106,7 +106,15 @@ function montar(app, asyncH) {
   app.get('/api/compras-locales/tareas', asyncH(async (req, res) => {
     exigePedir(req.usuario);
     const q = String(req.query.q || '').trim().slice(0, 60);
-    if (q.length < 2) return res.json({ tareas: [] });
+    // sin buscar: las tareas abiertas de las OTs abiertas, primero las que tienen algo planificado de hoy en adelante
+    if (q.length < 2) {
+      const { rows } = await query(
+        `SELECT t.id, t.codigo, t.nombre, o.codigo AS ot_codigo, o.titulo AS ot_titulo, pr.obra
+           FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
+          WHERE NOT t.baja_presupuesto AND t.estado <> 'hecha' AND (pr.id IS NULL OR pr.estado = 'activo')
+          ORDER BY (SELECT min(x.fecha) FROM tramos x JOIN tareas t2 ON t2.id = x.tarea_id WHERE t2.orden_id = o.id AND x.fecha >= CURRENT_DATE) NULLS LAST, o.codigo, t.numero, t.codigo LIMIT 80`);
+      return res.json({ tareas: rows, todas: true });
+    }
     const { rows } = await query(
       `SELECT t.id, t.codigo, t.nombre, o.codigo AS ot_codigo, o.titulo AS ot_titulo, pr.obra
          FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
