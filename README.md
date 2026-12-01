@@ -1957,6 +1957,21 @@ Permiso solo `drive.file` (ve únicamente lo que crea Planéalo).
 Restaurar: `./desplegar-vps.sh --restaurar copia.sql.gz.s360` y
 `--restaurar-archivos completa.s360,nuevos1.s360,…`. Procedimiento completo ante un desastre en
 [docs/recuperacion.md](docs/recuperacion.md). Descifrar a mano: `herramientas/copias/descifrar.js`.
+
+## API de integración (⚙ Ajustes › 🔌 Integraciones)
+
+`/api/v1` para que otros programas (Contasol/Factusol, Excel, Power BI, webs) lean y escriban datos sin entrar
+por la pantalla. Manual con las normas de uso y ejemplos: «Manual de integración con Planéalo (API v1)»
+(https://claude.ai/artifact/KKukEkr4cNKdKRws3PPstw). Código: `app/src/api-v1.js`.
+
+- Clave por programa (`Authorization: Bearer s360int_…`, solo se guarda su sha256), con áreas a leer/escribir,
+  «ver costes», IPs permitidas y caducidad. Revocable al momento. 60 peticiones/minuto (429 + Retry-After);
+  20 intentos con clave mala desde una IP → bloqueo 10 min. Registro de cada llamada 90 días.
+- Lectura de 23 recursos (`GET /api/v1` los lista con campos y filtros): paginación por id (`desde_id`, `limite` ≤ 1000),
+  `cambiado_desde` (columna `api_cambiado` + disparador en cada tabla), `fecha_desde/hasta`, `campos`, JSON o CSV para Excel.
+- Escritura idempotente (`Idempotency-Key`, 24 h): clientes y proveedores (alta o actualización por código/CIF),
+  precios de compra, factura y cobro de certificaciones (Factusol), marcar facturas pasadas a contabilidad (Contasol).
+- Sin CORS: la clave nunca va en un navegador.
 ## API
 
 | Método | Ruta | Uso |

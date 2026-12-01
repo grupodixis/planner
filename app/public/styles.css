@@ -3975,3 +3975,13 @@ dialog.inv-dlg .pl-lista h3 { text-transform: none; letter-spacing: 0; font-size
 .cs-tabla .num { text-align: right; }
 .cs-tabla tr.cs-mal td { color: #f59e0b; }
 a.boton.desactivado { opacity: .5; pointer-events: none; }
+
+/* ⚙ Ajustes › Integraciones (API) */
+.in-areas { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; align-items: center; max-width: 620px; }
+.in-areas .cab { font-size: .8em; opacity: .7; }
+.in-areas label { display: contents; }
+.in-clave { display: block; padding: 10px; margin: 6px 0; border: 1px solid #3fb27f; border-radius: 8px; word-break: break-all; user-select: all; font-size: 1.05em; }
+.in-tabla td small { opacity: .7; }
+.in-tabla tr.in-revocada td { opacity: .5; text-decoration: line-through; }
+.in-reg td { font-size: .85em; }
+.in-reg tr.in-err td:nth-child(4) { color: #f59e0b; }

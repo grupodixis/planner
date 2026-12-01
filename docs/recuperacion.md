@@ -1,5 +1,7 @@
 # Copias de seguridad y recuperación ante desastres
 
+Versión para leer y compartir (con responsables y comprobaciones): https://claude.ai/artifact/52gjnnGn9hbKCtZeppATvE
+
 Este documento explica qué copias hace Planéalo, dónde quedan y cómo volver a ponerlo en marcha
 si el servidor se pierde. Está pensado para leerlo **antes** de necesitarlo.
 
@@ -72,6 +74,8 @@ Necesitas: un VPS con Docker, acceso a la cuenta de Google de las copias y **la 
 6. Apunta el dominio (DNS) a la IP nueva y renueva el certificado si hace falta.
 7. Entra como administrador y revisa: ⚙ Ajustes › Copias (vuelve a conectar Google Drive si pide), correo, Onshape.
 8. Haz una copia manual para empezar la nueva serie.
+
+La clave con la que van cifradas en la base de datos las contraseñas de correo, Onshape y Google (`.clave-correo`) viaja dentro de la copia completa de archivos: al restaurar los archivos vuelven a funcionar.
 
 Tiempo orientativo: 1–2 horas. Datos perdidos como máximo: lo hecho desde la última copia nocturna.
 

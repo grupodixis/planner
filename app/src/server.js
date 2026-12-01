@@ -38,6 +38,7 @@ app.get('/e/:codigo', (req, res) => {
   const c = encodeURIComponent(String(req.params.codigo).slice(0, 40));
   res.redirect(/Mobi|Android|iPhone|iPad/i.test(req.headers['user-agent'] || '') ? `/mi-dia.html?codigo=${c}` : `/inventario.html?codigo=${c}`);
 });
+require('./api-v1').montar(app);   // API de integración /api/v1 (clave s360int_…, sin sesión)
 require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuenta, usuarios y roles
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
@@ -330,6 +331,8 @@ require('./proyecto-presupuesto').montar(app, asyncH);   // vincular partidas de
 require('./reinicio').montar(app, asyncH);   // ⚙ Ajustes › Reiniciar datos (con vista previa y copia)
 require('./copias').montar(app, asyncH);   // ⚙ Ajustes › Copias de seguridad (cifradas, a Google Drive)
 require('./copias').programar();
+require('./api-v1').gestion(app, asyncH);   // ⚙ Ajustes › Integraciones (claves de la API)
+require('./api-v1').programar();
 require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión
