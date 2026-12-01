@@ -973,5 +973,17 @@ Al cerrarlo se guardan el PVP, el coste real, la previsión y el margen tal como
 enseña eso en vez de un cálculo que sigue cambiando. Si luego llega una factura y el número se mueve, se avisa; se puede
 <b>reabrir</b> y vuelve a calcularse solo. Sin esto no hay histórico fiable del que aprender para presupuestar.`,
     },
+    {
+      id: 109,
+      fecha: '2026-12-01',
+      titulo: '☰ El menú, reorganizado: Compras ya no lo mezcla todo',
+      texto: `Compras tenía diez entradas y mezclaba tres oficios distintos: comprar, almacén y los datos de artículos y precios.
+Ahora hay un grupo <b>Materiales</b> (material de las partidas, 📦 inventario, artículos y categorías, lista de precios y tarifas de
+proveedor), que es <i>qué material usamos y qué cuesta</i>, y <b>Compras</b> se queda con <i>a quién se lo compramos y qué le pedimos</i>
+(pedidos, compras locales, proveedores, transportes y correo entrante).
+Además, cada pantalla sale una sola vez: «Certificaciones y cobros» era la misma pantalla que «Certificaciones», así que los cobros
+son ahora una pestaña dentro. Y <b>Mi día</b> pasa a ser un botón junto a tu nombre, porque es la app del operario y no una pantalla
+de oficina. Ninguna dirección ha cambiado: los enlaces que tengas guardados siguen valiendo.`,
+    },
   ],
 };

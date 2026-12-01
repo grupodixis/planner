@@ -1843,6 +1843,8 @@ dialog.md-menu::backdrop { background: rgba(0,0,0,.55); }
 .usuario { display: flex; align-items: center; gap: 8px; }
 .boton.btn-capturar { background: var(--azul); color: #fff; border-color: transparent; padding: 5px 12px; text-decoration: none; font-weight: 600; }
 .boton.btn-capturar[aria-current="page"] { outline: 2px solid var(--texto); }
+.boton.btn-mi-dia { padding: 5px 10px; text-decoration: none; white-space: nowrap; }
+.boton.btn-mi-dia[aria-current="page"] { outline: 2px solid var(--texto); }
 @media (max-width: 900px) {
   .top .menu { overflow: visible; }
   .menu-panel { position: fixed; left: 8px; right: 8px; top: auto; min-width: 0; }

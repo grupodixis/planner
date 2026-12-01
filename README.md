@@ -351,18 +351,23 @@ raya propia y los marcados con `data-sin-divisor`. Proyectos y Recursos siguen c
 
 ## Menú principal y ⚙ Ajustes
 
-Agrupado (`comun.js › GRUPOS`) en el orden de la vida de un proyecto, cada grupo con desplegable y la suma de lo pendiente de sus pantallas. Solo salen las pantallas que permite el rol; un grupo con una sola pantalla es un enlace directo. **＋ Capturar** va como botón junto al usuario.
+Agrupado (`comun.js › GRUPOS`) en el orden de la vida de un proyecto, cada grupo con desplegable y la suma de lo pendiente de sus pantallas. Solo salen las pantallas que permite el rol; un grupo con una sola pantalla es un enlace directo. **＋ Capturar** y **👷 Mi día** van como botones junto al usuario.
+
+Tres reglas: **cada grupo es un oficio** (lo que hace la misma persona va junto), **ninguno pasa de cinco entradas** y **una pantalla sale una sola vez** (sus vistas se ven en su propia barra de pestañas, no repetidas en el menú).
 
 | Grupo | Pantallas |
 |---|---|
-| **Comercial** | Leads · Presupuestos · Clientes · Tarifa |
-| **Proyectos** | Proyectos y OTs · Compositor · Obras · Certificaciones |
-| **Planificación** | Cuadrante · Gantt · Supervisión de partes · Bandeja · Incidencias · Mi día |
-| **Compras** | Material de las partidas · Pedidos de compra · Compras locales · Transportes · Proveedores · Artículos y categorías · Lista de precios · Correo entrante |
-| **Administración** | Facturas y gastos · Certificaciones y cobros (`certificaciones.html?vista=cobros`: por facturar, por cobrar, vencidas, cobradas; `GET /api/certificaciones/cobros`) · Control de costes · Centros de coste · Informes de horas |
+| **Comercial** | Leads · Presupuestos · Clientes · Tarifa · ⏱ Rendimientos reales |
+| **Proyectos** | Proyectos y OTs · Compositor · Obras · Certificaciones (con su factura y su cobro en la pestaña «cobros») |
+| **Planificación** | Cuadrante · Gantt · Supervisión de partes · Bandeja · Incidencias |
+| **Materiales** | Material de las partidas · 📦 Inventario · 📦 Artículos y categorías · Lista de precios · 📒 Tarifas de proveedor |
+| **Compras** | Pedidos de compra · Compras locales · Proveedores · 🚚 Transportes · ✉ Correo entrante |
+| **Administración** | Facturas y gastos · Control de costes · Centros de coste · Informes de horas |
 | **Recursos** | Operarios, máquinas y subcontratas · Áreas de trabajo · Capacidades · Vacaciones y festivos |
 
-Las direcciones de las pantallas no cambiaron (los enlaces y avisos siguen valiendo).
+**Materiales** es *qué material usamos y qué cuesta* (Logística y Oficina técnica); **Compras** es *a quién se lo compramos y qué le pedimos*. Antes iba todo junto en un grupo de diez entradas que mezclaba los dos oficios con los datos de artículos y precios.
+
+Las direcciones de las pantallas no cambiaron (los enlaces y avisos siguen valiendo). «Certificaciones y cobros» dejó de ser entrada de menú: es la pestaña `certificaciones.html?vista=cobros` (por facturar, por cobrar, vencidas, cobradas; `GET /api/certificaciones/cobros`).
 
 **⚙ Ajustes** (`ajustes.html`, `public/ajustes.js`): botón ⚙ en la cabecera para quien tiene algún permiso de configuración. Una página con secciones (Empresa, Usuarios y accesos, Correo, IA, Jornada y calendario, Planificación, Compras, Presupuestos, Certificaciones, Contabilidad); cada una enseña solo lo que el usuario puede cambiar y lleva a donde se cambia. Enlaces directos a los diálogos: `presupuestos.html?skills=1|ajustes=1|clausulas=1`, `certificaciones.html?plantillas=1`, `precios.html?vista=articulos&categorias=1`, `contabilidad.html?vista=cuentas|categorias`. Lo personal (nombre, contraseña, avisos) sigue en el nombre y en la 🔔.
 
