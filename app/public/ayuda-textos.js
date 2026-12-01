@@ -983,7 +983,11 @@ proveedor), que es <i>qué material usamos y qué cuesta</i>, y <b>Compras</b> s
 (pedidos, compras locales, proveedores, transportes y correo entrante).
 Además, cada pantalla sale una sola vez: «Certificaciones y cobros» era la misma pantalla que «Certificaciones», así que los cobros
 son ahora una pestaña dentro. Y <b>Mi día</b> pasa a ser un botón junto a tu nombre, porque es la app del operario y no una pantalla
-de oficina. Ninguna dirección ha cambiado: los enlaces que tengas guardados siguen valiendo.`,
+de oficina. Ninguna dirección ha cambiado: los enlaces que tengas guardados siguen valiendo.
+<b>Correo entrante</b> está en Comercial, porque por ahí entra todo lo que llega de fuera y no solo lo de compras, y
+«Tarifa de mano de obra y maquinaria» se llama ahora simplemente <b>Tarifas</b>.
+Y se han separado los iconos que se confundían: el carro 🛒 es solo «Pedidos de compra»; lo que hace falta pedir es 📝,
+lo pedido y a la espera ⏳, la compra en la ferretería 🛍 y el catálogo de artículos 🗂.`,
     },
   ],
 };

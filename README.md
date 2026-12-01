@@ -357,15 +357,17 @@ Tres reglas: **cada grupo es un oficio** (lo que hace la misma persona va junto)
 
 | Grupo | Pantallas |
 |---|---|
-| **Comercial** | Leads · Presupuestos · Clientes · Tarifa · ⏱ Rendimientos reales |
+| **Comercial** | Leads · Presupuestos · Clientes · ✉ Correo entrante · Tarifas · ⏱ Rendimientos reales |
 | **Proyectos** | Proyectos y OTs · Compositor · Obras · Certificaciones (con su factura y su cobro en la pestaña «cobros») |
 | **Planificación** | Cuadrante · Gantt · Supervisión de partes · Bandeja · Incidencias |
-| **Materiales** | Material de las partidas · 📦 Inventario · 📦 Artículos y categorías · Lista de precios · 📒 Tarifas de proveedor |
-| **Compras** | Pedidos de compra · Compras locales · Proveedores · 🚚 Transportes · ✉ Correo entrante |
+| **Materiales** | Material de las partidas · 📦 Inventario · 🗂 Artículos y categorías · Lista de precios · 📒 Tarifas de proveedor |
+| **Compras** | Pedidos de compra · Compras locales · Proveedores · 🚚 Transportes |
 | **Administración** | Facturas y gastos · Control de costes · Centros de coste · Informes de horas |
 | **Recursos** | Operarios, máquinas y subcontratas · Áreas de trabajo · Capacidades · Vacaciones y festivos |
 
-**Materiales** es *qué material usamos y qué cuesta* (Logística y Oficina técnica); **Compras** es *a quién se lo compramos y qué le pedimos*. Antes iba todo junto en un grupo de diez entradas que mezclaba los dos oficios con los datos de artículos y precios.
+**Materiales** es *qué material usamos y qué cuesta* (Logística y Oficina técnica); **Compras** es *a quién se lo compramos y qué le pedimos*. **Correo entrante** va en Comercial porque por ahí entra todo lo que llega de fuera, no solo lo de compras.
+
+**Un icono, una cosa.** Si dos pantallas comparten icono se confunden: el carro 🛒 es solo «Pedidos de compra»; lo que hace falta pedir es 📝, lo pedido y a la espera ⏳, la compra en la ferretería 🛍 y el catálogo de artículos 🗂 (📦 se queda para el almacén). Antes iba todo junto en un grupo de diez entradas que mezclaba los dos oficios con los datos de artículos y precios.
 
 Las direcciones de las pantallas no cambiaron (los enlaces y avisos siguen valiendo). «Certificaciones y cobros» dejó de ser entrada de menú: es la pestaña `certificaciones.html?vista=cobros` (por facturar, por cobrar, vencidas, cobradas; `GET /api/certificaciones/cobros`).
 

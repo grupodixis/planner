@@ -1059,7 +1059,7 @@
           } }, 'Deshacer')) : null);
     }
     $('#panel-compras').replaceChildren(el('section', { class: 'panel' },
-      el('div', { class: 'cab-panel' }, el('h2', {}, '🛒 Compras locales'),
+      el('div', { class: 'cab-panel' }, el('h2', {}, '🛍 Compras locales'),
         el('span', { class: 'ayuda' }, 'Las piden los operarios desde el móvil (Mi día › Compra local), las autoriza Operaciones y se compran a cuenta. Al subir el ticket, el importe va a costes de la tarea.')),
       el('div', { class: 'cl-acc', role: 'tablist' }, CL_VISTAS.map(([k, t]) => el('button', {
         type: 'button', role: 'tab', class: `llv-tab${k === v ? ' activa' : ''}`, 'aria-selected': k === v ? 'true' : 'false',
