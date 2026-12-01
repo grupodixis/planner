@@ -335,6 +335,8 @@ require('./api-v1').gestion(app, asyncH);   // ⚙ Ajustes › Integraciones (cl
 require('./api-v1').programar();
 require('./recuperar').montar(app, asyncH);   // ⚙ Ajustes › Copias › Recuperar desde una copia
 require('./recuperar').programar();
+require('./tarifas').montar(app, asyncH);   // Compras › Tarifas de proveedor (y su lector de la web)
+require('./tarifas').programar();
 require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión

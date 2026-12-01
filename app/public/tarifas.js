@@ -1,0 +1,153 @@
+/* Planéalo · Compras › 📒 Tarifas de proveedor.
+   Arriba, cada tarifa con su lector (estado, horario, ritmo, descuento). Debajo, buscar en la tarifa y, de cada referencia,
+   vincularla con un artículo nuestro (o crearlo): su precio pasa a la lista de precios con nuestro descuento. */
+(() => {
+  'use strict';
+  const el = (tag, attrs = {}, ...hijos) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (['checked', 'disabled', 'open'].includes(k)) n[k] = !!v;
+      else if (k === 'value') n.value = v ?? '';
+      else if (v != null && v !== false) n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const h of hijos.flat(Infinity)) if (h != null && h !== false) n.append(h);
+    return n;
+  };
+  const api = (...a) => window.s360.api(...a);
+  const aviso = (m) => window.s360.aviso(m);
+  const eur = (n, d = 4) => (n == null ? '—' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: d })} €`);
+  const cuando = (f) => (f ? new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+  const panel = () => document.querySelector('#panel-tf');
+  let d = null; let actual = null; let vista = 'todos'; let q = ''; let refresco = null;
+
+  async function cargar() {
+    d = await api('GET', '/api/tarifas');
+    if (!actual && d.tarifas.length) actual = d.tarifas[0].id;
+    pintar();
+    clearTimeout(refresco); refresco = setTimeout(() => cargar().catch(() => {}), 30000);
+  }
+
+  function cabTarifa(t) {
+    const p = t.paginas || {};
+    const total = Object.values(p).reduce((s, n) => s + n, 0);
+    const hechas = total - (p.pendiente || 0);
+    const pct = total ? Math.round((hechas / total) * 100) : 0;
+    const c = t.config;
+    const est = !t.activa ? ['⏸', 'Parada', ''] : t.espera_hasta && new Date(t.espera_hasta) > new Date() ? ['⏳', `Esperando hasta ${cuando(t.espera_hasta)}: ${t.error || ''}`, 'mal']
+      : t.estado === 'leyendo' ? ['📖', `Leyendo la web: ${hechas} de ${total} páginas (${pct} %)`, 'ok']
+        : t.estado === 'fuera de horario' ? ['🌙', `Fuera de horario: lee de ${c.desde} a ${c.hasta}${total && p.pendiente ? ` · quedan ${p.pendiente} páginas` : ''}`, '']
+          : t.estado === 'al día' ? ['✔', `Al día: última vuelta terminada ${cuando(t.ronda_fin)}. La siguiente, a los ${c.cada_dias} días`, 'ok']
+            : ['…', t.estado || 'Empieza en cuanto entre en su horario', ''];
+    const editar = d.puede;
+    const campo = (k, tipo, lbl, extra = {}) => el('label', {}, lbl, el('input', { type: tipo, value: c[k], disabled: !editar, ...extra,
+      onchange: async (e) => { try { await api('PUT', `/api/tarifas/${t.id}`, { [k]: tipo === 'checkbox' ? e.target.checked : e.target.value }); aviso('Guardado'); cargar(); } catch (x) { aviso(x.message); } } }));
+    return el('div', { class: 'tf-tarifa' },
+      el('div', { class: 'tf-cab' }, el('h3', {}, `${t.proveedor}`, el('small', { class: 'ayuda' }, ` · ${t.nombre}`)),
+        el('span', { class: 'tf-num' }, el('b', {}, t.articulos.toLocaleString('es-ES')), ' referencias · ', el('b', {}, String(t.vinculados)), ' vinculadas',
+          t.cambios_30 ? [' · ', el('b', {}, String(t.cambios_30)), ' cambios de precio en 30 días'] : null)),
+      el('p', { class: `cs-estado ${est[2]}` }, el('b', {}, `${est[0]} `), est[1],
+        total ? el('span', { class: 'tf-barra' }, el('span', { style: `width:${pct}%` })) : null),
+      editar ? el('details', {}, el('summary', {}, '⚙ Cómo lee'),
+        el('p', { class: 'ayuda' }, 'Lee como lo haría una persona: una página cada pocos segundos, con pausas largas de vez en cuando, solo en el horario elegido. Respeta el robots.txt de la web, se presenta como Planéalo con el contacto de la empresa y, si la web pide que paremos (429/503), espera.'),
+        el('div', { class: 'tf-cfg' },
+          campo('desde', 'time', 'Lee desde'), campo('hasta', 'time', 'hasta'),
+          campo('pausa_min', 'number', 'Pausa entre páginas, de (s)', { min: 3, max: 120 }), campo('pausa_max', 'number', 'a (s)', { min: 4, max: 300 }),
+          campo('cada_dias', 'number', 'Vuelve a pasar cada (días)', { min: 1, max: 90 }),
+          campo('dto_pct', 'number', 'Nuestro descuento sobre su precio (%)', { min: 0, max: 90, step: '0.5' }),
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.siempre, onchange: async (e) => { await api('PUT', `/api/tarifas/${t.id}`, { siempre: e.target.checked }); cargar(); } }), ' Leer también de día (fuera del horario)')),
+        el('div', { class: 'ctb-barra' },
+          el('button', { type: 'button', class: 'ghost', onclick: async () => { await api('PUT', `/api/tarifas/${t.id}`, { activa: !t.activa }); cargar(); } }, t.activa ? '⏸ Parar el lector' : '▶ Activar el lector'),
+          el('button', { type: 'button', class: 'ghost', onclick: async () => { if (!window.confirm('¿Empezar una vuelta nueva ya (en su horario)?')) return; await api('PUT', `/api/tarifas/${t.id}`, { vuelta_ya: true }); aviso('Empieza en cuanto toque'); cargar(); } }, '⟳ Vuelta nueva'),
+          el('button', { type: 'button', class: 'ghost', onclick: () => probar(t) }, '🔎 Probar una página'))) : null);
+  }
+
+  async function probar(t) {
+    const url = window.prompt('Dirección de una página de producto de la web:');
+    if (!url) return;
+    try {
+      const r = await api('POST', `/api/tarifas/${t.id}/probar`, { url, guardar: true });
+      aviso(`${r.producto}: ${r.articulos.length} referencias leídas y guardadas`); buscar();
+    } catch (e) { aviso(e.message); }
+  }
+
+  async function elegirArticulo(a) {
+    const dlg = el('dialog', { class: 'dlg tf-dlg' });
+    const inp = el('input', { type: 'search', placeholder: 'Buscar en nuestros artículos…', value: a.producto ? a.producto.split(/[ ,(]/).slice(0, 3).join(' ') : '' });
+    const lista = el('div', { class: 'tf-elegir' });
+    const busca = async () => {
+      const r = await api('GET', `/api/catalogo-llevar?tipo=material&limite=40&q=${encodeURIComponent(inp.value)}`);
+      lista.replaceChildren(...(r.length ? r.map((c) => el('button', { type: 'button', class: 'tf-op', onclick: async () => {
+        try { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: c.id }); dlg.close(); aviso('Vinculado: su precio pasa a la lista de precios'); buscar(); } catch (e) { aviso(e.message); }
+      } }, c.nombre, el('small', { class: 'ayuda' }, ` · ${c.unidad || ''}`))) : [el('p', { class: 'ayuda' }, 'Nada con eso.')]));
+    };
+    let t0; inp.addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(busca, 250); });
+    dlg.append(el('h3', {}, 'Vincular con un artículo nuestro'), el('p', { class: 'ayuda' }, `${a.ref} · ${a.nombre}`), inp, lista,
+      el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); busca();
+  }
+
+  let res = null;
+  async function buscar() {
+    if (!actual || !res) return;
+    try {
+      const r = await api('GET', `/api/tarifas/${actual}/articulos?vista=${vista}&q=${encodeURIComponent(q)}`);
+      res.replaceChildren(
+        el('p', { class: 'ayuda' }, r.total > r.articulos.length ? `${r.total.toLocaleString('es-ES')} encontradas; se ven las ${r.articulos.length} primeras: afina la búsqueda.` : `${r.total} encontradas.`),
+        r.articulos.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'tabla tf-tabla' },
+          el('thead', {}, el('tr', {}, ['Referencia', 'Artículo', 'Formato', 'Precio', 'Por unidad', 'Nuestro artículo', ''].map((x) => el('th', {}, x)))),
+          el('tbody', {}, r.articulos.map((a) => el('tr', { class: a.activo ? '' : 'tf-inactivo' },
+            el('td', {}, el('code', {}, a.ref), a.marca ? el('div', { class: 'ayuda' }, a.marca) : null),
+            el('td', {}, el('div', {}, a.producto || a.nombre), el('div', { class: 'ayuda' }, (a.medidas || []).map((m) => `${m.n}: ${m.v}`).join(' · ')),
+              el('div', { class: 'ayuda' }, [a.familia, a.grupo, a.subgrupo].filter(Boolean).join(' › '))),
+            el('td', {}, a.formato || '', a.disponible ? el('div', { class: 'ayuda' }, a.disponible) : null),
+            el('td', { class: 'num' }, eur(a.precio), a.precio_anterior != null ? el('div', { class: `ayuda ${a.precio > a.precio_anterior ? 'tf-sube' : 'tf-baja'}` }, `antes ${eur(a.precio_anterior)}`) : null),
+            el('td', { class: 'num' }, eur(a.precio_ud, 5)),
+            el('td', {}, a.catalogo ? [el('span', {}, '🔗 ', a.catalogo), d.puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar el vínculo', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: null }); buscar(); } }, '✕') : null]
+              : a.propuesta ? el('span', { class: 'ayuda' }, '¿Es «', a.propuesta.nombre, '»? ', d.puede ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: a.propuesta.id }); aviso('Vinculado'); buscar(); } }, '✔ Sí') : null) : ''),
+            el('td', { class: 'tf-acc' }, d.puede && !a.catalogo ? [
+              el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(a) }, '🔗 Vincular'),
+              el('button', { type: 'button', class: 'ghost mini', title: 'Crear el artículo en nuestra lista de materiales con este nombre', onclick: async () => {
+                const nombre = window.prompt('Nombre del artículo nuevo en nuestra lista:', a.nombre.slice(0, 200));
+                if (!nombre) return;
+                try { const x = await api('POST', `/api/tarifas/articulos/${a.id}/crear`, { nombre }); aviso(x.catalogo.ya_existia ? `Ya existía: «${x.catalogo.nombre}». Vinculado.` : 'Creado y vinculado'); buscar(); } catch (e) { aviso(e.message); }
+              } }, '＋ Crear')] : null,
+            a.url ? el('a', { href: a.url, target: '_blank', rel: 'noopener', class: 'ghost mini', title: 'Ver en su web' }, '↗') : null)))))) : null);
+    } catch (e) { aviso(e.message); }
+  }
+
+  function pintar() {
+    const cab = el('div', { class: 'aj-cab' }, el('h2', {}, '📒 Tarifas de proveedor'),
+      el('p', { class: 'ayuda' }, 'Todas las referencias y precios de un proveedor, leídos de su web. Busca lo que necesitas y vincúlalo con nuestro artículo (o créalo): su precio pasa a la lista de precios con nuestro descuento, por detrás de los precios reales de ofertas, pedidos y facturas, y los albaranes de ese proveedor se reconocen por su referencia.'));
+    const t = d.tarifas.find((x) => x.id === actual);
+    const nueva = d.puede ? el('details', { class: 'tf-nueva' }, el('summary', {}, '＋ Nueva tarifa'), formNueva()) : null;
+    if (!t) { panel().replaceChildren(...[cab, el('p', { class: 'ayuda' }, 'Todavía no hay ninguna tarifa.'), nueva].filter(Boolean)); return; }
+    const sel = d.tarifas.length > 1 ? el('select', { onchange: (e) => { actual = Number(e.target.value); pintar(); } }, d.tarifas.map((x) => el('option', { value: x.id, selected: x.id === actual ? true : null }, x.proveedor))) : null;
+    const inp = el('input', { type: 'search', value: q, placeholder: 'Buscar: «din 933 m8», «FP54574», «broca hss 6»…' });
+    let t0; inp.addEventListener('input', () => { q = inp.value; clearTimeout(t0); t0 = setTimeout(buscar, 300); });
+    const vistas = el('div', { class: 'ctb-barra' }, [['todos', 'Todas'], ['vinculados', '🔗 Vinculadas'], ['cambios', '↕ Cambios de precio (30 días)'], ['inactivos', 'Ya no están en la web']]
+      .map(([k, n]) => el('button', { type: 'button', class: vista === k ? 'primario mini' : 'ghost mini', onclick: () => { vista = k; pintar(); } }, n)));
+    res = el('div', {});
+    panel().replaceChildren(...[cab, sel, cabTarifa(t), el('div', { class: 'tf-buscar' }, inp), vistas, res, nueva].filter(Boolean));
+    buscar();
+  }
+
+  function formNueva() {
+    const prov = el('select', {}, el('option', { value: '' }, 'Cargando proveedores…'));
+    api('GET', '/api/proveedores').then((ps) => prov.replaceChildren(el('option', { value: '' }, 'Elige el proveedor'), ...(ps.proveedores || ps).filter((p) => p.activo !== false).map((p) => el('option', { value: p.id, selected: /rational/i.test(p.nombre) ? true : null }, p.nombre)))).catch(() => {});
+    const tipo = el('select', {}, d.tipos.map((x) => el('option', { value: x.tipo }, x.nombre)));
+    const dto = el('input', { type: 'number', min: 0, max: 90, step: '0.5', value: 0 });
+    return el('div', { class: 'tf-cfg' }, el('label', {}, 'Proveedor', prov), el('label', {}, 'De dónde', tipo), el('label', {}, 'Nuestro descuento (%)', dto),
+      el('button', { type: 'button', class: 'primario', onclick: async () => {
+        try { const r = await api('POST', '/api/tarifas', { proveedor_id: prov.value, tipo: tipo.value, dto_pct: dto.value }); actual = r.id; aviso('Creada: empieza a leer en su horario (de noche)'); cargar(); } catch (e) { aviso(e.message); }
+      } }, 'Crear'));
+  }
+
+  (async () => {
+    let yo; try { yo = await api('GET', '/api/me'); } catch { return; }
+    window.s360.iniciar(yo);
+    cargar().catch((e) => aviso(e.message));
+  })();
+})();

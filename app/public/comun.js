@@ -128,6 +128,7 @@
       ['/compras.html?vista=proveedores', 'Proveedores', ['compras', 'logistica', 'escandallo', 'aprobar_compras'], 'Fichas, contactos y lo que sirve cada uno'],
       ['/precios.html?vista=articulos', '📦 Artículos y categorías', ['compras', 'logistica', 'usuarios'], 'Todos los artículos de la lista de materiales con su categoría'],
       ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
+      ['/tarifas.html', '📒 Tarifas de proveedor', ['compras', 'logistica', 'escandallo', 'presupuestos', 'costes'], 'Todos los artículos y precios de un proveedor (leídos de su web): buscar, vincular con los nuestros y pasar el precio a la lista'],
       ['/correo.html', 'Correo entrante', ['compras', 'usuarios'], 'Ofertas y confirmaciones que llegan por correo, leídas por la IA']]],
     ['Administración', [['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y tickets leídos por la IA: cuadre, cuenta, centro de coste y aprobación'],
       ['/certificaciones.html?vista=cobros', '📑 Certificaciones y cobros', ['certificar', 'costes'], 'La factura de Factusol y el cobro de cada certificación'],

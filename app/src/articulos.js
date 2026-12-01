@@ -48,6 +48,13 @@ async function resolver({ proveedorId = null, concepto, escandalloId = null }) {
   if (proveedorId && concepto) {
     const { rows: [a] } = await query('SELECT catalogo_id FROM proveedor_alias WHERE proveedor_id = $1 AND su_norm = $2 AND catalogo_id IS NOT NULL', [proveedorId, require('./precios').norm(concepto)]);
     if (a) return { id: await vivo(a.catalogo_id), por: 'alias' };
+    // referencia de la tarifa de ese proveedor (p. ej. «FP54574 Tornillo DIN 933…»)
+    const refs = String(concepto).toUpperCase().match(/\b[A-Z]{1,5}[-.]?\d{3,}[A-Z0-9-]*\b/g);
+    if (refs) {
+      const { rows: [t] } = await query(`SELECT ta.catalogo_id FROM tarifa_articulos ta JOIN tarifas tf ON tf.id = ta.tarifa_id
+          WHERE tf.proveedor_id = $1 AND ta.ref = ANY($2) AND ta.catalogo_id IS NOT NULL LIMIT 1`, [proveedorId, refs]).catch(() => ({ rows: [] }));
+      if (t) return { id: await vivo(t.catalogo_id), por: 'tarifa' };
+    }
   }
   if (!concepto) return null;
   const e = await existente('material', concepto);

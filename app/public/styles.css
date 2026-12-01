@@ -4030,3 +4030,26 @@ a.boton.desactivado { opacity: .5; pointer-events: none; }
 .divisor-auto { bottom: auto; }
 .divisor-auto::after { opacity: .28; }
 @media (max-width: 899px) { .divisor-auto { display: none; } }
+
+/* Compras › Tarifas de proveedor */
+.tf-tarifa { border: 1px solid var(--linea, #333); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.tf-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tf-cab h3 { margin: 0; }
+.tf-barra { display: block; height: 4px; background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.tf-barra > span { display: block; height: 100%; background: #3fb27f; }
+.tf-cfg { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 8px 0; }
+.tf-cfg label { display: flex; flex-direction: column; gap: 3px; font-size: .9em; }
+.tf-cfg label.check { flex-direction: row; align-items: center; }
+.tf-cfg input[type=number] { width: 90px; }
+.tf-buscar input { width: 100%; max-width: 640px; font-size: 1.05em; padding: 8px 10px; margin: 10px 0 6px; }
+.tf-tabla td { vertical-align: top; }
+.tf-tabla .num { text-align: right; white-space: nowrap; }
+.tf-acc { white-space: nowrap; }
+.tf-inactivo td { opacity: .5; }
+.tf-sube { color: #f87171; } .tf-baja { color: #3fb27f; }
+.tf-dlg { width: min(640px, 92vw); }
+.tf-dlg input[type=search] { width: 100%; margin: 6px 0; }
+.tf-elegir { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.tf-op { text-align: left; background: transparent; border: 1px solid var(--linea, #333); border-radius: 6px; padding: 6px 8px; color: inherit; cursor: pointer; }
+.tf-op:hover { border-color: var(--azul); }
+.tf-nueva { margin-top: 20px; }

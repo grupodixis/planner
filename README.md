@@ -1560,6 +1560,30 @@ Endpoints: `GET /api/ia`, `PUT /api/ia/ajustes`, `POST /api/ia/probar/:nombre`, 
 - **💬 Conversación** (tarjeta del proveedor en la petición; `GET /api/compras/solicitudes/:id/proveedores/:sp/conversacion`, y `…&conv=<sp>` en la URL la abre): en orden, lo enviado (desde ahora `correo_enviados` guarda para, asunto, texto y adjuntos), lo recibido por correo o subido al portal (con lo que entendió la IA, estado, texto y adjuntos, y enlace a Correo entrante) y los pasos en el portal (abrir el enlace, formulario, PDF). En naranja lo pendiente de revisar; contador en el botón. «✉ Escribirle desde mi correo» abre un correo con el asunto de la petición.
 - **Siguiente fase**: albaranes (cotejar con el pedido en la recepción), facturas (cuadre y costes), Excel adjuntos, clientes, buzones personales.
 
+## Tarifas de proveedor (Compras › 📒 Tarifas de proveedor)
+
+`src/tarifas.js`, `public/tarifas.html/js`. Tablas `tarifas` (proveedor, tipo, config, ronda, robots, estado, espera), `tarifa_paginas`
+(url del sitemap, estado pendiente | ok | vacia | error | no_existe | robots | quitada), `tarifa_articulos` (ref única por tarifa,
+nombre, producto, marca, familia › grupo › subgrupo, medidas, formato, `por_paquete`, precio sin IVA del formato, con IVA,
+disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_precios` (historial).
+
+- **Lector de la web** (tipo `rationalstock`): sitemap → páginas `/catalogo/producto/`; de cada una, JSON-LD `ProductGroup` (marca,
+  variantes con medidas y precio con IVA) + tabla `#tabla_referencias_desktop` (`data-precio` = precio sin IVA del formato,
+  `data-factor` = unidades del formato). Las referencias que la tabla no trae (la página carga el resto después) salen del JSON-LD
+  (precio con IVA ÷ 1,21; unidades del «Paquete de N unidades»).
+- **A ritmo de persona**: una página cada 6–15 s (ajustable), pausa de 1–3 min cada ~40, solo en su horario (21:30–07:00 por
+  defecto, hora de Madrid), vuelta nueva cada 7 días. Respeta el `robots.txt`; User-Agent propio con el correo de la empresa;
+  429/503 → espera lo que diga `Retry-After` (o 1 h), 403 → 6 h; 5 fallos seguidos → 1 h. ~3.900 páginas = una noche.
+- **Vincular** una referencia con un artículo del catálogo (o crearlo con `catalogo.crearMaterial`): su precio por unidad con el
+  descuento de la tarifa (`config.dto_pct`) va a `precios` (`origen = 'tarifa'`, `via = 'web'`, `tarifa_articulo_id` único) y se
+  actualiza en cada vuelta. En `habitual` y en la lista de precios va detrás de los precios reales (ofertas, pedidos, facturas).
+  Aprende el alias del proveedor (la referencia y el nombre), y `articulos.resolver` reconoce las referencias de la tarifa en las
+  líneas de sus albaranes y facturas.
+- API: `GET·POST /api/tarifas`, `PUT /api/tarifas/:id {desde, hasta, pausa_min, pausa_max, cada_dias, dto_pct, siempre, activa,
+  vuelta_ya}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|vinculados|cambios|inactivos`,
+  `PUT /api/tarifas/articulos/:id {catalogo_id}`, `POST /api/tarifas/articulos/:id/crear {nombre}`, `GET /api/tarifas/articulos/:id/historial`,
+  `GET /api/tarifas-buscar?q` (todas las tarifas, lo vinculado primero).
+
 ## Lista de precios y aprendizaje de la IA (Compras › Lista de precios)
 
 `src/precios.js`, `public/precios.html` + `precios-pantalla.js`.

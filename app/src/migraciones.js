@@ -1738,7 +1738,7 @@ const MIGRACIONES = [
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS ia_skills TEXT[]`,
   `ALTER TABLE precios ADD COLUMN IF NOT EXISTS nota TEXT`,
   `ALTER TABLE precios DROP CONSTRAINT IF EXISTS precios_origen_check`,
-  `ALTER TABLE precios ADD CONSTRAINT precios_origen_check CHECK (origen IN ('oferta','pedido','albaran','factura','manual','estimado'))`,
+  `ALTER TABLE precios ADD CONSTRAINT precios_origen_check CHECK (origen IN ('oferta','pedido','albaran','factura','manual','estimado','tarifa'))`,
   `ALTER TABLE presupuestos DROP CONSTRAINT IF EXISTS presupuestos_estado_check`,
   `ALTER TABLE presupuestos ADD CONSTRAINT presupuestos_estado_check CHECK (estado IN ('lead', 'preparacion', 'enviado', 'aceptado', 'rechazado', 'anulado'))`,
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS captura_id INT REFERENCES capturas(id) ON DELETE SET NULL`,
