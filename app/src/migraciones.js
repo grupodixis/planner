@@ -2007,6 +2007,21 @@ const MIGRACIONES = [
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
   // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  // Rendimientos reales: lo que cuesta cada concepto del desglose medido en los partes (src/rendimientos.js)
+  `CREATE TABLE IF NOT EXISTS rendimientos (
+     id SERIAL PRIMARY KEY,
+     concepto TEXT NOT NULL,              -- normalizado, es la clave de agrupacion
+     etiqueta TEXT NOT NULL,              -- como se escribe normalmente
+     unidad TEXT NOT NULL DEFAULT 'ud',
+     fase TEXT,
+     muestras INT NOT NULL DEFAULT 0,     -- tareas terminadas que lo miden
+     exactas INT NOT NULL DEFAULT 0,      -- de esas, las que tenian un solo concepto (sin repartir)
+     cantidad NUMERIC(12,2), horas_prev NUMERIC(12,2), horas_real NUMERIC(12,2),
+     rendimiento_usado NUMERIC(10,3), rendimiento_real NUMERIC(10,3),
+     desvio_pct INT, dispersion_pct INT,
+     calculado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+     UNIQUE (concepto, unidad)
+   )`,
   `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS cp TEXT, ADD COLUMN IF NOT EXISTS localidad TEXT, ADD COLUMN IF NOT EXISTS provincia TEXT,
      ADD COLUMN IF NOT EXISTS web TEXT, ADD COLUMN IF NOT EXISTS cnae TEXT, ADD COLUMN IF NOT EXISTS actividad TEXT,
      ADD COLUMN IF NOT EXISTS fecha_constitucion TEXT, ADD COLUMN IF NOT EXISTS situacion TEXT`,

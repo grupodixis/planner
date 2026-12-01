@@ -4094,3 +4094,23 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .eb-grave { color: var(--mal, #c33); font-weight: 600; }
 
 .eb-reg { margin-top: .4rem; }
+
+/* ⏱ Rendimientos reales */
+.rd-main { max-width: 1250px; margin: 0 auto; padding: 1rem; }
+.rd-tit { margin: .2rem 0 .4rem; }
+.rd-barra { margin: .8rem 0; gap: .8rem; flex-wrap: wrap; align-items: center; }
+.rd-barra input[type=search] { min-width: 14rem; }
+.rd-card { background: var(--panel); border-radius: 10px; padding: .4rem .7rem .7rem; }
+.rd-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.rd-tabla th { text-align: left; font-weight: 500; color: var(--suave); font-size: 12px; padding: 7px 10px; white-space: nowrap; }
+.rd-tabla td { padding: 7px 10px; border-top: 1px solid var(--linea); vertical-align: middle; }
+.rd-tabla td.num, .rd-tabla th.num { text-align: right; white-space: nowrap; }
+.rd-tabla tr:hover td { background: rgba(255, 255, 255, .03); }
+.rd-tabla .bien { color: var(--verde, #4caf50); }
+.rd-tabla .ojo { color: var(--naranja, #e0a030); }
+.rd-tabla .mal { color: var(--rojo, #e06060); }
+.rd-flojo td { opacity: .7; }
+.rd-pocas { font-size: .78em; opacity: .75; white-space: nowrap; }
+.rd-exacta { font-size: .85em; white-space: nowrap; }
+.rd-est { font-size: .85em; color: var(--suave); white-space: nowrap; }
+.rd-dlg { max-width: 64rem; width: 92vw; }

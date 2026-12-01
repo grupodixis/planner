@@ -524,6 +524,16 @@ window.S360_AYUDA = {
       ],
     },
 
+    '/rendimientos.html': {
+      titulo: 'Rendimientos reales',
+      para_que: 'Lo que de verdad cuesta cada concepto del desglose (cortar un perfil, soldar un nudo, montar un metro), medido en los partes de las tareas ya terminadas. El compositor y el presupuestador lo usan para estimar las horas, por delante de los rendimientos que escribimos a mano en las Skills.',
+      secciones: [
+        { titulo: 'De dónde sale el número', texto: 'De cada tarea <b>terminada</b> que vino del compositor (lleva desglose: concepto × cantidad × rendimiento) se compara lo previsto con las <b>horas reales de los partes</b> de sus operarios. Si la tarea tenía varios conceptos, el desvío se reparte entre ellos en proporción a sus horas: no hay forma de saber cuál se alargó. Las tareas de <b>un solo concepto</b> lo miden sin repartir nada, y son las que aparecen como «exactas». La media va ponderada por las horas de cada muestra, así que las tareas grandes pesan más.' },
+        { titulo: 'Cuándo fiarse', texto: 'Hacen falta <b>3 tareas</b> para darlo por bueno; con menos sale «pocas muestras» y en gris. La <b>dispersión</b> dice cuánto se separan las muestras entre sí: por debajo del 20 % el número es sólido, por encima del 40 % solo orienta (la IA lo sabe y lo dice en las dudas). El <b>desvío</b> es cuánto nos equivocamos al estimar: en naranja a partir del 10 %, en rojo a partir del 25 %. «De dónde sale» abre las tareas concretas que lo miden, con enlace a su proyecto.' },
+        { titulo: 'Qué hacer con esto', texto: 'No hay nada que tocar: se recalcula solo cada seis horas y la IA ya lo usa al componer y al presupuestar. Lo que sí conviene es <b>mirar los desvíos grandes</b>: si un concepto se pasa siempre, el rendimiento de la Skill está mal y vale la pena corregirlo también ahí, para que lo use incluso cuando aún no hay muestras. <b>⟳ Recalcular</b> lo rehace al momento con los partes de hoy.' },
+      ],
+      si: ['componer', 'presupuestos', 'costes', 'proyectos'],
+    },
     '/tarifa.html': {
       titulo: 'Tarifa de mano de obra y maquinaria',
       para_que: 'El precio de VENTA de cada categoría de operario y de cada tipo de máquina, y lo que de verdad nos CUESTA: el coste de la ficha corregido por el rendimiento real de los partes. Es la base de Presupuestos.',
@@ -914,6 +924,17 @@ constitución y situación) se enseñan en una línea debajo.
 Además, la IA estaba contestando de memoria en vez de buscar, y se inventaba las páginas de las que decía haber sacado los datos.
 Ahora se le exige buscar, se guarda qué ha buscado y qué páginas ha abierto de verdad, y si no consta ninguna búsqueda sale un aviso
 en rojo, todo va desmarcado y no se enseña ninguna fuente.`,
+    },
+    {
+      id: 105,
+      fecha: '2026-12-01',
+      titulo: '⏱ Rendimientos reales: el compositor y el presupuestador ya estiman con lo que pasó de verdad',
+      texto: `Hasta ahora las horas de cada tarea salían de los rendimientos que escribimos a mano en las Skills. Ahora Planéalo
+los <b>mide</b>: de cada tarea terminada que vino del compositor compara lo previsto (concepto × cantidad × rendimiento) con las
+horas reales de los partes, y saca el rendimiento de verdad de cada concepto: cortar un perfil, soldar un nudo, montar un metro.
+La IA lo recibe al componer y al presupuestar, y le tiene prioridad sobre la Skill.
+La pantalla nueva está en <b>Comercial › ⏱ Rendimientos reales</b>: qué se estimó, qué costó, el desvío, cuánto se separan las
+muestras entre sí y las tareas concretas de las que sale cada número. Donde hay menos de 3 tareas se avisa de que son pocas.`,
     },
   ],
 };

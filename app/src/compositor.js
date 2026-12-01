@@ -352,6 +352,7 @@ async function generar(id) {
     const { rows: todasSk } = await query(`SELECT id, nombre, contenido, siempre, activo, claves, comodin FROM presupuesto_skills WHERE ambito = 'composicion' ORDER BY siempre DESC, id`);
     const skills = PIA.elegirSkills(todasSk, [], [c.titulo, c.prompt, p?.titulo, p?.prompt, ...partidas.map((x) => `${x.nombre} ${x.descripcion || ''}`)].join(' '));
     const parecidas = await parecidos(c, p).catch(() => []);
+    const rend = await require('./rendimientos').paraIA().catch(() => null);
     const contenido = JSON.stringify({
       proyecto: { titulo: c.titulo, cliente: p?.cliente || null, obra: p?.obra_direccion || p?.obra || null, lo_que_se_pide: String(c.prompt || p?.prompt || '').slice(0, 6000),
         alcance: p?.alcance || null, plazo: p?.plazo || null, exclusiones: p?.exclusiones || null, condiciones: p?.condiciones || null },
@@ -363,6 +364,7 @@ async function generar(id) {
         escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
       })) : null,
       skills_del_compositor: skills.map((s) => ({ nombre: s.nombre, contenido: s.contenido })),
+      rendimientos_reales: rend || undefined,
       catalogo: {
         areas: cat.areas.map((a) => ({ nombre: a.nombre, tipo: a.tipo, maquinas_fijas: a.maquinas_fijas })),
         capacidades: cat.capacidades.map((x) => `${x.familia} › ${x.nombre}`),

@@ -339,6 +339,7 @@ async function generar(id, { tituloAuto = false } = {}) {
       lo_que_pide_el_cliente: p.prompt || '(sin texto: mira los adjuntos)',
       titulo_propuesto: p.titulo, cliente_conocido: cli?.nombre || null,
       skills_de_la_empresa: skills.map((s) => ({ nombre: s.nombre, contenido: s.contenido })),
+      rendimientos_reales: (await require('./rendimientos').paraIA().catch(() => null)) || undefined,
       tarifa: tarifaTxt,
       presupuestos_parecidos_de_referencia: await require('./presupuestos-aprender').parecidos(p).catch(() => []),
       adjuntos_leidos: archivos.map((a) => a.nombre), hojas_de_calculo: textos, adjuntos_no_leidos: otros,

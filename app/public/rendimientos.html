@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#141414">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
+  <title>Planéalo · Rendimientos</title>
+  <link rel="stylesheet" href="styles.css?v=202612012152">
+</head>
+<body class="rd-pant">
+  <header class="top">
+    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· Rendimientos</span></h1>
+    <nav class="menu" aria-label="Pantallas">
+      <a href="/">Cuadrante</a>
+      <a href="/compositor.html">Compositor</a>
+    </nav>
+    <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
+  </header>
+  <main class="rd-main">
+    <h2 class="rd-tit">Rendimientos reales: lo que de verdad cuesta cada concepto</h2>
+    <p class="ayuda" id="rd-intro"></p>
+    <div class="ctb-barra rd-barra">
+      <label class="co-chk"><input type="checkbox" id="rd-solo-fiables" checked> Solo los que tienen muestras suficientes</label>
+      <input id="rd-buscar" type="search" placeholder="Buscar concepto…" aria-label="Buscar concepto">
+      <button type="button" class="ghost" id="rd-recalcular">⟳ Recalcular con los partes de hoy</button>
+    </div>
+    <section class="rd-card" data-ayuda="rd-tabla">
+      <div class="tabla-scroll"><table class="tabla rd-tabla" id="rd-tabla"></table></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="pwa.js?v=202612011940"></script>
+  <script src="comun.js?v=202612012152"></script>
+  <script src="ayuda-textos.js?v=202612012152"></script>
+  <script src="ayuda.js?v=202612012152"></script>
+  <script src="rendimientos-pantalla.js?v=202612012152"></script>
+</body>
+</html>
