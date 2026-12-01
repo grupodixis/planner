@@ -153,11 +153,11 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
       const cuerpo = (p, bus) => ({ systemInstruction: { parts: [{ text: sis }] },
         contents: [{ role: 'user', parts: [...conDatos.map((a) => ({ inlineData: { mimeType: a.tipo, data: a.b64 } })), { text: contenido }] }],
         ...(bus ? { tools: [bus === 2 ? { google_search_retrieval: {} } : { google_search: {} }] } : {}),
-        generationConfig: { temperature: 0, ...(bus ? {} : { responseMimeType: 'application/json' }), ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
+        generationConfig: { ...(/gemini-[3-9]/.test(cfg.modelo) ? {} : { temperature: 0 }), ...(bus ? {} : { responseMimeType: 'application/json' }), ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
       let j;
       const pedir = async (bus) => {
         try { return await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(pensar, bus), ms); }
-        catch (e) { if (!pensar || !/think/i.test(e.message)) throw e; return iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(null, bus), ms); }
+        catch (e) { if (!pensar || !/think/i.test(e.message)) throw e; op.sinPensar = e.message.slice(0, 120); return iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(null, bus), ms); }
       };
       if (!op.buscar) j = await pedir(0);
       else {

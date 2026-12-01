@@ -177,6 +177,29 @@ function montar(app, asyncH, auth) {
     await probar(req.params.id, req.usuario);
     res.json(await vista());
   }));
+
+  // Probar si el modelo activo BUSCA DE VERDAD en internet. Se le pregunta algo que no puede saber de memoria
+  // y se mira si queda rastro de la busqueda (que ha buscado y que paginas ha abierto).
+  app.post('/api/ia/probar-busqueda', admin, asyncH(async (req, res) => {
+    const cfg = await activo();
+    if (!cfg?.clave) throw fallo(400, 'No hay ningun proveedor de IA configurado');
+    const correoIA = require('./correo-ia');
+    const op = { buscar: true, pensarAlto: true, ms: 120000, maxTokens: 1500 };
+    const t0 = Date.now();
+    let datos = null; let error = null;
+    try {
+      const r = await correoIA.llamarIA(cfg,
+        'Buscas en internet y respondes solo con JSON. Usa SIEMPRE la busqueda de Google: no contestes de memoria.',
+        'Busca en internet el titular principal que hay AHORA MISMO en la portada de https://www.menorca.info y responde {"titular":"","fecha_de_hoy":"AAAA-MM-DD","url":""}',
+        [], op);
+      datos = r.datos;
+    } catch (e) { error = e.message; }
+    res.json({
+      proveedor: cfg.proveedor, modelo: cfg.modelo, segundos: Math.round((Date.now() - t0) / 1000),
+      busco: op.busco !== false, busquedas: op.busquedas || [], paginas: op.webs || [],
+      sin_buscar: op.sinBuscar || null, sin_pensar: op.sinPensar || null, datos, error,
+    });
+  }));
 }
 
 module.exports = { montar, claveDe, activo, PROV };
