@@ -1937,6 +1937,10 @@ Proveedores) y del cliente (Comercial › Clientes), con el permiso de edición 
 - Devuelve razón social, nombre comercial, CIF, forma jurídica, dirección fiscal, CP, localidad, provincia, teléfono,
   correo, correo de facturas, web, CNAE, actividad, fecha de constitución y situación, con su **confianza**, sus
   **dudas**, sus **fuentes** y, si por el nombre salen varias, las **candidatas**.
+- **Red de seguridad contra inventos**: si el modelo no ha podido buscar (su clave sin saldo o sin la búsqueda activada)
+  o si **VIES dice que el nombre no cuadra con ese NIF**, el resultado se marca `dudoso`: el aviso sale en rojo y **todas
+  las casillas van desmarcadas**. Probado en producción: sin búsqueda, el modelo se inventó de memoria otra empresa para
+  el CIF que se le dio y VIES lo cazó con «no coincide» en nombre, código postal y localidad.
 - **Nada se guarda solo**: el diálogo enseña cada dato junto a lo que hay en la ficha; lo que está vacío va marcado y lo
   que **pisaría** un dato existente va desmarcado y en naranja. «✔ Aplicar lo marcado» (`PUT /api/empresas/aplicar`)
   escribe solo eso y guarda en `clientes.origen_datos` / `proveedores.origen_datos` (JSONB) de dónde sale cada campo, con

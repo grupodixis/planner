@@ -129,7 +129,7 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
   partes.push('Es una empresa española. Busca sus datos y responde solo con el JSON.');
   const r = await buscarEnInternet(partes.join('\n'));
   const d = r.datos || {};
-  if (r.sinBuscar) aviso.push(`No se ha podido buscar en internet: ${r.sinBuscar}. Lo de abajo sale solo de lo que el modelo recuerda, así que compruébalo.`);
+  if (r.sinBuscar) aviso.push(`NO SE HA PODIDO BUSCAR EN INTERNET: ${r.sinBuscar}. Lo de abajo sale solo de lo que el modelo recuerda de memoria, y eso se inventa nombres y direcciones con mucha facilidad: no apliques nada sin comprobarlo tú.`);
 
   // 3) VIES confirma lo encontrado
   let confirma = v.confirma || {};
@@ -138,6 +138,9 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
     confirma = { ...confirma, ...(v2.confirma || {}) };
   }
   if (d.cif && limpiarNif(d.cif) && n && limpiarNif(d.cif) !== n) aviso.push(`En internet aparece el CIF ${limpiarNif(d.cif)}, que no es el que has escrito (${n}).`);
+  if (confirma.nombre === 'no coincide') aviso.push(`VIES dice que «${d.razon_social}» NO es el nombre que consta con el NIF ${n}: la empresa encontrada no es esta. No lo apliques.`);
+  if (confirma.localidad === 'no coincide' || confirma.cp === 'no coincide') aviso.push('VIES dice que la localidad o el código postal no son los que constan con ese NIF.');
+  const dudoso = !!r.sinBuscar || confirma.nombre === 'no coincide';
 
   // 4) propuesta: solo los campos con valor, marcando cuáles cambiarían algo que ya hay
   const prop = {};
@@ -145,12 +148,12 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
     const val = texto(d[k], k === 'direccion_fiscal' || k === 'actividad' ? 300 : 200);
     if (!val) continue;
     const ahora = ficha ? ficha[k] ?? null : null;
-    prop[k] = { valor: k === 'cif' ? limpiarNif(val) : val, ahora, pisa: !!(ahora && String(ahora).trim() && String(ahora).trim() !== val) };
+    prop[k] = { valor: k === 'cif' ? limpiarNif(val) : val, ahora, pisa: !!(ahora && String(ahora).trim() && String(ahora).trim() !== val), dudoso };
   }
   await query(`INSERT INTO ia_registro (usuario, canal, herramienta, datos, resultado, ms) VALUES ($1,'empresas','buscar_empresa',$2,$3,0)`,
     [usuario || null, JSON.stringify({ cif: n, nombre: texto(nombre), tipo }), JSON.stringify({ campos: Object.keys(prop), confianza: d.confianza })]).catch(() => {});
   return {
-    nif: n || null, nif_valido: n ? nifValido(n) : null, es_sociedad: n ? esSociedad(n) : null,
+    nif: n || null, nif_valido: n ? nifValido(n) : null, es_sociedad: n ? esSociedad(n) : null, sin_buscar: r.sinBuscar || null, dudoso,
     vies: { estado: v.estado, roi: v.roi ?? null, confirma },
     propuesta: prop, candidatas: Array.isArray(d.candidatas) ? d.candidatas.slice(0, 8) : [],
     confianza: Number(d.confianza) || null, dudas: Array.isArray(d.dudas) ? d.dudas.slice(0, 8) : [],

@@ -45,7 +45,7 @@
     const marcas = new Map();
     const fila = (k, p) => {
       const puede = guardables.includes(k);
-      const cb = el('input', { type: 'checkbox', checked: puede && !p.pisa, disabled: !puede });
+      const cb = el('input', { type: 'checkbox', checked: puede && !p.pisa && !p.dudoso, disabled: !puede });
       if (puede) marcas.set(k, cb);
       return el('tr', { class: p.pisa ? 'eb-pisa' : '' },
         el('td', {}, cb),
@@ -65,7 +65,8 @@
       r.nif ? el('p', {}, el('b', {}, `NIF ${r.nif}: `),
         r.nif_valido ? '✔ la letra cuadra' : '⚠ la letra NO cuadra',
         ` · ${r.es_sociedad ? 'sociedad' : 'persona física'} · AEAT/VIES: ${r.vies?.estado || '—'}`) : null,
-      (r.avisos || []).map((a) => el('p', { class: 'eb-aviso' }, '⚠ ', a)),
+      (r.avisos || []).map((a) => el('p', { class: r.dudoso ? 'eb-grave' : 'eb-aviso' }, '⚠ ', a)),
+      r.dudoso ? el('p', { class: 'eb-grave' }, el('b', {}, 'Todo va desmarcado a propósito.'), ' Marca solo lo que hayas comprobado tú.') : null,
       campos.length ? [
         el('div', { class: 'tabla-scroll' }, el('table', { class: 'tabla eb-tabla' },
           el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, 'Dato'), el('th', {}, 'Encontrado'), el('th', {}, 'En la ficha'))),
