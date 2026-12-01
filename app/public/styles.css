@@ -3985,3 +3985,21 @@ a.boton.desactivado { opacity: .5; pointer-events: none; }
 .in-tabla tr.in-revocada td { opacity: .5; text-decoration: line-through; }
 .in-reg td { font-size: .85em; }
 .in-reg tr.in-err td:nth-child(4) { color: #f59e0b; }
+
+/* Documentación (manual.html) */
+.man-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.man-cab .man-acc { margin-left: auto; }
+.man-cuerpo { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; }
+.man-indice { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: .9em; }
+.man-indice a { color: inherit; opacity: .8; text-decoration: none; }
+.man-indice a:hover { opacity: 1; text-decoration: underline; }
+.man-texto { max-width: 900px; line-height: 1.55; }
+.man-texto h1 { font-size: 1.6em; margin: 0 0 12px; }
+.man-texto h2 { margin-top: 32px; padding-top: 8px; border-top: 1px solid var(--linea, #333); scroll-margin-top: 12px; }
+.man-texto h3 { margin-top: 22px; }
+.man-texto pre { background: color-mix(in srgb, currentColor 7%, transparent); padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: .88em; }
+.man-texto code { font-size: .92em; }
+.man-texto p code, .man-texto li code, .man-texto td code { background: color-mix(in srgb, currentColor 8%, transparent); padding: 1px 4px; border-radius: 4px; }
+.man-tabla td, .man-tabla th { vertical-align: top; }
+@media (max-width: 900px) { .man-cuerpo { grid-template-columns: 1fr; } .man-indice { position: static; } }
+@media print { header.top, .man-indice, .man-cab { display: none !important; } .man-cuerpo { display: block; } .man-texto { max-width: none; } }

@@ -23,9 +23,11 @@
     ['📐', 'Planos y Onshape', 'La conexión con Onshape para crear los documentos de los proyectos y traer sus planos', [
       ['Conexión con Onshape', '/onshape.html', 'usuarios', 'Claves de la API, documento modelo y carpeta de los clientes']]],
     ['🛟', 'Copias de seguridad', 'Copias cifradas cada noche en vuestro Google Drive, y cómo recuperar todo si cae el servidor', [
-      ['Copias de seguridad', '/copias.html', 'usuarios', 'Google Drive, contraseña de las copias, hora, estado y copias hechas']]],
+      ['Copias de seguridad', '/copias.html', 'usuarios', 'Google Drive, contraseña de las copias, hora, estado y copias hechas'],
+      ['📘 Documentación: copias y recuperación', '/manual.html?doc=recuperacion', 'usuarios', 'Puesta en marcha, responsables y comprobaciones, y cómo recuperar todo si cae el servidor']]],
     ['🔌', 'Integraciones (API)', 'Conectar otros programas (Contasol/Factusol, Excel, Power BI, webs) para sacar y meter datos', [
-      ['Claves de la API y registro', '/integraciones.html', 'usuarios', 'Una clave por programa, qué puede leer o escribir, desde qué IP, caducidad y cada llamada']]],
+      ['Claves de la API y registro', '/integraciones.html', 'usuarios', 'Una clave por programa, qué puede leer o escribir, desde qué IP, caducidad y cada llamada'],
+      ['📘 Documentación API', '/manual.html?doc=api', 'usuarios', 'Normas de uso, acceso, recursos, escritura, errores y recetas (Contasol, Factusol, Excel, Power BI)']]],
     ['🧹', 'Reiniciar datos', 'Vaciar lo de las pruebas conservando áreas, recursos, catálogo, proveedores, clientes…', [
       ['Reiniciar datos', '/reinicio.html', 'usuarios', 'Elegir qué se vacía, vista previa, copia antes de borrar y restaurar']]],
     ['✉', 'Correo', 'Las cuentas de las que sale y a las que llega el correo', [

@@ -84,7 +84,7 @@
           el('td', {}, EST[c.estado] || c.estado, c.error && c.estado === 'error' ? el('div', { class: 'ayuda' }, c.error) : null),
           el('td', { class: 'num' }, tam(c.bytes)),
           el('td', {}, d.local.some((x) => x.nombre === c.nombre) ? el('a', { href: `/api/copias/local/${encodeURIComponent(c.nombre)}`, title: 'Descargar (cifrada)' }, '⬇') : null)))))) : el('p', { class: 'ayuda' }, 'Ninguna todavía.'),
-      el('p', { class: 'ayuda' }, 'Para restaurar (por ejemplo, en un servidor nuevo): ', el('a', { href: 'https://claude.ai/artifact/52gjnnGn9hbKCtZeppATvE', target: '_blank', rel: 'noopener' }, 'Copias de seguridad y recuperación ante desastres ↗'), ' (también en docs/recuperacion.md del repositorio). Se descifran con herramientas/copias/descifrar.js y la contraseña.'),
+      el('p', { class: 'ayuda' }, 'Para restaurar (por ejemplo, en un servidor nuevo): ', el('a', { href: '/manual.html?doc=recuperacion' }, '📘 Documentación: copias y recuperación'). Se descifran con herramientas/copias/descifrar.js y la contraseña.'),
     ].filter(Boolean));
   }
 

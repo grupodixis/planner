@@ -18,7 +18,7 @@
   const api = (...a) => window.s360.api(...a);
   const aviso = (m) => window.s360.aviso(m);
   const cuando = (f) => (f ? new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-  const MANUAL = 'https://claude.ai/artifact/KKukEkr4cNKdKRws3PPstw';
+  const MANUAL = '/manual.html?doc=api';
   const panel = () => document.querySelector('#panel-in');
   let nueva = null;   // la clave recién creada (solo se enseña una vez)
 
@@ -61,7 +61,7 @@
     panel().replaceChildren(...[
       el('div', { class: 'aj-cab' }, el('h2', {}, el('a', { href: '/ajustes.html', class: 'ud-volver' }, '⚙ Ajustes'), ' › 🔌 Integraciones (API)'),
         el('p', { class: 'ayuda' }, 'Para que otros programas (Contasol/Factusol, Excel, Power BI, una web…) saquen datos de Planéalo o metan algunos. Cada programa con su clave: si uno se pierde o deja de usarse, se revoca solo esa. ',
-          el('a', { href: MANUAL, target: '_blank', rel: 'noopener' }, 'Manual de integración ↗'))),
+          el('a', { href: MANUAL }, '📘 Documentación API'))),
       el('p', { class: 'cs-estado' }, 'Dirección: ', el('code', {}, base), ` · Límite: ${d.limite_por_minuto} peticiones por minuto y clave · Se guarda cada llamada 90 días.`),
       nueva ? el('div', { class: 'cs-estado ok' },
         el('b', {}, `✔ Clave «${nueva.nombre}» creada. Cópiala ahora: no se vuelve a mostrar.`),
