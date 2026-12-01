@@ -11,7 +11,7 @@
   const VISTAS = [
     ['revisar', '📦 Revisar stock', 'sin_revisar'],
     ['comprar', '🛒 Por pedir', 'por_pedir'],
-    ['recibir', '🚚 Pedido · por recibir', 'pedido'],
+    ['recibir', '⏳ Pedido · por recibir', 'pedido'],
     ['disponible', '✔ Disponible', 'disponible'],
     ['todo', 'Todo', null],
   ];
