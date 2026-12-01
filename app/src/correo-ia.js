@@ -146,7 +146,8 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
   const paso = async () => {
     if (cfg.proveedor === 'google') {
       const url = `${process.env.IA_GEMINI_URL || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(cfg.modelo)}:generateContent`;
-      const pensar = /gemini-[3-9]/.test(cfg.modelo) ? { thinkingLevel: 'low' } : /gemini-2\.5/.test(cfg.modelo) && !/pro/.test(cfg.modelo) ? { thinkingBudget: 1024 } : null;
+      const alto = !!op.pensarAlto; // buscar en internet con poco "pensar" acaba en que el modelo no busca y contesta de memoria
+      const pensar = /gemini-[3-9]/.test(cfg.modelo) ? { thinkingLevel: alto ? 'high' : 'low' } : /gemini-2\.5/.test(cfg.modelo) && !/pro/.test(cfg.modelo) ? { thinkingBudget: alto ? 8192 : 1024 } : null;
       // op.buscar: deja que el modelo busque en Google. No se puede pedir JSON «de verdad» a la vez, así que el JSON
       // va pedido en el texto (abajo ya se recorta lo que sobra) y se prueban los dos nombres de la herramienta.
       const cuerpo = (p, bus) => ({ systemInstruction: { parts: [{ text: sis }] },
@@ -166,7 +167,12 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
       }
       const parts = j.candidates?.[0]?.content?.parts || [];
       const gm = j.candidates?.[0]?.groundingMetadata;
-      if (gm) op.webs = [...new Set((gm.groundingChunks || []).map((c) => c.web?.uri).filter(Boolean))].slice(0, 12);
+      if (gm) {
+        op.webs = [...new Set((gm.groundingChunks || []).map((c) => c.web?.uri).filter(Boolean))].slice(0, 12);
+        op.busquedas = (gm.webSearchQueries || []).slice(0, 8);
+      }
+      // ¿ha buscado de verdad? Si no hay rastro de búsqueda, lo que conteste sale de su memoria (y las «fuentes» que cite se las inventa)
+      if (op.buscar) op.busco = !!(gm && ((gm.groundingChunks || []).length || (gm.webSearchQueries || []).length));
       return { texto: parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(''), uso: (j.usageMetadata?.promptTokenCount || 0) + (j.usageMetadata?.candidatesTokenCount || 0) };
     }
     if (cfg.proveedor === 'anthropic') {
@@ -176,7 +182,10 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
         messages: [{ role: 'user', content: [...conDatos.map((a) => (a.tipo === 'application/pdf'
           ? { type: 'document', source: { type: 'base64', media_type: a.tipo, data: a.b64 } }
           : { type: 'image', source: { type: 'base64', media_type: a.tipo, data: a.b64 } })), { type: 'text', text: contenido }] }] }, ms);
-      if (op.buscar) op.webs = [...new Set((j.content || []).flatMap((b) => (b.type === 'web_search_tool_result' ? (b.content || []).map((x) => x.url) : [])).filter(Boolean))].slice(0, 12);
+      if (op.buscar) {
+        op.webs = [...new Set((j.content || []).flatMap((b) => (b.type === 'web_search_tool_result' ? (b.content || []).map((x) => x.url) : [])).filter(Boolean))].slice(0, 12);
+        op.busco = op.webs.length > 0;
+      }
       return { texto: (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), uso: (j.usage?.input_tokens || 0) + (j.usage?.output_tokens || 0) };
     }
     if (op.buscar) op.sinBuscar = 'el proveedor de IA elegido (OpenAI) no busca en internet desde aquí';

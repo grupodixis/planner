@@ -66,6 +66,11 @@ const CAMPOS = ['razon_social', 'nombre_comercial', 'cif', 'forma_juridica', 'di
 const INSTRUCCIONES = `Eres el documentalista de una empresa de Menorca. Te dan el CIF o el nombre de una empresa española
 y buscas en internet SUS DATOS DE IDENTIFICACIÓN para dar de alta su ficha de proveedor o de cliente.
 
+Tienes una herramienta de búsqueda de Google: ÚSALA SIEMPRE, aunque creas que conoces la empresa. Haz varias búsquedas
+(el CIF a secas, el nombre + "aviso legal", el nombre + la localidad) y abre las páginas. NO CONTESTES DE MEMORIA: de memoria
+te inventas razones sociales, direcciones y teléfonos que parecen correctos y no lo son. Si la búsqueda no te devuelve nada,
+deja los campos vacíos y dilo en "dudas"; eso es una respuesta perfectamente válida.
+
 Dónde mirar, por este orden:
 1. La propia web de la empresa: su "Aviso legal", "Política de privacidad" o "Contacto". Por ley tienen que publicar ahí la
    razón social, el CIF y el domicilio. Es la fuente más fiable.
@@ -80,7 +85,8 @@ Reglas, importantes:
 - La razón social lleva su forma jurídica (S.L., S.A., S.L.U., S. Coop.); el nombre comercial es con el que se les conoce.
 - "situacion": "activa", "de baja", "concurso de acreedores" o "" si no lo sabes.
 - "fecha_constitucion" en formato AAAA-MM-DD, o solo el año si es lo único que encuentras.
-- De cada dato, di de qué página lo has sacado en "fuentes".
+- De cada dato, di de qué página lo has sacado en "fuentes": la URL DE LA PÁGINA QUE HAS ABIERTO de verdad, no la portada del
+  directorio ni una URL compuesta por ti.
 
 Responde SOLO con este JSON, sin texto alrededor:
 {"razon_social":"","nombre_comercial":"","cif":"","forma_juridica":"","direccion_fiscal":"","cp":"","localidad":"",
@@ -93,9 +99,9 @@ async function buscarEnInternet(pregunta) {
   const correoIA = require('./correo-ia');
   const cfg = await iaCfg.activo();
   if (!cfg?.clave) throw fallo(400, 'No hay ningún proveedor de IA configurado (⚙ Ajustes › IA)');
-  const op = { buscar: true, ms: 120000, maxTokens: 4000 };
+  const op = { buscar: true, pensarAlto: true, ms: 120000, maxTokens: 4000 };
   const r = await correoIA.llamarIA(cfg, INSTRUCCIONES, pregunta, [], op);
-  return { datos: r.datos || {}, webs: op.webs || [], sinBuscar: op.sinBuscar || null, uso: r.uso, modelo: cfg.modelo, proveedor: cfg.proveedor };
+  return { datos: r.datos || {}, webs: op.webs || [], busquedas: op.busquedas || [], busco: op.busco !== false, sinBuscar: op.sinBuscar || null, uso: r.uso, modelo: cfg.modelo, proveedor: cfg.proveedor };
 }
 
 // ---------- buscar la ficha ----------
@@ -129,7 +135,9 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
   partes.push('Es una empresa española. Busca sus datos y responde solo con el JSON.');
   const r = await buscarEnInternet(partes.join('\n'));
   const d = r.datos || {};
-  if (r.sinBuscar) aviso.push(`NO SE HA PODIDO BUSCAR EN INTERNET: ${r.sinBuscar}. Lo de abajo sale solo de lo que el modelo recuerda de memoria, y eso se inventa nombres y direcciones con mucha facilidad: no apliques nada sin comprobarlo tú.`);
+  const deMemoria = 'Lo de abajo sale solo de lo que el modelo recuerda de memoria, y eso se inventa nombres, direcciones y teléfonos con mucha facilidad: no apliques nada sin comprobarlo tú.';
+  if (r.sinBuscar) aviso.push(`NO SE HA PODIDO BUSCAR EN INTERNET: ${r.sinBuscar}. ${deMemoria}`);
+  else if (!r.busco) aviso.push(`LA IA HA CONTESTADO SIN BUSCAR EN INTERNET (no consta ninguna búsqueda). ${deMemoria}`);
 
   // 3) VIES confirma lo encontrado
   let confirma = v.confirma || {};
@@ -140,7 +148,7 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
   if (d.cif && limpiarNif(d.cif) && n && limpiarNif(d.cif) !== n) aviso.push(`En internet aparece el CIF ${limpiarNif(d.cif)}, que no es el que has escrito (${n}).`);
   if (confirma.nombre === 'no coincide') aviso.push(`VIES dice que «${d.razon_social}» NO es el nombre que consta con el NIF ${n}: la empresa encontrada no es esta. No lo apliques.`);
   if (confirma.localidad === 'no coincide' || confirma.cp === 'no coincide') aviso.push('VIES dice que la localidad o el código postal no son los que constan con ese NIF.');
-  const dudoso = !!r.sinBuscar || confirma.nombre === 'no coincide';
+  const dudoso = !!r.sinBuscar || !r.busco || confirma.nombre === 'no coincide';
 
   // 4) propuesta: solo los campos con valor, marcando cuáles cambiarían algo que ya hay
   const prop = {};
@@ -157,8 +165,8 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
     vies: { estado: v.estado, roi: v.roi ?? null, confirma },
     propuesta: prop, candidatas: Array.isArray(d.candidatas) ? d.candidatas.slice(0, 8) : [],
     confianza: Number(d.confianza) || null, dudas: Array.isArray(d.dudas) ? d.dudas.slice(0, 8) : [],
-    fuentes: Array.isArray(d.fuentes) ? d.fuentes.filter((f) => f && f.url).slice(0, 10) : [],
-    webs: r.webs, avisos: aviso, modelo: `${r.proveedor} · ${r.modelo}`, ficha,
+    fuentes: r.busco && Array.isArray(d.fuentes) ? d.fuentes.filter((f) => f && f.url).slice(0, 10) : [],
+    webs: r.webs, busquedas: r.busquedas || [], busco: !!r.busco, avisos: aviso, modelo: `${r.proveedor} · ${r.modelo}`, ficha,
   };
 }
 

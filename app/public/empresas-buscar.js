@@ -61,7 +61,8 @@
 
     const pon = (...x) => cuerpo.replaceChildren(...x.flat(Infinity).filter((h) => h != null && h !== false));
     pon(
-      el('p', { class: 'ayuda' }, `Buscado con ${r.modelo}.`),
+      el('p', { class: 'ayuda' }, `Buscado con ${r.modelo}.`,
+        (r.busquedas || []).length ? ` Ha buscado en Google: ${r.busquedas.map((q) => `«${q}»`).join(', ')}.` : ''),
       r.nif ? el('p', {}, el('b', {}, `NIF ${r.nif}: `),
         r.nif_valido ? '✔ la letra cuadra' : '⚠ la letra NO cuadra',
         ` · ${r.es_sociedad ? 'sociedad' : 'persona física'} · AEAT/VIES: ${r.vies?.estado || '—'}`) : null,
@@ -80,7 +81,10 @@
       (r.dudas || []).length ? el('div', {}, el('h4', {}, 'Dudas'), el('ul', {}, r.dudas.map((x) => el('li', {}, x)))) : null,
       (r.fuentes || []).length ? el('div', {}, el('h4', {}, 'De dónde sale'), el('ul', { class: 'eb-fuentes' },
         r.fuentes.map((f) => el('li', {}, el('a', { href: f.url, target: '_blank', rel: 'noopener' }, f.url.replace(/^https?:\/\//, '').slice(0, 70)), f.que ? ` · ${f.que}` : '')))) : null,
-      r.confianza != null ? el('p', { class: 'ayuda' }, `Confianza que se da a sí misma: ${Math.round(r.confianza * 100)} %. Compruébalo antes de facturar.`) : null);
+      (r.webs || []).length ? el('div', {}, el('h4', {}, 'Páginas que ha consultado'), el('ul', { class: 'eb-fuentes' },
+        r.webs.map((u) => el('li', {}, el('a', { href: u, target: '_blank', rel: 'noopener' }, u.replace(/^https?:\/\//, '').slice(0, 80)))))) : null,
+      r.confianza != null ? el('p', { class: 'ayuda' }, `Confianza que se da a sí misma: ${Math.round(r.confianza * 100)} %`,
+        r.busco ? '. Compruébalo antes de facturar.' : ', pero no ha buscado nada: esa confianza no vale de nada.') : null);
 
     if (campos.length && id) {
       d.querySelector('.eb-pie').prepend(el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
