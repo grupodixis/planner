@@ -496,6 +496,13 @@
     return s;
   }
 
+  // paneles redimensionables en todas las pantallas (divisores.js, con la misma versión que este archivo)
+  if (!window.s360Divisores) {
+    const v = (document.currentScript?.src.match(/\?v=\d+/) || [''])[0];
+    const sc = document.createElement('script'); sc.src = `/divisores.js${v}`; sc.defer = true;
+    document.head.append(sc);
+  }
+
   window.s360 = { iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
 })();

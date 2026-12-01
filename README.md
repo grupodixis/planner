@@ -339,6 +339,16 @@ Mismas reglas en todas las pantallas (`app/src/avance.js`):
   OTs y cada tarea: «real 32 h · 125 %» o «llevas 45 h de 40») y en Informes (columnas Avance y
   Rend., tarjetas).
 
+## Paneles redimensionables (todas las pantallas)
+
+`public/divisores.js` (lo carga `comun.js` en todas las pantallas). `s360Divisores.auto()` busca en `main` y en los diálogos
+abiertos los contenedores en rejilla (2–4 columnas) o flex en fila con paneles uno al lado del otro (≥ 640 px de ancho, uno de
+ellos ≥ 160 px de alto) y pone una raya arrastrable entre cada dos; el panel más ancho se queda con lo que sobra. El ancho se
+guarda por pantalla y contenedor en `localStorage` (`s360-paneles-…`); doble clic = normal; ← → con el foco. Se vuelve a mirar
+cuando la pantalla cambia (MutationObserver). Si la pantalla cambia sola el reparto (p. ej. plegar la bandeja de Facturas), manda
+la pantalla. Solo con ventana ≥ 900 px. Se saltan las tablas, el cuadrante, las rejillas de tarjetas iguales, los contenedores con
+raya propia y los marcados con `data-sin-divisor`. Proyectos y Recursos siguen con `s360Divisores.preparar`.
+
 ## Menú principal y ⚙ Ajustes
 
 Agrupado (`comun.js › GRUPOS`) en el orden de la vida de un proyecto, cada grupo con desplegable y la suma de lo pendiente de sus pantallas. Solo salen las pantallas que permite el rol; un grupo con una sola pantalla es un enlace directo. **＋ Capturar** va como botón junto al usuario.

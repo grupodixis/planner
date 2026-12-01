@@ -4025,3 +4025,8 @@ a.boton.desactivado { opacity: .5; pointer-events: none; }
 .rc-copias { max-height: 340px; overflow: auto; }
 .rc-pant label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: inherit; margin: 0; }
 .rc-pant label.check input { width: auto; margin: 0; }
+
+/* Rayas automáticas entre paneles (divisores.js › auto): se ven un poco siempre */
+.divisor-auto { bottom: auto; }
+.divisor-auto::after { opacity: .28; }
+@media (max-width: 899px) { .divisor-auto { display: none; } }
