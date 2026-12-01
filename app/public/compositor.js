@@ -585,6 +585,14 @@
         el('div', { class: 'pz-acc' },
           el('button', { type: 'button', class: 'primario', onclick: async () => { try { await api('PUT', `/api/presupuesto-skills/${s.id}`, { contenido: ta.value }); ls = await api('GET', '/api/presupuesto-skills?ambito=composicion'); pintar(); aviso('Guardada (queda la versión anterior)'); } catch (e) { aviso(e.message); } } }, 'Guardar'),
           el('a', { class: 'boton ghost', href: `/api/presupuesto-skills/${s.id}/md` }, '⬇ .md'),
+          s.nombre === 'Reglas de composición' ? null : el('button', { type: 'button', class: 'ghost', title: 'Pasarla a las Skills de Presupuestos', onclick: async () => {
+            if (!window.confirm(`¿Pasar «${s.nombre}» a las Skills de Presupuestos? Dejará de usarse al componer.`)) return;
+            try { await api('PUT', `/api/presupuesto-skills/${s.id}`, { ambito: 'presupuesto' }); ls = await api('GET', '/api/presupuesto-skills?ambito=composicion'); sel = ls[0]?.id || null; pintar(); aviso('Movida a Presupuestos'); } catch (e) { aviso(e.message); }
+          } }, '→ A Presupuestos'),
+          s.nombre === 'Reglas de composición' ? null : el('button', { type: 'button', class: 'ghost', onclick: async () => {
+            if (!window.confirm(`¿Borrar la Skill «${s.nombre}» y todas sus versiones? No se puede deshacer.`)) return;
+            try { await api('DELETE', `/api/presupuesto-skills/${s.id}`); ls = await api('GET', '/api/presupuesto-skills?ambito=composicion'); sel = ls[0]?.id || null; pintar(); aviso('Borrada'); } catch (e) { aviso(e.message); }
+          } }, '🗑 Borrar'),
           el('label', { class: 'co-chk' }, el('input', { type: 'checkbox', checked: s.activo, onchange: async (ev) => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { activo: ev.target.checked }); ls = await api('GET', '/api/presupuesto-skills?ambito=composicion'); pintar(); } }), ' Activa'),
           s.nombre === 'Reglas de composición' ? el('span', { class: 'ayuda' }, 'Se usa siempre') : el('label', { class: 'co-chk' }, el('input', { type: 'checkbox', checked: s.siempre, onchange: async (ev) => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { siempre: ev.target.checked }); ls = await api('GET', '/api/presupuesto-skills?ambito=composicion'); pintar(); } }), ' Usar siempre'),
           el('label', {}, 'Palabras clave ', el('input', { value: s.claves || '', placeholder: 'escalera, barandilla…', onchange: async (ev) => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { claves: ev.target.value }); } }))));

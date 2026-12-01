@@ -865,7 +865,15 @@
           el('button', { type: 'button', class: 'primario', onclick: async () => { try { await api('PUT', `/api/presupuesto-skills/${s.id}`, { contenido: ta.value }); lista = await api('GET', '/api/presupuesto-skills'); pintarSk(); aviso('Guardada: la IA la usará desde el próximo presupuesto'); } catch (e) { aviso(e.message); } } }, 'Guardar'),
           el('a', { class: 'boton ghost', href: `/api/presupuesto-skills/${s.id}/md` }, '⬇ Descargar .md'),
           el('label', { class: 'boton ghost' }, '⬆ Cargar .md', el('input', { type: 'file', accept: '.md,text/markdown,text/plain', hidden: true, onchange: async (ev) => { const f = ev.target.files[0]; if (f) ta.value = await f.text(); } })),
-          s.nombre === 'Reglas generales' ? el('span', { class: 'ayuda' }, 'Se usa siempre') : el('button', { type: 'button', class: 'ghost', onclick: async () => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { activo: !s.activo }); lista = await api('GET', '/api/presupuesto-skills'); pintarSk(); } }, s.activo ? 'Desactivar' : 'Activar')),
+          s.nombre === 'Reglas generales' ? el('span', { class: 'ayuda' }, 'Se usa siempre') : el('button', { type: 'button', class: 'ghost', onclick: async () => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { activo: !s.activo }); lista = await api('GET', '/api/presupuesto-skills'); pintarSk(); } }, s.activo ? 'Desactivar' : 'Activar'),
+          s.nombre === 'Reglas generales' ? null : el('button', { type: 'button', class: 'ghost', title: 'Pasarla a las Skills del Compositor de proyectos', onclick: async () => {
+            if (!window.confirm(`¿Pasar «${s.nombre}» a las Skills del Compositor? Dejará de usarse en los presupuestos.`)) return;
+            try { await api('PUT', `/api/presupuesto-skills/${s.id}`, { ambito: 'composicion' }); lista = await api('GET', '/api/presupuesto-skills'); sel = null; pintarSk(); aviso('Movida al Compositor'); } catch (e) { aviso(e.message); }
+          } }, '→ Al Compositor'),
+          s.nombre === 'Reglas generales' ? null : el('button', { type: 'button', class: 'ghost pz-sk-borrar', onclick: async () => {
+            if (!window.confirm(`¿Borrar la Skill «${s.nombre}» y todas sus versiones? No se puede deshacer.`)) return;
+            try { await api('DELETE', `/api/presupuesto-skills/${s.id}`); lista = await api('GET', '/api/presupuesto-skills'); sel = null; pintarSk(); aviso('Borrada'); } catch (e) { aviso(e.message); }
+          } }, '🗑 Borrar')),
         s.nombre === 'Reglas generales' ? null : el('div', { class: 'pz-sk-uso' },
           el('label', { class: 'co-chk' }, el('input', { type: 'checkbox', checked: s.siempre, onchange: async (ev) => { await api('PUT', `/api/presupuesto-skills/${s.id}`, { siempre: ev.target.checked }); lista = await api('GET', '/api/presupuesto-skills'); pintarSk(); } }), ' Usar en todos los presupuestos'),
           s.siempre ? null : el('label', { class: 'pz-sk-claves' }, 'Se usa cuando la petición o los adjuntos dicen: ',

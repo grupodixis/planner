@@ -141,6 +141,7 @@ async function importarSkills(datos, nombreArchivo, usuarioId, ambito = 'presupu
         [nombre, contenido, !!e.siempre, e.activo !== false, texto(e.claves, 1000), !!e.comodin, usuarioId, ambito]);
       res.nuevas.push(nombre); continue;
     }
+    if (a.ambito !== ambito) await query('UPDATE presupuesto_skills SET ambito = $2 WHERE id = $1', [a.id, ambito]);
     if (a.contenido !== contenido) {
       await query('INSERT INTO presupuesto_skill_versiones (skill_id, version, contenido, cambiado_por, cambiado_en) VALUES ($1,$2,$3,$4,$5)', [a.id, a.version, a.contenido, a.cambiado_por, a.cambiado_en]);
       await query('UPDATE presupuesto_skills SET contenido = $2, version = version + 1, cambiado_por = $3, cambiado_en = now() WHERE id = $1', [a.id, contenido, usuarioId]);
@@ -510,8 +511,22 @@ function montar(app, asyncH) {
     if ('siempre' in b && !['Reglas generales', 'Reglas de composición'].includes(s.nombre)) await query('UPDATE presupuesto_skills SET siempre = $2 WHERE id = $1', [s.id, !!b.siempre]);
     if ('claves' in b) await query('UPDATE presupuesto_skills SET claves = $2 WHERE id = $1', [s.id, texto(b.claves, 1000)]);
     if ('nombre' in b && texto(b.nombre, 80)) await query('UPDATE presupuesto_skills SET nombre = $2 WHERE id = $1', [s.id, texto(b.nombre, 80).replace(/\.md$/i, '')]);
+    // pasarla de Presupuestos a Compositor o al revés (los nombres son únicos entre los dos)
+    if ('ambito' in b) {
+      if (!['presupuesto', 'composicion'].includes(b.ambito)) throw fallo(400, 'Ámbito no válido');
+      if (['Reglas generales', 'Reglas de composición'].includes(s.nombre)) throw fallo(400, 'Esa Skill no se puede cambiar de sitio');
+      await query('UPDATE presupuesto_skills SET ambito = $2 WHERE id = $1', [s.id, b.ambito]);
+    }
     const { rows: [n] } = await query('SELECT * FROM presupuesto_skills WHERE id = $1', [s.id]);
     res.json(n);
+  }));
+  app.delete('/api/presupuesto-skills/:id', verSk, asyncH(async (req, res) => {
+    const { rows: [s] } = await query('SELECT * FROM presupuesto_skills WHERE id = $1', [req.params.id]);
+    if (!s) throw fallo(404, 'No encontrada');
+    if (['Reglas generales', 'Reglas de composición'].includes(s.nombre)) throw fallo(400, 'Esa Skill no se puede borrar');
+    await query('DELETE FROM presupuesto_skill_versiones WHERE skill_id = $1', [s.id]);
+    await query('DELETE FROM presupuesto_skills WHERE id = $1', [s.id]);
+    res.json({ ok: true });
   }));
   app.post('/api/presupuesto-skills/importar', verSk, express.raw({ type: () => true, limit: '20mb' }), asyncH(async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw fallo(400, 'Archivo vacío');
