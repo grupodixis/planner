@@ -121,7 +121,7 @@ function listar(desde) {
   const ir = (d, rel) => {
     let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
-      if (!rel && (e.name === '.copias' || e.name === '.copias-tmp')) continue;
+      if (!rel && (e.name === '.copias' || e.name === '.copias-tmp' || e.name === '.recuperar')) continue;
       const r = rel ? `${rel}/${e.name}` : e.name; const p = path.join(d, e.name);
       if (e.isDirectory()) ir(p, r);
       else if (e.isFile()) { if (!desde || fs.statSync(p).mtimeMs > desde) out.push(r); }
@@ -323,4 +323,15 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, programar, hacer };
+// para ⚙ Ajustes › Recuperar desde una copia: contraseña guardada y descarga de una copia de Drive
+async function claveGuardada() { const v = await cfg(); return v.clave ? descifrar(v.clave) : null; }
+async function bajarDeDrive(driveId, destino) {
+  const v = await cfg(); const t = await acceso(v);
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media`, { headers: { Authorization: `Bearer ${t}` } });
+  if (!r.ok) throw fallo(502, `Google Drive no da la copia (${r.status})`);
+  const { Readable } = require('stream'); const { pipeline } = require('stream/promises');
+  await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(destino));
+}
+const enCurso = () => !!enMarcha;
+
+module.exports = { montar, programar, hacer, claveGuardada, bajarDeDrive, enCurso, LOCAL, preparar };

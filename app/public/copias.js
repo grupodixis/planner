@@ -47,6 +47,7 @@
       el('div', { class: 'ctb-barra' },
         el('button', { type: 'button', class: 'primario', disabled: !d.clave || d.en_marcha, onclick: async () => { try { await api('POST', '/api/copias/hacer'); aviso('Haciendo la copia…'); setTimeout(pintar, 1500); } catch (e) { aviso(e.message); } } },
           d.en_marcha ? '⏳ Haciendo la copia…' : '🛟 Hacer copia ahora'),
+        el('a', { class: 'boton', href: '/recuperar.html' }, '♻ Recuperar desde una copia'),
         d.google.carpeta_id ? el('a', { class: 'boton ghost', href: `https://drive.google.com/drive/folders/${d.google.carpeta_id}`, target: '_blank', rel: 'noopener' }, 'Abrir la carpeta en Drive ↗') : null),
 
       el('form', { class: 'os-form', onsubmit: (ev) => ev.preventDefault() },

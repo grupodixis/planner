@@ -68,10 +68,23 @@ Antes de restaurar nada: **avisa a todos** de que se pierde lo hecho después de
 
 ### A. Se ha borrado o estropeado algo (el servidor funciona)
 
-1. En ⚙ Ajustes › 🛟 Copias, descarga la copia de base de datos del momento anterior al fallo (⬇), o bájala de Drive.
-2. Súbela al servidor y restaura como en C, paso 4.
+Se hace desde **⚙ Ajustes › 🛟 Copias › ♻ Recuperar desde una copia**, sin tocar el servidor y sin perder lo hecho después:
 
-Si solo es un dato suelto, a veces es mejor volver a escribirlo a mano que perder el trabajo de todo el día: decide con el administrador.
+1. **Elige la copia** de la lista (las de Drive y las del servidor), la de antes del fallo. Marca «Abrir también sus archivos» si hay que recuperar planos, fotos o PDF. Si la copia es de antes de cambiar la contraseña de las copias, escribe la antigua. También se pueden **subir** los archivos de la copia (por ejemplo, descargados de Drive en otro ordenador).
+2. **Abrir la copia**: se descifra y se carga en una base de datos aparte. Nada cambia todavía. Sale cada área con lo que hay en la copia y ahora: lo que **falta**, lo **cambiado** y lo **nuevo** desde la copia.
+3. **Qué recuperar**:
+   - **Registros concretos**: busca en la copia un proyecto, un cliente, un proveedor, una factura, un pedido… y «＋ Recuperar». Viene con todo lo que cuelga de él (OTs, tareas, cuadrante, partes, planos, líneas…), y lo que quedó suelto al borrarlo (imputaciones de facturas, historial, compras locales…) se vuelve a enlazar.
+   - **Áreas enteras**: trae lo que falta de esas áreas. Lo creado después de la copia se conserva, salvo que marques «Borrar lo creado después de la copia».
+4. **Ver qué se haría**. Planéalo lo calcula y enseña:
+   - **Hace falta también**: lo que recuperas apunta a cosas que ahora no están (una OT de un proyecto borrado, un proveedor…). Las **obligatorias** vienen sí o sí; las **opcionales** se pueden quitar y ese dato se queda vacío.
+   - **Diferencias**: filas que están ahora y en la copia pero distintas. Por defecto se deja lo de ahora; se puede elegir «lo de la copia» por tabla o fila a fila («ver cambios» enseña campo a campo).
+   - **Choques**: otra fila de ahora ya usa ese código (p. ej. el número de proyecto). Esa no se recupera; si hace falta, cambia antes el código de la de ahora y vuelve a calcular.
+   - **No se puede recuperar**: lo que depende de algo que no está ni en la copia, o de un choque.
+   - Cuántos **archivos** vuelven (solo los que faltan en el servidor; no se pisa nada).
+5. **♻ Recuperar** (escribiendo RECUPERAR). Antes se hace una copia de seguridad de lo de ahora. Luego, «Recuperar otra cosa de esta copia» o «✕ Cerrar la copia».
+6. **↶ Deshacer**: quita lo añadido y devuelve lo cambiado a como estaba (solo la última recuperación; lo tocado después en esas filas se pierde).
+
+La copia abierta se cierra sola a las 24 horas. Si hay que volver entera a una copia (todo como estaba), usa el escenario C, paso 4, en el mismo servidor.
 
 ### B. Una actualización ha ido mal
 

@@ -1958,6 +1958,30 @@ Restaurar: `./desplegar-vps.sh --restaurar copia.sql.gz.s360` y
 `--restaurar-archivos completa.s360,nuevos1.s360,…`. Procedimiento completo ante un desastre en
 [docs/recuperacion.md](docs/recuperacion.md). Descifrar a mano: `herramientas/copias/descifrar.js`.
 
+## Recuperar desde una copia (⚙ Ajustes › 🛟 Copias › ♻ Recuperar)
+
+`app/src/recuperar.js`, `public/recuperar.html/js`. Permiso `usuarios`. Rutas en `/api/recuperacion` (`/api/recuperar` es «he olvidado
+mi contraseña»).
+
+- **Abrir**: una copia de Drive o del servidor (con sus copias de archivos: la completa y las de «nuevos» que van detrás) o
+  subida por trozos de 4 MB (`POST /api/recuperacion/subir?sid&nombre&parte&desde`). Se descifra y se carga con `psql` en una
+  base de datos aparte `s360_rec_<id>` (carpeta de trabajo `ARCHIVOS_DIR/.recuperar/<id>`, fuera de las copias de archivos).
+  Resumen por área y tabla: en la copia, ahora, faltan, cambiadas, nuevas (por clave primaria y md5 de las columnas comunes).
+- **Elegir**: áreas (los bloques de Reiniciar datos + terceros, catálogo, recursos, contabilidad y «otras») y/o registros concretos
+  (`GET …/:id/buscar?tabla&q` en proyectos, presupuestos, clientes, proveedores, obras, pedidos, facturas, certificaciones,
+  artículos, recursos, usuarios). De un registro baja por las claves ajenas en cascada o que no dejan borrar; las `SET NULL` que
+  quedaron vacías se vuelven a enlazar.
+- **Analizar** (`POST …/:id/analizar`): dependencias (claves ajenas a filas que ahora no están → de la copia; obligatorias si la
+  columna es NOT NULL, opcionales si no: quitarlas deja la columna vacía), diferencias (ahora / copia, por fila o tabla;
+  `GET …/diferencia?tabla&k`), choques con índices únicos, lo que no se puede (y lo que arrastra), borrar lo nuevo en las áreas
+  (si nada que se queda lo usa) y archivos del disco de lo que se añade (columnas de ruta conocidas; solo los que faltan).
+  Comprobación final: toda fila escrita apunta a algo que existe o se recupera.
+- **Aplicar** (`POST …/:id/aplicar {confirmar: 'RECUPERAR', seleccion}`): copia de seguridad antes (`copias.hacer`), una
+  transacción con `session_replication_role = replica`, `INSERT … jsonb_populate_recordset` con las columnas comunes,
+  `api_cambiado = now()`, secuencias al día, `tar --skip-old-files` de la copia más nueva a la más antigua. Se guarda cómo
+  deshacerlo (`recuperaciones.deshacer`): `POST …/:id/deshacer {confirmar: 'DESHACER'}` (solo la última aplicada).
+  `POST …/:id/otra` sigue con la misma copia; `DELETE …/:id` la cierra (borra la base de datos aparte). Se cierran solas a las 24 h.
+
 ## API de integración (⚙ Ajustes › 🔌 Integraciones)
 
 `/api/v1` para que otros programas (Contasol/Factusol, Excel, Power BI, webs) lean y escriban datos sin entrar

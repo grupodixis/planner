@@ -24,6 +24,7 @@
       ['Conexión con Onshape', '/onshape.html', 'usuarios', 'Claves de la API, documento modelo y carpeta de los clientes']]],
     ['🛟', 'Copias de seguridad', 'Copias cifradas cada noche en vuestro Google Drive, y cómo recuperar todo si cae el servidor', [
       ['Copias de seguridad', '/copias.html', 'usuarios', 'Google Drive, contraseña de las copias, hora, estado y copias hechas'],
+      ['♻ Recuperar desde una copia', '/recuperar.html', 'usuarios', 'Abrir una copia aparte y traer de ella un proyecto, un cliente, áreas enteras… con lo que haga falta y sus archivos; se puede deshacer'],
       ['📘 Documentación: copias y recuperación', '/manual.html?doc=recuperacion', 'usuarios', 'Puesta en marcha, responsables y comprobaciones, y cómo recuperar todo si cae el servidor']]],
     ['🔌', 'Integraciones (API)', 'Conectar otros programas (Contasol/Factusol, Excel, Power BI, webs) para sacar y meter datos', [
       ['Claves de la API y registro', '/integraciones.html', 'usuarios', 'Una clave por programa, qué puede leer o escribir, desde qué IP, caducidad y cada llamada'],
