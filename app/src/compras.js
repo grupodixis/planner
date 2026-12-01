@@ -36,7 +36,8 @@ async function ajustes() {
 }
 
 /* ---------- Proveedores ---------- */
-const CAMPOS_PROV = { nombre: 120, cif: 20, email: 200, email_admin: 200, telefono: 60, contacto: 120, localidad: 120, forma_pago: 120, portes: 200, web: 200, notas: 2000, cuenta_contable: 20, razon_social: 200, direccion_fiscal: 300 };
+const CAMPOS_PROV = { nombre: 120, cif: 20, email: 200, email_admin: 200, telefono: 60, contacto: 120, localidad: 120, forma_pago: 120, portes: 200, web: 200, notas: 2000, cuenta_contable: 20, razon_social: 200, direccion_fiscal: 300,
+  cp: 10, provincia: 60, cnae: 10, actividad: 300, fecha_constitucion: 12, situacion: 40 };
 const SQL_PROV = `SELECT p.*, (SELECT count(*)::int FROM pedidos_compra c WHERE c.proveedor_id = p.id AND c.estado = 'enviado') AS pedidos,
                          (SELECT max(enviado_en) FROM pedidos_compra c WHERE c.proveedor_id = p.id) AS ultimo_pedido
                     FROM proveedores p`;

@@ -24,10 +24,9 @@
     actividad: 'Actividad', fecha_constitucion: 'Constituida el', situacion: 'Situación',
   };
   // lo que sabe guardar cada ficha (el resto se enseña solo como información)
-  const GUARDA = {
-    cliente: ['razon_social', 'nombre_comercial', 'cif', 'direccion_fiscal', 'telefono', 'email', 'email_facturas'],
-    proveedor: ['razon_social', 'nombre_comercial', 'cif', 'direccion_fiscal', 'localidad', 'telefono', 'email', 'email_facturas', 'web'],
-  };
+  const COMUNES = ['razon_social', 'nombre_comercial', 'cif', 'direccion_fiscal', 'cp', 'localidad', 'provincia',
+    'telefono', 'email', 'email_facturas', 'web', 'cnae', 'actividad', 'fecha_constitucion', 'situacion'];
+  const GUARDA = { cliente: COMUNES, proveedor: COMUNES };
 
   async function buscarEmpresa({ tipo, id, cif, nombre, alAplicar }) {
     const d = el('dialog', { class: 'dlg eb-dlg' }, el('h3', {}, '🔎 Buscar los datos de la empresa'));
@@ -108,5 +107,13 @@
     type: 'button', class: 'ghost', title: 'Busca en internet la razón social, el CIF, el domicilio, el teléfono y la web, y valida el NIF',
     onclick: () => buscarEmpresa({ tipo, id, cif: cif?.(), nombre: nombre?.(), alAplicar }),
   }, '🔎 Buscar datos');
+  // Datos registrales: los rellena «Buscar datos» y no hacen falta a diario, así que se enseñan en una línea
+  // y solo si hay algo. origen_datos dice de dónde salió cada uno.
+  window.s360.datosRegistrales = (x) => {
+    const hay = ['cnae', 'actividad', 'fecha_constitucion', 'situacion'].filter((k) => x && x[k]);
+    if (!hay.length) return null;
+    return el('p', { class: 'ayuda eb-reg' }, el('b', {}, 'Datos registrales: '),
+      hay.map((k, i) => el('span', {}, i ? ' · ' : '', `${ETIQ[k]}: `, el('b', {}, String(x[k])))));
+  };
   window.s360.buscarEmpresa = buscarEmpresa;
 })();

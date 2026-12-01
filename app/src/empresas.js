@@ -171,8 +171,12 @@ async function buscar({ cif, nombre, tipo, id, usuario }) {
 }
 
 // ---------- aplicar lo que se marque ----------
-const AL_CLIENTE = { razon_social: 'nombre', nombre_comercial: 'nombre_comercial', cif: 'cif', direccion_fiscal: 'direccion_fiscal', telefono: 'telefono', email: 'email', email_facturas: 'email_facturas' };
-const AL_PROVEEDOR = { razon_social: 'razon_social', nombre_comercial: 'nombre', cif: 'cif', direccion_fiscal: 'direccion_fiscal', localidad: 'localidad', telefono: 'telefono', email: 'email', email_facturas: 'email_admin', web: 'web' };
+const AL_CLIENTE = { razon_social: 'nombre', nombre_comercial: 'nombre_comercial', cif: 'cif', direccion_fiscal: 'direccion_fiscal',
+  cp: 'cp', localidad: 'localidad', provincia: 'provincia', telefono: 'telefono', email: 'email', email_facturas: 'email_facturas', web: 'web',
+  cnae: 'cnae', actividad: 'actividad', fecha_constitucion: 'fecha_constitucion', situacion: 'situacion' };
+const AL_PROVEEDOR = { razon_social: 'razon_social', nombre_comercial: 'nombre', cif: 'cif', direccion_fiscal: 'direccion_fiscal',
+  cp: 'cp', localidad: 'localidad', provincia: 'provincia', telefono: 'telefono', email: 'email', email_facturas: 'email_admin', web: 'web',
+  cnae: 'cnae', actividad: 'actividad', fecha_constitucion: 'fecha_constitucion', situacion: 'situacion' };
 
 async function aplicar({ tipo, id, campos, fuentes, usuario }) {
   const tabla = tipo === 'cliente' ? 'clientes' : 'proveedores';

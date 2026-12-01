@@ -2006,6 +2006,12 @@ const MIGRACIONES = [
 
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
+  // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS cp TEXT, ADD COLUMN IF NOT EXISTS localidad TEXT, ADD COLUMN IF NOT EXISTS provincia TEXT,
+     ADD COLUMN IF NOT EXISTS web TEXT, ADD COLUMN IF NOT EXISTS cnae TEXT, ADD COLUMN IF NOT EXISTS actividad TEXT,
+     ADD COLUMN IF NOT EXISTS fecha_constitucion TEXT, ADD COLUMN IF NOT EXISTS situacion TEXT`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cp TEXT, ADD COLUMN IF NOT EXISTS provincia TEXT, ADD COLUMN IF NOT EXISTS cnae TEXT,
+     ADD COLUMN IF NOT EXISTS actividad TEXT, ADD COLUMN IF NOT EXISTS fecha_constitucion TEXT, ADD COLUMN IF NOT EXISTS situacion TEXT`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS origen_datos JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS origen_datos JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS cuenta_contable TEXT`,

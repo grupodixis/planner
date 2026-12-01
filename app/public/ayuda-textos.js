@@ -903,5 +903,17 @@ window.S360_AYUDA = {
     { id: 101, fecha: '2026-12-01', si: ['compras', 'logistica'], titulo: '🗂 Subcategorías de artículos', texto: 'Las categorías de los artículos pueden tener <b>subcategorías</b> (p. ej. Ferretería › Aire comprimido y engrase). Lo que viene de una tarifa de proveedor entra solo en la subcategoría de su grupo, dentro de Ferretería (o de Herramientas, EPI o Consumibles si es de eso). Al pulsar una categoría salen sus subcategorías; en «⚙ Categorías» se crean, se mueven («Dentro de») y heredan la cuenta y el centro de su categoría.' },
     { id: 102, fecha: '2026-12-01', si: ['compras', 'logistica', 'presupuestos'], titulo: '📒 Tarifas desde un CSV o un Excel', texto: 'Una tarifa de proveedor ya no tiene que leerse de su web: en <b>Tarifas de proveedor</b> podéis crear una «Lista en un archivo» y subir un <b>CSV o un Excel</b> con una fila por referencia. Reconoce las columnas por su nombre (referencia, descripción, serie, unidad, precio…) y lo que no reconoce lo guarda como medidas. El precio puede ir <b>por metro, por m², por kg o por unidad</b>: un perfil entra en la lista en ml, con su precio por metro. En «⚙ Cómo lee» se elige además la <b>categoría</b> en la que entran sus artículos.' },
     { id: 103, fecha: '2026-12-01', si: ['compras', 'proyectos', 'presupuestos'], titulo: '🔎 Rellenar la ficha de una empresa sola', texto: 'En la ficha de un <b>proveedor</b> (Compras › Proveedores) y de un <b>cliente</b> (Comercial › Clientes) hay un botón <b>«🔎 Buscar datos»</b>: con el CIF o con el nombre busca en internet la razón social, el CIF, la dirección fiscal, el teléfono, el correo y la web, comprueba la letra del NIF y pregunta a <b>VIES</b> si está de alta en el registro intracomunitario. <b>No guarda nada solo</b>: enseña cada dato al lado de lo que ya hay y tú marcas lo que quieres aplicar; lo que pisaría algo escrito sale en naranja y desmarcado. Queda apuntado de dónde sale cada dato.' },
+    {
+      id: 104,
+      fecha: '2026-12-01',
+      titulo: 'Las fichas de cliente y de proveedor guardan ya todos los datos que encuentra «Buscar datos»',
+      texto: `Antes «🔎 Buscar datos» encontraba el código postal, la localidad, la provincia, la web, el CNAE, la actividad,
+la fecha de constitución y la situación de la empresa, pero la casilla salía en gris porque la ficha no tenía dónde guardarlos.
+Ahora sí: código postal, localidad, provincia y web son campos normales de la ficha, y los datos registrales (CNAE, actividad,
+constitución y situación) se enseñan en una línea debajo.
+Además, la IA estaba contestando de memoria en vez de buscar, y se inventaba las páginas de las que decía haber sacado los datos.
+Ahora se le exige buscar, se guarda qué ha buscado y qué páginas ha abierto de verdad, y si no consta ninguna búsqueda sale un aviso
+en rojo, todo va desmarcado y no se enseña ninguna fuente.`,
+    },
   ],
 };

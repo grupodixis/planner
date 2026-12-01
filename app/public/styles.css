@@ -4092,3 +4092,5 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .eb-cand li, .eb-fuentes li { margin: 3px 0; }
 .eb-pie { margin-top: 10px; }
 .eb-grave { color: var(--mal, #c33); font-weight: 600; }
+
+.eb-reg { margin-top: .4rem; }
