@@ -4138,3 +4138,11 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .ctb-ok { color: var(--verde, #4caf50); }
 .ctb-ojo { color: var(--naranja, #e0a030); }
 .ctb-mal { color: var(--rojo, #e06060); }
+
+/* 🔒 Cierre de proyecto */
+.cos-cierre { max-width: 46rem; width: 92vw; }
+.cos-cierre .kpis { margin: .6rem 0; }
+.cos-cierre h4 { margin: .8rem 0 .3rem; }
+.cos-motivo { display: block; margin: .6rem 0 0; }
+.cos-motivo > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
+.cos-motivo textarea { width: 100%; }

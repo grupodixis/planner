@@ -2007,6 +2007,11 @@ const MIGRACIONES = [
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
   // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  // Cierre de proyecto: las cifras quedan congeladas (src/costes.js)
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS cerrado_en TIMESTAMPTZ,
+     ADD COLUMN IF NOT EXISTS cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS cierre_nota TEXT,
+     ADD COLUMN IF NOT EXISTS cierre_datos JSONB`,
   // Abono ↔ la factura que rectifica y la reclamación que lo pidió (costes, fase 1b)
   `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS rectifica_id INT REFERENCES documentos_coste(id) ON DELETE SET NULL,
      ADD COLUMN IF NOT EXISTS rectifica_por TEXT`,

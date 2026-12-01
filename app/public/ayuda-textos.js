@@ -962,5 +962,16 @@ que no es lo que costó. Ahora va primero la media de lo que hemos pagado de ver
 <b>Margen por centro de coste</b> (Informes › 🧮 Centros de coste): el informe llevaba solo costes, así que no había con qué
 compararlos. Ahora cada centro trae los <b>ingresos certificados</b> de su proyecto, lo cobrado y el <b>margen</b> en euros y en %.`,
     },
+    {
+      id: 108,
+      fecha: '2026-12-01',
+      titulo: '🔒 Cerrar un proyecto: las cifras dejan de moverse',
+      texto: `Un proyecto terminado ya se puede <b>cerrar</b> desde Control de costes. Antes de hacerlo se enseña <b>qué queda
+colgando</b>: tareas sin terminar, pedidos sin recibir o documentos de coste sin aprobar lo impiden (se puede forzar, pero
+diciendo por qué), y los albaranes sin factura, las certificaciones en borrador y lo aprobado sin cobrar solo avisan.
+Al cerrarlo se guardan el PVP, el coste real, la previsión y el margen tal como están ese día, y a partir de ahí la pantalla
+enseña eso en vez de un cálculo que sigue cambiando. Si luego llega una factura y el número se mueve, se avisa; se puede
+<b>reabrir</b> y vuelve a calcularse solo. Sin esto no hay histórico fiable del que aprender para presupuestar.`,
+    },
   ],
 };

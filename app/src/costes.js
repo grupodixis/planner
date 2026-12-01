@@ -264,7 +264,8 @@ function montar(app, asyncH) {
   /* ---------- Un proyecto ---------- */
   app.get('/api/costes/proyecto/:id', puede, asyncH(async (req, res) => {
     const id = Number(req.params.id);
-    const { rows: pr } = await query('SELECT id, codigo, nombre, cliente, obra, estado FROM proyectos WHERE id = $1', [id]);
+    const { rows: pr } = await query(`SELECT p.id, p.codigo, p.nombre, p.cliente, p.obra, p.estado, p.cerrado_en, p.cierre_nota, p.cierre_datos, u.nombre AS cerrado_por_nombre
+       FROM proyectos p LEFT JOIN usuarios u ON u.id = p.cerrado_por WHERE p.id = $1`, [id]);
     if (!pr.length) throw fallo(404, 'Proyecto no encontrado');
     const { grupos, ajustes: aj, media } = await calcular([id]);
     const total = grupos.reduce((a, g) => sumar(a, g.x), vacio());
@@ -277,9 +278,14 @@ function montar(app, asyncH) {
       const k = g.id || 0;
       q.partidas.set(k, { codigo: g.codigo, nombre: g.nombre, h: (q.partidas.get(k)?.h || 0) + p.h, coste: (q.partidas.get(k)?.coste || 0) + p.coste });
     }
+    // Cerrado: manda lo congelado. Si lo de ahora ya no cuadra con aquello (llegó una factura después), se dice.
+    const cg = pr[0].cierre_datos || null;
+    const vivo = cerrar(total);
+    const movido = cg?.total ? ['real', 'prevision', 'pvp'].filter((k) => Math.abs((cg.total[k] || 0) - (vivo[k] || 0)) > 0.5) : [];
     res.json({
       proyecto: pr[0], ajustes: aj, coste_medio: r2(media), tipos: TIPOS_TXT,
-      total: cerrar(total),
+      cerrado: cg ? { ...cg, movido, total_ahora: vivo } : null,
+      total: cg?.total || vivo,
       avisos: avisos(grupos),
       partidas: grupos.map((g) => ({
         id: g.id, codigo: g.codigo, nombre: g.nombre, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
@@ -291,6 +297,84 @@ function montar(app, asyncH) {
       personas: [...personas.values()].map((p) => ({ ...p, h: r2(p.h), h_extra: r2(p.h_extra), coste: r2(p.coste), partidas: [...p.partidas.values()].map((x) => ({ ...x, h: r2(x.h), coste: r2(x.coste) })) }))
         .sort((a, b) => b.coste - a.coste),
     });
+  }));
+
+  /* ---------- Cerrar un proyecto: las cifras dejan de moverse ----------
+     Un proyecto terminado tiene que poder cerrarse: se congelan PVP, coste real y margen en `cierre_datos` y a partir
+     de ahí Control de costes enseña eso, no un cálculo que sigue cambiando. Antes de cerrar se mira qué queda colgando,
+     porque cerrar con un albarán sin factura es congelar un coste que todavía va a subir. */
+  async function colgando(id) {
+    const una = async (sql, v = [id]) => (await query(sql, v)).rows[0] || {};
+    const alb = await una(
+      `SELECT count(DISTINCT d.id)::int AS n, COALESCE(sum(DISTINCT d.total), 0)::float AS importe
+         FROM documentos_coste d JOIN documento_coste_imputaciones i ON i.documento_id = d.id
+        WHERE i.proyecto_id = $1 AND d.tipo = 'albaran' AND d.estado IN ('aprobado', 'exportado')
+          AND NOT EXISTS (SELECT 1 FROM documento_coste_lineas f JOIN documentos_coste fd ON fd.id = f.documento_id
+                           WHERE f.albaran_doc_id = d.id AND fd.estado IN ('aprobado', 'exportado'))`);
+    const sinAprobar = await una(
+      `SELECT count(DISTINCT d.id)::int AS n FROM documentos_coste d JOIN documento_coste_imputaciones i ON i.documento_id = d.id
+        WHERE i.proyecto_id = $1 AND d.estado IN ('leyendo', 'por_revisar', 'diferencias', 'error')`);
+    const pedidos = await una(
+      `SELECT count(DISTINCT pc.id)::int AS n, count(*)::int AS lineas
+         FROM partida_escandallo e JOIN partidas pa ON pa.id = e.partida_id JOIN pedidos_compra pc ON pc.id = e.pedido_compra_id
+        WHERE pa.proyecto_id = $1 AND e.compra = 'pedido'`);
+    const tareas = await una(
+      `SELECT count(*)::int AS n FROM tareas t JOIN ordenes o ON o.id = t.orden_id
+        WHERE o.proyecto_id = $1 AND t.estado <> 'hecha' AND NOT t.baja_presupuesto`);
+    const cert = await una(`SELECT count(*)::int AS n FROM certificaciones WHERE proyecto_id = $1 AND estado = 'borrador'`);
+    const sinCobrar = await una(
+      `SELECT count(*)::int AS n, COALESCE(sum(total), 0)::float AS importe FROM certificaciones
+        WHERE proyecto_id = $1 AND estado IN ('aprobada', 'facturada')`);
+    const avisos = [];
+    if (tareas.n) avisos.push({ clave: 'tareas', nivel: 'mal', texto: `${tareas.n} tarea(s) sin terminar: el coste de mano de obra todavía va a subir.` });
+    if (pedidos.n) avisos.push({ clave: 'pedidos', nivel: 'mal', texto: `${pedidos.n} pedido(s) con ${pedidos.lineas} línea(s) sin recibir.` });
+    if (sinAprobar.n) avisos.push({ clave: 'documentos', nivel: 'mal', texto: `${sinAprobar.n} documento(s) de coste sin aprobar imputados a este proyecto.` });
+    if (alb.n) avisos.push({ clave: 'albaranes', nivel: 'ojo', texto: `${alb.n} albarán(es) sin su factura (${r2(alb.importe)} €): el coste puede cambiar al facturarlos.` });
+    if (cert.n) avisos.push({ clave: 'certificaciones', nivel: 'ojo', texto: `${cert.n} certificación(es) en borrador sin aprobar.` });
+    if (sinCobrar.n) avisos.push({ clave: 'cobro', nivel: 'ojo', texto: `${sinCobrar.n} certificación(es) aprobadas o facturadas sin cobrar (${r2(sinCobrar.importe)} €).` });
+    return { avisos, impide: avisos.some((a) => a.nivel === 'mal') };
+  }
+
+  // Las cifras tal como quedan al cerrar
+  async function cifrasDe(id) {
+    const { grupos } = await calcular([id]);
+    const total = cerrar(grupos.reduce((a, g) => sumar(a, g.x), vacio()));
+    return {
+      total,
+      partidas: grupos.map((g) => ({ id: g.id, codigo: g.codigo, nombre: g.nombre, presupuesto: g.presupuesto || {}, pvp: g.pvp, cifras: cerrar(g.x) })),
+    };
+  }
+
+  app.get('/api/costes/proyecto/:id/cierre', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [p] } = await query('SELECT id, codigo, nombre, estado, cerrado_en, cerrado_por, cierre_nota, cierre_datos FROM proyectos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'Proyecto no encontrado');
+    res.json({ ...p, ...(await colgando(id)), ahora: await cifrasDe(id) });
+  }));
+
+  app.post('/api/costes/proyecto/:id/cerrar', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const nota = String(req.body?.nota || '').trim().slice(0, 1000) || null;
+    const { rows: [p] } = await query('SELECT id, codigo, estado FROM proyectos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'Proyecto no encontrado');
+    if (p.estado === 'cerrado') throw fallo(409, 'Ya está cerrado');
+    const c = await colgando(id);
+    if (c.impide && !req.body?.forzar) throw Object.assign(fallo(409, 'Hay cosas sin terminar: míralas antes de cerrar'), { avisos: c.avisos });
+    if (c.impide && !nota) throw fallo(400, 'Para cerrarlo con cosas sin terminar, escribe por qué');
+    const datos = { ...(await cifrasDe(id)), colgando: c.avisos, cerrado: new Date().toISOString() };
+    await query(`UPDATE proyectos SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2, cierre_nota = $3, cierre_datos = $4 WHERE id = $1`,
+      [id, req.usuario.id, nota, JSON.stringify(datos)]);
+    res.json({ ok: true, cerrado: datos });
+  }));
+
+  app.post('/api/costes/proyecto/:id/reabrir', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [p] } = await query('SELECT id, estado FROM proyectos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'Proyecto no encontrado');
+    if (p.estado !== 'cerrado') throw fallo(409, 'No está cerrado');
+    await query(`UPDATE proyectos SET estado = 'activo', cerrado_en = NULL, cerrado_por = NULL, cierre_datos = NULL,
+        cierre_nota = CASE WHEN cierre_nota IS NULL THEN NULL ELSE cierre_nota || ' · reabierto' END WHERE id = $1`, [id]);
+    res.json({ ok: true });
   }));
 
   /* ---------- PVP y presupuesto de una partida (a mano) ---------- */

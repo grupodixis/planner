@@ -1420,8 +1420,14 @@ solo). Sin ese permiso, **Informes** sale sin euros (ni coste, ni importe, ni ma
   `subcontratas`, `otros`) los trae el compositor (s360-import/2) o se escriben con «✎ Presupuesto».
   La mano de obra de la partida se reparte entre sus tareas por horas-persona presupuestadas; si no
   viene, se estima con horas × coste/hora medio (y lo avisa).
-- **Por venir**: material real con los precios de compra (pedido y albarán), coste de maquinaria
-  y subcontratas por factura, otros gastos con foto del ticket desde el móvil, cierre del proyecto.
+- **🔒 Cerrar el proyecto**: un proyecto terminado se cierra y sus cifras **dejan de moverse**. Antes de cerrar se enseña
+  **qué queda colgando**: tareas sin terminar, pedidos sin recibir y documentos de coste sin aprobar (impiden cerrar, se
+  puede forzar escribiendo por qué), más albaranes sin factura, certificaciones en borrador y lo aprobado sin cobrar (solo
+  avisan). Al cerrar se guardan PVP, coste real, previsión, margen y el detalle por partida en `proyectos.cierre_datos`, con
+  quién y cuándo (`cerrado_en`, `cerrado_por`, `cierre_nota`), y Control de costes pasa a enseñar **eso**. Si lo de ahora se
+  aleja de lo congelado (llegó una factura después), se avisa y se puede **reabrir**, que vuelve a calcular.
+  `GET /api/costes/proyecto/:id/cierre`, `POST …/cerrar {nota, forzar}`, `POST …/reabrir`.
+- **Por venir**: otros gastos con foto del ticket desde el móvil (fase 1c de costes).
 
 ## Ayuda: «?», recorridos y novedades
 

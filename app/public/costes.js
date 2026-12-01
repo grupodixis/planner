@@ -54,6 +54,48 @@
   const tarjeta = (titulo, valor, sub, clase = '') => el('div', { class: `kpi ${clase}` }, el('span', { class: 'kpi-tit' }, titulo), el('span', { class: 'kpi-val' }, valor), sub ? el('span', { class: 'kpi-sub' }, sub) : null);
 
   /* ---------- ajustes: recargo de la hora extra ---------- */
+  /* 🔒 Cerrar el proyecto: antes de congelar las cifras se enseña qué queda colgando. Lo que impide cerrar
+     (tareas sin terminar, pedidos sin recibir, documentos sin aprobar) se puede forzar, pero diciendo por qué. */
+  async function cierre(d) {
+    const p = d.proyecto;
+    const dlg = el('dialog', { class: 'dlg cos-cierre' }, el('h3', {}, `🔒 ${p.estado === 'cerrado' ? 'Cierre de' : 'Cerrar'} ${p.codigo}`));
+    const cuerpo = el('div', {}, el('p', { class: 'ayuda' }, 'Mirando qué queda colgando…'));
+    const pie = el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cerrar'));
+    dlg.append(cuerpo, pie);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
+    let c;
+    try { c = await api('GET', `/api/costes/proyecto/${p.id}/cierre`); }
+    catch (e) { cuerpo.replaceChildren(el('p', { class: 'mal' }, e.message)); return; }
+    const nota = el('textarea', { rows: 2, maxlength: 1000, placeholder: 'Por qué se cierra así (obligatorio si queda algo sin terminar)' });
+    const t = c.ahora.total;
+    cuerpo.replaceChildren(
+      p.estado === 'cerrado'
+        ? el('p', {}, `Cerrado el ${new Date(c.cerrado_en).toLocaleString('es-ES')}.`, c.cierre_nota ? el('div', { class: 'ayuda' }, c.cierre_nota) : null)
+        : el('p', { class: 'ayuda' }, 'Al cerrarlo se guardan el PVP, el coste real y el margen tal como están hoy, y Control de costes pasa a enseñar eso en vez de un cálculo que sigue moviéndose. Se puede reabrir.'),
+      el('div', { class: 'kpis' },
+        tarjeta('PVP', eur(t.pvp)),
+        tarjeta('Coste real', eur(t.real), `previsión ${eur(t.prevision)}`),
+        tarjeta('Margen', t.margen_prev == null ? '—' : eur(t.margen_prev), t.margen_prev == null ? '' : pctTxt(t.margen_prev_pct))),
+      c.avisos.length
+        ? el('div', {}, el('h4', {}, 'Qué queda colgando'), el('ul', { class: 'cos-lista-avisos' },
+          c.avisos.map((a) => el('li', { class: a.nivel }, a.nivel === 'mal' ? '⚠ ' : '• ', a.texto))))
+        : el('p', { class: 'bien' }, '✓ No queda nada colgando: se puede cerrar con confianza.'),
+      p.estado === 'cerrado' ? null : c.impide ? el('label', { class: 'cos-motivo' }, el('span', {}, 'Motivo del cierre'), nota) : null);
+    pie.replaceChildren(
+      p.estado === 'cerrado'
+        ? el('button', { type: 'button', class: 'ghost', onclick: async () => {
+          if (!confirm('¿Reabrir el proyecto? Las cifras vuelven a calcularse solas.')) return;
+          try { await api('POST', `/api/costes/proyecto/${p.id}/reabrir`); toast('Reabierto'); dlg.close(); pintar(); } catch (e) { toast(e.message, true); }
+        } }, '↩ Reabrir')
+        : el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try { await api('POST', `/api/costes/proyecto/${p.id}/cerrar`, { forzar: c.impide, nota: nota.value }); toast('Proyecto cerrado'); dlg.close(); pintar(); }
+          catch (e) { toast(e.message, true); ev.target.disabled = false; }
+        } }, c.impide ? '🔒 Cerrar igualmente' : '🔒 Cerrar el proyecto'),
+      el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'));
+  }
+
   function ajustesTxt(d) {
     return el('p', { class: 'ayuda cos-ajustes' },
       `Hora extra: +${Math.round(d.ajustes.recargo_extra * 100)} % · coste/hora medio de los operarios: ${eur(d.coste_medio)} `,
@@ -192,8 +234,15 @@
           el('span', { class: 'acciones-cab' },
             el('a', { class: 'boton ghost mini', href: `/informes.html?inf=proyectos&proyecto=${p.id}` }, 'Informe de horas'),
             el('button', { type: 'button', class: 'ghost mini', onclick: () => { d.partidas.forEach((pa) => { estado.abiertos.add(`p${pa.id}`); pa.ots.forEach((o) => estado.abiertos.add(`o${o.id}`)); }); pintarProyecto(); } }, 'Desplegar todo'),
-            botonExportar(() => exportar(`costes-${p.codigo}`, ['Nivel', 'Código', 'Nombre', 'Persona', 'H. presup.', 'H. reales', 'H. extra', 'Faltan', 'M.O. presup.', 'M.O. real', 'M.O. previsión', 'Desviación M.O.', 'PVP', 'Coste presup. total', 'Previsión total', 'Margen previsto'], csv)))),
+            botonExportar(() => exportar(`costes-${p.codigo}`, ['Nivel', 'Código', 'Nombre', 'Persona', 'H. presup.', 'H. reales', 'H. extra', 'Faltan', 'M.O. presup.', 'M.O. real', 'M.O. previsión', 'Desviación M.O.', 'PVP', 'Coste presup. total', 'Previsión total', 'Margen previsto'], csv)),
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => cierre(d) }, p.estado === 'cerrado' ? '🔒 Cierre' : '🔒 Cerrar el proyecto'))),
         el('p', { class: 'ayuda' }, [p.cliente, p.obra, p.estado].filter(Boolean).join(' · ')),
+        // cerrado: las cifras son las que quedaron congeladas
+        d.cerrado ? el('p', { class: `aviso-coste${d.cerrado.movido.length ? ' mal' : ''}` },
+          el('b', {}, '🔒 Proyecto cerrado'), ` el ${new Date(p.cerrado_en).toLocaleDateString('es-ES')}${p.cerrado_por_nombre ? ` por ${p.cerrado_por_nombre}` : ''}. `,
+          'Las cifras de abajo son las que quedaron congeladas ese día.',
+          p.cierre_nota ? ` Nota: ${p.cierre_nota}` : '',
+          d.cerrado.movido.length ? ` ⚠ Desde entonces ha cambiado: ${d.cerrado.movido.join(', ')}. Reábrelo si quieres volver a calcularlo.` : '') : null,
         el('div', { class: 'kpis' },
           tarjeta('PVP', eur(T.pvp), T.pvp == null ? 'falta el PVP de las partidas' : `margen presupuestado ${eur(T.margen_presup)}`),
           tarjeta('Margen previsto', T.margen_prev == null ? '—' : eur(T.margen_prev), T.margen_prev == null ? '' : `${pctTxt(T.margen_prev_pct)} del PVP`,
