@@ -198,6 +198,8 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
   };
   const aviso = { texto: null };
   const r = await iaChat.conReintento(paso, cfg, aviso, async () => {});
+  // op.textoLibre: se quiere lo que ha escrito, no un JSON (lo usa la búsqueda de datos de empresa)
+  if (op.textoLibre) return { texto: String(r.texto || '').trim(), aviso: aviso.texto, uso: r.uso };
   const datos = sacarJSON(r.texto);
   if (!datos) throw fallo(502, 'La IA no devolvió datos legibles');
   return { datos, aviso: aviso.texto, uso: r.uso };

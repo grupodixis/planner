@@ -88,24 +88,43 @@ Reglas, importantes:
 - De cada dato, di de qué página lo has sacado en "fuentes": la URL DE LA PÁGINA QUE HAS ABIERTO de verdad, no la portada del
   directorio ni una URL compuesta por ti.
 
-Hazlo SIEMPRE en dos pasos, y no te saltes el primero:
-1) BUSCA en Google. Escribe en una o dos líneas qué has buscado y qué has encontrado.
-2) TERMINA con el resultado dentro de un bloque \`\`\`json … \`\`\` con esta forma exacta (no pongas nada después):
+Responde con este JSON:
 {"razon_social":"","nombre_comercial":"","cif":"","forma_juridica":"","direccion_fiscal":"","cp":"","localidad":"",
  "provincia":"","telefono":"","email":"","email_facturas":"","web":"","cnae":"","actividad":"","fecha_constitucion":"",
  "situacion":"","confianza":0.0,"dudas":[],"fuentes":[{"url":"","que":"razón social, CIF y domicilio"}],
- "candidatas":[{"razon_social":"","cif":"","localidad":"","por_que":""}]}
-\`\`\`
-Si no has buscado, no puedes rellenar nada: devuelve el JSON con los campos vacíos y dilo en "dudas".`;
+ "candidatas":[{"razon_social":"","cif":"","localidad":"","por_que":""}]}`;
+
+// Buscar y extraer son dos llamadas a propósito: si en la misma llamada se le pide el JSON, el modelo se salta la
+// búsqueda y contesta de memoria (se lo inventa). Así la primera llamada solo busca y escribe lo que ve, y la segunda
+// pasa eso a JSON sin tocar internet.
+const BUSCA = `Eres el documentalista de una empresa de Menorca. Te dan el CIF o el nombre de una empresa española y
+BUSCAS EN INTERNET sus datos de identificación. Es obligatorio buscar, aunque creas que ya conoces la empresa: tu memoria
+se inventa direcciones y teléfonos. Haz varias búsquedas (el CIF a secas, el nombre + "aviso legal", el nombre + la localidad).
+
+Mira primero la web de la empresa ("Aviso legal", "Política de privacidad", "Contacto"): por ley publican ahí la razón social,
+el CIF y el domicilio. Después los directorios (einforma, axesor, infocif, empresite, infoempresa), el BORME y las licitaciones.
+Para el teléfono y la dirección de empresas pequeñas, su ficha de Google Maps.
+
+Escribe en texto normal, sin JSON, lo que hayas encontrado: razón social completa, nombre comercial, CIF, domicilio fiscal
+(calle, código postal, localidad, provincia), teléfono, correos, web, CNAE y actividad, fecha de constitución y situación.
+De cada dato, di de qué página lo has sacado. Lo que no encuentres, dilo claramente: «no lo he encontrado». NO INVENTES NADA.
+Si por el nombre salen varias empresas distintas, descríbelas todas y di que hay dudas.`;
 
 async function buscarEnInternet(pregunta) {
   const iaCfg = require('./ia-proveedores');
   const correoIA = require('./correo-ia');
   const cfg = await iaCfg.activo();
   if (!cfg?.clave) throw fallo(400, 'No hay ningún proveedor de IA configurado (⚙ Ajustes › IA)');
-  const op = { buscar: true, pensarAlto: true, ms: 120000, maxTokens: 4000 };
-  const r = await correoIA.llamarIA(cfg, INSTRUCCIONES, pregunta, [], op);
-  return { datos: r.datos || {}, webs: op.webs || [], busquedas: op.busquedas || [], busco: op.busco !== false, sinBuscar: op.sinBuscar || null, uso: r.uso, modelo: cfg.modelo, proveedor: cfg.proveedor };
+  const op = { buscar: true, pensarAlto: true, ms: 120000, maxTokens: 3000, textoLibre: true };
+  const hallado = await correoIA.llamarIA(cfg, BUSCA, pregunta, [], op);
+  const notas = String(hallado.texto || '').trim();
+  const webs = op.webs || [];
+  const pasar = [`Lo que se ha encontrado buscando «${pregunta.replace(/\n/g, ' · ')}»:`, notas || '(no se ha encontrado nada)'];
+  if (webs.length) pasar.push(`\nPáginas consultadas:\n${webs.join('\n')}`);
+  pasar.push('\nPasa esto al JSON. No añadas ningún dato que no esté arriba.');
+  const r = await correoIA.llamarIA(cfg, INSTRUCCIONES, pasar.join('\n'), [], { ms: 90000, maxTokens: 2500 });
+  return { datos: r.datos || {}, notas, webs, busquedas: op.busquedas || [], busco: op.busco !== false,
+    sinBuscar: op.sinBuscar || null, uso: (hallado.uso || 0) + (r.uso || 0), modelo: cfg.modelo, proveedor: cfg.proveedor };
 }
 
 // ---------- buscar la ficha ----------
