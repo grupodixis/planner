@@ -570,6 +570,7 @@ async function importar(c, archivo, resoluciones, usuario, simular) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
           [nuevo.partida_id, catalogoId, nuevo.descripcion, m.cantidad, nuevo.unidad, nuevo.nota, x.orden, nuevo.enlaces, m.ref_externa, usuario.id]);
         idMaterial.set(m.ref_externa, rows[0].id);
+        if (catalogoId) require('./tarifas').alDia(catalogoId).catch(() => null);
         resumen.materiales.crear++;
         cambios.push({ nivel: 'material', accion: 'crear', ref: m.ref_externa, nombre: `${nuevo.descripcion} · ${String(m.cantidad).replace('.', ',')} ${m.unidad || ''}`.trim() });
       } else {

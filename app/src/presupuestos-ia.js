@@ -379,6 +379,7 @@ async function generar(id, { tituloAuto = false } = {}) {
                 else avisos.push(`«${m.nombre}»: la IA lo midió en ${base.unidad} y no se puede pasar a ${eq.base}: revisa la cantidad.`);
                 base.unidad = eq.base;
               }
+              require('./tarifas').alDia(base.catalogo_id).catch(() => null);   // si es de una tarifa: al día por detrás (la línea se actualiza al llegar)
               Object.assign(base, await precios.precioMaterial(base.catalogo_id, base.unidad, base.concepto));
               if (nuevo && !base.precio) base.precio_info = { ...(base.precio_info || {}), aviso: 'Material nuevo en la lista: pon su precio o pídelo' };
             } else if ((tipo === 'mano_obra' || tipo === 'maquinaria') && l.tarifa) {

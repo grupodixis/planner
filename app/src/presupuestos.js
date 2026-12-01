@@ -73,7 +73,7 @@ async function cargar(id) {
   const [{ rows: caps }, { rows: parts }, { rows: lins }, { rows: eventos }] = await Promise.all([
     query('SELECT * FROM presupuesto_capitulos WHERE presupuesto_id = $1 ORDER BY orden, id', [id]),
     query('SELECT *, medicion::float AS medicion, COALESCE(dto_pct, 0)::float AS dto_pct FROM presupuesto_partidas WHERE presupuesto_id = $1 ORDER BY orden, id', [id]),
-    query(`SELECT l.*, l.por_ud::float AS por_ud, l.precio::float AS precio, sl.solicitud_id, s.codigo AS sol_codigo, s.responder_antes::text AS sol_responder_antes, s.estado AS sol_estado
+    query(`SELECT l.*, l.por_ud::float AS por_ud, l.precio::float AS precio, (SELECT foto_id FROM catalogo WHERE id = l.catalogo_id) AS foto_id, sl.solicitud_id, s.codigo AS sol_codigo, s.responder_antes::text AS sol_responder_antes, s.estado AS sol_estado
              FROM presupuesto_lineas l JOIN presupuesto_partidas pp ON pp.id = l.partida_id
              LEFT JOIN solicitud_lineas sl ON sl.id = l.sol_linea_id LEFT JOIN solicitudes_precio s ON s.id = sl.solicitud_id
             WHERE pp.presupuesto_id = $1 ORDER BY l.orden, l.id`, [id]),
@@ -231,6 +231,8 @@ async function lineaNueva(b, td) {
     const m = await U.deCatalogo(c.id);
     out.catalogo_id = c.id; out.concepto = out.concepto || c.nombre;
     out.unidad = m?.base || U.unidad(c.unidad) || 'ud';   // la unidad la pone el material (ml, m², ud…)
+    // si es de la tarifa de un proveedor: su precio al día (a mano se espera unos segundos; en bloque, por detrás)
+    if (out.precio == null) await require('./tarifas').alDia(c.id, { esperar: b.esperar_web || 0 }).catch(() => null);
     if (out.precio == null) Object.assign(out, await precioMaterial(c.id, out.unidad, c.nombre));
   } else if (['mano_obra', 'maquinaria'].includes(tipo) && b.tarifa_id) {
     const pt = await precioTarifa(b.tarifa_id, td);
@@ -422,7 +424,7 @@ function montar(app, asyncH) {
   // Líneas: { tipo, catalogo_id | tarifa_id | concepto, unidad, por_ud, precio, calculo }
   app.post('/api/presupuesto-partidas/:id/lineas', ver, asyncH(async (req, res) => {
     const pa = await dePartida(Number(req.params.id));
-    const l = await lineaNueva({ ...(req.body || {}), usuarioId: req.usuario.id });
+    const l = await lineaNueva({ ...(req.body || {}), usuarioId: req.usuario.id, esperar_web: 6000 });
     const { rows: [n] } = await query('SELECT COALESCE(max(orden), -1) AS o FROM presupuesto_lineas WHERE partida_id = $1', [pa.id]);
     await insertarLinea({ query }, pa.id, l, n.o + 1);
     await tocar(pa.presupuesto_id); res.status(201).json(await cargar(pa.presupuesto_id));
@@ -485,6 +487,7 @@ function montar(app, asyncH) {
       if (ix >= 0) vals[ix + 1] = c.nombre; else poner('concepto', c.nombre);
       poner('catalogo_id', c.id); poner('unidad', uN); if (!('por_ud' in b)) poner('por_ud', cant); poner('unidad_ver', null);
       if (!('precio' in b)) {
+        await require('./tarifas').alDia(c.id, { esperar: 6000 }).catch(() => null);
         const pm = await precioMaterial(c.id, uN, c.nombre);
         poner('precio', pm.precio); poner('estado_precio', pm.estado_precio); poner('fuente', pm.fuente); poner('precio_info', JSON.stringify(pm.precio_info || null));
       }

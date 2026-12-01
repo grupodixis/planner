@@ -191,6 +191,104 @@ async function aLista(articuloId) {
   void c;
 }
 
+
+/* ---------- consultas al momento (al añadir un material a un escandallo o presupuesto) y fotos ----------
+   Una fila: de una en una, con 4–8 s entre peticiones a la misma web, sin repetir la misma página. Si el precio se leyó hace
+   menos de 12 h, no se pregunta. Si la web nos ha pedido esperar (429/503), tampoco. */
+const FRESCO_H = 12;
+const fila = []; const enFila = new Map(); let filaOcupada = false; let ultimaPeticion = 0;
+function encolar(clave, trabajo) {
+  if (enFila.has(clave)) return enFila.get(clave);
+  const pr = new Promise((ok) => { fila.push({ clave, trabajo, ok }); });
+  enFila.set(clave, pr);
+  setTimeout(vaciarFila, 0);
+  return pr;
+}
+async function vaciarFila() {
+  if (filaOcupada) return; filaOcupada = true;
+  try {
+    while (fila.length) {
+      const x = fila.shift();
+      const hueco = ultimaPeticion + azar(4000, 8000) - Date.now();
+      if (hueco > 0) await new Promise((r) => setTimeout(r, hueco));
+      let r = null;
+      try { r = await x.trabajo(); } catch (e) { r = { error: e.message }; }
+      ultimaPeticion = Date.now();
+      enFila.delete(x.clave); x.ok(r);
+    }
+  } finally { filaOcupada = false; }
+}
+// el artículo del catálogo vinculado a una tarifa: leer ya su página (si hace falta) y dejar su precio al día
+async function alDia(catalogoId, { esperar = 0 } = {}) {
+  if (!catalogoId) return null;
+  await preparar();
+  const { rows: [a] } = await query(`SELECT ta.id, ta.url, ta.visto_en, ta.pagina_id, ta.tarifa_id, tp.url AS pagina_url, t.espera_hasta, t.robots, t.tipo
+      FROM tarifa_articulos ta JOIN tarifas t ON t.id = ta.tarifa_id LEFT JOIN tarifa_paginas tp ON tp.id = ta.pagina_id
+     WHERE ta.catalogo_id = $1 AND ta.activo ORDER BY ta.visto_en DESC NULLS LAST LIMIT 1`, [catalogoId]);
+  if (!a) return null;
+  if (a.visto_en && Date.now() - new Date(a.visto_en) < FRESCO_H * 3600000) return { fresco: true };
+  if (a.espera_hasta && new Date(a.espera_hasta) > new Date()) return { espera: true };
+  const url = a.pagina_url || String(a.url || '').replace(/#.*$/, '').replace(/\/[A-Z]{1,4}\d+$/, '');
+  if (!url || !TIPOS[a.tipo] || !permitido(a.robots, url)) return null;
+  const trabajo = encolar(`p:${url}`, async () => {
+    const r = await pedir(url, await agente());
+    if (r.estado === 429 || r.estado === 503) {
+      await query(`UPDATE tarifas SET espera_hasta = now() + make_interval(secs => $2), error = $3 WHERE id = $1`, [a.tarifa_id, Number(r.reintentar) || 3600, `La web ha respondido ${r.estado}`]);
+      return { estado: r.estado };
+    }
+    if (r.estado !== 200) return { estado: r.estado };
+    const { rows: [t] } = await query('SELECT * FROM tarifas WHERE id = $1', [a.tarifa_id]);
+    const pg = a.pagina_id ? { id: a.pagina_id } : null;
+    const n = await guardarPagina(t, pg, leerPagina(r.texto, url));
+    if (pg) await query(`UPDATE tarifa_paginas SET leida_en = now(), referencias = $2, estado = 'ok' WHERE id = $1`, [pg.id, n]);
+    await refrescarPresupuestos(catalogoId);
+    return { leido: n };
+  });
+  if (!esperar) return { en_fila: true };
+  return Promise.race([trabajo, new Promise((ok) => setTimeout(() => ok({ tarde: true }), esperar))]);
+}
+// las líneas de presupuestos en preparación con el precio de la lista de ese material: al día
+async function refrescarPresupuestos(catalogoId) {
+  const P = require('./presupuestos');
+  const { rows } = await query(`SELECT l.id, l.unidad, l.concepto FROM presupuesto_lineas l JOIN presupuesto_partidas pp ON pp.id = l.partida_id
+      JOIN presupuestos p ON p.id = pp.presupuesto_id WHERE l.catalogo_id = $1 AND l.tipo = 'material' AND p.estado IN ('preparacion', 'lead')
+        AND (l.fuente IN ('lista', 'tarifa') OR (l.fuente IS NULL AND l.precio IS NULL))`, [catalogoId]);
+  for (const l of rows) {
+    const pm = await P.precioMaterial(catalogoId, l.unidad, l.concepto);
+    if (pm.precio == null) continue;
+    await query('UPDATE presupuesto_lineas SET precio = $2, estado_precio = $3, fuente = $4, precio_info = $5 WHERE id = $1',
+      [l.id, pm.precio, pm.estado_precio, pm.fuente, JSON.stringify(pm.precio_info || null)]);
+  }
+  if (rows.length) require('./eventos').emitir({ ruta: 'presupuestos', quien: 'tarifa del proveedor' });
+}
+// la foto del artículo del catálogo, de la tarifa (si aún no tiene)
+async function fotoDe(catalogoId) {
+  const { rows: [c] } = await query('SELECT foto_id, foto_quitada FROM catalogo WHERE id = $1', [catalogoId]);
+  if (!c || c.foto_id || c.foto_quitada) return null;
+  const { rows: [a] } = await query(`SELECT ta.imagen FROM tarifa_articulos ta WHERE ta.catalogo_id = $1 AND ta.imagen IS NOT NULL ORDER BY ta.activo DESC, ta.visto_en DESC NULLS LAST LIMIT 1`, [catalogoId]);
+  if (!a?.imagen || !/^https:\/\//.test(a.imagen)) return null;
+  return encolar(`f:${catalogoId}`, async () => {
+    const ctl = new AbortController(); const tt = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(a.imagen, { headers: { 'User-Agent': await agente(), Accept: 'image/*' }, signal: ctl.signal });
+      const tipo = (r.headers.get('content-type') || '').split(';')[0].trim();
+      if (!r.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(tipo)) return { estado: r.status };
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 3 * 1024 * 1024) return { grande: true };
+      const { rows: [f] } = await query(`INSERT INTO archivos (tipo, bytes, nombre, datos, ref_tipo, ref_id) VALUES ($1,$2,$3,$4,'articulo',$5) RETURNING id`,
+        [tipo, buf.length, a.imagen.split('/').pop().slice(0, 120), buf, catalogoId]);
+      await query('UPDATE catalogo SET foto_id = $2 WHERE id = $1 AND foto_id IS NULL', [catalogoId, f.id]);
+      return { foto: f.id };
+    } finally { clearTimeout(tt); }
+  });
+}
+// los vinculados sin foto: poco a poco (una cada vuelta del reloj)
+async function fotosPendientes() {
+  const { rows } = await query(`SELECT DISTINCT ta.catalogo_id FROM tarifa_articulos ta JOIN catalogo c ON c.id = ta.catalogo_id
+      WHERE c.foto_id IS NULL AND NOT c.foto_quitada AND ta.imagen IS NOT NULL LIMIT 20`);
+  for (const r of rows) fotoDe(r.catalogo_id).catch(() => {});
+}
+
 /* ---------- el lector (a ritmo de persona) ---------- */
 const madrid = () => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Madrid' })); return d.getHours() * 60 + d.getMinutes(); };
 const min = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
@@ -222,9 +320,11 @@ async function paso() {
     }
     // una página
     if (!permitido(t.robots, pend.url)) { await query(`UPDATE tarifa_paginas SET estado = 'robots' WHERE id = $1`, [pend.id]); continue; }
+    if (Date.now() - ultimaPeticion < 3000) continue;   // una consulta al momento acaba de pedir a la web
     await estado(t, 'leyendo');
     let r;
     try { r = await pedir(pend.url, ua); } catch (e) { r = { estado: 0, error: e.message }; }
+    ultimaPeticion = Date.now();
     if (r.estado === 200) {
       fallos.set(t.id, 0);
       let n = 0; let err = null;
@@ -274,6 +374,7 @@ async function nuevaRonda(t, T, ua) {
   await query(`UPDATE tarifas SET ronda = $2, ronda_inicio = now(), ronda_fin = NULL, robots = $3, estado = 'leyendo', error = NULL WHERE id = $1`, [t.id, ronda, JSON.stringify(robots)]);
 }
 function programar() {
+  setInterval(() => preparar().then(fotosPendientes).catch(() => {}), 10 * 60000).unref();
   setInterval(async () => {
     if (ocupado) return; ocupado = true;
     try { await paso(); } catch (e) { console.warn('[tarifas]', e.message); } finally { ocupado = false; }
@@ -365,7 +466,7 @@ function montar(app, asyncH) {
     else if (req.query.vista === 'cambios') w.push(`a.precio_anterior IS NOT NULL AND a.cambiado_en > now() - interval '30 days'`);
     else if (req.query.vista === 'inactivos') w.push('NOT a.activo'); else w.push('a.activo');
     const { rows } = await query(`SELECT a.id, a.ref, a.nombre, a.producto, a.marca, a.familia, a.grupo, a.subgrupo, a.medidas, a.formato, a.por_paquete::float, a.precio::float,
-        a.precio_iva::float, a.disponible, a.url, a.imagen, a.catalogo_id, c.nombre AS catalogo, c.unidad AS catalogo_unidad, a.visto_en, a.precio_anterior::float, a.cambiado_en, a.activo
+        a.precio_iva::float, a.disponible, a.url, a.imagen, a.catalogo_id, c.nombre AS catalogo, c.unidad AS catalogo_unidad, c.foto_id, a.visto_en, a.precio_anterior::float, a.cambiado_en, a.activo
       FROM tarifa_articulos a LEFT JOIN catalogo c ON c.id = a.catalogo_id WHERE ${w.join(' AND ')}
       ORDER BY ${req.query.vista === 'cambios' ? 'a.cambiado_en DESC' : 'a.familia, a.grupo, a.producto, a.ref'} LIMIT 200`, v);
     const { clave } = require('./articulos');
@@ -385,7 +486,7 @@ function montar(app, asyncH) {
     if (!a) throw fallo(404, 'No existe');
     if (cid && !(await query('SELECT 1 FROM catalogo WHERE id = $1', [cid])).rows.length) throw fallo(400, 'Ese artículo no existe');
     await query('UPDATE tarifa_articulos SET catalogo_id = $2, vinculado_por = $3, vinculado_en = now() WHERE id = $1', [id, cid, cid ? req.usuario.nombre : null]);
-    if (cid) { const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, cid); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), cid); }
+    if (cid) { const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, cid); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), cid); fotoDe(cid).catch(() => {}); }
     await aLista(id);
     res.json({ ok: true });
   }));
@@ -398,8 +499,28 @@ function montar(app, asyncH) {
     await query('UPDATE tarifa_articulos SET catalogo_id = $2, vinculado_por = $3, vinculado_en = now() WHERE id = $1', [id, m.id, req.usuario.nombre]);
     const ar = require('./articulos'); await ar.aprenderAlias(a.proveedor_id, a.ref, m.id); await ar.aprenderAlias(a.proveedor_id, nombreCorto(a), m.id);
     await aLista(id);
+    fotoDe(m.id).catch(() => {});
     claves = null;
     res.json({ ok: true, catalogo: m });
+  }));
+  // foto de un artículo del catálogo (cualquier usuario con sesión, también operarios: la ven en Mi día)
+  app.get('/api/catalogo/:id/foto', asyncH(async (req, res) => {
+    const { rows: [f] } = await query(`SELECT a.tipo, a.datos FROM catalogo c JOIN archivos a ON a.id = c.foto_id WHERE c.id = $1`, [Number(req.params.id)]);
+    if (!f) return res.status(404).end();
+    res.set('Content-Type', f.tipo); res.set('Cache-Control', 'private, max-age=86400');
+    res.end(f.datos);
+  }));
+  // poner una foto subida a mano (POST /api/archivos → id) o quitarla
+  app.put('/api/catalogo/:id/foto', auth.permiso('compras', 'logistica', 'escandallo', 'usuarios'), asyncH(async (req, res) => {
+    const cid = Number(req.params.id); const aid = req.body?.archivo_id ? Number(req.body.archivo_id) : null;
+    if (aid) {
+      const { rowCount } = await query(`UPDATE archivos SET ref_tipo = 'articulo', ref_id = $2 WHERE id = $1 AND (ref_tipo IS NULL OR (ref_tipo = 'articulo' AND ref_id = $2)) AND tipo LIKE 'image/%'`, [aid, cid]);
+      if (!rowCount) throw fallo(400, 'Esa foto no vale (tiene que ser una imagen recién subida)');
+    }
+    const { rows: [ant] } = await query('SELECT foto_id FROM catalogo WHERE id = $1', [cid]);
+    await query('UPDATE catalogo SET foto_id = $2, foto_quitada = $3 WHERE id = $1', [cid, aid, !aid]);
+    if (ant?.foto_id && ant.foto_id !== aid) await query(`DELETE FROM archivos WHERE id = $1 AND ref_tipo = 'articulo'`, [ant.foto_id]);
+    res.json({ ok: true, foto_id: aid });
   }));
   // historial de precios de un artículo de la tarifa
   app.get('/api/tarifas/articulos/:id/historial', ver, asyncH(async (req, res) => {
@@ -420,4 +541,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, programar, preparar, leerPagina, leerRobots, permitido, guardarPagina, aLista, TIPOS };
+module.exports = { alDia, fotoDe, montar, programar, preparar, leerPagina, leerRobots, permitido, guardarPagina, aLista, TIPOS };

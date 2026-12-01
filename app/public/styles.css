@@ -4053,3 +4053,14 @@ a.boton.desactivado { opacity: .5; pointer-events: none; }
 .tf-op { text-align: left; background: transparent; border: 1px solid var(--linea, #333); border-radius: 6px; padding: 6px 8px; color: inherit; cursor: pointer; }
 .tf-op:hover { border-color: var(--azul); }
 .tf-nueva { margin-top: 20px; }
+
+/* Foto de los artículos (miniatura que se amplía) */
+img.foto-art { width: 34px; height: 34px; object-fit: contain; background: #fff; border-radius: 5px; border: 1px solid var(--linea, #333); vertical-align: middle; cursor: zoom-in; margin-right: 6px; flex: none; }
+img.foto-art.grande { width: 64px; height: 64px; }
+dialog.foto-grande { padding: 0; background: #fff; border: 0; border-radius: 10px; cursor: zoom-out; max-width: 92vw; }
+dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-width: 280px; object-fit: contain; }
+.art-con-foto, .pz-con-foto, .esc-con-foto { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.art-con-foto small { display: block; }
+.art-foto-acc { display: inline-flex; gap: 4px; margin-left: 6px; }
+.art-foto-acc label.boton { cursor: pointer; padding: 1px 6px; font-size: .8em; border: 1px solid var(--linea, #333); border-radius: 6px; }
+.md-ll-desc img.foto-art { float: left; margin: 0 8px 4px 0; }

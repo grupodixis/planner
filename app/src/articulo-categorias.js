@@ -98,7 +98,7 @@ function montar(app, asyncH) {
     if (cat === 'sin') cond.push('c.categoria_id IS NULL');
     else if (Number(cat)) { v.push(Number(cat)); cond.push(`c.categoria_id = $${v.length}`); }
     const { rows } = await query(
-      `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.categoria_id, c.categoria_manual, c.maquinas, c.origen,
+      `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.categoria_id, c.categoria_manual, c.maquinas, c.origen, c.foto_id,
               (SELECT count(*)::int FROM partida_escandallo e WHERE e.catalogo_id = c.id) AS n_esc,
               (SELECT count(*)::int FROM documento_coste_lineas d WHERE d.catalogo_id = c.id) AS n_docs
          FROM catalogo c WHERE ${cond.join(' AND ')} ORDER BY c.tipo, c.familia NULLS LAST, c.nombre LIMIT 600`, v);

@@ -1579,6 +1579,14 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
   actualiza en cada vuelta. En `habitual` y en la lista de precios va detrás de los precios reales (ofertas, pedidos, facturas).
   Aprende el alias del proveedor (la referencia y el nombre), y `articulos.resolver` reconoce las referencias de la tarifa en las
   líneas de sus albaranes y facturas.
+- **Precio al momento**: al añadir o cambiar un material en un escandallo, presupuesto (a mano espera hasta 6 s; con IA o en
+  bloque, por detrás) o importación, si está vinculado a una tarifa y su precio tiene más de 12 h, `tarifas.alDia` lee ya su página
+  (fila de una en una, 4–8 s entre peticiones, sin repetir página) y pone al día la lista y las líneas de los presupuestos en
+  preparación que tomaban el precio de la lista.
+- **Fotos**: `catalogo.foto_id` (archivos `ref_tipo = 'articulo'`, en la base de datos). Al vincular o crear desde la tarifa se baja la
+  imagen del proveedor (`fotoDe`, por la misma fila); cada 10 min, las de los vinculados que faltan. A mano: `PUT /api/catalogo/:id/foto
+  {archivo_id | null}` (quitarla marca `foto_quitada` para no volver a traerla). `GET /api/catalogo/:id/foto`. Se ve en Artículos,
+  escandallo, presupuesto, Mi día y la tarifa (`s360.fotoArt`).
 - API: `GET·POST /api/tarifas`, `PUT /api/tarifas/:id {desde, hasta, pausa_min, pausa_max, cada_dias, dto_pct, siempre, activa,
   vuelta_ya}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|vinculados|cambios|inactivos`,
   `PUT /api/tarifas/articulos/:id {catalogo_id}`, `POST /api/tarifas/articulos/:id/crear {nombre}`, `GET /api/tarifas/articulos/:id/historial`,

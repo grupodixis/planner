@@ -504,6 +504,23 @@
     document.head.append(sc);
   }
 
-  window.s360 = { iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
+  // foto de un artículo del catálogo: miniatura que se amplía al pulsarla (null si no tiene)
+  function fotoArt(catalogoId, fotoId, { clase = '' } = {}) {
+    if (!catalogoId || !fotoId) return null;
+    const src = `/api/catalogo/${catalogoId}/foto?f=${fotoId}`;
+    const img = document.createElement('img');
+    img.className = `foto-art ${clase}`.trim(); img.src = src; img.loading = 'lazy'; img.alt = ''; img.title = 'Ver la foto';
+    img.addEventListener('error', () => img.remove());
+    img.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const d = document.createElement('dialog'); d.className = 'dlg foto-grande';
+      const g = document.createElement('img'); g.src = src; g.alt = '';
+      d.append(g); d.addEventListener('click', () => d.close()); d.addEventListener('close', () => d.remove());
+      document.body.append(d); d.showModal();
+    });
+    return img;
+  }
+
+  window.s360 = { fotoArt, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
 })();

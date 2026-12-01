@@ -47,7 +47,15 @@
       const maqs = (a.maquinas || []).map((id) => d.maquinas.find((m) => m.id === id)?.nombre).filter(Boolean);
       return el('tr', { class: est.sel.has(a.id) ? 'sel' : '' },
         el('td', {}, el('input', { type: 'checkbox', 'aria-label': `Marcar ${a.nombre}`, checked: est.sel.has(a.id), onchange: (ev) => { if (ev.target.checked) est.sel.add(a.id); else est.sel.delete(a.id); pintarBarra(); ev.target.closest('tr').classList.toggle('sel', ev.target.checked); } })),
-        el('td', {}, el('b', {}, a.nombre), el('small', {}, [a.tipo === 'herramienta' ? '🔧 herramienta' : null, a.familia, a.unidad].filter(Boolean).join(' · '))),
+        el('td', {}, el('div', { class: 'art-con-foto' }, window.s360.fotoArt(a.id, a.foto_id),
+          el('div', {}, el('b', {}, a.nombre), el('small', {}, [a.tipo === 'herramienta' ? '🔧 herramienta' : null, a.familia, a.unidad].filter(Boolean).join(' · ')),
+            puede ? el('span', { class: 'art-foto-acc' },
+              el('label', { class: 'ghost mini boton', title: 'Poner una foto (del móvil o del ordenador)' }, a.foto_id ? '📷 cambiar' : '📷 foto',
+                el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (ev) => {
+                  const f = ev.target.files[0]; if (!f) return;
+                  try { const aid = await window.s360.subirArchivo(f); await api('PUT', `/api/catalogo/${a.id}/foto`, { archivo_id: aid }); window.s360.aviso('Foto puesta'); a.foto_id = aid; pintar(); } catch (e) { window.s360.aviso(e.message); }
+                } })),
+              a.foto_id ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar la foto', onclick: async () => { await api('PUT', `/api/catalogo/${a.id}/foto`, { archivo_id: null }); a.foto_id = null; pintar(); } }, '✕') : null) : null))),
         el('td', {}, sel, a.categoria_id && !a.categoria_manual ? el('small', { class: 'ar-auto', title: 'Puesta por el sistema según su familia y su nombre. Al cambiarla queda fija.' }, 'automática') : null),
         el('td', {}, c?.clave === 'repuesto' || maqs.length
           ? el('button', { type: 'button', class: 'ghost mini', disabled: !puede, onclick: () => elegirMaquinas(a) }, maqs.length ? `⚙ ${maqs.join(', ')}` : '＋ ¿De qué máquina?') : null),

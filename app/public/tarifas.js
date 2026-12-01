@@ -105,7 +105,7 @@
             el('td', {}, a.formato || '', a.disponible ? el('div', { class: 'ayuda' }, a.disponible) : null),
             el('td', { class: 'num' }, eur(a.precio), a.precio_anterior != null ? el('div', { class: `ayuda ${a.precio > a.precio_anterior ? 'tf-sube' : 'tf-baja'}` }, `antes ${eur(a.precio_anterior)}`) : null),
             el('td', { class: 'num' }, eur(a.precio_ud, 5)),
-            el('td', {}, a.catalogo ? [el('span', {}, '🔗 ', a.catalogo), d.puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar el vínculo', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: null }); buscar(); } }, '✕') : null]
+            el('td', {}, a.catalogo ? [window.s360.fotoArt(a.catalogo_id, a.foto_id), el('span', {}, '🔗 ', a.catalogo), d.puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar el vínculo', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: null }); buscar(); } }, '✕') : null]
               : a.propuesta ? el('span', { class: 'ayuda' }, '¿Es «', a.propuesta.nombre, '»? ', d.puede ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: a.propuesta.id }); aviso('Vinculado'); buscar(); } }, '✔ Sí') : null) : ''),
             el('td', { class: 'tf-acc' }, d.puede && !a.catalogo ? [
               el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(a) }, '🔗 Vincular'),

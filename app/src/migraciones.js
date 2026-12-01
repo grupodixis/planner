@@ -2010,6 +2010,9 @@ const MIGRACIONES = [
        INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_contabilidad', 'true');
      END IF;
    END $$`,
+  // foto de cada artículo (archivos, ref_tipo = 'articulo'): de la tarifa del proveedor o subida a mano
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS foto_id INT REFERENCES archivos(id) ON DELETE SET NULL`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS foto_quitada BOOLEAN NOT NULL DEFAULT FALSE`,
 ];
 
 async function migrar() {

@@ -30,7 +30,7 @@ function estado(l) {
 }
 
 const SQL_LINEAS = `
-  SELECT e.id, e.partida_id, e.catalogo_id, e.descripcion, e.cantidad::float, e.unidad, e.nota, e.orden,
+  SELECT e.id, e.partida_id, e.catalogo_id, (SELECT foto_id FROM catalogo WHERE id = e.catalogo_id) AS foto_id, e.descripcion, e.cantidad::float, e.unidad, e.nota, e.orden,
          e.enlaces, e.stock::float, e.stock_en, e.compra, e.proveedor_id, e.fecha_prevista, e.pedido_en, e.recibido_en, e.nota_logistica,
          e.num_pedido, e.num_albaran, e.ref_externa, e.baja_presupuesto, e.pedido_compra_id, e.precio_pedido::float,
          (SELECT json_build_object('id', c.id, 'codigo', c.codigo, 'estado', c.estado, 'proveedor', cp.nombre, 'fecha_entrega', c.fecha_entrega::text,
@@ -121,6 +121,7 @@ function montar(app, asyncH) {
        VALUES ($1, $2, $3, $4, $5, $6, COALESCE((SELECT max(orden) FROM partida_escandallo WHERE partida_id = $1), 0) + 1, $7) RETURNING id`,
       [pa.id, b.catalogo_id ? Number(b.catalogo_id) : null, descripcion, cantidad, await require('./unidades-medida').exigir(b.unidad), texto(b.nota, 300), req.usuario.id]);
     catalogo.usado(Number(b.catalogo_id));
+    if (b.catalogo_id) require('./tarifas').alDia(Number(b.catalogo_id)).catch(() => null);   // precio de la tarifa del proveedor, al día
     res.status(201).json(await linea(rows[0].id));
   }));
 
@@ -129,7 +130,7 @@ function montar(app, asyncH) {
     const b = req.body || {};
     const o = {};
     if ('descripcion' in b) { o.descripcion = texto(b.descripcion, 200); if (!o.descripcion) throw fallo(400, 'Escribe el material'); }
-    if ('catalogo_id' in b) o.catalogo_id = b.catalogo_id ? Number(b.catalogo_id) : null;
+    if ('catalogo_id' in b) { o.catalogo_id = b.catalogo_id ? Number(b.catalogo_id) : null; if (o.catalogo_id) require('./tarifas').alDia(o.catalogo_id).catch(() => null); }
     if ('cantidad' in b) { o.cantidad = numero(b.cantidad); if (o.cantidad == null) throw fallo(400, 'Falta la cantidad'); }
     if ('unidad' in b) o.unidad = await require('./unidades-medida').exigir(b.unidad);
     if ('nota' in b) o.nota = texto(b.nota, 300);
@@ -469,7 +470,7 @@ async function deTareas(ids, recursoId = null) {
   ids = [...new Set((ids || []).map(Number).filter(Boolean))];
   if (!ids.length) return out;
   const [{ rows: mats }, { rows: herr }] = await Promise.all([
-    query(`SELECT m.id, m.tarea_id, m.cantidad::float, m.inv_estado, e.catalogo_id, e.descripcion, e.unidad, e.stock::float, e.compra, e.cantidad::float AS total,
+    query(`SELECT m.id, m.tarea_id, m.cantidad::float, m.inv_estado, e.catalogo_id, (SELECT foto_id FROM catalogo WHERE id = e.catalogo_id) AS foto_id, e.descripcion, e.unidad, e.stock::float, e.compra, e.cantidad::float AS total,
                   e.fecha_prevista, pr.nombre AS proveedor, e.recibido_en,
                   -- incidencias sin resolver del material (dañado, incompleto, no llegó…)
                   COALESCE((SELECT json_agg(json_build_object('id', i.id, 'codigo', i.codigo, 'texto', COALESCE(i.texto, i.titulo), 'autor', u.nombre, 'creado', i.creado,

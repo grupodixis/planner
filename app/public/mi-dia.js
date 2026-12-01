@@ -161,7 +161,7 @@
         const uso = !m.catalogo_id ? null : (m.usado || 0) >= m.cantidad - 0.0005 ? el('span', { class: 'md-ll-uso ok' }, '✂ usado')
           : m.uso === 'op_usado' ? el('span', { class: 'md-ll-uso' }, '✂ usado sin escanear') : m.uso === 'op_no' ? el('span', { class: 'md-ll-uso' }, 'no usado')
             : (m.usado ? el('span', { class: 'md-ll-uso' }, `✂ ${cantTxt(m.usado, m.unidad)} usado`) : null);
-        return fila('material', m, [el('b', {}, cantTxt(m.cantidad, m.unidad)), ` ${m.descripcion}`, uso ? [' ', uso] : null],
+        return fila('material', m, [window.s360?.fotoArt?.(m.catalogo_id, m.foto_id, { clase: 'grande' }) || null, el('b', {}, cantTxt(m.cantidad, m.unidad)), ` ${m.descripcion}`, uso ? [' ', uso] : null],
           el('span', { class: `md-ll-est ${m.incidencias?.length && !m.mio ? 'falta' : cl}` }, m.incidencias?.length && !m.mio ? `⚠ ${m.incidencias[m.incidencias.length - 1].texto}`
             : !m.mio && m.estado === 'pedido' && m.fecha_prevista ? `${tarde ? '⚠' : '🚚'} llega ${diaTxt(m.fecha_prevista)}` : txt));
       })) : null,
