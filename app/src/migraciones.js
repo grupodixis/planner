@@ -2003,6 +2003,11 @@ const MIGRACIONES = [
   `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS cuenta_por TEXT`,
   `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS matricula TEXT`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cuenta_gasto_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
+
+  // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS origen_datos JSONB NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS origen_datos JSONB NOT NULL DEFAULT '{}'`,
   `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS cuenta_contable TEXT`,
   `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS cuenta_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
   `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,

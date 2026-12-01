@@ -684,9 +684,12 @@
         filtro, ul),
       el('section', { class: 'panel cmp-detalle' }, x ? [
         el('div', { class: 'cab-panel' }, el('h2', {}, x.nombre),
-          el('span', { class: 'ayuda' }, [x.ref_notion ? 'Importado de Notion' : null, x.ultimo_pedido ? `último pedido ${cuando(x.ultimo_pedido)}` : null].filter(Boolean).join(' · '))),
+          el('span', { class: 'ayuda' }, [x.ref_notion ? 'Importado de Notion' : null, x.ultimo_pedido ? `último pedido ${cuando(x.ultimo_pedido)}` : null].filter(Boolean).join(' · ')),
+          editar && window.s360.botonBuscarEmpresa ? window.s360.botonBuscarEmpresa({ tipo: 'proveedor', id: x.id,
+            cif: () => x.cif, nombre: () => x.nombre, alAplicar: () => cargar() }) : null),
         el('div', { class: 'cmp-campos' },
           campo('nombre', 'Nombre', { maxlength: 120 }), campo('cif', 'CIF', { maxlength: 20 }),
+          campo('razon_social', 'Razón social (para facturas)', { maxlength: 200 }), campo('direccion_fiscal', 'Dirección fiscal', { maxlength: 300 }),
           campo('email', 'Email para ofertas y pedidos', { type: 'email', maxlength: 200 }), campo('email_admin', 'Email de administración (facturas)', { type: 'email', maxlength: 200 }),
           campo('telefono', 'Teléfono', { maxlength: 60 }), campo('contacto', 'Persona de contacto', { maxlength: 120 }),
           campo('localidad', 'Localidad', { maxlength: 120 }), campo('forma_pago', 'Forma de pago', { maxlength: 120, placeholder: 'Transferencia 60 días' }),

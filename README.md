@@ -1917,6 +1917,39 @@ La certificación se prepara y aprueba en Planéalo; **la factura se sigue hacie
 - **Dónde se usa**: Lista de precios (filtro y la categoría bajo cada material); Facturas y gastos (la categoría bajo el artículo de cada línea y, si una línea sin pedido ni proyecto en el documento es de una categoría que no va «al proyecto», queda como **general**); `/api/catalogo-llevar` devuelve `categoria_id`.
 - API: `GET /api/articulos?q&categoria=<id>|sin&tipo`, `PUT /api/articulos/categoria {ids, categoria_id | 'auto' | null}`, `PUT /api/articulos/:id {categoria_id, maquinas}`, `GET·POST /api/articulo-categorias`, `PUT /api/articulo-categorias/:id`.
 
+## Rellenar la ficha de un proveedor o un cliente desde internet
+
+`src/empresas.js`, `public/empresas-buscar.js`. Botón **«🔎 Buscar datos»** en la ficha del proveedor (Compras ›
+Proveedores) y del cliente (Comercial › Clientes), con el permiso de edición de esa pantalla. Diseño y qué fuentes hay:
+`claude/diseno-empresas-datos.md`.
+
+- **NIF**: `nifValido` comprueba la letra de DNI, NIE y CIF (`esSociedad` / `esPersona`), y `limpiarNif` quita el `ES` y
+  los guiones.
+- **VIES** (Comisión Europea, gratis y sin clave, `GET .../vies/rest-api/ms/ES/vat/<nif>`): dice si está de alta en el ROI
+  y **confirma** el nombre, el código postal y la localidad que se le pasen (`traderName`, `traderPostalCode`,
+  `traderCity` → `matchName` 1 coincide / 2 no coincide / 3 no comprobado). España no devuelve nombre ni dirección, así
+  que VIES comprueba, no rellena.
+- **La IA busca en internet** con el proveedor activo de ⚙ Ajustes › IA: `correo-ia.llamarIA` acepta `op.buscar`, que en
+  Gemini añade la herramienta `google_search` (y `google_search_retrieval` si el modelo es antiguo, y si no puede,
+  responde sin buscar y lo avisa en `op.sinBuscar`) y en Anthropic `web_search`; OpenAI no busca desde aquí. Las páginas
+  usadas vuelven en `op.webs`. Se le dice que mire primero el **aviso legal** o el **contacto** de la propia empresa, que
+  por ley llevan razón social, CIF y domicilio, y que **no invente**: lo que no encuentre lo deja vacío.
+- Devuelve razón social, nombre comercial, CIF, forma jurídica, dirección fiscal, CP, localidad, provincia, teléfono,
+  correo, correo de facturas, web, CNAE, actividad, fecha de constitución y situación, con su **confianza**, sus
+  **dudas**, sus **fuentes** y, si por el nombre salen varias, las **candidatas**.
+- **Nada se guarda solo**: el diálogo enseña cada dato junto a lo que hay en la ficha; lo que está vacío va marcado y lo
+  que **pisaría** un dato existente va desmarcado y en naranja. «✔ Aplicar lo marcado» (`PUT /api/empresas/aplicar`)
+  escribe solo eso y guarda en `clientes.origen_datos` / `proveedores.origen_datos` (JSONB) de dónde sale cada campo, con
+  la fecha, quién lo aplicó y la URL.
+- Campos nuevos del proveedor: `razon_social` y `direccion_fiscal` (para las facturas; el `nombre` sigue siendo el
+  comercial).
+- API: `POST /api/empresas/buscar {cif, nombre, tipo, id}`, `PUT /api/empresas/aplicar {tipo, id, campos, fuentes}`,
+  `GET /api/empresas/nif/:nif?nombre=` (solo la comprobación del NIF y VIES). Cada búsqueda queda en `ia_registro`
+  (canal `empresas`).
+- **Siguiente fase**: que Facturas y gastos proponga completar la ficha del proveedor con el CIF, el domicilio y el
+  teléfono que la IA acaba de leer en su factura (dato de primera mano y coste cero), y repaso anual de todos los NIF con
+  el CSV de «Comprobación de NIF de terceros» de la AEAT.
+
 ## Cuentas contables y centros de coste (Informes › 🧮 Centros de coste y cuentas)
 
 `src/contabilidad.js`, `public/contabilidad.html/js`. Diseño y análisis: `docs/diseno-contabilidad.md`. Permiso nuevo **`contabilidad`** (Administrador y Dirección) para el plan de cuentas, las categorías y los códigos; lo ven también `costes` y `compras`; los centros de obras internas y los proyectos internos los crea también `proyectos`.

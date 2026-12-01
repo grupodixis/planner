@@ -72,6 +72,8 @@
               if (!confirm(cl.proyectos.length ? `«${cl.nombre}» tiene proyectos: se dará de baja (no se borra). ¿Seguir?` : `¿Borrar «${cl.nombre}»?`)) return;
               try { const r = await api('DELETE', `/api/clientes/${cl.id}`); toast(r.borrado ? 'Cliente borrado' : 'Dado de baja'); if (r.borrado) ir(null); else recargar(); } catch (e) { toast(e.message, true); }
             } }, cl.activo ? (cl.proyectos.length ? 'Dar de baja' : 'Borrar') : 'Reactivar') : null),
+          editar && window.s360.botonBuscarEmpresa ? window.s360.botonBuscarEmpresa({ tipo: 'cliente', id: cl.id,
+            cif: () => cl.cif, nombre: () => cl.nombre, alAplicar: () => recargar() }) : null,
           el('div', { class: 'ficha fc-campos' },
             c('nombre', 'Razón social / nombre', { ancho: 'c1', obligatorio: true, max: 200 }), c('nombre_comercial', 'Nombre comercial', { ancho: 'c1', max: 160 }), c('cif', 'CIF / NIF', { ancho: 'c1', max: 30 }),
             c('direccion_fiscal', 'Dirección fiscal', { ancho: 'c2' }), c('tipo', 'Tipo', { ancho: 'c1', opciones: TIPOS }),

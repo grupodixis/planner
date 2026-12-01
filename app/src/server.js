@@ -321,6 +321,7 @@ require('./articulos').montar(app, asyncH);     // artículo único: repetidos d
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
 require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas extra (autoriza Dirección)
 require('./obras-clientes').montar(app, asyncH);   // Obras (dirección con sus proyectos) y Clientes (con sus contactos)
+require('./empresas').montar(app);   // Rellenar la ficha de un proveedor o un cliente desde internet (VIES + IA)
 require('./gantt').montar(app, asyncH);   // Gantt: plan por semanas, riesgo de cada OT y carga
 require('./gantt-informe').montar(app, asyncH);   // Gantt de un proyecto en PDF o imagen (para clientes, proveedores, pliegos)
 require('./planificar-ot').montar(app, asyncH);   // Planificar una OT de una vez, moverla entera y deshacer

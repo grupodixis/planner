@@ -147,23 +147,39 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
     if (cfg.proveedor === 'google') {
       const url = `${process.env.IA_GEMINI_URL || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(cfg.modelo)}:generateContent`;
       const pensar = /gemini-[3-9]/.test(cfg.modelo) ? { thinkingLevel: 'low' } : /gemini-2\.5/.test(cfg.modelo) && !/pro/.test(cfg.modelo) ? { thinkingBudget: 1024 } : null;
-      const cuerpo = (p) => ({ systemInstruction: { parts: [{ text: sis }] },
+      // op.buscar: deja que el modelo busque en Google. No se puede pedir JSON «de verdad» a la vez, así que el JSON
+      // va pedido en el texto (abajo ya se recorta lo que sobra) y se prueban los dos nombres de la herramienta.
+      const cuerpo = (p, bus) => ({ systemInstruction: { parts: [{ text: sis }] },
         contents: [{ role: 'user', parts: [...conDatos.map((a) => ({ inlineData: { mimeType: a.tipo, data: a.b64 } })), { text: contenido }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
+        ...(bus ? { tools: [bus === 2 ? { google_search_retrieval: {} } : { google_search: {} }] } : {}),
+        generationConfig: { temperature: 0, ...(bus ? {} : { responseMimeType: 'application/json' }), ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
       let j;
-      try { j = await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(pensar), ms); }
-      catch (e) { if (!pensar || !/think/i.test(e.message)) throw e; j = await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(null), ms); }
+      const pedir = async (bus) => {
+        try { return await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(pensar, bus), ms); }
+        catch (e) { if (!pensar || !/think/i.test(e.message)) throw e; return iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(null, bus), ms); }
+      };
+      if (!op.buscar) j = await pedir(0);
+      else {
+        try { j = await pedir(1); } catch (e1) {
+          try { j = await pedir(2); } catch (e2) { op.sinBuscar = `el modelo ${cfg.modelo} no sabe buscar en internet (${e2.message.slice(0, 90)})`; j = await pedir(0); }
+        }
+      }
       const parts = j.candidates?.[0]?.content?.parts || [];
+      const gm = j.candidates?.[0]?.groundingMetadata;
+      if (gm) op.webs = [...new Set((gm.groundingChunks || []).map((c) => c.web?.uri).filter(Boolean))].slice(0, 12);
       return { texto: parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(''), uso: (j.usageMetadata?.promptTokenCount || 0) + (j.usageMetadata?.candidatesTokenCount || 0) };
     }
     if (cfg.proveedor === 'anthropic') {
       const j = await iaChat.post('https://api.anthropic.com/v1/messages', { 'x-api-key': cfg.clave, 'anthropic-version': '2023-06-01' }, {
         model: cfg.modelo, max_tokens: op.maxTokens || 4096, temperature: 0, system: sis,
+        ...(op.buscar ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }] } : {}),
         messages: [{ role: 'user', content: [...conDatos.map((a) => (a.tipo === 'application/pdf'
           ? { type: 'document', source: { type: 'base64', media_type: a.tipo, data: a.b64 } }
           : { type: 'image', source: { type: 'base64', media_type: a.tipo, data: a.b64 } })), { type: 'text', text: contenido }] }] }, ms);
+      if (op.buscar) op.webs = [...new Set((j.content || []).flatMap((b) => (b.type === 'web_search_tool_result' ? (b.content || []).map((x) => x.url) : [])).filter(Boolean))].slice(0, 12);
       return { texto: (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), uso: (j.usage?.input_tokens || 0) + (j.usage?.output_tokens || 0) };
     }
+    if (op.buscar) op.sinBuscar = 'el proveedor de IA elegido (OpenAI) no busca en internet desde aquí';
     const j = await iaChat.post('https://api.openai.com/v1/chat/completions', { authorization: `Bearer ${cfg.clave}` }, {
       model: cfg.modelo, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: sis }, { role: 'user', content: [{ type: 'text', text: contenido }, ...conDatos.map((a) => (a.tipo === 'application/pdf'

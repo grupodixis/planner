@@ -4082,3 +4082,12 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .tf-pag { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0; }
 .tf-pag-n { width: 64px; }
 .tf-imp { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* buscar los datos de una empresa en internet */
+.eb-dlg { width: min(860px, 94vw); }
+.eb-tabla th { text-align: left; white-space: nowrap; }
+.eb-tabla tr.eb-pisa td, .eb-tabla tr.eb-pisa th { background: color-mix(in srgb, var(--aviso, #f59e0b) 12%, transparent); }
+.eb-vies.eb-coincide { color: var(--ok, #2a7); }
+.eb-vies.eb-no-coincide { color: var(--mal, #c33); }
+.eb-aviso { color: var(--aviso, #b45309); }
+.eb-cand li, .eb-fuentes li { margin: 3px 0; }
+.eb-pie { margin-top: 10px; }
