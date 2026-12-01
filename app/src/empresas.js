@@ -107,7 +107,8 @@ Para el teléfono y la dirección de empresas pequeñas, su ficha de Google Maps
 
 Escribe en texto normal, sin JSON, lo que hayas encontrado: razón social completa, nombre comercial, CIF, domicilio fiscal
 (calle, código postal, localidad, provincia), teléfono, correos, web, CNAE y actividad, fecha de constitución y situación.
-De cada dato, di de qué página lo has sacado. Lo que no encuentres, dilo claramente: «no lo he encontrado». NO INVENTES NADA.
+De cada dato, di de qué página lo has sacado. Escribe los correos, las direcciones y los teléfonos ENTEROS, nunca abreviados
+ni cortados con puntos suspensivos. Lo que no encuentres, dilo claramente: «no lo he encontrado». NO INVENTES NADA.
 Si por el nombre salen varias empresas distintas, descríbelas todas y di que hay dudas.`;
 
 async function buscarEnInternet(pregunta) {
@@ -120,7 +121,8 @@ async function buscarEnInternet(pregunta) {
   const notas = String(hallado.texto || '').trim();
   const webs = op.webs || [];
   const pasar = [`Lo que se ha encontrado buscando «${pregunta.replace(/\n/g, ' · ')}»:`, notas || '(no se ha encontrado nada)'];
-  if (webs.length) pasar.push(`\nPáginas consultadas:\n${webs.join('\n')}`);
+  const dominios = [...new Set(webs.map((w) => w.de).filter(Boolean))];
+  if (dominios.length) pasar.push(`\nPáginas consultadas:\n${dominios.join('\n')}`);
   pasar.push('\nPasa esto al JSON. No añadas ningún dato que no esté arriba.');
   const r = await correoIA.llamarIA(cfg, INSTRUCCIONES, pasar.join('\n'), [], { ms: 90000, maxTokens: 2500 });
   return { datos: r.datos || {}, notas, webs, busquedas: op.busquedas || [], busco: op.busco !== false,

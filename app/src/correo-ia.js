@@ -168,7 +168,9 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
       const parts = j.candidates?.[0]?.content?.parts || [];
       const gm = j.candidates?.[0]?.groundingMetadata;
       if (gm) {
-        op.webs = [...new Set((gm.groundingChunks || []).map((c) => c.web?.uri).filter(Boolean))].slice(0, 12);
+        const vistas = new Map();
+        for (const c of gm.groundingChunks || []) if (c.web?.uri && !vistas.has(c.web.uri)) vistas.set(c.web.uri, { url: c.web.uri, de: c.web.title || null });
+        op.webs = [...vistas.values()].slice(0, 12);
         op.busquedas = (gm.webSearchQueries || []).slice(0, 8);
       }
       // ¿ha buscado de verdad? Si no hay rastro de búsqueda, lo que conteste sale de su memoria (y las «fuentes» que cite se las inventa)
@@ -183,7 +185,8 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
           ? { type: 'document', source: { type: 'base64', media_type: a.tipo, data: a.b64 } }
           : { type: 'image', source: { type: 'base64', media_type: a.tipo, data: a.b64 } })), { type: 'text', text: contenido }] }] }, ms);
       if (op.buscar) {
-        op.webs = [...new Set((j.content || []).flatMap((b) => (b.type === 'web_search_tool_result' ? (b.content || []).map((x) => x.url) : [])).filter(Boolean))].slice(0, 12);
+        const urls = [...new Set((j.content || []).flatMap((b) => (b.type === 'web_search_tool_result' ? (b.content || []).map((x) => x.url) : [])).filter(Boolean))].slice(0, 12);
+        op.webs = urls.map((u) => { try { return { url: u, de: new URL(u).hostname.replace(/^www\./, '') }; } catch { return { url: u, de: null }; } });
         op.busco = op.webs.length > 0;
       }
       return { texto: (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), uso: (j.usage?.input_tokens || 0) + (j.usage?.output_tokens || 0) };

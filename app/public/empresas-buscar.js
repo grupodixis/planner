@@ -81,7 +81,7 @@
       (r.fuentes || []).length ? el('div', {}, el('h4', {}, 'De dónde sale'), el('ul', { class: 'eb-fuentes' },
         r.fuentes.map((f) => el('li', {}, el('a', { href: f.url, target: '_blank', rel: 'noopener' }, f.url.replace(/^https?:\/\//, '').slice(0, 70)), f.que ? ` · ${f.que}` : '')))) : null,
       (r.webs || []).length ? el('div', {}, el('h4', {}, 'Páginas que ha consultado'), el('ul', { class: 'eb-fuentes' },
-        r.webs.map((u) => el('li', {}, el('a', { href: u, target: '_blank', rel: 'noopener' }, u.replace(/^https?:\/\//, '').slice(0, 80)))))) : null,
+        r.webs.map((w) => el('li', {}, el('a', { href: w.url || w, target: '_blank', rel: 'noopener' }, w.de || String(w.url || w).replace(/^https?:\/\//, '').slice(0, 80)))))) : null,
       r.confianza != null ? el('p', { class: 'ayuda' }, `Confianza que se da a sí misma: ${Math.round(r.confianza * 100)} %`,
         r.busco ? '. Compruébalo antes de facturar.' : ', pero no ha buscado nada: esa confianza no vale de nada.') : null);
 
