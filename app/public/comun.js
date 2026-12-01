@@ -521,6 +521,27 @@
     return img;
   }
 
-  window.s360 = { fotoArt, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
+  // quién vende un artículo: cada proveedor con su referencia, cómo lo llama y su último precio (el más barato, marcado)
+  async function proveedoresDe(catalogoId) {
+    const e = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const eur = (n) => (n == null ? '—' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} €`);
+    let r; try { r = await api('GET', `/api/catalogo/${catalogoId}/proveedores`); } catch (x) { aviso(x.message); return; }
+    const d = document.createElement('dialog'); d.className = 'dlg prov-art';
+    const filas = r.proveedores.map((p) => `<tr class="${p.mejor ? 'prov-mejor' : ''}">
+        <td><b>${e(p.proveedor)}</b>${p.mejor ? ' <span class="chip ok">más barato</span>' : ''}${p.alias.length ? `<div class="ayuda">Lo llama: ${p.alias.slice(0, 3).map(e).join(' · ')}</div>` : ''}</td>
+        <td>${p.refs.map((x) => `<div><code>${e(x.ref)}</code> ${e(x.formato || '')}${x.activo ? '' : ' <span class="ayuda">(ya no está en su web)</span>'}${x.url ? ` <a href="${e(x.url)}" target="_blank" rel="noopener">↗</a>` : ''}</div>`).join('') || '<span class="ayuda">—</span>'}</td>
+        <td class="num">${p.precio != null ? `${eur(p.precio)}${p.unidad ? `<div class="ayuda">/${e(p.unidad)}</div>` : ''}` : '—'}</td>
+        <td>${p.fecha ? new Date(p.fecha).toLocaleDateString('es-ES') : ''}<div class="ayuda">${e(p.origen || '')}</div></td></tr>`).join('');
+    d.innerHTML = `<h3>🏷 ${e(r.articulo.nombre)}</h3>
+      ${r.proveedores.length ? `<div class="tabla-scroll"><table class="tabla"><thead><tr><th>Proveedor</th><th>Su referencia</th><th>Último precio</th><th>De</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <p class="ayuda">Último precio real de cada proveedor (ofertas, pedidos, facturas, albaranes y su tarifa, con nuestro descuento). Si ves el mismo artículo dos veces con nombres distintos, únelos en «Artículos repetidos».</p>`
+        : '<p class="ayuda">Todavía no tenemos ningún precio ni referencia de proveedor para este artículo.</p>'}
+      <div class="ctb-barra"><button type="button" class="ghost">Cerrar</button></div>`;
+    d.querySelector('.ctb-barra button').addEventListener('click', () => d.close());
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
+  }
+
+  window.s360 = { fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
 })();

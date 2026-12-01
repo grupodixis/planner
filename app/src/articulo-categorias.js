@@ -100,7 +100,8 @@ function montar(app, asyncH) {
     const { rows } = await query(
       `SELECT c.id, c.tipo, c.familia, c.nombre, c.unidad, c.categoria_id, c.categoria_manual, c.maquinas, c.origen, c.foto_id,
               (SELECT count(*)::int FROM partida_escandallo e WHERE e.catalogo_id = c.id) AS n_esc,
-              (SELECT count(*)::int FROM documento_coste_lineas d WHERE d.catalogo_id = c.id) AS n_docs
+              (SELECT count(*)::int FROM documento_coste_lineas d WHERE d.catalogo_id = c.id) AS n_docs,
+              (SELECT count(DISTINCT p.proveedor_id)::int FROM precios p WHERE p.catalogo_id = c.id AND p.origen <> 'estimado' AND p.proveedor_id IS NOT NULL) AS n_prov
          FROM catalogo c WHERE ${cond.join(' AND ')} ORDER BY c.tipo, c.familia NULLS LAST, c.nombre LIMIT 600`, v);
     const { rows: cuentas } = await query(`SELECT COALESCE(c.categoria_id::text, 'sin') AS k, count(*)::int AS n FROM catalogo c WHERE ${base} GROUP BY 1`, vBase);
     const { rows: maquinas } = await query(`SELECT id, nombre, codigo FROM recursos WHERE tipo = 'maquina' AND activo ORDER BY nombre`);

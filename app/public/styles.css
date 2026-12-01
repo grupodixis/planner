@@ -4064,3 +4064,16 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .art-foto-acc { display: inline-flex; gap: 4px; margin-left: 6px; }
 .art-foto-acc label.boton { cursor: pointer; padding: 1px 6px; font-size: .8em; border: 1px solid var(--linea, #333); border-radius: 6px; }
 .md-ll-desc img.foto-art { float: left; margin: 0 8px 4px 0; }
+/* tarifas: añadir por grupos · ficha de proveedores */
+.tf-dlg-grupos { width: min(760px, 94vw); }
+.tf-arbol { max-height: 55vh; overflow: auto; border: 1px solid var(--borde, #ddd); border-radius: 8px; padding: 6px 8px; margin: 8px 0; }
+.tf-arbol summary { cursor: pointer; padding: 3px 0; }
+.tf-hijos { margin-left: 22px; }
+.tf-g { display: inline-flex; gap: 4px; align-items: baseline; }
+.tf-g0 { font-weight: 600; }
+.tf-hijos > .tf-g { display: flex; padding: 2px 0; }
+.tf-seg { color: var(--ok, #2a7); }
+.tf-web { border-left: 3px solid var(--borde, #ddd); padding-left: 10px; }
+.tf-web input[type=url], .tf-web input[type=text] { min-width: 260px; }
+.prov-art { width: min(760px, 94vw); }
+.prov-art tr.prov-mejor td { background: color-mix(in srgb, var(--ok, #2a7) 10%, transparent); }

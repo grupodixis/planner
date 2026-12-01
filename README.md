@@ -1584,11 +1584,30 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
   (fila de una en una, 4–8 s entre peticiones, sin repetir página) y pone al día la lista y las líneas de los presupuestos en
   preparación que tomaban el precio de la lista.
 - **Fotos**: `catalogo.foto_id` (archivos `ref_tipo = 'articulo'`, en la base de datos). Al vincular o crear desde la tarifa se baja la
-  imagen del proveedor (`fotoDe`, por la misma fila); cada 10 min, las de los vinculados que faltan. A mano: `PUT /api/catalogo/:id/foto
+  imagen del proveedor (`fotoDe`, por la misma fila); cada 3 min (si la fila está libre), las de los vinculados que faltan. A mano: `PUT /api/catalogo/:id/foto
   {archivo_id | null}` (quitarla marca `foto_quitada` para no volver a traerla). `GET /api/catalogo/:id/foto`. Se ve en Artículos,
   escandallo, presupuesto, Mi día y la tarifa (`s360.fotoArt`).
-- API: `GET·POST /api/tarifas`, `PUT /api/tarifas/:id {desde, hasta, pausa_min, pausa_max, cada_dias, dto_pct, siempre, activa,
-  vuelta_ya}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|vinculados|cambios|inactivos`,
+- **Añadir por grupos** («📂 Añadir a nuestra lista por grupos…»): árbol familia › grupo › subgrupo con cuántas referencias hay y
+  cuántas están ya en la lista (`GET /api/tarifas/:id/grupos`). `POST /api/tarifas/:id/anadir {grupos:[{familia,grupo,subgrupo}],
+  seguir}` trabaja por detrás (avance en `GET /api/tarifas` → `alta`): cada referencia sin vincular se vincula si ya tenemos ese
+  artículo y es uno solo (mismo nombre, misma `articulos.clave` o misma firma técnica); si no, se crea (`crearMaterial` con
+  `comprobado` y `sinEstimado`; nombre = producto + valores de las medidas, sin «Dimensión A:»). Precio a la lista, alias aprendido
+  y foto por la fila. Los paquetes de la misma medida (20 / 500 uds) quedan en el mismo artículo. **Grupos seguidos**
+  (`config.seguir`, `PUT /api/tarifas/:id/seguir`): las referencias nuevas que aparezcan en ellos al leer la web se añaden solas
+  (lo que alguien desvinculó a mano no se vuelve a vincular).
+- **Firma técnica** (`articulos.firma`): `tipo|norma|métrica|largo|calidad|acabado` (ISO → DIN equivalente: 4017→933, 4014→931,
+  7380→ISO, …). «Artículos repetidos» agrupa también por firma (lo que no agrupó la clave) con la etiqueta «misma ficha técnica»:
+  así se unifican artículos idénticos que cada proveedor llama distinto. `fusionar` mueve también los vínculos de las tarifas.
+- **Proveedores de un artículo**: `GET /api/catalogo/:id/proveedores` → por proveedor, su último precio real (sin estimados), sus
+  referencias de tarifa (precio por unidad, formato, si sigue en la web) y cómo lo llama (alias); el más barato marcado. Botón
+  «🏷 N proveedores» en Artículos (`n_prov` en `/api/articulos`) y 🏷 junto al artículo vinculado en la tarifa (`s360.proveedoresDe`).
+- **Webs de otros proveedores** (tipo `web`, lector genérico `leerGenerica`): datos estructurados schema.org en JSON-LD
+  (`Product`, `ProductGroup` con `hasVariant`, `@graph`, `Offer`/`AggregateOffer`, `BreadcrumbList` → familia › grupo ›
+  subgrupo). Referencia = `sku` | `mpn` | `gtin`. `config.base`, `sitemap` (si no, `<web>/sitemap.xml`; sigue índices de sitemaps
+  y prefiere los de productos), `patron` (solo URLs que lo contengan) e `iva_incluido` (por defecto sí: ÷ 1,21). Mismo ritmo,
+  horario y robots.txt que el de Rationalstock.
+- API: `GET·POST /api/tarifas {proveedor_id, tipo, dto_pct, base, sitemap, patron, iva_incluido}`, `PUT /api/tarifas/:id {desde, hasta, pausa_min, pausa_max, cada_dias, dto_pct, siempre, activa,
+  vuelta_ya, sitemap, patron, iva_incluido}`, `POST /api/tarifas/:id/probar {url, guardar}`, `GET /api/tarifas/:id/articulos?q&vista=todos|vinculados|cambios|inactivos`,
   `PUT /api/tarifas/articulos/:id {catalogo_id}`, `POST /api/tarifas/articulos/:id/crear {nombre}`, `GET /api/tarifas/articulos/:id/historial`,
   `GET /api/tarifas-buscar?q` (todas las tarifas, lo vinculado primero).
 

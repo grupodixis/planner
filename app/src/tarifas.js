@@ -13,7 +13,18 @@ const auth = require('./auth');
 
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
 const DEF = { pausa_min: 6, pausa_max: 15, pausa_larga_cada: 40, desde: '21:30', hasta: '07:00', cada_dias: 7, dto_pct: 0, siempre: false };
-const TIPOS = { rationalstock: { nombre: 'Web de Rationalstock', base: 'https://www.rationalstock.es', sitemap: 'https://www.rationalstock.es/sitemap.xml', patron: '/catalogo/producto/' } };
+const TIPOS = {
+  rationalstock: { nombre: 'Web de Rationalstock', base: 'https://www.rationalstock.es', sitemap: 'https://www.rationalstock.es/sitemap.xml', patron: '/catalogo/producto/' },
+  // cualquier tienda que publique sus productos con datos estructurados (schema.org Product / ProductGroup en JSON-LD)
+  web: { nombre: 'Otra web (datos estructurados)', generico: true },
+};
+// de dónde lee una tarifa: lo fijo del tipo o, en la genérica, lo que se configuró (web, sitemap, trozo de dirección de producto)
+const fuente = (t) => {
+  const T = TIPOS[t.tipo]; if (!T?.generico) return T;
+  const c = t.config || {};
+  return { ...T, base: c.base, sitemap: c.sitemap || (c.base ? `${c.base.replace(/\/$/, '')}/sitemap.xml` : null), patron: c.patron || '' };
+};
+const leerDe = (t, html, url) => (t.tipo === 'rationalstock' ? leerPagina(html, url) : leerGenerica(html, url, cfgDe(t)));
 
 /* ---------- esquema ---------- */
 let esquema = null;
@@ -109,6 +120,40 @@ function leerPagina(html, url) {
   return out;
 }
 
+// Genérica: JSON-LD Product (una referencia) o ProductGroup (variantes). Precio de la oferta; si la web lo da con IVA
+// (config.iva_incluido, lo normal en tiendas para particulares), se quita el 21 %. Referencia: sku, mpn o gtin.
+function leerGenerica(html, url, cfg = {}) {
+  const out = { url, articulos: [], producto: null, marca: null, familia: null, grupo: null, subgrupo: null, imagen: null };
+  const lds = [];
+  for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { const d = JSON.parse(m[1].trim()); for (const x of [].concat(d['@graph'] || d)) lds.push(x); } catch { /* json mal formado */ }
+  }
+  const es = (x, t) => [].concat(x?.['@type'] || []).includes(t);
+  const migas = lds.find((d) => es(d, 'BreadcrumbList'));
+  if (migas) { const n = (migas.itemListElement || []).map((x) => x.name || x.item?.name).filter(Boolean); [out.familia, out.grupo, out.subgrupo] = [n[1] || null, n[2] || null, n[3] || null]; }
+  const prods = [];
+  for (const d of lds) {
+    if (es(d, 'ProductGroup')) { out.producto ||= d.name; out.marca ||= d.brand?.name || d.brand || null; for (const v of d.hasVariant || []) prods.push({ ...v, _grupo: d }); }
+    else if (es(d, 'Product')) prods.push(d);
+  }
+  const iva = cfg.iva_incluido !== false;
+  for (const p of prods) {
+    const ofs = [].concat(p.offers || []).flatMap((o) => (es(o, 'AggregateOffer') ? [].concat(o.offers || [{ price: o.lowPrice }]) : [o]));
+    const o = ofs.find((x) => x?.price != null || x?.priceSpecification?.price != null);
+    const precio = o ? Number(String(o.price ?? o.priceSpecification?.price).replace(',', '.')) : null;
+    const ref = String(p.sku || p.mpn || p.gtin13 || p.gtin || p.productID || '').trim();
+    if (!ref || !Number.isFinite(precio)) continue;
+    const img = [].concat(p.image || p._grupo?.image || [])[0];
+    out.producto ||= p.name; out.marca ||= p.brand?.name || (typeof p.brand === 'string' ? p.brand : null);
+    out.articulos.push({ ref: ref.slice(0, 60), nombre: String(p.name || out.producto || ref).slice(0, 400), medidas: p.size ? [{ n: 'Medida', v: String(p.size) }] : [],
+      formato: 'Unidad', por_paquete: 1, precio: iva ? Math.round((precio / 1.21) * 10000) / 10000 : precio, precio_iva: iva ? precio : Math.round(precio * 1.21 * 10000) / 10000,
+      disponible: /InStock/i.test(o?.availability || '') ? 'en stock' : /OutOfStock/i.test(o?.availability || '') ? 'sin stock' : null,
+      url: o?.url || p.url || url, imagen: typeof img === 'string' ? img : img?.url || null, mpn: p.mpn || null, ean: p.gtin13 || p.gtin || null });
+  }
+  out.imagen = out.articulos.find((a) => a.imagen)?.imagen || null;
+  return out;
+}
+
 /* ---------- robots.txt (lo que aplica a «*») ---------- */
 function leerRobots(txt) {
   const reglas = []; let nuestro = false;
@@ -142,7 +187,8 @@ async function pedir(url, ua) {
 
 /* ---------- guardar lo leído ---------- */
 async function guardarPagina(tarifa, pagina, leido) {
-  const vistos = [];
+  const vistos = []; const nuevosSeguidos = [];
+  const cfgT = cfgDe(tarifa);
   for (const a of leido.articulos) {
     if (!a.ref || a.precio == null) continue;
     const { rows: [ant] } = await query('SELECT id, precio, por_paquete, catalogo_id FROM tarifa_articulos WHERE tarifa_id = $1 AND ref = $2', [tarifa.id, a.ref]);
@@ -162,10 +208,12 @@ async function guardarPagina(tarifa, pagina, leido) {
       [tarifa.id, pagina?.id || null, a.ref.slice(0, 60), (a.nombre || '').slice(0, 400), (leido.producto || '').slice(0, 300), leido.marca, leido.familia, leido.grupo, leido.subgrupo,
         JSON.stringify(a.medidas || []), a.formato, a.por_paquete || 1, a.precio, a.precio_iva, a.disponible, a.url, a.imagen]);
     if (!ant || cambia) await query('INSERT INTO tarifa_precios (articulo_id, precio, por_paquete) VALUES ($1,$2,$3)', [n.id, a.precio, a.por_paquete || 1]);
+    if (!ant && !n.catalogo_id && casaSeguido(cfgT, leido)) nuevosSeguidos.push(n.id);   // solo lo nuevo: lo que alguien desvinculó a mano se respeta
     if (n.catalogo_id && (cambia || !ant)) await aLista(n.id).catch((e) => console.warn('[tarifas] lista:', e.message));
     vistos.push(a.ref);
   }
   if (pagina) await query('UPDATE tarifa_articulos SET activo = FALSE WHERE tarifa_id = $1 AND pagina_id = $2 AND NOT (ref = ANY($3))', [tarifa.id, pagina.id, vistos]);
+  if (nuevosSeguidos.length) await anadirIds(tarifa, nuevosSeguidos, 'grupo seguido').catch((e) => console.warn('[tarifas] seguido:', e.message));
   return vistos.length;
 }
 
@@ -239,7 +287,7 @@ async function alDia(catalogoId, { esperar = 0 } = {}) {
     if (r.estado !== 200) return { estado: r.estado };
     const { rows: [t] } = await query('SELECT * FROM tarifas WHERE id = $1', [a.tarifa_id]);
     const pg = a.pagina_id ? { id: a.pagina_id } : null;
-    const n = await guardarPagina(t, pg, leerPagina(r.texto, url));
+    const n = await guardarPagina(t, pg, leerDe(t, r.texto, url));
     if (pg) await query(`UPDATE tarifa_paginas SET leida_en = now(), referencias = $2, estado = 'ok' WHERE id = $1`, [pg.id, n]);
     await refrescarPresupuestos(catalogoId);
     return { leido: n };
@@ -289,6 +337,72 @@ async function fotosPendientes() {
   for (const r of rows) fotoDe(r.catalogo_id).catch(() => {});
 }
 
+
+/* ---------- a nuestra lista de materiales: por grupos (y los grupos «seguidos», solos) ----------
+   Cada referencia sin vincular de los grupos elegidos: si ya tenemos ese artículo (mismo nombre, misma clave o misma firma
+   técnica, y uno solo) se vincula; si no, se crea. Su precio va a la lista y su foto se trae poco a poco. */
+const altas = new Map();   // tarifa_id → progreso
+const nombreCatalogo = (a) => {
+  const med = (a.medidas || []).map((m) => (/^dimensi[oó]n\s+[a-z]$/i.test(m.n) || /^medida$/i.test(m.n) ? m.v : `${m.n} ${m.v}`)).filter(Boolean);
+  const base = String(a.producto || a.nombre || a.ref).replace(/[.\s]+$/, '').replace(/…/g, '');
+  return [base, ...med].join(' · ').slice(0, 200);
+};
+async function mapasCatalogo() {
+  const { clave, firma } = require('./articulos');
+  const { rows } = await query(`SELECT id, nombre FROM catalogo WHERE tipo = 'material' AND activo AND fusionado_en IS NULL`);
+  const nom = new Map(); const cla = new Map(); const fir = new Map();
+  const poner = (m, k, id) => { if (!k) return; m.set(k, m.has(k) && m.get(k) !== id ? -1 : id); };
+  for (const r of rows) { nom.set(r.nombre.toLowerCase(), r.id); const k = clave(r.nombre); if (k.length >= 4) poner(cla, k, r.id); poner(fir, firma(r.nombre), r.id); }
+  return { nom, cla, fir, poner, clave, firma };
+}
+async function anadirIds(t, ids, por, prog = null) {
+  if (!ids.length) return { enlazadas: 0, creadas: 0 };
+  const M = await mapasCatalogo();
+  const { rows } = await query(`SELECT ta.*, tf.proveedor_id FROM tarifa_articulos ta JOIN tarifas tf ON tf.id = ta.tarifa_id WHERE ta.id = ANY($1) AND ta.catalogo_id IS NULL`, [ids]);
+  const ar = require('./articulos'); const cat = require('./catalogo');
+  let enlazadas = 0; let creadas = 0;
+  for (const a of rows) {
+    const nombre = nombreCatalogo(a);
+    const unico = (m, k) => { const v = k ? m.get(k) : null; return v && v > 0 ? v : null; };
+    let cid = M.nom.get(nombre.toLowerCase()) || unico(M.cla, M.clave(nombre)) || unico(M.fir, M.firma(nombre)) || unico(M.fir, M.firma(a.nombre));
+    if (cid) enlazadas++;
+    else {
+      const c = await cat.crearMaterial({ nombre, unidad: 'ud', origen: 'tarifa', comprobado: true, sinEstimado: true });
+      cid = c.id; creadas++;
+      M.nom.set(nombre.toLowerCase(), cid); M.poner(M.cla, M.clave(nombre), cid); M.poner(M.fir, M.firma(nombre), cid);
+    }
+    await query('UPDATE tarifa_articulos SET catalogo_id = $2, vinculado_por = $3, vinculado_en = now() WHERE id = $1 AND catalogo_id IS NULL', [a.id, cid, por]);
+    await ar.aprenderAlias(a.proveedor_id, a.ref, cid).catch(() => {});
+    await aLista(a.id).catch(() => {});
+    if (prog) prog.hechas++;
+  }
+  if (prog) { prog.enlazadas += enlazadas; prog.creadas += creadas; }
+  require('./catalogo').olvidarCache?.();
+  claves = null;
+  return { enlazadas, creadas };
+}
+const condGrupos = (grupos, v) => {
+  const ors = [];
+  for (const g of grupos) {
+    const w = [];
+    for (const k of ['familia', 'grupo', 'subgrupo']) if (g[k]) { v.push(String(g[k])); w.push(`ta.${k} = $${v.length}`); }
+    if (w.length) ors.push(`(${w.join(' AND ')})`);
+  }
+  return ors.length ? `(${ors.join(' OR ')})` : 'FALSE';
+};
+async function anadirGrupos(t, grupos, usuario) {
+  const v = [t.id];
+  const { rows } = await query(`SELECT ta.id FROM tarifa_articulos ta WHERE ta.tarifa_id = $1 AND ta.activo AND ta.catalogo_id IS NULL AND ${condGrupos(grupos, v)} ORDER BY ta.familia, ta.grupo, ta.subgrupo, ta.producto, ta.ref`, v);
+  const prog = { en_marcha: true, total: rows.length, hechas: 0, enlazadas: 0, creadas: 0, por: usuario, inicio: new Date().toISOString() };
+  altas.set(t.id, prog);
+  try {
+    for (let i = 0; i < rows.length; i += 100) await anadirIds(t, rows.slice(i, i + 100).map((r) => r.id), `${usuario} (por grupos)`, prog);
+  } catch (e) { prog.error = e.message; console.warn('[tarifas] alta:', e.message); }
+  prog.en_marcha = false; prog.fin = new Date().toISOString();
+  setTimeout(() => fotosPendientes().catch(() => {}), 5000);
+}
+const casaSeguido = (cfg, a) => (cfg.seguir || []).some((g) => ['familia', 'grupo', 'subgrupo'].every((k) => !g[k] || g[k] === a[k]));
+
 /* ---------- el lector (a ritmo de persona) ---------- */
 const madrid = () => { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Madrid' })); return d.getHours() * 60 + d.getMinutes(); };
 const min = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
@@ -307,7 +421,8 @@ async function paso() {
     if (t.espera_hasta && new Date(t.espera_hasta) > new Date()) continue;
     const cfg = cfgDe(t);
     if (!enHorario(cfg)) { await estado(t, 'fuera de horario'); siguiente.set(t.id, Date.now() + 5 * 60000); continue; }
-    const T = TIPOS[t.tipo];
+    const T = fuente(t);
+    if (!T?.sitemap) { await estado(t, 'falta la dirección de la web'); siguiente.set(t.id, Date.now() + 30 * 60000); continue; }
     const ua = await agente();
     // ¿toca vuelta nueva?
     const { rows: [pend] } = await query(`SELECT id, url FROM tarifa_paginas WHERE tarifa_id = $1 AND estado = 'pendiente' ORDER BY id LIMIT 1`, [t.id]);
@@ -328,7 +443,7 @@ async function paso() {
     if (r.estado === 200) {
       fallos.set(t.id, 0);
       let n = 0; let err = null;
-      try { const leido = leerPagina(r.texto, pend.url); n = await guardarPagina(t, pend, leido); } catch (e) { err = e.message; }
+      try { const leido = leerDe(t, r.texto, pend.url); n = await guardarPagina(t, pend, leido); } catch (e) { err = e.message; }
       await query(`UPDATE tarifa_paginas SET estado = $2, leida_en = now(), referencias = $3, error = $4, intentos = 0 WHERE id = $1`, [pend.id, err ? 'error' : n ? 'ok' : 'vacia', n, err]);
     } else if (r.estado === 404 || r.estado === 410) {
       await query(`UPDATE tarifa_paginas SET estado = 'no_existe', leida_en = now() WHERE id = $1`, [pend.id]);
@@ -355,12 +470,22 @@ async function paso() {
 async function estado(t, e) { if (t.estado !== e) { await query('UPDATE tarifas SET estado = $2 WHERE id = $1', [t.id, e]); t.estado = e; } }
 async function nuevaRonda(t, T, ua) {
   await estado(t, 'leyendo el sitemap');
-  const rb = await pedir(new URL('/robots.txt', T.base).toString(), ua).catch(() => ({ estado: 0 }));
+  const rb = await pedir(new URL('/robots.txt', T.base || T.sitemap).toString(), ua).catch(() => ({ estado: 0 }));
   const robots = rb.estado === 200 ? leerRobots(rb.texto) : [];
-  const sm = await pedir(T.sitemap, ua);
+  // sitemap(s): el del robots.txt o el de siempre; si es un índice, sus hijos (los de productos, si se distinguen)
+  const deRobots = rb.estado === 200 ? [...rb.texto.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => m[1]) : [];
+  const raiz = T.sitemap || deRobots[0];
+  const sm = await pedir(raiz, ua);
   if (sm.estado !== 200) throw fallo(502, `El sitemap ha respondido ${sm.estado}`);
-  const urls = [...sm.texto.matchAll(/<url>\s*<loc>([^<]+)<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g)].map((m) => ({ url: m[1].trim(), lastmod: m[2] || null }))
-    .filter((u) => u.url.includes(T.patron) && permitido(robots, u.url));
+  let textos = [sm.texto];
+  if (/<sitemapindex/i.test(sm.texto)) {
+    let hijos = [...sm.texto.matchAll(/<sitemap>\s*<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+    if (hijos.some((h) => /product/i.test(h))) hijos = hijos.filter((h) => /product/i.test(h));
+    textos = [];
+    for (const h of hijos.slice(0, 200)) { await new Promise((r) => setTimeout(r, azar(2000, 4000))); const x = await pedir(h, ua).catch(() => null); if (x?.estado === 200) textos.push(x.texto); }
+  }
+  const urls = textos.flatMap((tx) => [...tx.matchAll(/<url>\s*<loc>([^<]+)<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g)].map((m) => ({ url: m[1].trim(), lastmod: m[2] || null })))
+    .filter((u) => (!T.patron || u.url.includes(T.patron)) && permitido(robots, u.url));
   const ronda = (t.ronda || 0) + 1;
   for (let i = 0; i < urls.length; i += 500) {
     const parte = urls.slice(i, i + 500);
@@ -374,7 +499,7 @@ async function nuevaRonda(t, T, ua) {
   await query(`UPDATE tarifas SET ronda = $2, ronda_inicio = now(), ronda_fin = NULL, robots = $3, estado = 'leyendo', error = NULL WHERE id = $1`, [t.id, ronda, JSON.stringify(robots)]);
 }
 function programar() {
-  setInterval(() => preparar().then(fotosPendientes).catch(() => {}), 10 * 60000).unref();
+  setInterval(() => { if (fila.length < 5) preparar().then(fotosPendientes).catch(() => {}); }, 3 * 60000).unref();
   setInterval(async () => {
     if (ocupado) return; ocupado = true;
     try { await paso(); } catch (e) { console.warn('[tarifas]', e.message); } finally { ocupado = false; }
@@ -406,7 +531,7 @@ function montar(app, asyncH) {
         (SELECT count(*) FROM tarifa_articulos a WHERE a.tarifa_id = t.id AND a.cambiado_en > now() - interval '30 days' AND a.precio_anterior IS NOT NULL)::int AS cambios_30,
         (SELECT json_object_agg(estado, n) FROM (SELECT estado, count(*)::int AS n FROM tarifa_paginas WHERE tarifa_id = t.id GROUP BY estado) x) AS paginas
       FROM tarifas t JOIN proveedores p ON p.id = t.proveedor_id ORDER BY t.id`);
-    res.json({ tarifas: rows.map((t) => ({ ...t, config: cfgDe(t), siguiente_en: siguiente.get(t.id) ? new Date(siguiente.get(t.id)).toISOString() : null })),
+    res.json({ tarifas: rows.map((t) => ({ ...t, config: cfgDe(t), alta: altas.get(t.id) || null, siguiente_en: siguiente.get(t.id) ? new Date(siguiente.get(t.id)).toISOString() : null })),
       tipos: Object.entries(TIPOS).map(([k, v]) => ({ tipo: k, nombre: v.nombre })), defecto: DEF, puede: auth.tiene(req.usuario, 'compras') || auth.tiene(req.usuario, 'usuarios') });
   }));
   app.post('/api/tarifas', editar, asyncH(async (req, res) => {
@@ -415,8 +540,17 @@ function montar(app, asyncH) {
     if (!TIPOS[b.tipo]) throw fallo(400, 'Tipo de tarifa no válido');
     const { rows: [p] } = await query('SELECT id, nombre FROM proveedores WHERE id = $1', [Number(b.proveedor_id)]);
     if (!p) throw fallo(400, 'Elige el proveedor');
+    const cfg = { ...DEF, dto_pct: Number(b.dto_pct) || 0 };
+    let nombre = TIPOS[b.tipo].nombre;
+    if (TIPOS[b.tipo].generico) {
+      let u; try { u = new URL(String(b.base || '').trim()); } catch { throw fallo(400, 'Escribe la dirección de su web (https://…)'); }
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw fallo(400, 'La dirección tiene que empezar por https://');
+      cfg.base = `${u.protocol}//${u.host}`; cfg.sitemap = b.sitemap ? String(b.sitemap).trim() : null; cfg.patron = String(b.patron || '').trim();
+      cfg.iva_incluido = b.iva_incluido !== false;
+      nombre = `Web ${u.host}`;
+    }
     const { rows: [t] } = await query(`INSERT INTO tarifas (proveedor_id, tipo, nombre, config, creado_por) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [p.id, b.tipo, `${TIPOS[b.tipo].nombre}`, JSON.stringify({ ...DEF, dto_pct: Number(b.dto_pct) || 0 }), req.usuario.nombre]);
+      [p.id, b.tipo, nombre, JSON.stringify(cfg), req.usuario.nombre]);
     res.status(201).json({ id: t.id });
   }));
   app.put('/api/tarifas/:id', editar, asyncH(async (req, res) => {
@@ -431,6 +565,9 @@ function montar(app, asyncH) {
     if (b.dto_pct !== undefined) c.dto_pct = n(b.dto_pct, 0, 90);
     for (const k of ['desde', 'hasta']) if (b[k] !== undefined) { if (!/^\d{2}:\d{2}$/.test(b[k])) throw fallo(400, 'Hora no válida'); c[k] = b[k]; }
     if (b.siempre !== undefined) c.siempre = !!b.siempre;
+    if (b.iva_incluido !== undefined) c.iva_incluido = !!b.iva_incluido;
+    if (b.patron !== undefined) c.patron = String(b.patron || '').trim();
+    if (b.sitemap !== undefined) c.sitemap = String(b.sitemap || '').trim() || null;
     const sets = ['config = $2']; const vals = [t.id, JSON.stringify(c)];
     if (b.activa !== undefined) { vals.push(!!b.activa); sets.push(`activa = $${vals.length}`); }
     if (b.vuelta_ya) sets.push('ronda_fin = now() - interval \'365 days\'', 'espera_hasta = NULL');
@@ -448,11 +585,12 @@ function montar(app, asyncH) {
     const { rows: [t] } = await query('SELECT * FROM tarifas WHERE id = $1', [Number(req.params.id)]);
     if (!t) throw fallo(404, 'No existe');
     const url = String(req.body?.url || '');
-    const T = TIPOS[t.tipo];
-    if (!url.startsWith(T.base)) throw fallo(400, `La dirección tiene que ser de ${T.base}`);
+    const T = fuente(t);
+    if (!T.base || new URL(url).host !== new URL(T.base).host) throw fallo(400, `La dirección tiene que ser de ${T.base}`);
     const r = await pedir(url, await agente());
     if (r.estado !== 200) throw fallo(502, `La web ha respondido ${r.estado}`);
-    const leido = leerPagina(r.texto, url);
+    const leido = leerDe(t, r.texto, url);
+    if (!leido.articulos.length && t.tipo === 'web') leido.aviso = 'Esta página no trae datos de producto (schema.org) que se puedan leer';
     if (req.body?.guardar) leido.guardados = await guardarPagina(t, null, leido);
     res.json(leido);
   }));
@@ -503,6 +641,63 @@ function montar(app, asyncH) {
     claves = null;
     res.json({ ok: true, catalogo: m });
   }));
+  // familias › grupos › subgrupos de la tarifa: cuántas referencias y cuántas ya están en nuestra lista
+  app.get('/api/tarifas/:id/grupos', ver, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT familia, grupo, subgrupo, count(*)::int AS total, count(catalogo_id)::int AS en_lista
+        FROM tarifa_articulos WHERE tarifa_id = $1 AND activo GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [Number(req.params.id)]);
+    const { rows: [t] } = await query('SELECT config FROM tarifas WHERE id = $1', [Number(req.params.id)]);
+    res.json({ grupos: rows, seguir: cfgDe(t || {}).seguir || [] });
+  }));
+  // añadir a nuestra lista lo de unos grupos (y, si se pide, seguirlos: lo nuevo que salga se añade solo)
+  app.post('/api/tarifas/:id/anadir', editar, asyncH(async (req, res) => {
+    const { rows: [t] } = await query('SELECT * FROM tarifas WHERE id = $1', [Number(req.params.id)]);
+    if (!t) throw fallo(404, 'No existe');
+    if (altas.get(t.id)?.en_marcha) throw fallo(409, 'Ya se están añadiendo artículos de esta tarifa');
+    const grupos = (Array.isArray(req.body?.grupos) ? req.body.grupos : []).map((g) => ({ familia: g.familia || null, grupo: g.grupo || null, subgrupo: g.subgrupo || null })).filter((g) => g.familia);
+    if (!grupos.length) throw fallo(400, 'Marca al menos un grupo');
+    if (req.body?.seguir) {
+      const c = cfgDe(t); const k = (g) => [g.familia, g.grupo, g.subgrupo].join('|');
+      const ya = new Set((c.seguir || []).map(k));
+      c.seguir = [...(c.seguir || []), ...grupos.filter((g) => !ya.has(k(g)))];
+      await query('UPDATE tarifas SET config = $2 WHERE id = $1', [t.id, JSON.stringify(c)]);
+      t.config = c;
+    }
+    anadirGrupos(t, grupos, req.usuario.nombre).catch(() => {});
+    res.status(202).json({ ok: true });
+  }));
+  app.put('/api/tarifas/:id/seguir', editar, asyncH(async (req, res) => {
+    const { rows: [t] } = await query('SELECT * FROM tarifas WHERE id = $1', [Number(req.params.id)]);
+    if (!t) throw fallo(404, 'No existe');
+    const c = cfgDe(t); c.seguir = (Array.isArray(req.body?.seguir) ? req.body.seguir : []).filter((g) => g?.familia);
+    await query('UPDATE tarifas SET config = $2 WHERE id = $1', [t.id, JSON.stringify(c)]);
+    res.json({ ok: true });
+  }));
+  // quién vende un artículo nuestro: sus referencias en las tarifas, cómo lo llama cada proveedor y su último precio
+  app.get('/api/catalogo/:id/proveedores', ver, asyncH(async (req, res) => {
+    await preparar();
+    const cid = Number(req.params.id);
+    const { rows: [c] } = await query('SELECT id, nombre, unidad, foto_id FROM catalogo WHERE id = $1', [cid]);
+    if (!c) throw fallo(404, 'No existe');
+    const { rows: precios } = await query(`SELECT DISTINCT ON (p.proveedor_id) p.proveedor_id, pr.nombre AS proveedor, COALESCE(p.precio_base, p.precio)::float AS precio,
+        COALESCE(p.unidad_base, p.unidad) AS unidad, p.fecha, p.origen, p.nota
+        FROM precios p JOIN proveedores pr ON pr.id = p.proveedor_id WHERE p.catalogo_id = $1 AND p.origen <> 'estimado'
+        ORDER BY p.proveedor_id, p.fecha DESC, (p.origen = 'tarifa'), p.id DESC`, [cid]);
+    const { rows: refs } = await query(`SELECT ta.id, ta.ref, ta.nombre, ta.formato, ta.por_paquete::float, ta.precio::float, ta.url, ta.visto_en, ta.activo, t.proveedor_id
+        FROM tarifa_articulos ta JOIN tarifas t ON t.id = ta.tarifa_id WHERE ta.catalogo_id = $1 ORDER BY ta.activo DESC, ta.precio`, [cid]);
+    const { rows: alias } = await query(`SELECT proveedor_id, su_texto, veces FROM proveedor_alias WHERE catalogo_id = $1 ORDER BY veces DESC`, [cid]);
+    const por = new Map();
+    const de = (id, nombre) => { if (!por.has(id)) por.set(id, { proveedor_id: id, proveedor: nombre, precio: null, refs: [], alias: [] }); return por.get(id); };
+    for (const p of precios) Object.assign(de(p.proveedor_id, p.proveedor), { precio: p.precio, unidad: p.unidad, fecha: p.fecha, origen: p.origen, nota: p.nota });
+    const nombres = new Map(precios.map((p) => [p.proveedor_id, p.proveedor]));
+    const { rows: provs } = await query('SELECT id, nombre FROM proveedores WHERE id = ANY($1)', [[...new Set([...refs, ...alias].map((x) => x.proveedor_id))]]);
+    provs.forEach((p) => nombres.set(p.id, p.nombre));
+    for (const r of refs) de(r.proveedor_id, nombres.get(r.proveedor_id)).refs.push({ ...r, precio_ud: r.precio != null ? +(r.precio / (r.por_paquete || 1)).toFixed(6) : null });
+    for (const a of alias) if (!/^[A-Z]{1,5}\d{3,}/.test(a.su_texto) && a.su_texto.toLowerCase() !== c.nombre.toLowerCase()) de(a.proveedor_id, nombres.get(a.proveedor_id)).alias.push(a.su_texto);
+    const lista = [...por.values()];
+    const conPrecio = lista.filter((x) => x.precio != null);
+    const mejor = conPrecio.length > 1 ? conPrecio.reduce((m, x) => (x.precio < m.precio ? x : m)) : null;
+    res.json({ articulo: c, proveedores: lista.map((x) => ({ ...x, mejor: mejor ? x === mejor : false })).sort((a, b) => (a.precio ?? 1e9) - (b.precio ?? 1e9)) });
+  }));
   // foto de un artículo del catálogo (cualquier usuario con sesión, también operarios: la ven en Mi día)
   app.get('/api/catalogo/:id/foto', asyncH(async (req, res) => {
     const { rows: [f] } = await query(`SELECT a.tipo, a.datos FROM catalogo c JOIN archivos a ON a.id = c.foto_id WHERE c.id = $1`, [Number(req.params.id)]);
@@ -541,4 +736,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { alDia, fotoDe, montar, programar, preparar, leerPagina, leerRobots, permitido, guardarPagina, aLista, TIPOS };
+module.exports = { alDia, fotoDe, montar, programar, preparar, leerPagina, leerGenerica, leerRobots, permitido, guardarPagina, aLista, TIPOS };

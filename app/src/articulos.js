@@ -29,6 +29,33 @@ function clave(nombre) {
   return [...new Set(t)].sort().join(' ');
 }
 
+
+/* Firma técnica de la ferretería (tornillería, tuercas, arandelas, varillas, tacos…): tipo + norma + métrica + largo +
+   calidad / material + acabado. Dos nombres muy distintos («Tornillo DIN 933 M8×20 8.8 cincado» y «Tornillo din-933 de
+   cabeza hexagonal… · M-8 · 20 mm · cincado») dan la misma firma. Estricta: si a uno le falta un dato que el otro tiene
+   (el acabado, la calidad), no es la misma. Solo vale con norma o tipo + métrica. */
+const NORMAS = { iso4017: 'din933', iso4014: 'din931', iso4032: 'din934', iso7089: 'din125', iso7090: 'din125b', iso4762: 'din912', iso7045: 'din7985',
+  iso7046: 'din965', iso10642: 'din7991', iso4026: 'din913', iso4027: 'din914', iso4029: 'din916', iso8752: 'din1481', iso7040: 'din982', iso10511: 'din985' };
+const TIPOS_F = ['tornillo', 'tuerca', 'arandela', 'varilla', 'esparrago', 'taco', 'anclaje', 'perno', 'remache', 'pasador', 'grapa', 'tirafondo', 'broca', 'macho', 'terraja'];
+function firma(nombre) {
+  let s = String(nombre || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/dimension [a-z]:/g, ' ').replace(/,(?=\d)/g, '.');
+  const tipo = TIPOS_F.find((t) => new RegExp(`\\b${t}`).test(s)) || null;
+  let norma = (s.match(/\b(din|iso|une|en)\s*-?\s*(\d{2,5})\b/) || []).slice(1).join('') || null;
+  if (norma && NORMAS[norma]) norma = NORMAS[norma];
+  const mm = s.match(/\bm\s*-?\s*(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?/);
+  const metrica = mm ? `m${Number(mm[1])}` : null;
+  let largo = mm?.[2] ? Number(mm[2]) : null;
+  if (metrica && largo == null) {
+    const resto = s.slice(s.indexOf(mm[0]) + mm[0].length);
+    const l2 = resto.match(/\b(\d+(?:\.\d+)?)\s*mm\b/); if (l2) largo = Number(l2[1]);
+  }
+  const calidad = (s.match(/\b(4\.6|4\.8|5\.6|5\.8|6\.8|8\.8|10\.9|12\.9)\b/) || [])[1] || (s.match(/\b(a2|a4)\b/) || [])[1] || (/\binox/.test(s) ? 'inox' : null);
+  const acabado = /\bgalvaniz\w*\s+(en\s+)?caliente|\bgalv\w*\s+cal/.test(s) ? 'galv_caliente' : /\bcinc|\bzinc|\bzincad|\bcincad|\bbicrom/.test(s) ? 'cincado'
+    : /\bgalv/.test(s) ? 'galvanizado' : /\bdacromet|\bgeomet/.test(s) ? 'geomet' : /\blaton/.test(s) ? 'laton' : null;
+  if (!metrica || !(norma || tipo)) return null;
+  return [tipo || '', norma || '', metrica, largo ?? '', calidad || '', acabado || ''].join('|');
+}
+
 // El artículo que ya existe con ese nombre (exacto, o con la misma clave); si se fusionó, al que se fusionó
 async function existente(tipo, nombre) {
   const { rows: exacto } = await query(`SELECT id, fusionado_en FROM catalogo WHERE tipo = $1 AND lower(nombre) = lower($2) LIMIT 1`, [tipo, String(nombre || '').trim()]);
@@ -88,6 +115,13 @@ async function grupos() {
   const no = new Set(dist.map((d) => `${Math.min(d.a, d.b)}-${Math.max(d.a, d.b)}`));
   const por = new Map();
   for (const r of rows) { const k = `${r.tipo}|${clave(r.nombre)}`; if (k.split('|')[1].length < 4) continue; if (!por.has(k)) por.set(k, []); por.get(k).push(r); }
+  // además, por firma técnica (tornillería…): los que la clave no junta
+  const enClave = new Set([...por.values()].filter((xs) => xs.length > 1).flat().map((x) => x.id));
+  for (const r of rows) {
+    if (enClave.has(r.id)) continue;
+    const f = firma(r.nombre); if (!f) continue;
+    const k = `${r.tipo}|firma:${f}`; if (!por.has(k)) por.set(k, []); por.get(k).push(r);
+  }
   const out = [];
   for (const [k, xs] of por) {
     if (xs.length < 2) continue;
@@ -96,7 +130,7 @@ async function grupos() {
     if (quedan.length < 2) continue;
     const uso = (x) => x.n_esc * 3 + x.n_pres * 2 + x.n_precios + (x.origen === 'base' ? 0.5 : 0);
     quedan.sort((a, b) => uso(b) - uso(a) || a.id - b.id);
-    out.push({ clave: k.split('|')[1], tipo: quedan[0].tipo, articulos: quedan, propuesto: quedan[0].id });
+    out.push({ clave: k.includes('|firma:') ? `misma ficha técnica: ${k.split('|firma:')[1].split('|').filter(Boolean).join(' · ')}` : k.split('|')[1], tipo: quedan[0].tipo, articulos: quedan, propuesto: quedan[0].id });
   }
   return out.sort((a, b) => b.articulos.length - a.articulos.length || a.clave.localeCompare(b.clave));
 }
@@ -108,7 +142,7 @@ async function fusionar(quedaId, quitarIds, usuarioId) {
   await tx(async (c) => {
     const { rows: [q] } = await c.query('SELECT id, tipo FROM catalogo WHERE id = $1 AND activo AND fusionado_en IS NULL', [quedaId]);
     if (!q) throw Object.assign(new Error('El artículo que se queda no existe o ya está fusionado'), { status: 400 });
-    for (const t of ['partida_escandallo', 'tarea_herramienta', 'precios', 'presupuesto_lineas', 'solicitud_lineas', 'documento_coste_lineas']) {
+    for (const t of ['partida_escandallo', 'tarea_herramienta', 'precios', 'presupuesto_lineas', 'solicitud_lineas', 'documento_coste_lineas', 'tarifa_articulos']) {
       await c.query(`UPDATE ${t} SET catalogo_id = $1 WHERE catalogo_id = ANY($2)`, [quedaId, quitar]);
     }
     // alias del proveedor: si ya hay uno igual apuntando al que se queda, el repetido sobra
@@ -137,4 +171,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, clave, existente, resolver, aprenderAlias, grupos, fusionar, vivo };
+module.exports = { firma, montar, clave, existente, resolver, aprenderAlias, grupos, fusionar, vivo };

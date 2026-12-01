@@ -49,6 +49,12 @@
           t.cambios_30 ? [' · ', el('b', {}, String(t.cambios_30)), ' cambios de precio en 30 días'] : null)),
       el('p', { class: `cs-estado ${est[2]}` }, el('b', {}, `${est[0]} `), est[1],
         total ? el('span', { class: 'tf-barra' }, el('span', { style: `width:${pct}%` })) : null),
+      t.alta ? el('p', { class: `cs-estado ${t.alta.error ? 'mal' : 'ok'}` }, t.alta.en_marcha
+        ? [el('b', {}, '➕ '), `Añadiendo a nuestra lista: ${t.alta.hechas} de ${t.alta.total} (${t.alta.enlazadas} ya los teníamos, ${t.alta.creadas} nuevos)`,
+          el('span', { class: 'tf-barra' }, el('span', { style: `width:${t.alta.total ? Math.round((t.alta.hechas / t.alta.total) * 100) : 0}%` }))]
+        : [el('b', {}, t.alta.error ? '⚠ ' : '✔ '), t.alta.error || `Añadidos ${t.alta.hechas}: ${t.alta.enlazadas} vinculados a artículos que ya teníamos y ${t.alta.creadas} creados. Las fotos llegan poco a poco.`]) : null,
+      editar ? el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'primario', disabled: t.alta?.en_marcha, onclick: () => porGrupos(t) }, '📂 Añadir a nuestra lista por grupos…'),
+        (c.seguir || []).length ? el('span', { class: 'ayuda' }, ` Siguiendo ${c.seguir.length} grupo${c.seguir.length > 1 ? 's' : ''}: lo nuevo que aparezca en ellos se añade solo.`) : null) : null,
       editar ? el('details', {}, el('summary', {}, '⚙ Cómo lee'),
         el('p', { class: 'ayuda' }, 'Lee como lo haría una persona: una página cada pocos segundos, con pausas largas de vez en cuando, solo en el horario elegido. Respeta el robots.txt de la web, se presenta como Planéalo con el contacto de la empresa y, si la web pide que paremos (429/503), espera.'),
         el('div', { class: 'tf-cfg' },
@@ -56,7 +62,12 @@
           campo('pausa_min', 'number', 'Pausa entre páginas, de (s)', { min: 3, max: 120 }), campo('pausa_max', 'number', 'a (s)', { min: 4, max: 300 }),
           campo('cada_dias', 'number', 'Vuelve a pasar cada (días)', { min: 1, max: 90 }),
           campo('dto_pct', 'number', 'Nuestro descuento sobre su precio (%)', { min: 0, max: 90, step: '0.5' }),
-          el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.siempre, onchange: async (e) => { await api('PUT', `/api/tarifas/${t.id}`, { siempre: e.target.checked }); cargar(); } }), ' Leer también de día (fuera del horario)')),
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.siempre, onchange: async (e) => { await api('PUT', `/api/tarifas/${t.id}`, { siempre: e.target.checked }); cargar(); } }), ' Leer también de día (fuera del horario)'),
+          t.tipo === 'web' ? [
+            el('label', {}, 'Web', el('input', { type: 'text', value: c.base || '', disabled: true })),
+            campo('sitemap', 'url', 'Mapa del sitio (sitemap)', { placeholder: 'Si se deja vacío: <web>/sitemap.xml' }),
+            campo('patron', 'text', 'Solo direcciones que contengan', { placeholder: 'p. ej. /producto/ (vacío = todas)' }),
+            el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.iva_incluido !== false, onchange: async (e) => { await api('PUT', `/api/tarifas/${t.id}`, { iva_incluido: e.target.checked }); aviso('Guardado'); cargar(); } }), ' Sus precios llevan IVA (se le quita el 21 %)')] : null),
         el('div', { class: 'ctb-barra' },
           el('button', { type: 'button', class: 'ghost', onclick: async () => { await api('PUT', `/api/tarifas/${t.id}`, { activa: !t.activa }); cargar(); } }, t.activa ? '⏸ Parar el lector' : '▶ Activar el lector'),
           el('button', { type: 'button', class: 'ghost', onclick: async () => { if (!window.confirm('¿Empezar una vuelta nueva ya (en su horario)?')) return; await api('PUT', `/api/tarifas/${t.id}`, { vuelta_ya: true }); aviso('Empieza en cuanto toque'); cargar(); } }, '⟳ Vuelta nueva'),
@@ -89,6 +100,77 @@
     document.body.append(dlg); dlg.showModal(); busca();
   }
 
+  // árbol familia › grupo › subgrupo: marcar y añadir (y seguir)
+  async function porGrupos(t) {
+    const r = await api('GET', `/api/tarifas/${t.id}/grupos`);
+    const k = (g) => [g.familia, g.grupo, g.subgrupo].map((x) => x || '').join('|');
+    const seguidos = new Set(r.seguir.map(k));
+    const arbol = new Map();
+    for (const g of r.grupos) {
+      const f = g.familia || '(sin familia)';
+      if (!arbol.has(f)) arbol.set(f, new Map());
+      const gr = g.grupo || '(sin grupo)';
+      if (!arbol.get(f).has(gr)) arbol.get(f).set(gr, []);
+      arbol.get(f).get(gr).push(g);
+    }
+    const suma = (xs) => xs.reduce((a, x) => [a[0] + x.total, a[1] + x.en_lista], [0, 0]);
+    const marcas = [];
+    const fila = (lbl, xs, nivel) => {
+      const [tot, en] = suma(xs);
+      const cb = el('input', { type: 'checkbox', disabled: en >= tot });
+      cb._grupos = xs; cb._nivel = nivel;
+      marcas.push(cb);
+      const seg = xs.every((x) => seguidos.has(k(x))) || seguidos.has(k({ familia: xs[0].familia, grupo: nivel > 0 ? xs[0].grupo : null, subgrupo: null }));
+      return el('label', { class: `tf-g tf-g${nivel}` }, cb, ` ${lbl} `, el('small', { class: 'ayuda' }, `${tot} ref.${en ? ` · ${en === tot ? 'todas' : en} en nuestra lista` : ''}`), seg ? el('small', { class: 'tf-seg' }, ' · seguido') : null);
+    };
+    const cuerpo = el('div', { class: 'tf-arbol' });
+    for (const [f, gs] of arbol) {
+      const todos = [...gs.values()].flat();
+      const hijos = el('div', { class: 'tf-hijos' });
+      for (const [gr, subs] of gs) {
+        const nietos = subs.length > 1 || subs[0].subgrupo ? el('div', { class: 'tf-hijos' }, subs.map((x) => fila(x.subgrupo || '(sin subgrupo)', [x], 2))) : null;
+        hijos.append(el('details', {}, el('summary', {}, fila(gr, subs, 1)), nietos));
+      }
+      cuerpo.append(el('details', {}, el('summary', {}, fila(f, todos, 0)), hijos));
+    }
+    // marcar un padre marca sus hijos
+    cuerpo.addEventListener('change', (e) => {
+      const d0 = e.target.closest('details');
+      if (e.target.type === 'checkbox' && d0 && e.target.closest('summary')) d0.querySelectorAll('.tf-hijos input[type=checkbox]:not(:disabled)').forEach((x) => { x.checked = e.target.checked; });
+      cuenta();
+    });
+    const seguir = el('input', { type: 'checkbox', checked: true });
+    const resumen = el('p', { class: 'ayuda' });
+    const elegidos = () => {
+      // el nivel más alto marcado manda (si la familia está marcada, no hace falta mandar sus grupos)
+      const out = [];
+      for (const cb of marcas) {
+        if (!cb.checked) continue;
+        const padre = cb.closest('.tf-hijos')?.closest('details')?.querySelector(':scope > summary input');
+        if (padre?.checked) continue;
+        const g = cb._grupos[0];
+        out.push({ familia: g.familia, grupo: cb._nivel > 0 ? g.grupo : null, subgrupo: cb._nivel > 1 ? g.subgrupo : null, _n: suma(cb._grupos) });
+      }
+      return out;
+    };
+    const cuenta = () => { const e = elegidos(); const n = e.reduce((a, x) => a + x._n[0] - x._n[1], 0); resumen.textContent = e.length ? `${n.toLocaleString('es-ES')} referencias por añadir.` : 'Marca familias, grupos o subgrupos.'; };
+    const dlg = el('dialog', { class: 'dlg tf-dlg tf-dlg-grupos' },
+      el('h3', {}, `Añadir a nuestra lista · ${t.proveedor}`),
+      el('p', { class: 'ayuda' }, 'Lo que ya tengamos (mismo nombre o misma ficha técnica: tipo, norma, métrica, largo, calidad y acabado) se vincula, sin duplicar. Lo demás se crea como material, con su precio en la lista y su foto.'),
+      cuerpo, resumen,
+      el('label', { class: 'check' }, seguir, ' Seguir estos grupos: lo nuevo que aparezca en ellos en la web se añadirá solo'),
+      el('div', { class: 'ctb-barra' },
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const g = elegidos().map(({ _n, ...x }) => x);
+          if (!g.length) { aviso('Marca al menos un grupo'); return; }
+          try { await api('POST', `/api/tarifas/${t.id}/anadir`, { grupos: g, seguir: seguir.checked }); dlg.close(); aviso('Añadiendo: se ve el avance arriba'); setTimeout(cargar, 1500); } catch (e) { aviso(e.message); }
+        } }, '➕ Añadir a nuestra lista'),
+        r.seguir.length ? el('button', { type: 'button', class: 'ghost', onclick: async () => { if (!window.confirm('¿Dejar de seguir todos los grupos? Lo ya añadido se queda.')) return; await api('PUT', `/api/tarifas/${t.id}/seguir`, { seguir: [] }); dlg.close(); cargar(); } }, 'Dejar de seguir') : null,
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); cuenta();
+  }
+
   let res = null;
   async function buscar() {
     if (!actual || !res) return;
@@ -105,7 +187,7 @@
             el('td', {}, a.formato || '', a.disponible ? el('div', { class: 'ayuda' }, a.disponible) : null),
             el('td', { class: 'num' }, eur(a.precio), a.precio_anterior != null ? el('div', { class: `ayuda ${a.precio > a.precio_anterior ? 'tf-sube' : 'tf-baja'}` }, `antes ${eur(a.precio_anterior)}`) : null),
             el('td', { class: 'num' }, eur(a.precio_ud, 5)),
-            el('td', {}, a.catalogo ? [window.s360.fotoArt(a.catalogo_id, a.foto_id), el('span', {}, '🔗 ', a.catalogo), d.puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar el vínculo', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: null }); buscar(); } }, '✕') : null]
+            el('td', {}, a.catalogo ? [window.s360.fotoArt(a.catalogo_id, a.foto_id), el('span', {}, '🔗 ', a.catalogo), el('button', { type: 'button', class: 'ghost mini', title: 'Quién más lo vende y a qué precio', onclick: () => window.s360.proveedoresDe(a.catalogo_id) }, '🏷'), d.puede ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar el vínculo', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: null }); buscar(); } }, '✕') : null]
               : a.propuesta ? el('span', { class: 'ayuda' }, '¿Es «', a.propuesta.nombre, '»? ', d.puede ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { await api('PUT', `/api/tarifas/articulos/${a.id}`, { catalogo_id: a.propuesta.id }); aviso('Vinculado'); buscar(); } }, '✔ Sí') : null) : ''),
             el('td', { class: 'tf-acc' }, d.puede && !a.catalogo ? [
               el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(a) }, '🔗 Vincular'),
@@ -139,9 +221,21 @@
     api('GET', '/api/proveedores').then((ps) => prov.replaceChildren(el('option', { value: '' }, 'Elige el proveedor'), ...(ps.proveedores || ps).filter((p) => p.activo !== false).map((p) => el('option', { value: p.id, selected: /rational/i.test(p.nombre) ? true : null }, p.nombre)))).catch(() => {});
     const tipo = el('select', {}, d.tipos.map((x) => el('option', { value: x.tipo }, x.nombre)));
     const dto = el('input', { type: 'number', min: 0, max: 90, step: '0.5', value: 0 });
-    return el('div', { class: 'tf-cfg' }, el('label', {}, 'Proveedor', prov), el('label', {}, 'De dónde', tipo), el('label', {}, 'Nuestro descuento (%)', dto),
+    const base = el('input', { type: 'url', placeholder: 'https://www.suweb.es' });
+    const sitemap = el('input', { type: 'url', placeholder: 'Opcional: si no, <web>/sitemap.xml' });
+    const patron = el('input', { type: 'text', placeholder: 'Opcional: p. ej. /producto/' });
+    const iva = el('input', { type: 'checkbox', checked: true });
+    const web = el('div', { class: 'tf-cfg tf-web', hidden: true },
+      el('p', { class: 'ayuda' }, 'Sirve para tiendas que publican sus productos con datos estructurados (schema.org: lo que usan Google Shopping y la mayoría de tiendas online). Pruébalo con «🔎 Probar una página» antes de dejarlo leyendo.'),
+      el('label', {}, 'Dirección de su web', base), el('label', {}, 'Mapa del sitio', sitemap), el('label', {}, 'Solo direcciones que contengan', patron),
+      el('label', { class: 'check' }, iva, ' Sus precios llevan IVA'));
+    tipo.addEventListener('change', () => { web.hidden = tipo.value !== 'web'; });
+    return el('div', {}, el('div', { class: 'tf-cfg' }, el('label', {}, 'Proveedor', prov), el('label', {}, 'De dónde', tipo), el('label', {}, 'Nuestro descuento (%)', dto)), web,
       el('button', { type: 'button', class: 'primario', onclick: async () => {
-        try { const r = await api('POST', '/api/tarifas', { proveedor_id: prov.value, tipo: tipo.value, dto_pct: dto.value }); actual = r.id; aviso('Creada: empieza a leer en su horario (de noche)'); cargar(); } catch (e) { aviso(e.message); }
+        try {
+          const r = await api('POST', '/api/tarifas', { proveedor_id: prov.value, tipo: tipo.value, dto_pct: dto.value, base: base.value, sitemap: sitemap.value, patron: patron.value, iva_incluido: iva.checked });
+          actual = r.id; aviso('Creada: empieza a leer en su horario (de noche)'); cargar();
+        } catch (e) { aviso(e.message); }
       } }, 'Crear'));
   }
 

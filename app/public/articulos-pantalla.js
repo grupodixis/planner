@@ -59,7 +59,7 @@
         el('td', {}, sel, a.categoria_id && !a.categoria_manual ? el('small', { class: 'ar-auto', title: 'Puesta por el sistema según su familia y su nombre. Al cambiarla queda fija.' }, 'automática') : null),
         el('td', {}, c?.clave === 'repuesto' || maqs.length
           ? el('button', { type: 'button', class: 'ghost mini', disabled: !puede, onclick: () => elegirMaquinas(a) }, maqs.length ? `⚙ ${maqs.join(', ')}` : '＋ ¿De qué máquina?') : null),
-        el('td', { class: 'n' }, [a.n_esc ? `${a.n_esc} escandallo${a.n_esc > 1 ? 's' : ''}` : null, a.n_docs ? `${a.n_docs} doc.` : null].filter(Boolean).join(' · ') || '—'));
+        el('td', { class: 'n' }, a.n_prov ? el('button', { type: 'button', class: 'ghost mini', title: 'Quién lo vende y a qué precio', onclick: () => window.s360.proveedoresDe(a.id) }, `🏷 ${a.n_prov} proveedor${a.n_prov > 1 ? 'es' : ''}`) : null, [a.n_esc ? `${a.n_esc} escandallo${a.n_esc > 1 ? 's' : ''}` : null, a.n_docs ? `${a.n_docs} doc.` : null].filter(Boolean).join(' · ') || '—'));
     });
     est.caja.replaceChildren(
       el('div', { class: 'pr-barra' },

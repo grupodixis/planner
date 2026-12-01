@@ -120,10 +120,10 @@ function montar(app, asyncH) {
 const FAMILIAS = [[/^tubo.*inox|inox.*tubo/i, 'Tubos inox'], [/^tubo/i, 'Tubos acero'], [/^(ipe|ipn|hea|heb|hem|upn|upe|perfil\s+(ipe|heb|hea|upn))/i, 'Perfiles laminados'],
   [/^correa/i, 'Correas'], [/^chapa/i, 'Chapas'], [/^(pletina|redondo|cuadrado macizo|angular|perfil t|perfil u)/i, 'Pletinas y macizos'], [/alumin/i, 'Aluminio'],
   [/^(tornillo|tuerca|arandela|varilla roscada|remache)/i, 'Tornillería'], [/(anclaje|taco|resina)/i, 'Anclajes'], [/(pintura|imprimaci|esmalte)/i, 'Pinturas y tratamientos'], [/vidrio/i, 'Vidrio']];
-async function crearMaterial({ nombre, unidad = null, usuarioId = null, origen = 'usuario' }) {
+async function crearMaterial({ nombre, unidad = null, usuarioId = null, origen = 'usuario', comprobado = false, sinEstimado = false }) {
   const n = texto(nombre, 200); if (!n) throw fallo(400, 'Falta el nombre del material');
-  // artículo único: nunca dos iguales
-  const ya = await require('./articulos').existente('material', n);
+  // artículo único: nunca dos iguales (comprobado: quien llama ya lo ha mirado, p. ej. el alta en bloque de una tarifa)
+  const ya = comprobado ? null : await require('./articulos').existente('material', n);
   if (ya) { const { rows: [x] } = await query('SELECT id, tipo, familia, nombre, unidad, detalle FROM catalogo WHERE id = $1', [ya]); return { ...x, ya_existia: true }; }
   const familia = (FAMILIAS.find(([re]) => re.test(n)) || [0, 'Añadidos'])[1];
   const U = require('./unidades');
@@ -144,7 +144,7 @@ async function crearMaterial({ nombre, unidad = null, usuarioId = null, origen =
     const { rows: [x] } = await query('SELECT id, familia, nombre, unidad, unidad_base, equiv FROM catalogo WHERE id = $1', [c.id]);
     const e = require('./precios-estimar').estimar(x);
     const { rows: ya } = await query('SELECT 1 FROM precios WHERE catalogo_id = $1 LIMIT 1', [c.id]);
-    if (e?.precio > 0 && !ya.length) {
+    if (!sinEstimado && e?.precio > 0 && !ya.length) {
       await query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, precio, unidad, fecha, origen, via, unidad_base, precio_base, nota) VALUES ($1,$2,$3,$4,$5,CURRENT_DATE,'estimado','estimacion',$5,$4,$6)`,
         [c.id, c.nombre, require('./precios').norm(c.nombre), e.precio, U.unidad(x.unidad_base || x.unidad) || 'ud', `${e.nota}${e.conf ? ` · fiabilidad ${e.conf}` : ''}`]);
     }
