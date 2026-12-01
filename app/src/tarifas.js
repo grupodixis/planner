@@ -359,18 +359,25 @@ async function anadirIds(t, ids, por, prog = null) {
   if (!ids.length) return { enlazadas: 0, creadas: 0 };
   const M = await mapasCatalogo();
   const { rows } = await query(`SELECT ta.*, tf.proveedor_id FROM tarifa_articulos ta JOIN tarifas tf ON tf.id = ta.tarifa_id WHERE ta.id = ANY($1) AND ta.catalogo_id IS NULL`, [ids]);
+  // la misma medida en otro formato (paquete de 20 / de 500, otra referencia) del mismo producto de la misma tarifa = el mismo artículo
+  const medida = (x) => `${x.tarifa_id}|${String(x.producto || x.nombre || '').toLowerCase().trim()}|${(x.medidas || []).map((m) => `${String(m.n).toLowerCase()}=${String(m.v).toLowerCase()}`).sort().join(';')}`;
+  const herm = new Map();
+  const { rows: ya } = await query(`SELECT tarifa_id, producto, nombre, medidas, catalogo_id FROM tarifa_articulos
+      WHERE catalogo_id IS NOT NULL AND tarifa_id = ANY($1)`, [[...new Set(rows.map((a) => a.tarifa_id))]]);
+  for (const x of ya) { const k = medida(x); herm.set(k, herm.has(k) && herm.get(k) !== x.catalogo_id ? -1 : x.catalogo_id); }
   const ar = require('./articulos'); const cat = require('./catalogo');
   let enlazadas = 0; let creadas = 0;
   for (const a of rows) {
     const nombre = nombreCatalogo(a);
     const unico = (m, k) => { const v = k ? m.get(k) : null; return v && v > 0 ? v : null; };
-    let cid = M.nom.get(nombre.toLowerCase()) || unico(M.cla, M.clave(nombre)) || unico(M.fir, M.firma(nombre)) || unico(M.fir, M.firma(a.nombre));
+    let cid = unico(herm, medida(a)) || M.nom.get(nombre.toLowerCase()) || unico(M.cla, M.clave(nombre)) || unico(M.fir, M.firma(nombre)) || unico(M.fir, M.firma(a.nombre));
     if (cid) enlazadas++;
     else {
       const c = await cat.crearMaterial({ nombre, unidad: 'ud', origen: 'tarifa', comprobado: true, sinEstimado: true });
       cid = c.id; creadas++;
       M.nom.set(nombre.toLowerCase(), cid); M.poner(M.cla, M.clave(nombre), cid); M.poner(M.fir, M.firma(nombre), cid);
     }
+    if (!herm.has(medida(a))) herm.set(medida(a), cid);
     await query('UPDATE tarifa_articulos SET catalogo_id = $2, vinculado_por = $3, vinculado_en = now() WHERE id = $1 AND catalogo_id IS NULL', [a.id, cid, por]);
     await ar.aprenderAlias(a.proveedor_id, a.ref, cid).catch(() => {});
     await aLista(a.id).catch(() => {});

@@ -19,6 +19,7 @@ const VACIAS = new Set(['de', 'del', 'en', 'con', 'el', 'la', 'los', 'las', 'par
 
 function clave(nombre) {
   let s = String(nombre || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\bdimension\s+[a-z]\b\s*:?/g, ' ')   // «Dimensión T: 10 mm» de las tarifas = «10 mm»
     .replace(/(\d)[\s]*[x×*✕][\s]*(?=\d)/g, '$1x').replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)\s+(mm|m)\b/g, '$1$2');
   for (const [re, por] of ABREV) s = s.replace(re, por);
   // un tubo de lados iguales es cuadrado; de lados distintos, rectangular (aunque no lo diga)

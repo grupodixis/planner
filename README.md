@@ -1592,7 +1592,9 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
   seguir}` trabaja por detrás (avance en `GET /api/tarifas` → `alta`): cada referencia sin vincular se vincula si ya tenemos ese
   artículo y es uno solo (mismo nombre, misma `articulos.clave` o misma firma técnica); si no, se crea (`crearMaterial` con
   `comprobado` y `sinEstimado`; nombre = producto + valores de las medidas, sin «Dimensión A:»). Precio a la lista, alias aprendido
-  y foto por la fila. Los paquetes de la misma medida (20 / 500 uds) quedan en el mismo artículo. **Grupos seguidos**
+  y foto por la fila. Los paquetes de la misma medida (20 / 500 uds) quedan en el mismo artículo: antes que el nombre se mira si
+  otra referencia de la misma tarifa con el mismo producto y las mismas medidas ya está vinculada. `articulos.clave` ignora las
+  etiquetas «Dimensión X:» de las tarifas. **Grupos seguidos**
   (`config.seguir`, `PUT /api/tarifas/:id/seguir`): las referencias nuevas que aparezcan en ellos al leer la web se añaden solas
   (lo que alguien desvinculó a mano no se vuelve a vincular).
 - **Firma técnica** (`articulos.firma`): `tipo|norma|métrica|largo|calidad|acabado` (ISO → DIN equivalente: 4017→933, 4014→931,
