@@ -191,8 +191,12 @@
     const contar = () => { boton.textContent = marc.size === g.length ? `✔ Recibir el pedido (${g.length})` : `✔ Recibir lo marcado (${marc.size} de ${g.length})`; boton.disabled = !marc.size; };
     boton.addEventListener('click', async () => {
       if (!pc) return;
-      try { boton.disabled = true; await api('POST', `/api/compras/pedidos/${pc.id}/recibir`, { escandallo_ids: [...marc], num_albaran: albaran.value, archivos: docIds });
-        toast(marc.size === g.length ? `${pc.codigo} recibido; avisado a los operarios` : `Recibido lo marcado de ${pc.codigo}; lo demás sigue pendiente`); await cargar(); }
+      try { boton.disabled = true;
+        const r = await api('POST', `/api/compras/pedidos/${pc.id}/recibir`, { escandallo_ids: [...marc], num_albaran: albaran.value, archivos: docIds });
+        const base = marc.size === g.length ? `${pc.codigo} recibido; avisado a los operarios` : `Recibido lo marcado de ${pc.codigo}; lo demás sigue pendiente`;
+        // el albarán adjuntado se convierte en documento de coste (Compras › 🧾 Facturas y gastos)
+        toast(r?.documento ? `${base}. Albarán ${r.documento.codigo} ${r.documento.ya ? 'ya estaba' : 'enviado'} a Facturas y gastos` : base);
+        await cargar(); }
       catch (e) { toast(e.message, true); contar(); }
     });
     contar();

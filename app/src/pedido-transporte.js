@@ -43,7 +43,9 @@ const firma = (id, nonce) => correo.firmar(`pedido:${id}:${nonce}`);
 const urlDe = (p, req) => (p.seg_nonce && p.seg_activo ? `${baseUrl(req)}/pedido.html?t=${p.id}.${firma(p.id, p.seg_nonce)}` : null);
 
 async function evento(c, pedidoId, txt, { usuario = null, externo = null } = {}) {
-  await c.query('INSERT INTO pedido_eventos (pedido_id, texto, usuario_id, externo) VALUES ($1,$2,$3,$4)', [pedidoId, txt, usuario?.id || null, externo]);
+  // «usuario» llega como objeto o como id según quién llame: se admiten los dos (antes se perdía el autor)
+  const uid = typeof usuario === 'number' ? usuario : usuario?.id || null;
+  await c.query('INSERT INTO pedido_eventos (pedido_id, texto, usuario_id, externo) VALUES ($1,$2,$3,$4)', [pedidoId, txt, uid, externo]);
 }
 
 // Datos de transporte de un pedido (se añaden a GET /api/compras/pedidos/:id)

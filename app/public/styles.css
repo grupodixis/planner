@@ -4114,3 +4114,12 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .rd-exacta { font-size: .85em; white-space: nowrap; }
 .rd-est { font-size: .85em; color: var(--suave); white-space: nowrap; }
 .rd-dlg { max-width: 64rem; width: 92vw; }
+
+/* Abono: a qué factura rectifica · reparto de una línea entre varios destinos */
+.dc-abono { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .4rem 0; }
+.dc-abono select { max-width: 26rem; }
+.dc-rec { font-size: .85em; color: var(--naranja, #e0a030); }
+.dc-dlg.repartiendo .dc-combo li { cursor: copy; }
+.dc-rep { display: grid; gap: .3rem; margin: .3rem 0 .6rem; }
+.dc-rep-fila { display: grid; grid-template-columns: 1fr 8rem auto; gap: .4rem; align-items: center; }
+.dc-rep-fila input { text-align: right; }

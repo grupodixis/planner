@@ -2007,6 +2007,10 @@ const MIGRACIONES = [
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
   // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  // Abono ↔ la factura que rectifica y la reclamación que lo pidió (costes, fase 1b)
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS rectifica_id INT REFERENCES documentos_coste(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS rectifica_por TEXT`,
+  `CREATE INDEX IF NOT EXISTS doc_coste_rectifica_idx ON documentos_coste (rectifica_id) WHERE rectifica_id IS NOT NULL`,
   // Rendimientos reales: lo que cuesta cada concepto del desglose medido en los partes (src/rendimientos.js)
   `CREATE TABLE IF NOT EXISTS rendimientos (
      id SERIAL PRIMARY KEY,

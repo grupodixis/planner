@@ -936,5 +936,19 @@ La IA lo recibe al componer y al presupuestar, y le tiene prioridad sobre la Ski
 La pantalla nueva está en <b>Comercial › ⏱ Rendimientos reales</b>: qué se estimó, qué costó, el desvío, cuánto se separan las
 muestras entre sí y las tareas concretas de las que sale cada número. Donde hay menos de 3 tareas se avisa de que son pocas.`,
     },
+    {
+      id: 106,
+      fecha: '2026-12-01',
+      titulo: '🧾 El albarán que fotografía Logística ya entra solo, y el abono cierra su reclamación',
+      texto: `Tres cosas del control de costes:
+<b>1) Albarán desde la recepción.</b> Cuando Logística recibe un pedido y adjunta la foto o el PDF del albarán, ese albarán
+se convierte en documento de coste <b>ya emparejado con su pedido</b>, con el proveedor y el nº de albarán puestos. Antes había
+que reenviarlo por correo o subirlo a mano.
+<b>2) Abonos.</b> Un abono busca qué factura rectifica y, si esa factura se reclamó, hereda la reclamación: al aprobar el abono,
+la incidencia del proveedor <b>se resuelve sola</b> con el importe abonado y la factura queda «abonada». En la ficha del abono hay
+un desplegable para cambiar a qué factura corresponde, con las reclamadas primero.
+<b>3) Repartir una línea.</b> En «¿A dónde va?» hay un botón <b>➗ Repartir entre varias</b>: una entrega o un alquiler que va a dos
+o tres partidas se reparte con el importe de cada una (o en blanco, a partes iguales).`,
+    },
   ],
 };

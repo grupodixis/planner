@@ -262,7 +262,27 @@ function montar(app, asyncH) {
         url: '/mi-dia.html', tag: `recibido-${id}`,
       });
     }
-    res.json({ recibidas: recibidas.length });
+    // El albarán que acaba de adjuntar Logística es el documento de coste de este pedido: se crea ya con su
+    // proveedor y su código de pedido puestos, para que la IA no tenga que adivinarlos (diseño de costes, fase 1b).
+    let documento = null;
+    if (Array.isArray(b.archivos) && b.archivos.length) {
+      try {
+        const cd = require('./costes-docs');
+        const did = await cd.desdeArchivos({
+          ids: b.archivos, usuario: req.usuario, tipo_doc: 'albaran', origen: 'recepcion',
+          proveedor_id: p.proveedor_id, proveedor_por: 'recepción del pedido', referencias: [p.codigo], numero: alb,
+          nota: `Recibido en Logística con el pedido ${p.codigo}${alb ? ` · albarán ${alb}` : ''}`,
+        });
+        const { rows: [d] } = await query('SELECT id, codigo FROM documentos_coste WHERE id = $1', [did]);
+        documento = d || null;
+        await require('./pedido-transporte').evento({ query }, pid, `🧾 Albarán ${d?.codigo || ''} creado desde la recepción`, { usuario: req.usuario.id }).catch(() => {});
+      } catch (e) {
+        // ya cargado (misma foto) o no se pudo leer: la recepción no se rompe por esto
+        if (e.status === 409 && e.documento) documento = { id: e.documento.id, codigo: e.documento.codigo, ya: true };
+        else console.warn('albarán desde la recepción:', e.message);
+      }
+    }
+    res.json({ recibidas: recibidas.length, documento });
   }));
 
   // Corregir después el nº de pedido o de albarán: { num_pedido?, num_albaran? }
