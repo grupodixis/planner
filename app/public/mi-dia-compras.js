@@ -63,30 +63,53 @@
   function formulario() {
     // si se viene desde una tarea de Mi día, esa tarea va la primera
     if (preTarea && !op.trabajos.some((t) => t.id === preTarea.id)) op.trabajos.unshift(preTarea);
-    const sel = { tienda: op.tiendas[0]?.id ?? 'otro', tarea: preTarea?.id ?? op.trabajos[0]?.id ?? 'otra', para: 'ahora', otraTarea: null };
+    // ¿para qué es?: un solo buscador (tareas, OTs y centros de coste); lo elegido queda con «Cambiar»
+    const sel = { tienda: op.tiendas[0]?.id ?? 'otro', para: 'ahora', dest: null };
+    const textoTarea = (t) => `${t.codigo} ${t.nombre}`;
+    if (preTarea) sel.dest = { tarea_id: preTarea.id, txt: textoTarea(preTarea), sub: preTarea.ot_codigo ? `OT ${preTarea.ot_codigo}` : '' };
     preTarea = null;
-    // «Otra tarea…»: buscador de tareas de OTs abiertas
     const elegida = el('div', { class: 'cl-elegida', hidden: true });
     const resultados = el('ul', { class: 'cl-resultados' });
     let tBusca;
-    // la lista sale al elegir «Otra tarea…» (agrupada por OT); escribir la filtra
-    const listar = async () => {
-          try {
-            const { tareas } = await api('GET', `/api/compras-locales/tareas?q=${encodeURIComponent(busca.value)}`);
-            let otAnt = null;
-            resultados.replaceChildren(...tareas.flatMap((t) => [t.ot_codigo !== otAnt && (otAnt = t.ot_codigo) ? el('li', { class: 'cl-ot' }, `OT ${t.ot_codigo} · ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`) : null,
-              el('li', {}, el('button', { type: 'button', onclick: () => {
-              sel.otraTarea = t; resultados.replaceChildren(); busca.hidden = true;
-              elegida.hidden = false;
-              elegida.replaceChildren(el('span', {}, el('b', {}, t.codigo), ` ${t.nombre}`, el('small', {}, ` · OT ${t.ot_codigo} ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`)),
-                el('button', { type: 'button', class: 'ghost mini', onclick: () => { sel.otraTarea = null; elegida.hidden = true; busca.hidden = false; listar(); } }, 'Cambiar'));
-            } }, el('b', {}, t.codigo), ` ${t.nombre}`))]).filter(Boolean));
-            if (!tareas.length) resultados.replaceChildren(el('li', { class: 'ayuda' }, busca.value.trim().length >= 2 ? 'No hay tareas abiertas con eso.' : 'No hay tareas abiertas en OTs abiertas.'));
-          } catch (e) { toast(e.message, true); }
+    const elegir = (d) => {
+      sel.dest = d; resultados.replaceChildren(); resultados.hidden = true; busca.hidden = true; elegida.hidden = false;
+      elegida.replaceChildren(el('span', {}, el('b', {}, d.txt), d.sub ? el('small', {}, ` · ${d.sub}`) : null),
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => { sel.dest = null; elegida.hidden = true; busca.hidden = false; resultados.hidden = false; busca.value = ''; listar(); busca.focus(); } }, 'Cambiar'));
     };
-    const busca = el('input', { type: 'search', placeholder: 'Busca por OT, tarea u obra (p. ej. 61.03 o «pérgola»)', 'aria-label': 'Buscar tarea', hidden: sel.tarea !== 'otra',
+    const grupo = (t) => el('li', { class: 'cl-ot' }, t);
+    const opcion = (d, ...cont) => el('li', {}, el('button', { type: 'button', onclick: () => elegir(d) }, ...cont));
+    const listar = async () => {
+      const q = busca.value.trim();
+      try {
+        const r = await api('GET', `/api/compras-locales/tareas?q=${encodeURIComponent(q.length >= 2 ? q : '')}`);
+        const k = q.toLowerCase();
+        const mios = op.trabajos.filter((t) => !k || textoTarea(t).toLowerCase().includes(k));
+        const filas = [];
+        if (mios.length) { filas.push(grupo('Tus trabajos')); for (const t of mios) filas.push(opcion({ tarea_id: t.id, txt: textoTarea(t), sub: 'tu trabajo' }, el('b', {}, t.codigo), ` ${t.nombre}`)); }
+        let otAnt = null;
+        for (const t of r.tareas) {
+          if (t.orden_id !== otAnt) {
+            otAnt = t.orden_id;
+            filas.push(grupo(`OT ${t.ot_codigo} · ${t.ot_titulo}${t.obra ? ` · ${t.obra}` : ''}`));
+            filas.push(opcion({ orden_id: t.orden_id, txt: `OT ${t.ot_codigo} ${t.ot_titulo}`, sub: 'toda la OT' }, el('b', {}, `OT ${t.ot_codigo}`), ' toda la OT'));
+          }
+          filas.push(opcion({ tarea_id: t.id, txt: textoTarea(t), sub: `OT ${t.ot_codigo} ${t.ot_titulo}` }, el('b', {}, t.codigo), ` ${t.nombre}`));
+        }
+        if (r.centros?.length) {
+          filas.push(grupo('Centros de coste (sin proyecto)'));
+          let cat = null;
+          for (const c of r.centros) {
+            if (c.categoria !== cat) { cat = c.categoria; filas.push(grupo(`· ${cat || 'Otros'}`)); }
+            filas.push(opcion({ centro_id: c.id, txt: c.nombre, sub: `centro de coste${c.categoria ? ` · ${c.categoria}` : ''}` }, '🏢 ', el('b', {}, c.nombre), c.matricula ? el('small', {}, ` · ${c.matricula}`) : null));
+          }
+        }
+        resultados.replaceChildren(...(filas.length ? filas : [el('li', { class: 'ayuda' }, q ? 'Nada con eso.' : 'No hay OTs abiertas ni centros de coste.')]));
+      } catch (e) { toast(e.message, true); }
+    };
+    const busca = el('input', { type: 'search', placeholder: 'Busca OT, tarea, obra o centro de coste (furgoneta, taller…)', 'aria-label': 'Para qué es',
       oninput: () => { clearTimeout(tBusca); tBusca = setTimeout(listar, 250); } });
-    if (sel.tarea === 'otra') setTimeout(listar, 0);
+    if (sel.dest) setTimeout(() => elegir(sel.dest), 0); else setTimeout(listar, 0);
+    const destino = () => ({ tarea_id: sel.dest?.tarea_id || null, orden_id: sel.dest?.orden_id || null, centro_id: sel.dest?.centro_id || null });
     const que = el('textarea', { rows: 3, maxlength: 1000, placeholder: 'p. ej. 2 cajas de tacos químicos 12 mm y 4 discos de corte inox', 'aria-label': 'Qué necesitas', required: '' });
     que.addEventListener('invalid', () => toast('Escribe qué necesitas (o, si ya lo has comprado, escanea el albarán)', true));
     const otra = el('input', { type: 'text', maxlength: 120, placeholder: 'Nombre de la tienda', 'aria-label': 'Otra tienda', hidden: sel.tienda !== 'otro' });
@@ -99,12 +122,12 @@
     const form = el('form', { class: 'md-form', onsubmit: async (ev) => {
       ev.preventDefault();
       if (pidiendo) return;
-      if (sel.tarea === 'otra' && !sel.otraTarea) { toast('Elige para qué tarea es', true); busca.focus(); return; }
+      if (!sel.dest) { toast('Elige para qué es (tarea, OT o centro de coste)', true); busca.focus(); return; }
       pidiendo = true;
       try {
         const r = await api('POST', '/api/compras-locales/nueva', {
           que: que.value, proveedor_id: sel.tienda === 'otro' ? null : sel.tienda, tienda: sel.tienda === 'otro' ? otra.value : null,
-          importe_aprox: imp.value, para: sel.para, tarea_id: sel.tarea === 'otra' ? sel.otraTarea?.id : sel.tarea, archivos: f.ids,
+          importe_aprox: imp.value, para: sel.para, ...destino(), archivos: f.ids,
         });
         toast(`${r.codigo}: pedida. Te avisamos cuando la autoricen`);
         await cargar();
@@ -117,24 +140,18 @@
         : el('select', { 'aria-label': 'Tienda', onchange: (ev) => { sel.tienda = ev.target.value === 'otro' ? 'otro' : Number(ev.target.value); otra.hidden = sel.tienda !== 'otro'; if (!otra.hidden) otra.focus(); } },
           op.tiendas.map((t) => el('option', { value: t.id }, `${t.nombre}${t.localidad ? ` · ${t.localidad}` : ''}`)), el('option', { value: 'otro' }, 'Otra…')),
       otra),
-    el('div', { class: 'md-campo' }, el('span', {}, '¿Para qué tarea?'),
-      chips([...op.trabajos.map((t) => [t.id, `${t.codigo} ${t.nombre}`]), ['otra', 'Otra tarea…']], 'tarea', () => {
-        const otra = sel.tarea === 'otra';
-        busca.hidden = !otra || !!sel.otraTarea; elegida.hidden = !otra || !sel.otraTarea; resultados.hidden = !otra;
-        if (otra && !sel.otraTarea) listar();
-      }),
-      busca, resultados, elegida),
+    el('div', { class: 'md-campo' }, el('span', {}, '¿Para qué es?'), busca, resultados, elegida),
     el('div', { class: 'cl-dos' },
       el('label', { class: 'md-campo' }, el('span', {}, 'Importe aprox.'), imp),
       el('div', { class: 'md-campo' }, el('span', {}, '¿Para cuándo?'), chips([['ahora', 'Ahora'], ['manana', 'Mañana']], 'para'))),
     f.nodo,
     el('button', { type: 'submit', class: 'primario md-grande' }, 'Pedir autorización'),
     el('button', { type: 'button', class: 'md-grande cl-ya', onclick: yaComprado }, '📄 Ya lo he comprado: escanear el albarán'),
-    el('p', { class: 'ayuda' }, 'A cuenta de la empresa (cuenta de crédito en la tienda). Lo autoriza Operaciones; te llega un aviso. Si ya lo has comprado, escanea el albarán: queda para la tarea elegida y lo aprueban después.'));
+    el('p', { class: 'ayuda' }, 'A cuenta de la empresa (cuenta de crédito en la tienda). Lo autoriza Operaciones; te llega un aviso. Si ya lo has comprado, escanea el albarán: queda para lo elegido (tarea, OT o centro de coste) y lo aprueban después.'));
     // comprado sin pedirlo antes: el albarán escaneado va con la tarea (proyecto y OT) elegida
     function yaComprado() {
       if (pidiendo) return;
-      if (sel.tarea === 'otra' && !sel.otraTarea) { toast('Elige para qué tarea es', true); busca.focus(); return; }
+      if (!sel.dest) { toast('Elige para qué es (tarea, OT o centro de coste)', true); busca.focus(); return; }
       if (sel.tienda === 'otro' && !otra.value.trim()) { toast('Escribe el nombre de la tienda', true); otra.focus(); return; }
       window.s360Escaner.abrir({
         titulo: '🧾 Albarán o ticket de la compra', tipos: null, pedirNota: false, boton: 'Guardar la compra',
@@ -144,7 +161,7 @@
           try {
             const r = await api('POST', '/api/compras-locales/nueva', {
               ya_comprada: true, archivos_ticket: ids, que: que.value, proveedor_id: sel.tienda === 'otro' ? null : sel.tienda, tienda: sel.tienda === 'otro' ? otra.value : null,
-              importe_real: imp.value, para: 'ahora', tarea_id: sel.tarea === 'otra' ? sel.otraTarea?.id : sel.tarea, archivos: f.ids,
+              importe_real: imp.value, para: 'ahora', ...destino(), archivos: f.ids,
             });
             toast(r.codigo ? `${r.codigo}: guardada con su albarán` : 'Guardada: se enviará al tener cobertura');
             await cargar();
@@ -160,7 +177,7 @@
     const hijos = [
       el('div', { class: 'cl-cab' }, el('b', {}, c.codigo), el('span', { class: `cl-est ${cls}` }, c.sin_enviar ? '⏳ sin enviar' : txt)),
       el('div', {}, c.que),
-      el('small', {}, [c.tienda_nombre, c.importe_aprox != null ? `≈ ${eur(c.importe_aprox)}` : null, c.tarea_codigo ? `${c.tarea_codigo} ${c.tarea_nombre}` : null, cuando(c.creado)].filter(Boolean).join(' · ')),
+      el('small', {}, [c.tienda_nombre, c.importe_aprox != null ? `≈ ${eur(c.importe_aprox)}` : null, c.destino || null, cuando(c.creado)].filter(Boolean).join(' · ')),
     ];
     if (c.nota_decision) hijos.push(el('div', { class: c.estado === 'rechazada' ? 'cl-motivo no' : 'cl-motivo' }, `${c.decidido_por_nombre || 'Operaciones'}: «${c.nota_decision}»`));
     if (c.estado === 'autorizada') {
@@ -215,7 +232,7 @@
       el('div', { class: 'cl-cab' }, el('b', {}, c.usuario_nombre || '—'), el('small', {}, cuando(c.creado))),
       el('div', {}, c.que, ' ', c.archivos.map((a) => el('a', { href: `/api/archivos/${a.id}`, target: '_blank', rel: 'noopener' }, '📷'))),
       el('small', {}, [c.tienda_nombre, c.importe_aprox != null ? `≈ ${eur(c.importe_aprox)}` : null, c.para === 'manana' ? 'para mañana' : 'para ahora'].filter(Boolean).join(' · ')),
-      c.tarea_codigo ? el('small', {}, `${c.tarea_codigo} ${c.tarea_nombre} · OT ${c.ot_codigo} ${c.ot_titulo}`) : null,
+      c.destino ? el('small', {}, `${c.destino}${c.tarea_codigo ? ` · OT ${c.ot_codigo} ${c.ot_titulo}` : ''}`) : null,
       nota,
       el('div', { class: 'cl-botones' },
         el('button', { type: 'button', class: 'si', onclick: (ev) => decidir('si', ev.currentTarget) }, '✔ Autorizar'),

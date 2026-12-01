@@ -412,7 +412,7 @@ async function procesar(id, { provPrevio = null } = {}) {
   }
   // compra local: lo autorizado (tienda, para qué tarea)
   const cl = doc.compra_local_id ? (await query(
-    `SELECT cl.*, o.id AS orden_id, o.partida_id, o.proyecto_id FROM compras_locales cl LEFT JOIN tareas t ON t.id = cl.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id WHERE cl.id = $1`, [doc.compra_local_id])).rows[0] : null;
+    `SELECT cl.*, o.id AS orden_id, o.partida_id, o.proyecto_id FROM compras_locales cl LEFT JOIN tareas t ON t.id = cl.tarea_id LEFT JOIN ordenes o ON o.id = COALESCE(t.orden_id, cl.orden_id) WHERE cl.id = $1`, [doc.compra_local_id])).rows[0] : null;
   if (cl?.importe_aprox && total != null && Math.abs(total) > cl.importe_aprox * 1.15) avisos.push(`Total ${total} € frente a ${cl.importe_aprox} € autorizados (+${Math.round((Math.abs(total) / cl.importe_aprox - 1) * 100)} %).`);
   // factura mensual de una tienda: sus albaranes ya cargados (compras locales u otros), por su nº
   const albDocs = prov.id && ['factura', 'abono'].includes(tipo) ? (await query(
@@ -550,7 +550,8 @@ async function procesar(id, { provPrevio = null } = {}) {
         const { rows: [g] } = await c.query('SELECT general FROM documento_coste_lineas WHERE id = $1', [l.albaran_linea]);
         if (g?.general) { await c.query('UPDATE documento_coste_lineas SET general = TRUE WHERE id = $1', [l.id]); continue; }
       }
-      if (cl?.tarea_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id, por: 'compra_local' } }); continue; }
+      if (cl?.tarea_id || cl?.orden_id) { imputadas.push({ l, dest: { tipo_coste: 'material', proyecto_id: cl.proyecto_id, partida_id: cl.partida_id, orden_id: cl.orden_id, tarea_id: cl.tarea_id || null, por: 'compra_local' } }); continue; }
+      if (cl?.centro_id) { imputadas.push({ l, dest: { tipo_coste: 'otros', centro_id: cl.centro_id, por: 'compra_local' } }); continue; }
       const dest = l.pedido ? destinoPedido(l.pedido) : null;
       if (dest) { imputadas.push({ l, dest }); continue; }
       // sin pedido ni proyecto en el documento: al centro de coste (vehículo por matrícula, máquina del repuesto, el de la categoría del artículo)

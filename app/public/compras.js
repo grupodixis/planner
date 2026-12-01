@@ -1007,7 +1007,7 @@
     const foto = (c) => c.archivos.map((a) => el('a', { href: `/api/archivos/${a.id}`, target: '_blank', rel: 'noopener', title: a.ticket ? 'Ticket / albarán' : 'Foto' }, a.ticket ? '🧾' : '📷'));
     const cab = (c) => [el('div', { class: 'cl-cab' }, el('b', {}, `${c.codigo} · ${c.usuario_nombre || '—'}`), el('small', {}, cuando(c.creado))),
       el('div', {}, c.que, ' ', foto(c)),
-      el('small', {}, [c.tienda_nombre, c.importe_aprox != null ? `≈ ${eur(c.importe_aprox)}` : null, c.tarea_codigo ? `${c.tarea_codigo} ${c.tarea_nombre} (OT ${c.ot_codigo})` : 'sin tarea', c.para === 'manana' ? 'para mañana' : 'para ahora'].filter(Boolean).join(' · '))];
+      el('small', {}, [c.tienda_nombre, c.importe_aprox != null ? `≈ ${eur(c.importe_aprox)}` : null, c.tarea_codigo ? `${c.tarea_codigo} ${c.tarea_nombre} (OT ${c.ot_codigo})` : c.destino || 'sin destino', c.para === 'manana' ? 'para mañana' : 'para ahora'].filter(Boolean).join(' · '))];
     let cuerpo;
     if (v === 'autorizar' || v === 'sin_ticket') {
       cuerpo = d.compras.length ? el('ul', { class: 'cl-lista' }, d.compras.map((c) => {
@@ -1036,7 +1036,7 @@
             ...cs.map((c) => el('tr', {},
               el('td', {}, d.puede_cuadrar && ['comprada', 'cuadrada'].includes(c.estado) ? el('input', { type: 'checkbox', 'aria-label': `Marcar ${c.codigo}`, onchange: (ev) => (ev.target.checked ? marcados.add(c.id) : marcados.delete(c.id)) }) : null),
               el('td', {}, c.codigo), el('td', {}, el('b', {}, c.codigo_aut || '—')), el('td', {}, c.que),
-              el('td', {}, `${c.usuario_nombre || '—'}${c.tarea_codigo ? ` · ${c.tarea_codigo}` : ''}`),
+              el('td', {}, `${c.usuario_nombre || '—'}${c.tarea_codigo ? ` · ${c.tarea_codigo}` : c.destino ? ` · ${c.destino}` : ''}`),
               el('td', { class: 'num' }, c.importe_aprox != null ? eur(c.importe_aprox) : ''),
               el('td', { class: `num${c.importe_aprox && c.importe_real > c.importe_aprox * (1 + d.desvio) ? ' tarde' : ''}` }, c.importe_real != null ? eur(c.importe_real) : '—'),
               el('td', {}, foto(c), c.num_albaran ? ` ${c.num_albaran}` : ''),

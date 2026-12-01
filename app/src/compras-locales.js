@@ -25,13 +25,15 @@ const SQL = `
   SELECT c.*, c.importe_aprox::float AS importe_aprox, c.importe_real::float AS importe_real,
          COALESCE(p.nombre, c.tienda) AS tienda_nombre, u.nombre AS usuario_nombre, d.nombre AS decidido_por_nombre,
          t.codigo AS tarea_codigo, t.nombre AS tarea_nombre, o.id AS orden_id, o.codigo AS ot_codigo, o.titulo AS ot_titulo,
-         pr.obra,
+         pr.obra, cc.codigo AS centro_codigo, cc.nombre AS centro_nombre,
+         COALESCE(t.codigo || ' ' || t.nombre, 'OT ' || o.codigo || ' ' || o.titulo, '🏢 ' || cc.nombre) AS destino,
          (SELECT COALESCE(json_agg(json_build_object('id', a.id, 'tipo', a.tipo, 'nombre', a.nombre, 'ticket', a.ref_tipo = 'compra_local_ticket') ORDER BY a.id), '[]')
             FROM archivos a WHERE a.ref_tipo IN ('compra_local', 'compra_local_ticket') AND a.ref_id = c.id) AS archivos
     FROM compras_locales c
     LEFT JOIN proveedores p ON p.id = c.proveedor_id LEFT JOIN usuarios u ON u.id = c.usuario_id
     LEFT JOIN usuarios d ON d.id = c.decidido_por
-    LEFT JOIN tareas t ON t.id = c.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos pr ON pr.id = o.proyecto_id`;
+    LEFT JOIN tareas t ON t.id = c.tarea_id LEFT JOIN ordenes o ON o.id = COALESCE(t.orden_id, c.orden_id) LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
+    LEFT JOIN centros_coste cc ON cc.id = c.centro_id`;
 
 async function una(id) {
   const { rows } = await query(`${SQL} WHERE c.id = $1`, [id]);
@@ -103,26 +105,24 @@ function montar(app, asyncH) {
   }));
 
   // Buscar tarea de OT abierta (para «Otra tarea…»): por código o nombre de tarea, OT, proyecto u obra
+  // ¿para qué es? Tareas y OTs abiertas y centros de coste (vehículos, máquinas, taller, oficina…). Sin texto: todo, por grupos
   app.get('/api/compras-locales/tareas', asyncH(async (req, res) => {
     exigePedir(req.usuario);
     const q = String(req.query.q || '').trim().slice(0, 60);
-    // sin buscar: las tareas abiertas de las OTs abiertas, primero las que tienen algo planificado de hoy en adelante
-    if (q.length < 2) {
-      const { rows } = await query(
-        `SELECT t.id, t.codigo, t.nombre, o.codigo AS ot_codigo, o.titulo AS ot_titulo, pr.obra
-           FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
-          WHERE NOT t.baja_presupuesto AND t.estado <> 'hecha' AND (pr.id IS NULL OR pr.estado = 'activo')
-          ORDER BY (SELECT min(x.fecha) FROM tramos x JOIN tareas t2 ON t2.id = x.tarea_id WHERE t2.orden_id = o.id AND x.fecha >= CURRENT_DATE) NULLS LAST, o.codigo, t.numero, t.codigo LIMIT 80`);
-      return res.json({ tareas: rows, todas: true });
-    }
-    const { rows } = await query(
-      `SELECT t.id, t.codigo, t.nombre, o.codigo AS ot_codigo, o.titulo AS ot_titulo, pr.obra
+    const sin = (x) => `translate(lower(${x}), 'áéíóúàèìòùüïñç', 'aeiouaeiouuinc')`;
+    const filtro = (campos) => (q ? `AND (${campos.map((c) => `${sin(`COALESCE(${c}, '')`)} LIKE '%' || ${sin('$1')} || '%'`).join(' OR ')})` : '');
+    const args = q ? [q] : [];
+    const { rows: ts } = await query(
+      `SELECT t.id, t.codigo, t.nombre, o.id AS orden_id, o.codigo AS ot_codigo, o.titulo AS ot_titulo, pr.obra
          FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' LEFT JOIN proyectos pr ON pr.id = o.proyecto_id
         WHERE NOT t.baja_presupuesto AND t.estado <> 'hecha' AND (pr.id IS NULL OR pr.estado = 'activo')
-          AND (t.codigo ILIKE $1 || '%' OR o.codigo ILIKE $1 || '%' OR translate(lower(t.nombre || ' ' || o.titulo || ' ' || COALESCE(pr.nombre, '') || ' ' || COALESCE(pr.obra, '')), 'áéíóúàèìòùüïñç', 'aeiouaeiouuinc')
-               LIKE '%' || translate(lower($1), 'áéíóúàèìòùüïñç', 'aeiouaeiouuinc') || '%')
-        ORDER BY t.codigo LIMIT 30`, [q]);
-    res.json({ tareas: rows });
+          ${filtro(['t.codigo', 't.nombre', 'o.codigo', 'o.titulo', 'pr.nombre', 'pr.obra', 'pr.codigo'])}
+        ORDER BY (SELECT min(x.fecha) FROM tramos x JOIN tareas t2 ON t2.id = x.tarea_id WHERE t2.orden_id = o.id AND x.fecha >= CURRENT_DATE) NULLS LAST, o.codigo, t.numero, t.codigo LIMIT 80`, args);
+    const { rows: cs } = await query(
+      `SELECT cc.id, cc.codigo, cc.nombre, k.nombre AS categoria, cc.matricula FROM centros_coste cc LEFT JOIN cc_categorias k ON k.id = cc.categoria_id
+        WHERE cc.activo AND cc.proyecto_id IS NULL ${filtro(['cc.codigo', 'cc.nombre', 'cc.matricula', 'k.nombre'])}
+        ORDER BY k.orden NULLS LAST, k.nombre, cc.nombre LIMIT 40`, args).catch(() => ({ rows: [] }));
+    res.json({ tareas: ts, centros: cs });
   }));
 
   app.get('/api/compras-locales/mias', asyncH(async (req, res) => {
@@ -148,17 +148,24 @@ function montar(app, asyncH) {
     if (!pid && !tienda) throw fallo(400, 'Elige la tienda');
     const imp = num(b.importe_aprox);
     if (imp != null && !(imp >= 0 && imp < 100000)) throw fallo(400, 'Importe no válido');
-    // siempre para una tarea de una OT (así el gasto va a su coste)
-    const tid = Number(b.tarea_id);
-    if (!tid) throw fallo(400, 'Elige para qué tarea es');
-    const { rows: tt } = await query(
-      `SELECT 1 FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1 AND o.estado <> 'cerrada' AND NOT t.baja_presupuesto`, [tid]);
-    if (!tt.length) throw fallo(400, 'Esa tarea no está abierta');
+    // para una tarea, una OT o un centro de coste (así el gasto va a su coste)
+    const tid = Number(b.tarea_id) || null; const oid = tid ? null : Number(b.orden_id) || null; const cid = tid || oid ? null : Number(b.centro_id) || null;
+    if (!tid && !oid && !cid) throw fallo(400, 'Elige para qué es (tarea, OT o centro de coste)');
+    if (tid) {
+      const { rows: tt } = await query(`SELECT 1 FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1 AND o.estado <> 'cerrada' AND NOT t.baja_presupuesto`, [tid]);
+      if (!tt.length) throw fallo(400, 'Esa tarea no está abierta');
+    } else if (oid) {
+      const { rows: oo } = await query(`SELECT 1 FROM ordenes WHERE id = $1 AND estado <> 'cerrada'`, [oid]);
+      if (!oo.length) throw fallo(400, 'Esa OT no está abierta');
+    } else {
+      const { rows: cc } = await query('SELECT 1 FROM centros_coste WHERE id = $1 AND activo', [cid]);
+      if (!cc.length) throw fallo(400, 'Ese centro de coste no existe');
+    }
     const id = await tx(async (c) => {
       const { rows } = await c.query(
-        `INSERT INTO compras_locales (codigo, usuario_id, proveedor_id, tienda, que, importe_aprox, para, tarea_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [await siguienteCodigo(c), req.usuario.id, pid, tienda, que, imp, b.para === 'manana' ? 'manana' : 'ahora', tid]);
+        `INSERT INTO compras_locales (codigo, usuario_id, proveedor_id, tienda, que, importe_aprox, para, tarea_id, orden_id, centro_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [await siguienteCodigo(c), req.usuario.id, pid, tienda, que, imp, b.para === 'manana' ? 'manana' : 'ahora', tid, oid, cid]);
       await adjuntar(c, b.archivos, rows[0].id, 'compra_local', req.usuario.id);
       if (yaComprada) {
         const aut = puedeAutorizar(req.usuario);

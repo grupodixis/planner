@@ -1135,6 +1135,8 @@ const MIGRACIONES = [
   `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS codigo_aut TEXT`,
   // comprada sin pedir antes autorización (escaneando el albarán al pedirla): la autorizan después en Facturas y gastos
   `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS sin_autorizar BOOLEAN NOT NULL DEFAULT FALSE`,
+  // compra local para una OT entera o para un centro de coste (vehículo, máquina, taller…), no solo para una tarea
+  `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
   // presupuesto vinculado a un proyecto hecho antes (proyecto-presupuesto.js)
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS proyecto_id INT REFERENCES proyectos(id) ON DELETE SET NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS compras_locales_codigo_aut_idx ON compras_locales (codigo_aut) WHERE codigo_aut IS NOT NULL`,

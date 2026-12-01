@@ -1262,6 +1262,7 @@ cuenta de la empresa (cuenta de crédito de la tienda), `compras_locales` (`CL-N
    mañana, u «Otra tarea…» con buscador `GET /api/compras-locales/tareas?q=` de tareas abiertas),
    importe aproximado, ahora / mañana, foto. Aviso `compra_local` a quien tiene **autorizar_compras_locales** (Operaciones y
    Administrador; contador en el menú Compras).
+   **¿Para qué es?** (desde el 01/12): un solo buscador (`GET /api/compras-locales/tareas?q`: tareas y OTs abiertas de proyectos activos, agrupadas por OT con lo planificado antes, y centros de coste sin proyecto); se guarda `tarea_id`, `orden_id` (toda la OT) o `centro_id` (`compras_locales.destino` lo enseña). Su albarán se imputa a la tarea u OT, o al centro (tipo «otros»).
    **Ya comprada**: «📄 Ya lo he comprado: escanear el albarán» en el mismo formulario (tienda y tarea obligatorias, «qué» opcional) →
    `POST /api/compras-locales/nueva {ya_comprada: true, archivos_ticket, importe_real}` la crea ya `comprada` con el albarán, que va a
    Facturas y gastos con la tarea (`costes-docs.desdeArchivos`). Si quien compra tiene `autorizar_compras_locales`, queda autorizada por él
