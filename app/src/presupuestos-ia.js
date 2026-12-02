@@ -248,7 +248,8 @@ Esquema:
   "obra": { "nombre": texto|null, "direccion": texto|null, "localidad": texto|null },
   "capitulos": [ { "nombre": texto, "partidas": [ {
       "nombre": "nombre interno corto",
-      "descripcion_comercial": "lo que lee el cliente, al estilo de HAM: una frase de qué es (suministro, fabricación e instalación…), luego líneas que empiezan por «• **Elemento:**» con medidas, perfiles, material, soldadura y acabado, y al final qué incluye. Puedes usar **negrita** y saltos de línea",
+      "codigo": "código corto y con significado, en MAYÚSCULAS y con guiones, que diga de qué es (BAR-ESC-110 para una barandilla de escalera de 1,10 m, ZAN-UPN200, PTA-ALU-3H). Máximo 14 caracteres" | null,
+      "descripcion_comercial": "lo que lee el cliente, al estilo de HAM. Primero UNA frase de qué es y qué incluye el trabajo (suministro, fabricación en taller e instalación…). Después una línea por elemento, empezando por «• **Elemento:**», con MEDIDA, PERFIL o material con su calidad, UNIÓN (soldadura, atornillado) y ACABADO con su norma y color. Y al final, una línea de qué va incluido (transporte, montaje, sellado, ayudas). Cada línea del desglose que el cliente notaría tiene que estar aquí: si en la descomposición hay un perfil, un tratamiento o un vidrio, se nombra. Sé concreto y técnico, pero SOLO con lo que se sostenga: las medidas y los materiales salen de la descomposición y del catálogo, y los sistemas y normas, de las Skills. NUNCA inventes marcas, series ni certificados comerciales que la empresa no use (nada de «serie X de tal fabricante» si no está en las Skills): si crees que hace falta un dato así, ponlo en dudas, no en la descripción. Puedes usar **negrita** y saltos de línea",
       "unidad": "ml" | "m2" | "ud" | "kg" | "h" | "pa",
       "desglose_kg": true | false   (true en hierro de obra / perfiles a medida: el PDF enseña la medida y los kg de cada pieza),
       "medicion": número,
@@ -273,6 +274,7 @@ Reglas:
 - Galvanizado en caliente como subcontrata con "calculo" kg_perfiles y "por_ud" 1. La pintura la hacemos nosotros (nunca al horno): elige el sistema por la categoría de corrosividad (C2…C5) y pon UNA línea auxiliar por componente (imprimación, intermedia, acabado, diluyente), unidad «l», "calculo" l_pintura, "por_ud" = consumo práctico en l/m² (espesor seco µm ÷ (10 × sólidos en volumen %) ÷ (1 − pérdidas)) y en "nota" el cálculo; en el concepto, lo que necesita el proveedor para cotizar (tipo, función, espesor seco, color RAL y brillo del acabado, categoría). precio_estimado en €/l. Además sus horas de mano de obra. Si la pinta un taller de fuera, una subcontrata con "calculo" m2_perfiles y el sistema completo en el concepto.
 - Nada de líneas de riesgo, imprevistos, margen o reserva: ese coste va dentro de la línea que lo causa.
 - No pongas precios a los materiales (el sistema usa su lista de precios). No apliques margen.
+- Las descripciones comerciales, cuanto más concretas mejor, pero solo con lo que esté respaldado: la descomposición, el catálogo y las Skills. Una especificación que no puedas respaldar (una marca, una serie, un certificado, un espesor que nadie te ha dado) va a «dudas», nunca a la descripción: el presupuesto lo tiene que poder cumplir producción.
 - Español, sin inventar datos del cliente: null si no aparecen.`;
 }
 
@@ -364,8 +366,10 @@ async function generar(id, { tituloAuto = false } = {}) {
         let pi = 0;
         for (const pa of (Array.isArray(cap.partidas) ? cap.partidas : []).slice(0, 80)) {
           pi++;
+          // código con significado si la IA propone uno razonable (BAR-ESC-110); si no, la numeración de siempre
+          const cod = (texto(pa.codigo, 14) || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
           const { rows: [pr] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, desglose_kg) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-            [id, cr.id, `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true]);
+            [id, cr.id, /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(cod) ? cod : `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true]);
           let li = 0;
           for (const l of (Array.isArray(pa.lineas) ? pa.lineas : []).slice(0, 60)) {
             const tipo = TIPOS.includes(l.tipo) ? l.tipo : 'auxiliar';
@@ -481,6 +485,55 @@ function montar(app, asyncH) {
     setImmediate(() => generar(id));
     res.json({ id });
   }));
+  /* ✨ Redactar la descripción comercial de una partida desde su propia descomposición.
+     No inventa: lo que escribe sale de las líneas (materiales con su medida, tratamientos, montaje),
+     de los kg y m² calculados de los perfiles, y de las Skills. Devuelve el texto para revisarlo;
+     no lo guarda: lo guarda la persona si le vale. */
+  app.post('/api/presupuesto-partidas/:id/describir', ver, asyncH(async (req, res) => {
+    const cfg = await require('./ia-proveedores').activo();
+    if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)');
+    const pid = Number(req.params.id);
+    const { rows: [pa] } = await query(`SELECT pp.*, pp.medicion::float AS medicion, p.id AS pres_id, p.titulo, p.alcance, p.calidad, p.prompt, p.skills, c.nombre AS capitulo
+        FROM presupuesto_partidas pp JOIN presupuestos p ON p.id = pp.presupuesto_id
+        LEFT JOIN presupuesto_capitulos c ON c.id = pp.capitulo_id WHERE pp.id = $1`, [pid]);
+    if (!pa) throw fallo(404, 'Partida no encontrada');
+    const P = await require('./presupuestos').cargar(pa.pres_id);
+    const viva = P.capitulos.flatMap((c) => c.partidas).find((x) => x.id === pid);
+    if (!viva) throw fallo(404, 'Partida no encontrada');
+    const { rows: todasSk } = await query(`SELECT id, nombre, contenido, siempre, activo, claves, comodin FROM presupuesto_skills WHERE ambito = 'presupuesto' ORDER BY siempre DESC, id`);
+    const skills = elegirSkills(todasSk, pa.skills || [], [pa.titulo, pa.nombre, pa.descripcion, pa.prompt].filter(Boolean).join(' '));
+    const INSTR = `Eres el presupuestador técnico de la empresa. Escribes la DESCRIPCIÓN COMERCIAL de una partida: lo que lee el cliente en el presupuesto.
+
+Devuelve SOLO el texto de la descripción, sin comillas ni comentarios alrededor.
+
+Cómo se escribe, al estilo de la casa:
+- Primero UNA frase de qué es y qué abarca el trabajo (suministro, fabricación en taller, instalación…).
+- Después una línea por elemento, empezando por «• **Elemento:**», con la MEDIDA, el PERFIL o material con su calidad, la UNIÓN (soldadura, atornillado) y el ACABADO con su norma y color.
+- Al final, una línea de qué va incluido (transporte, montaje, sellado, ayudas).
+- Puedes usar **negrita** y saltos de línea. Español, de usted, sin florituras comerciales.
+
+Lo que puedes decir y lo que no:
+- Las medidas, los perfiles y las cantidades salen de la DESCOMPOSICIÓN que te paso: no te inventes ninguna.
+- Los sistemas, normas y criterios salen de las SKILLS de la empresa.
+- NUNCA pongas marcas, series comerciales ni certificados que no estén en las Skills ni en la descomposición.
+- NUNCA pongas precios, costes, horas ni márgenes: la descomposición es interna.
+- Si falta un dato que el cliente debería saber (el color exacto, el sentido de apertura), no te lo inventes: termina el texto con una línea «• **A confirmar:** …».`;
+    const contenido = JSON.stringify({
+      presupuesto: { titulo: pa.titulo, alcance: pa.alcance, calidad: pa.calidad },
+      capitulo: pa.capitulo,
+      partida: { nombre: pa.nombre, unidad: viva.unidad, medicion: viva.medicion, descripcion_actual: pa.descripcion || null },
+      descomposicion: viva.lineas.map((l) => ({ tipo: l.tipo, concepto: l.concepto, por_unidad: l.cantidad_ud, unidad: l.unidad, total: l.cantidad_total, nota: l.nota || undefined })),
+      kg_y_m2: viva.kg_ud ? { kg_por_unidad: viva.kg_ud, m2_pintura_por_unidad: viva.m2_ud, kg_total: viva.kg, piezas: viva.piezas } : undefined,
+      lo_que_pidio_el_cliente: pa.prompt ? String(pa.prompt).slice(0, 4000) : undefined,
+      skills_de_la_empresa: skills.map((x) => ({ nombre: x.nombre, contenido: x.contenido })),
+      indicaciones: texto(req.body?.indicaciones, 500) || undefined,
+    });
+    const r = await require('./correo-ia').llamarIA({ ...cfg }, INSTR, contenido, [], { textoLibre: true, maxTokens: 2000, ms: 90000 });
+    const t = String(r.texto || '').trim().replace(/^```[a-z]*\n?|```$/g, '').trim();
+    if (!t) throw fallo(502, 'La IA no ha devuelto nada: inténtalo otra vez');
+    res.json({ texto: t.slice(0, 4000), modelo: cfg.modelo, skills: skills.map((x) => x.nombre), aviso: r.aviso || null });
+  }));
+
   app.get('/api/presupuestos/:id/adjuntos', ver, asyncH(async (req, res) => {
     const { rows } = await query(`SELECT id, nombre, tipo, bytes, origen, creado, en_pdf, pie, pagina, orden,
              (tipo IN ('image/jpeg', 'image/png', 'application/pdf')) AS puede_pdf

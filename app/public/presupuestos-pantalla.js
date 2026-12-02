@@ -684,6 +684,9 @@
               p.opciones.map((o) => el('option', { value: o.id, selected: o.id === pa.opcion_id }, `${o.suplemento ? 'Suplemento' : 'Opción'} · ${o.nombre}`)))) : null),
         el('label', { class: 'pz-cond' }, el('span', {}, 'Descripción comercial ', el('small', {}, '(la que ve el cliente en el presupuesto)')),
           campo(pa.descripcion || '', (v) => putP({ descripcion: v }, 'Descripción guardada'), { multilinea: true, rows: 3, placeholder: 'Barandilla de escalera de 1,10 m de altura formada por… Incluye transporte y montaje.' })),
+        abiertoP() ? el('div', { class: 'pz-redactar' },
+          el('button', { type: 'button', class: 'ghost mini', onclick: (ev) => redactarDescripcion(pa, ev.target) }, '✨ Redactar con la IA desde la descomposición'),
+          el('span', { class: 'ayuda' }, ' Escribe la descripción con los materiales, medidas y acabados que hay en las líneas de abajo y las Skills; tú la revisas antes de guardarla.')) : null,
         el('p', { class: 'ayuda' }, `Cada línea: cantidad por ${ud(pa.unidad)} de partida × ${fmt(pa.medicion)} ${ud(pa.unidad)} = total. El precio sale de la lista de precios o de la tarifa; si lo escribes a mano queda «estimado». La descomposición es interna: el cliente solo la ve en el PDF detallado (a precio de venta).`),
         pa.piezas?.length ? el('p', { class: 'pz-piezas' }, '📏 ', ...pa.piezas.flatMap((x, i) => [i ? ' · ' : '', `${x.concepto}${x.ml != null ? ` L ${pu(+(x.ml * 1000).toFixed(0))} mm` : ''}: ${pu(x.kg)} kg${x.m2 != null ? ` · ${pu(x.m2)} m²` : ''}`]),
           el('b', {}, ` → por ${ud(pa.unidad)}: ${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura · total ${pu(pa.kg)} kg y ${pu(pa.m2)} m²`)) : null,
@@ -736,6 +739,40 @@
     const ir = () => { if (!con.value.trim()) { con.focus(); return; } post({ concepto: con.value, calculo: calc.value || null, unidad: u.value, por_ud: calc.value === 'l_pintura' ? 0.2 : 1, precio: leer(pr.value) }); };
     pr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ir(); });
     return el('div', { class: 'pz-add-fila' }, con, calc, u, pr, el('button', { type: 'button', class: 'ghost mini', onclick: ir }, 'Añadir'));
+  }
+
+  /* ✨ Descripción comercial escrita por la IA desde la propia descomposición de la partida.
+     Se enseña para revisarla: no se guarda hasta que la persona dice que sí. */
+  async function redactarDescripcion(pa, boton) {
+    const ind = el('input', { type: 'text', placeholder: 'Indicaciones (opcional): «di que el color RAL lo elige el cliente»', 'aria-label': 'Indicaciones para la IA' });
+    const txt = el('textarea', { rows: 10, 'aria-label': 'Descripción comercial' });
+    const info = el('p', { class: 'ayuda' }, 'Pulsa «✨ Redactar» para que la escriba con los materiales, medidas y acabados de las líneas de la partida.');
+    const bGuardar = el('button', { type: 'button', class: 'primario', disabled: true }, 'Guardar la descripción');
+    const bIA = el('button', { type: 'button', class: 'ghost' }, '✨ Redactar');
+    const d = el('dialog', { class: 'dlg-cos pz-dlg' },
+      el('h2', {}, `✨ Descripción de ${pa.codigo || ''} ${pa.nombre}`),
+      el('p', { class: 'ayuda' }, 'La escribe con lo que hay en la descomposición (materiales con su medida, tratamientos, montaje), los kg y m² calculados de los perfiles y vuestras Skills. No se inventa marcas ni series: lo que no pueda respaldar lo deja como «A confirmar».'),
+      el('label', { class: 'pz-cond' }, el('span', {}, 'Indicaciones'), ind),
+      el('div', { class: 'pz-acc' }, bIA, info),
+      el('label', { class: 'pz-cond' }, el('span', {}, 'Descripción propuesta'), txt),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'), bGuardar));
+    bIA.addEventListener('click', async () => {
+      bIA.disabled = true; info.textContent = '✨ Redactando… (unos segundos)';
+      try {
+        const r = await api('POST', `/api/presupuesto-partidas/${pa.id}/describir`, { indicaciones: ind.value || null });
+        txt.value = r.texto; bGuardar.disabled = false;
+        info.textContent = `Revísala antes de guardar · ${r.modelo}${r.skills?.length ? ` · Skills: ${r.skills.join(', ')}` : ''}`;
+      } catch (e) { info.textContent = e.message; }
+      bIA.disabled = false;
+    });
+    bGuardar.addEventListener('click', async () => {
+      if (!txt.value.trim()) { aviso('No hay nada que guardar'); return; }
+      d.close();
+      await hacer('PUT', `/api/presupuesto-partidas/${pa.id}`, { descripcion: txt.value.trim() }, 'Descripción guardada');
+    });
+    d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
+    if (boton) boton.blur();
+    bIA.click();
   }
 
   function copiarDe(pa) {

@@ -521,6 +521,7 @@ window.S360_AYUDA = {
         { titulo: 'Estados del precio', texto: '<b>real</b>: confirmado por un proveedor hace menos de 3 meses. <b>tarifa</b>: de la tarifa de mano de obra o maquinaria. <b>estimado</b>: escrito a mano, viejo o sin precio. <b>solicitado</b>: hay una petición de precio en marcha. Escribir un precio a mano lo deja «estimado».' },
         { titulo: 'Pedir precio', texto: '<b>✉ Pedir precio de lo pendiente</b> crea una petición de precio en Compras «para presupuestar» (no crea pedidos). Se envía desde Compras como siempre (portal, correo, PDF, IA). Cuando se confirma una oferta, aquí sale <b>precio nuevo</b>: «Aplicar» o «Aplicar todos» y la línea pasa a real.' },
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
+        { titulo: 'La descripción comercial', texto: 'Es lo que lee el cliente. <b>✨ Redactar con la IA desde la descomposición</b> la escribe con los materiales, medidas, tratamientos y acabados que hay en las líneas de la partida, los kg y m² de los perfiles y vuestras Skills; puedes darle indicaciones y la revisas antes de guardarla. No inventa marcas ni series: lo que no puede respaldar lo deja como «A confirmar», y nunca pone precios ni horas. El <b>código</b> de la partida se puede cambiar: la IA propone uno con significado (BAR-ESC-110) y, en las alternativas, el PDF le añade su letra.' },
         { titulo: 'Opciones: que el cliente elija', texto: '<b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
@@ -1068,6 +1069,24 @@ eso. Queda guardado qué eligió, sale en el justificante, y el <b>proyecto se c
 alternativa descartada no pasa al escandallo ni al taller.
 El descuento «dejarlo en X €» se calcula ahora sobre la opción recomendada y se aplica como <b>porcentaje</b> a todas, para
 que el total que firma el cliente sea exactamente el de la tabla.`,
+      ir: '/presupuestos.html',
+    },
+    {
+      id: 115,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'costes'],
+      titulo: '✨ La descripción comercial, escrita desde la propia descomposición',
+      texto: `En cada partida, debajo de la descripción comercial: <b>✨ Redactar con la IA desde la descomposición</b>.
+Escribe la descripción con lo que de verdad hay en las líneas (cada material con su medida y su calidad, el tratamiento, el
+sistema de pintura con su norma, el montaje), los <b>kg y m²</b> calculados de los perfiles y vuestras <b>Skills</b>. Sale una
+frase de qué es y después una línea por elemento (bastidor, relleno, uniones, acabado, qué incluye), que es como las escribíais
+a mano. Puedes darle indicaciones («di que el RAL lo elige el cliente»). <b>Se enseña para que la revises</b>: no se guarda
+hasta que tú lo dices.
+Lo importante: <b>no se inventa marcas, series ni certificados</b>. Lo que no pueda respaldar con la descomposición, el
+catálogo o las Skills lo deja como «• <b>A confirmar:</b> …» en vez de ponerlo como si fuera seguro. Y nunca mete precios ni
+horas: la descomposición sigue siendo interna.
+Al crear un presupuesto con IA, las descripciones salen ya con esa estructura y cada partida con un <b>código con significado</b>
+(BAR-ESC-110, ZAN-UPN200) en vez de 1.01; en las alternativas, el código lleva su letra (1.01-A, 1.02-B).`,
       ir: '/presupuestos.html',
     },
   ],

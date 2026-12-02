@@ -313,7 +313,10 @@ async function cliente(p, aj, { detallado = false } = {}) {
     doc.rect(x0, y, W, hSub).fill(o.suplemento ? '#fffbeb' : C.azulBg);
     doc.font('Helvetica').fontSize(7).fillColor(C.gris).text(latin(sub), x0 + 8, y + 2, { width: W - 16 });
     y += hSub;
-    o.partidas.forEach((pa, pi) => pintarPartida(pa, pa.codigo || `${o.suplemento ? 'S' : 'OP'}.${String(pi + 1).padStart(2, '0')}`));
+    // en las alternativas el código lleva su letra, para que A y B no salgan con el mismo número
+    // (en los suplementos no hace falta: ya lo dice la cabecera del bloque)
+    const letra = o.suplemento ? '' : `-${String.fromCharCode(65 + opciones.filter((x) => !x.suplemento).indexOf(o))}`;
+    o.partidas.forEach((pa, pi) => pintarPartida(pa, `${pa.codigo || String(pi + 1).padStart(2, '0')}${letra}`));
   }
   y += 10;
 
