@@ -1003,5 +1003,20 @@ Y hay un botón <b>＋ Precio a mano</b> para lo que no llega con factura: queda
 precio real que llegue después lo sustituye.
 La dirección antigua de la tarifa sigue funcionando: lleva a la pestaña de mano de obra.`,
     },
+    {
+      id: 111,
+      fecha: '2026-12-02',
+      titulo: '💬 Ya se puede contestar a un cliente desde Planéalo, y la bandeja deja de vaciarse sola',
+      texto: `<b>Lo primero: tu bandeja de correo.</b> Planéalo nunca borra un correo, pero lo movía a una subcarpeta
+<b>Planéalo/…</b> del propio buzón en cuanto la IA lo clasificaba, y por eso parecía que desaparecían. Las dos cuentas pasan a
+«al revisar»: el correo <b>se queda en la bandeja</b> y solo se mueve cuando alguien lo da por hecho aquí. Las cuentas nuevas
+nacen ya así. Lo que se movió antes sigue en esas subcarpetas.
+<b>Y lo segundo: responder.</b> En Correo entrante hay un botón <b>✉ Responder</b>. Pulsas «🤖 Escribir borrador» y la IA redacta
+la respuesta con toda la conversación delante (puedes decirle qué quieres: «pídele las medidas del hueco y una foto»); tú la
+cambias y la envías. <b>Nunca se envía sola.</b> Sale de la misma cuenta por la que entró y dentro del hilo, así la contestación
+del cliente vuelve aquí.
+Debajo de cada correo sale ahora la <b>💬 Conversación</b>: lo recibido y lo enviado del mismo hilo, en orden. En el presupuesto
+también, con aviso de si estamos esperando la respuesta del cliente y desde cuándo.`,
+    },
   ],
 };

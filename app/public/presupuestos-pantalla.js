@@ -247,6 +247,7 @@
           el('label', {}, el('span', {}, 'Beneficio %'), campo(fmt(p.bi_pct), (v) => put({ bi_pct: leer(v) }, 'Margen cambiado'), { class: 'pz-num', inputmode: 'decimal' })),
           el('label', {}, el('span', {}, 'Validez (días)'), campo(p.validez_dias, (v) => put({ validez_dias: v }), { class: 'pz-num', inputmode: 'numeric' }))),
         bloqueIA(p),
+        bloqueConversacion(p),
         p.pendientes.nuevos ? el('div', { class: 'pz-nuevos' }, `🔔 ${p.pendientes.nuevos} precio(s) nuevo(s) de proveedores. `,
           el('button', { type: 'button', class: 'primario mini', onclick: () => hacer('POST', `/api/presupuestos/${p.id}/aplicar-todos`, {}, (r) => `${r.aplicados} precio(s) aplicados`) }, 'Aplicar todos'),
           el('span', { class: 'ayuda' }, ' o uno a uno en su partida.')) : null,
@@ -441,6 +442,31 @@
         el('br'), el('span', { class: p.perdidas || p.no_cubre_gg ? 'pz-rojo' : 'pz-verde' },
           p.perdidas ? `⛔ Se pierde dinero: ${eur0(p.beneficio)} (por debajo del coste)` : p.no_cubre_gg ? `⚠ Queda ${eur0(p.beneficio)} (+${fmt(p.margen_real_pct)} % sobre coste): no cubre los gastos generales (${fmt(p.gg_pct)} %)` : `Beneficio que queda: ${eur0(p.beneficio)} (+${fmt(p.margen_real_pct)} % sobre coste)`)) : null,
       ...estado);
+  }
+
+  /* 💬 La conversación con el cliente: la petición original, lo que le preguntamos y lo que contestó, en orden.
+     Hay peticiones que no traen lo suficiente para presupuestar y hace falta ir y venir; esto es lo que se ha hablado.
+     Para escribirle está «✉ Escribir al cliente», que redacta el borrador con las dudas de la IA. */
+  function bloqueConversacion(p) {
+    const caja = el('div', { class: 'pz-conv' });
+    api('GET', `/api/presupuestos/${p.id}/conversacion`).then((c) => {
+      if (!c || !c.n) return;
+      const recibidos = c.mensajes.filter((m) => m.clase === 'recibido').length;
+      const ultimo = c.mensajes[c.mensajes.length - 1];
+      const esperando = ultimo?.clase === 'enviado';
+      caja.replaceChildren(el('details', { class: 'pz-ia' },
+        el('summary', {}, `💬 Conversación con el cliente · ${c.n} mensaje${c.n === 1 ? '' : 's'}`,
+          esperando ? el('span', { class: 'ayuda' }, ` · esperando su respuesta desde el ${fecha(ultimo.fecha)}`)
+            : el('span', { class: 'ayuda' }, ` · ${recibidos} suyo${recibidos === 1 ? '' : 's'}, el último del ${fecha(ultimo.fecha)}`)),
+        ...c.mensajes.map((m) => el('details', { class: `co-msg ${m.clase}` },
+          el('summary', {}, el('b', {}, m.clase === 'enviado' ? `➤ Nosotros${m.usuario && m.usuario !== 'el sistema' ? ` (${m.usuario})` : ''}` : `✉ ${m.de}`),
+            el('span', { class: 'ayuda' }, ` · ${fecha(m.fecha)}`), m.adjuntos ? el('span', { class: 'ayuda' }, ` · ${m.adjuntos} adj.`) : null),
+          el('div', { class: 'co-msg-asunto' }, m.asunto || '(sin asunto)'),
+          el('pre', {}, (m.texto || '(sin texto)').slice(0, 6000)))),
+        c.responder_a ? el('p', { class: 'ayuda' }, 'Para contestarle, «✉ Escribir al cliente» de arriba: redacta el borrador con las dudas de la IA y sale en este mismo hilo. ',
+          el('a', { href: `/correo.html?vista=todos&id=${c.responder_a}` }, 'Ver en Correo entrante')) : null));
+    }).catch(() => {});
+    return caja;
   }
 
   // Lo que hizo la IA: resumen, dudas, avisos, adjuntos y «Rehacer con IA»

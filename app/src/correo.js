@@ -172,7 +172,7 @@ async function enviarOFallar({ para, cc, asunto, texto, adjuntos, ref }) {
 }
 
 // Enviar desde una cuenta concreta (p. ej. presupuestos@), como respuesta a un correo: { buzon, para, asunto, texto, enRespuestaA, referencias, ref }
-async function enviarDesde({ buzon: b, para, cc, asunto, texto, enRespuestaA, referencias, ref, adjuntos }) {
+async function enviarDesde({ buzon: b, para, cc, asunto, texto, enRespuestaA, referencias, ref, adjuntos, usuarioId = null, correoId = null }) {
   if (!b?.smtp_host) return enviarOFallar({ para, cc, asunto, texto, adjuntos, ref });   // sin salida propia: la principal
   let pass = '';
   try { pass = descifrar(b.clave_smtp || b.clave); } catch { /* sin contraseña */ }
@@ -184,8 +184,14 @@ async function enviarDesde({ buzon: b, para, cc, asunto, texto, enRespuestaA, re
       inReplyTo: enRespuestaA || undefined, references: referencias?.length ? referencias : enRespuestaA ? [enRespuestaA] : undefined });
   } catch (e) { throw Object.assign(new Error(`No se pudo enviar el correo: ${e.message}`), { status: 502 }); }
   if (ref && info?.messageId) {
-    await require('./db').query(`INSERT INTO correo_enviados (message_id, tipo, ref_id, para, asunto, texto, adjuntos) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-      [info.messageId, ref.tipo, ref.id, [para, cc].filter(Boolean).join(', ').slice(0, 500), String(asunto || '').slice(0, 500), String(texto || '').slice(0, 20000), JSON.stringify((adjuntos || []).map((a) => a.nombre))]).catch((e) => console.error('correo_enviados:', e.message));
+    // se guarda entero y con su hilo: sin esto, lo que envía el sistema no se puede volver a leer
+    await require('./db').query(
+      `INSERT INTO correo_enviados (message_id, tipo, ref_id, para, asunto, texto, adjuntos, buzon_id, en_respuesta_a, referencias, usuario_id, correo_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`,
+      [info.messageId, ref.tipo, ref.id, [para, cc].filter(Boolean).join(', ').slice(0, 500), String(asunto || '').slice(0, 500),
+        String(texto || '').slice(0, 20000), JSON.stringify((adjuntos || []).map((a) => a.nombre)),
+        b?.id || null, enRespuestaA || null, referencias?.length ? referencias : enRespuestaA ? [enRespuestaA] : null, usuarioId, correoId])
+      .catch((e) => console.error('correo_enviados:', e.message));
   }
   return info;
 }

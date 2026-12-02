@@ -97,7 +97,9 @@
         abierto && c.estado !== 'analizando' ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('reanalizar', {}, 'La IA lo vuelve a leer') }, '↻ Volver a leer') : null,
         abierto ? el('button', { type: 'button', class: 'ghost', onclick: descartar }, '✕ Descartar') : null,
         !c.archivado_en && c.origen !== 'portal' ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('archivar', {}, 'Archivado en el buzón') }, '📁 Archivar en el buzón') : null,
+        c.de_email ? el('button', { type: 'button', class: 'primario', onclick: () => responder(c) }, '✉ Responder') : null,
         c.origen !== 'portal' ? el('a', { class: 'ghost boton', href: `/api/correo/${c.id}/eml` }, '⬇ Correo original') : null),
+      hiloBloque(c),
       el('details', { class: 'co-texto', open: !c.adjuntos.length }, el('summary', {}, 'Texto del correo'), el('pre', {}, c.texto || '(sin texto)')));
     // documento
     const adj = c.adjuntos.find((a) => a.id === est.adj);
@@ -109,6 +111,63 @@
         : el('iframe', { src: `/api/correo/adjuntos/${adj.id}#view=FitH`, title: adj.nombre, class: 'co-pdf' }))
         : el('div', { class: 'co-sin-doc' }, el('p', {}, c.adjuntos.length ? 'Este adjunto no se puede ver aquí: pulsa en él para descargarlo.' : 'Sin adjuntos.'), el('pre', {}, (c.texto || '').slice(0, 4000))));
     $('#co-det').replaceChildren(izq, doc);
+  }
+
+  /* La conversación: lo recibido y lo enviado del mismo hilo. Se carga aparte para no retrasar la ficha; mientras
+     llega no se enseña nada, y si el hilo es solo este correo tampoco, que sería ruido. */
+  function hiloBloque(c) {
+    const caja = el('div', { class: 'co-hilo' });
+    api('GET', `/api/correo/${c.id}/hilo`).then((h) => {
+      if (!h || h.n < 2) return;
+      caja.replaceChildren(
+        el('h4', {}, `💬 Conversación (${h.n})`),
+        ...h.mensajes.map((m) => el('details', { class: `co-msg ${m.clase}`, open: !!m.es_el_abierto },
+          el('summary', {},
+            el('b', {}, m.clase === 'enviado' ? `➤ Nosotros${m.usuario && m.usuario !== 'el sistema' ? ` (${m.usuario})` : ''}` : `✉ ${m.de}`),
+            el('span', { class: 'ayuda' }, ` · ${fcorta(m.fecha)}`),
+            m.adjuntos ? el('span', { class: 'ayuda' }, ` · ${m.adjuntos} adj.`) : null,
+            m.es_el_abierto ? el('span', { class: 'co-chip azul' }, 'este') : null),
+          el('div', { class: 'co-msg-asunto' }, m.asunto || '(sin asunto)'),
+          el('pre', {}, (m.texto || '(sin texto)').slice(0, 6000)))));
+    }).catch(() => {});
+    return caja;
+  }
+
+  /* ✉ Responder: la IA deja un borrador con el contexto del hilo y una persona lo lee, lo cambia y lo manda.
+     Nunca se envía solo: lo que sale con nuestro nombre lo ha leído alguien. */
+  async function responder(c) {
+    const asunto = el('input', { maxlength: 300, value: `Re: ${String(c.asunto || '').replace(/^((re|rv|fw|fwd|aw)\s*:\s*)+/i, '')}` });
+    const cuerpo = el('textarea', { rows: 14, maxlength: 20000, placeholder: 'Escribe la respuesta, o pide un borrador a la IA' });
+    const pista = el('input', { maxlength: 500, placeholder: 'Qué quieres decirle (opcional): «pídele las medidas del hueco y una foto»' });
+    const porQue = el('p', { class: 'ayuda' });
+    const enviar = el('button', { type: 'button', class: 'primario' }, '✉ Enviar a ' + (c.de_email || ''));
+    const pedir = el('button', { type: 'button', class: 'ghost' }, '🤖 Escribir borrador');
+    pedir.onclick = async () => {
+      pedir.disabled = true; const antes = pedir.textContent; pedir.textContent = '🤖 Escribiendo…';
+      try {
+        const b = await api('POST', `/api/correo/${c.id}/borrador`, { instruccion: pista.value });
+        asunto.value = b.asunto; cuerpo.value = b.texto;
+        porQue.textContent = [b.por_que, `Borrador de ${b.modelo}. Léelo y cámbialo antes de enviar.`].filter(Boolean).join(' · ');
+      } catch (e) { toast(e.message, true); } finally { pedir.disabled = false; pedir.textContent = antes; }
+    };
+    enviar.onclick = async () => {
+      if (!cuerpo.value.trim()) { toast('El correo está vacío', true); return; }
+      if (!confirm(`¿Enviar a ${c.de_email}?`)) return;
+      enviar.disabled = true;
+      try { await api('POST', `/api/correo/${c.id}/responder`, { asunto: asunto.value, texto: cuerpo.value }); toast('Enviado'); dlg.close(); pintarDet(); }
+      catch (e) { toast(e.message, true); enviar.disabled = false; }
+    };
+    const dlg = el('dialog', { class: 'dlg co-dlg-resp' },
+      el('h3', {}, `✉ Responder a ${c.de_nombre || c.de_email}`),
+      el('p', { class: 'ayuda' }, 'Sale de la misma cuenta por la que entró y dentro de este hilo, así su contestación vuelve aquí sola.'),
+      el('label', {}, el('span', {}, 'Asunto'), asunto),
+      el('div', { class: 'co-resp-ia' }, pista, pedir),
+      porQue,
+      el('label', {}, el('span', {}, 'Mensaje'), cuerpo),
+      el('p', { class: 'ayuda' }, 'La firma con el nombre de la empresa se añade al enviar.'),
+      el('div', { class: 'ctb-barra' }, enviar, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); cuerpo.focus();
   }
 
   // A qué petición o pedido corresponde (y cambiarlo)

@@ -4162,3 +4162,22 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .pr-dlg-manual label > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
 .pr-dlg-manual input, .pr-dlg-manual select, .pr-dlg-manual textarea { width: 100%; }
 .pr-dos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+
+/* 💬 Conversación y respuesta al cliente */
+.co-hilo:empty { display: none; }
+.co-hilo { margin: .8rem 0; border-top: 1px solid var(--linea); padding-top: .6rem; }
+.co-hilo h4 { margin: 0 0 .4rem; }
+.co-msg { border: 1px solid var(--linea); border-radius: 8px; padding: .4rem .6rem; margin-bottom: .4rem; }
+.co-msg.enviado { border-left: 3px solid var(--azul, #4a9eff); }
+.co-msg.recibido { border-left: 3px solid var(--linea); }
+.co-msg summary { cursor: pointer; }
+.co-msg-asunto { font-size: .9em; color: var(--suave); margin: .3rem 0 .2rem; }
+.co-msg pre { white-space: pre-wrap; word-break: break-word; margin: 0; font-size: 13px; max-height: 22rem; overflow: auto; }
+.co-dlg-resp { max-width: 54rem; width: 94vw; }
+.co-dlg-resp label { display: block; margin: .5rem 0; }
+.co-dlg-resp label > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
+.co-dlg-resp input, .co-dlg-resp textarea { width: 100%; }
+.co-resp-ia { display: grid; grid-template-columns: 1fr auto; gap: .5rem; margin: .5rem 0; }
+.pz-conv:empty { display: none; }
+.pz-conv { margin: .4rem 0; }
+.pz-conv .co-msg { margin-top: .3rem; }

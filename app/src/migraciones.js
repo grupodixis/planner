@@ -2007,6 +2007,17 @@ const MIGRACIONES = [
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
   // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  // La bandeja no se vacía sola: las cuentas nuevas nacen en «al revisar» (el correo se queda en INBOX)
+  `ALTER TABLE buzones ALTER COLUMN archivar SET DEFAULT 'al_revisar'`,
+  /* Conversación con el cliente: lo que enviamos tiene que poder leerse después y enlazarse con lo recibido.
+     Faltaban la cuenta desde la que salió, el hilo y quién lo mandó. */
+  `ALTER TABLE correo_enviados ADD COLUMN IF NOT EXISTS buzon_id INT REFERENCES buzones(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS en_respuesta_a TEXT,
+     ADD COLUMN IF NOT EXISTS referencias TEXT[],
+     ADD COLUMN IF NOT EXISTS usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS correo_id INT REFERENCES correos(id) ON DELETE SET NULL`,
+  `CREATE INDEX IF NOT EXISTS correo_enviados_resp_idx ON correo_enviados (en_respuesta_a) WHERE en_respuesta_a IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS correo_enviados_correo_idx ON correo_enviados (correo_id) WHERE correo_id IS NOT NULL`,
   /* Precios unificados (fase 1): un solo árbol de categorías para TODO lo que se presupuesta, no solo materiales.
      «clase» son los cinco tipos de línea de un presupuesto, así que cada categoría cae en la pestaña donde se usará. */
   `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS clase TEXT NOT NULL DEFAULT 'material'`,

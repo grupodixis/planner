@@ -329,7 +329,8 @@ function montar(app, asyncH, auth) {
       host: texto(b.host, 200) ?? actual?.host, puerto: b.puerto != null ? Number(b.puerto) : actual?.puerto ?? 993,
       tls: b.tls != null ? !!b.tls : actual?.tls ?? true, usuario: texto(b.usuario, 200) ?? actual?.usuario,
       carpeta_entrada: texto(b.carpeta_entrada, 200) ?? actual?.carpeta_entrada ?? 'INBOX', carpeta_raiz: texto(b.carpeta_raiz, 60) ?? actual?.carpeta_raiz ?? 'Planéalo',
-      archivar: ['auto', 'al_revisar', 'nunca'].includes(b.archivar) ? b.archivar : actual?.archivar ?? 'auto',
+      // por defecto NO se vacía la bandeja: el correo se queda en INBOX y solo se mueve cuando alguien lo da por hecho
+      archivar: ['auto', 'al_revisar', 'nunca'].includes(b.archivar) ? b.archivar : actual?.archivar ?? 'al_revisar',
       activo: b.activo != null ? !!b.activo : actual?.activo ?? true,
       entrada: b.entrada != null ? !!b.entrada : actual?.entrada ?? true,
       smtp_host: 'smtp_host' in b ? texto(b.smtp_host, 200) : actual?.smtp_host ?? null,

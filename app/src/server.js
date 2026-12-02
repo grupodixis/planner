@@ -323,6 +323,7 @@ require('./horas-extra').montar(app, asyncH);   // turnos, excedentes y horas ex
 require('./obras-clientes').montar(app, asyncH);   // Obras (dirección con sus proyectos) y Clientes (con sus contactos)
 require('./empresas').montar(app);   // Rellenar la ficha de un proveedor o un cliente desde internet (VIES + IA)
 require('./rendimientos').montar(app); // Rendimientos reales por concepto, medidos en los partes
+require('./correo-hilo').montar(app, asyncH); // La conversación: ver el hilo y poder contestar
 require('./gantt').montar(app, asyncH);   // Gantt: plan por semanas, riesgo de cada OT y carga
 require('./gantt-informe').montar(app, asyncH);   // Gantt de un proyecto en PDF o imagen (para clientes, proveedores, pliegos)
 require('./planificar-ot').montar(app, asyncH);   // Planificar una OT de una vez, moverla entera y deshacer

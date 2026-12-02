@@ -1673,6 +1673,17 @@ Una sola pantalla con **cinco pestañas: los cinco tipos de línea de un presupu
 - `/tarifa.html` redirige a `/precios.html?clase=mano_obra`: ninguna dirección guardada se rompe.
 - La pestaña abierta va en la URL (`?clase=`), así que se puede enlazar.
 
+## 💬 Conversación con el cliente (Correo entrante y Presupuestos)
+
+`src/correo-hilo.js`. Diseño: `claude/diseno-correo-dialogo-cliente.md`. Hay peticiones que no traen lo suficiente para presupuestar y hace falta ir y venir con el cliente; esto es lo que se ha hablado, y poder contestar sin salir de donde estás.
+
+- **El hilo** se arma con lo que ya traen los correos (`message_id`, `en_respuesta_a`, `referencias`): se parte del correo abierto, se juntan sus identificadores y se buscan los correos **recibidos y enviados** que compartan alguno; con lo hallado se repite, porque un correo nuevo trae identificadores que los demás no tenían. `GET /api/correo/:id/hilo`.
+- **Lo enviado se guarda entero**: `correo_enviados` tenía ya asunto, cuerpo y adjuntos, y ahora también `buzon_id`, `en_respuesta_a`, `referencias`, `usuario_id` y `correo_id`. Sin eso, lo que enviaba el sistema no se podía volver a leer.
+- **✉ Responder** en Correo entrante: `POST /api/correo/:id/borrador` deja un **borrador escrito por la IA** con toda la conversación como contexto (y, si se quiere, una indicación: «pídele las medidas del hueco»), y `POST /api/correo/:id/responder` lo envía. **Nunca se envía solo**: lo que sale con nuestro nombre lo ha leído alguien. Sale de **la misma cuenta por la que entró** y dentro del hilo, así la contestación vuelve sola al mismo sitio. La firma con el nombre de la empresa la pone el sistema.
+- **En el presupuesto**, `GET /api/presupuestos/:id/conversacion` junta los hilos de todos sus correos y dice a cuál toca contestar. La ficha enseña «💬 Conversación con el cliente» con los mensajes y avisa de si **se está esperando su respuesta** y desde cuándo. Para escribirle sigue estando «✉ Escribir al cliente», que redacta el borrador con las dudas de la IA.
+
+**La bandeja ya no se vacía sola.** `buzones.archivar` por defecto era `auto`, que mueve el correo a `Planéalo/<tipo>` en cuanto la IA lo clasifica; eso dejaba el INBOX vacío sin avisar (los correos no se pierden: están en esas subcarpetas). El valor por defecto pasa a **`al_revisar`**: el correo se queda en la bandeja y solo se mueve cuando alguien lo da por hecho en Planéalo.
+
 ## Presupuestos (menú Presupuestos, fase 1)
 
 `src/presupuestos.js`, `public/presupuestos.html` + `presupuestos-pantalla.js`. Permiso `costes`. Diseño completo y fases siguientes en el documento de diseño (`claude/diseno-presupuestos.md`).
