@@ -4150,7 +4150,13 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .cos-motivo textarea { width: 100%; }
 
 /* 💶 Precios: pestañas por clase y precio a mano */
-.pr-clases { margin-bottom: .6rem; }
+.pr-clases { margin-bottom: .6rem; flex: none; }
+/* la pantalla es una columna de alto fijo (body.pr-pant), así que cada vista necesita su propio scroll:
+   la de materiales lo tiene en .pr-lista y la tarifa, embebida, lo necesitaba aquí */
+#pr-vista, #pr-lista-vista { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#pr-tarifa { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; display: grid; gap: 14px; align-content: start; }
+#pr-tarifa[hidden] { display: none; }
+#pr-lista-vista[hidden] { display: none; }
 .pr-dlg-manual { max-width: 34rem; width: 92vw; }
 .pr-dlg-manual label { display: block; margin: .5rem 0; }
 .pr-dlg-manual label > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
