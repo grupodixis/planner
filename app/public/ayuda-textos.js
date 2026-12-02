@@ -1192,5 +1192,24 @@ Lo que <b>no</b> hace es bajarlos solo: SwissTransfer y WeTransfer rechazan a qu
 hacerles creer que lo somos. Hay un paso tuyo: abrir y soltar.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 122,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '✏️ La descomposición, editable del todo (y un aviso cuando no cuadra)',
+      texto: `<b>Los cuatro números de cada línea se pueden escribir.</b> La cantidad por unidad de partida, el <b>total</b>, el precio
+y el <b>importe</b>: pones 4.425,95 kg en el total y el sistema saca la cantidad por unidad; pones 18.000 € de importe y saca el
+precio. Antes solo se podía escribir la cantidad por unidad, que es como nadie mide en obra.
+<b>Y la unidad de la línea también.</b> En un material de la lista, «Ud» es ahora un desplegable con <b>las unidades de ese
+material</b> (kg, ml, barra, m²…): al cambiarla, la cantidad y el precio se pasan a la nueva, así el dinero no se mueve por
+detrás. A una unidad que no sea suya no deja: te dice que falta su peso o su medida en la ficha.
+<b>El aviso que faltaba.</b> Si una partida se mide en kg y una línea de material pesa <b>más que la partida entera</b>, sale en
+rojo: «14,41 kg de material por cada kg de partida». Eso es una unidad mal puesta —ml donde iban kg— y son <b>14 veces el
+dinero</b>. Un tubo no puede pesar catorce veces lo que pesa la estructura de la que forma parte.
+<b>Lo que corriges queda anotado.</b> Cada vez que cambias a mano una unidad, una cantidad, un material o la medición, el sistema
+lo apunta en el expediente (qué partida, qué campo, antes y después) y lo ves junto a «🧠 Aprender de este presupuesto». Así el
+aprendizaje ya no tiene que adivinar en qué se equivocó la IA: lee la corrección y propone la regla para las Skills.`,
+      ir: '/presupuestos.html',
+    },
   ],
 };

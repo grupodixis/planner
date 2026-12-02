@@ -2121,6 +2121,8 @@ const MIGRACIONES = [
      WHEN nombre ILIKE '%.zip'  THEN 'application/zip'
      ELSE tipo END
    WHERE tipo IS NULL OR tipo = '' OR tipo = 'application/octet-stream'`,
+  // lo que una persona corrige a mano en la descomposición (unidad, cantidad, material): de ahí aprende
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS correcciones JSONB NOT NULL DEFAULT '[]'::jsonb`,
 ];
 
 async function migrar() {

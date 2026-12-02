@@ -141,7 +141,15 @@ async function cargar(id) {
       const estructural = /^(perfil\s+)?(ipe|ipn|hea|heb|hem|upn|upe|upa|correa)\b/i.test(String(l.concepto || '').trim());
       const uVer = l.unidad_ver && l.unidad_ver !== U.unidad(l.unidad) && unidades.includes(l.unidad_ver) ? l.unidad_ver : !l.unidad_ver && estructural && unidades.includes('kg') && l.unidad !== 'kg' ? 'kg' : null;
       const precioVer = uVer && l.precio != null ? U.convertirPrecio(l.precio, l.unidad, uVer, eq.factores) : null;
-      return { ...l, unidades, unidad_ver: uVer, precio_ver: precioVer, equiv_txt: eq ? `${U.explicar(eq)}${eq.desde_nombre ? ' (deducido del nombre)' : ''}` : null,
+      /* Un material no puede pesar mucho más que la partida de la que forma parte: si la partida se mide en kg
+         y la línea se sabe pasar a kg, la cantidad por kg tiene que rondar 1 (más su merma). 14,41 kg de tubo
+         por cada kg de estructura es una unidad mal puesta (ml donde iban kg), y son 14 veces el dinero. */
+      let avisoEscala = null;
+      if (l.tipo === 'material' && U.unidad(pa.unidad) === 'kg' && eq?.factores?.kg && eq.factores[U.unidad(l.unidad)]) {
+        const enKg = U.convertirCantidad(cant, l.unidad, 'kg', eq.factores);
+        if (enKg != null && enKg > 1.3) avisoEscala = `${String(+enKg.toFixed(2)).replace('.', ',')} kg de material por cada kg de partida: revisa la cantidad o la unidad`;
+      }
+      return { ...l, unidades, unidad_ver: uVer, precio_ver: precioVer, aviso_escala: avisoEscala, equiv_txt: eq ? `${U.explicar(eq)}${eq.desde_nombre ? ' (deducido del nombre)' : ''}` : null,
         cantidad_ud: cant, cantidad_total: +(cant * pa.medicion).toFixed(3), importe: r2(imp), nuevo, ofertas: of.length,
         calculo_txt: l.calculo === 'kg_perfiles' ? `Σ kg de los perfiles de la partida${sinEquiv.length ? ` (sin peso: ${sinEquiv.join(', ')})` : ''}` : l.calculo === 'm2_perfiles' ? 'Σ m² de pintura de los perfiles de la partida' : l.calculo === 'l_pintura' ? `${+m2.toFixed(2)} m² de pintura × ${Number(l.por_ud)} l/m²` : l.calculo === 'x_m2' ? `${+m2.toFixed(2)} m² de pintura × ${Number(l.por_ud)} ${l.unidad}/m²` : null, m2_pintura: ['l_pintura', 'x_m2'].includes(l.calculo) ? +m2.toFixed(3) : undefined };
     });
@@ -307,9 +315,21 @@ async function dePartida(partidaId) {
   if (!r) throw fallo(404, 'Partida no encontrada'); editable(r); return r;
 }
 async function deLinea(lineaId) {
-  const { rows: [r] } = await query(`SELECT l.*, pp.presupuesto_id, pp.medicion::float AS medicion, p.estado FROM presupuesto_lineas l JOIN presupuesto_partidas pp ON pp.id = l.partida_id
+  const { rows: [r] } = await query(`SELECT l.*, pp.presupuesto_id, pp.medicion::float AS medicion, pp.nombre AS partida_nombre, pp.unidad AS partida_unidad, p.estado
+                                       FROM presupuesto_lineas l JOIN presupuesto_partidas pp ON pp.id = l.partida_id
                                        JOIN presupuestos p ON p.id = pp.presupuesto_id WHERE l.id = $1`, [lineaId]);
   if (!r) throw fallo(404, 'Línea no encontrada'); editable(r); return r;
+}
+/* Lo que una persona corrige a mano en la descomposición se anota en el presupuesto tal cual (qué línea, qué
+   campo, antes y después). No cambia nada por sí solo: es lo que lee «🧠 Aprender de este presupuesto» para
+   proponer reglas para las Skills, en vez de tener que adivinar la diferencia entre su borrador y el final. */
+async function anotar(presupuestoId, c) {
+  await query(`UPDATE presupuestos SET correcciones = (
+                 SELECT COALESCE(jsonb_agg(x), '[]'::jsonb) FROM (
+                   SELECT x FROM jsonb_array_elements(correcciones || $2::jsonb) AS x LIMIT 80 OFFSET GREATEST(jsonb_array_length(correcciones || $2::jsonb) - 80, 0)
+                 ) t)
+               WHERE id = $1`,
+  [presupuestoId, JSON.stringify([{ cuando: new Date().toISOString().slice(0, 16), ...c }])]).catch((e) => console.warn('anotar corrección:', e.message));
 }
 const tocar = (id) => query('UPDATE presupuestos SET cambiado = now() WHERE id = $1', [id]);
 
@@ -594,6 +614,9 @@ function montar(app, asyncH) {
     if ('dto_pct' in b) { const v = num(b.dto_pct); if (v != null && (v < 0 || v > 100)) throw fallo(400, 'El descuento va de 0 a 100 %'); poner('dto_pct', v || null); }
     if ('desglose_kg' in b) poner('desglose_kg', !!b.desglose_kg);   // piezas, medidas y kg en el PDF del cliente
     if (sets.length) await query(`UPDATE presupuesto_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);
+    // cómo se mide la partida es de lo que más se corrige (la IA la midió en ud y va en kg): queda anotado
+    if ('unidad' in b && (texto(b.unidad, 12) || 'ud') !== pa.unidad) await anotar(pa.presupuesto_id, { partida: pa.nombre, campo: 'unidad de la partida', antes: pa.unidad, despues: texto(b.unidad, 12) || 'ud' });
+    if ('medicion' in b && num(b.medicion) != null && Math.abs(num(b.medicion) - Number(pa.medicion)) > 1e-6) await anotar(pa.presupuesto_id, { partida: pa.nombre, campo: 'medición', antes: `${Number(pa.medicion)} ${pa.unidad}`, despues: `${num(b.medicion)} ${texto(b.unidad, 12) || pa.unidad}` });
     await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
   }));
   app.delete('/api/presupuesto-partidas/:id', ver, asyncH(async (req, res) => {
@@ -624,13 +647,29 @@ function montar(app, asyncH) {
       else if (c) { poner('unidad', c === 'kg_perfiles' ? 'kg' : 'm2'); poner('por_ud', 1); }
       l.calculo = c;
     }
-    if ('unidad' in b && !l.calculo && !(l.tipo === 'material' && l.catalogo_id)) {   // en un material de la lista, la unidad la pone él
-      // al cambiar de unidad, el precio se convierte (si es un material con equivalencias)
-      const u = texto(b.unidad, 12) || 'ud'; poner('unidad', u);
-      if (l.precio != null && l.tipo === 'material' && !('precio' in b)) {
-        const eq = await U.equivalencias(l.catalogo_id, l.concepto, l.unidad);
+    if ('unidad' in b && !l.calculo) {
+      // al cambiar de unidad, la cantidad y el precio se pasan a la nueva (si es un material con equivalencias)
+      const u = texto(b.unidad, 12) || 'ud';
+      const deLista = l.tipo === 'material' && l.catalogo_id;
+      const eq = l.tipo === 'material' ? await U.equivalencias(l.catalogo_id, l.concepto, l.unidad) : null;
+      if (deLista && U.unidad(u) !== U.unidad(l.unidad)) {
+        // un material de la lista solo se mide en SUS unidades (kg, ml, barra, m2...), nunca en cualquier cosa
+        const f = eq?.factores || {};
+        if (!f[U.unidad(u)] || !f[U.unidad(l.unidad)]) throw fallo(400, `No sé pasar «${l.concepto}» de ${l.unidad} a ${u}: falta su peso o su medida en la ficha del material`);
+        const c2 = U.convertirCantidad(Number(l.por_ud), l.unidad, u, f);
+        if (c2 != null && !('por_ud' in b) && !('cantidad_total' in b)) poner('por_ud', +c2.toFixed(4));
+        if (l.precio != null && !('precio' in b)) { const p2 = U.convertirPrecio(Number(l.precio), l.unidad, u, f); if (p2 != null) poner('precio', +p2.toFixed(4)); }
+        poner('unidad_ver', null);
+      } else if (!deLista && l.precio != null && l.tipo === 'material' && !('precio' in b)) {
         const p = eq ? U.convertirPrecio(Number(l.precio), l.unidad, u, eq.factores) : null; if (p != null) poner('precio', +p.toFixed(4));
       }
+      poner('unidad', deLista ? (U.unidad(u) || u) : u);
+    }
+    // la cantidad se puede escribir en total (lo que se mide en obra) en vez de por unidad de partida
+    if ('cantidad_total' in b && !l.calculo) {
+      const v = num(b.cantidad_total); if (v == null || v < 0) throw fallo(400, 'Cantidad no válida');
+      if (!(Number(l.medicion) > 0)) throw fallo(400, 'La partida no tiene medición: ponla primero');
+      poner('por_ud', +(v / Number(l.medicion)).toFixed(4));
     }
     // unidad en la que se escribe / se ve el precio (kg, t, barra…): se convierte con las equivalencias
     const uLinea = 'unidad' in b && !l.calculo ? (texto(b.unidad, 12) || 'ud') : l.unidad;
@@ -647,6 +686,14 @@ function montar(app, asyncH) {
         info = { aviso: `Escrito a mano: ${String(v).replace('.', ',')} €/${uPre}`, cotizado: { precio: v, unidad: uPre } }; v = +p2.toFixed(4);
       }
       poner('precio', v); poner('estado_precio', 'estimado'); poner('fuente', v == null ? null : 'manual'); poner('precio_info', JSON.stringify(info));
+    }
+    // el importe también se puede escribir: de ahí sale el precio unitario (queda estimado)
+    if ('importe' in b && !l.calculo && !('precio' in b)) {
+      const v = num(b.importe); if (v == null || v < 0) throw fallo(400, 'Importe no válido');
+      const cu = 'cantidad_total' in b ? num(b.cantidad_total) : ('por_ud' in b ? num(b.por_ud) : Number(l.por_ud)) * Number(l.medicion);
+      if (!(cu > 0)) throw fallo(400, 'Pon antes la cantidad');
+      poner('precio', +(v / cu).toFixed(4)); poner('estado_precio', 'estimado'); poner('fuente', 'manual');
+      poner('precio_info', JSON.stringify({ aviso: `Escrito a mano: ${String(v).replace('.', ',')} € de importe` }));
     }
     // otro material de la lista (o uno nuevo que se añade): cantidad pasada a su unidad y su precio de la lista
     if (l.tipo === 'material' && (b.catalogo_id || b.nuevo_material || ('concepto' in b && !l.catalogo_id))) {
@@ -679,6 +726,19 @@ function montar(app, asyncH) {
     }
     if (sets.length) await query(`UPDATE presupuesto_lineas SET ${sets.join(', ')} WHERE id = $1`, vals);
     if ('precio' in b || b.catalogo_id || b.nuevo_material) await precioALista(l.id).catch((e) => console.warn('precio a la lista', e.message));
+    // lo corregido a mano queda anotado en el presupuesto (de ahí aprende: unidad mal puesta, cantidad, material cambiado)
+    if (sets.length) {
+      const base = { partida: l.partida_nombre, partida_unidad: l.partida_unidad, linea: l.concepto };
+      const nu = sets.findIndex((x) => x.startsWith('unidad =')); const npu = sets.findIndex((x) => x.startsWith('por_ud ='));
+      if (nu >= 0 && U.unidad(vals[nu + 1]) !== U.unidad(l.unidad)) await anotar(l.presupuesto_id, { ...base, campo: 'unidad de la línea', antes: l.unidad, despues: vals[nu + 1] });
+      if (npu >= 0 && Math.abs(Number(vals[npu + 1]) - Number(l.por_ud)) > 1e-6 && nu < 0) {
+        await anotar(l.presupuesto_id, { ...base, campo: `cantidad por ${l.partida_unidad}`, antes: `${Number(l.por_ud)} ${l.unidad}`, despues: `${Number(vals[npu + 1])} ${l.unidad}` });
+      }
+      if ((b.catalogo_id || b.nuevo_material) && l.concepto) {
+        const nc = sets.findIndex((x) => x.startsWith('concepto ='));
+        if (nc >= 0 && vals[nc + 1] !== l.concepto) await anotar(l.presupuesto_id, { ...base, campo: 'material', antes: l.concepto, despues: vals[nc + 1] });
+      }
+    }
     // mano de obra / maquinaria corregida a mano: proponer fijarla en la tarifa
     let sugerencia = null;
     if ('precio' in b && l.tarifa_id && num(b.precio) != null) {

@@ -3380,6 +3380,10 @@ dialog.pz-dlg { width: min(760px, calc(100vw - 32px)); } dialog.pz-dlg-ancho { w
 .pz-precio { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .pz-precio-fila { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .pz-upre { width: auto; padding: 2px 4px; font-size: 12px; }
+.pz-ud-sel { width: auto; min-width: 62px; max-width: 110px; padding: 2px 4px; font-size: 12px; }
+.pz-tot-cel { display: inline-flex; align-items: baseline; gap: 3px; justify-content: flex-end; }
+.pz-tot-cel .pz-num { width: 92px; }
+.pz-aviso-escala { display: block; color: #f0b060; max-width: 220px; white-space: normal; text-align: right; line-height: 1.25; }
 
 .pz-calc { display: block; margin: 3px 0 0 auto; font-size: 11px; padding: 1px 3px; width: auto; }
 .pz-busca-caja .pz-sug { min-width: 440px; }

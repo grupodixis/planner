@@ -565,7 +565,8 @@
         const b = ev.currentTarget; b.disabled = true; b.textContent = '🧠 Aprendiendo…';
         try { const r = await api('POST', `/api/presupuestos/${p.id}/aprender`); aviso(r.propuestas ? `${r.propuestas} mejora(s) propuesta(s): revísalas` : 'No hay nada nuevo que aprender de este presupuesto'); if (r.propuestas) dialogoSkills(); }
         catch (e) { aviso(e.message); } finally { b.disabled = false; b.textContent = '🧠 Aprender de este presupuesto'; }
-      } }, '🧠 Aprender de este presupuesto'), p.aprendido_en ? el('span', { class: 'ayuda' }, ` · aprendido el ${fecha(p.aprendido_en)}`) : null)].filter(Boolean));
+      } }, '🧠 Aprender de este presupuesto'), p.aprendido_en ? el('span', { class: 'ayuda' }, ` · aprendido el ${fecha(p.aprendido_en)}`) : null,
+        (p.correcciones || []).length ? el('span', { class: 'ayuda', title: p.correcciones.slice(-8).map((c) => `${c.partida || ''}${c.linea ? ` · ${c.linea}` : ''}: ${c.campo}, de ${c.antes} a ${c.despues}`).join('\n') }, ` · ${p.correcciones.length} corrección(es) anotada(s) a mano`) : null)].filter(Boolean));
     const ev = p.eventos || [];
     if (ev.length) caja.append(el('div', { class: 'pz-eventos' }, el('b', {}, 'Correo con el cliente:'),
       el('ul', {}, ev.map((e) => el('li', { class: `pz-ev-${e.clase}` }, el('span', { class: 'pz-ev-f' }, new Date(e.creado).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })), ' ', e.texto,
@@ -669,6 +670,21 @@
     return t.filter(Boolean).join(' · ');
   };
 
+  /* La unidad de la línea. En un material de la lista se puede cambiar entre LAS SUYAS (kg, ml, barra, m2):
+     al cambiarla, la cantidad y el precio se pasan a la nueva, así el dinero no se mueve solo. */
+  function celdaUnidad(l, putL) {
+    const propias = (l.unidades || []).filter((u) => String(u).toLowerCase() !== 'm');
+    if (l.calculo || l.tarifa_id) return el('span', { title: l.calculo_txt || l.equiv_txt || '' }, ud(l.unidad));
+    if (l.tipo === 'material' && propias.length > 1) {
+      if (!abiertoP()) return el('span', { title: l.equiv_txt || '' }, ud(l.unidad));
+      return el('select', { class: 'pz-ud-sel', 'aria-label': 'Unidad de la línea', title: l.equiv_txt ? `Medido en… · ${l.equiv_txt}` : 'Unidad en la que se mide esta línea',
+        onchange: (ev) => putL(l, { unidad: ev.target.value }, `Medido en ${ud(ev.target.value)}: cantidad y precio pasados`) },
+      propias.map((u) => el('option', { value: u, selected: String(u).toLowerCase() === String(l.unidad).toLowerCase() }, ud(u))));
+    }
+    if (l.tipo === 'material' && l.catalogo_id) return el('span', { title: l.equiv_txt || 'Este material no tiene peso ni medida en su ficha: no sé pasarlo a otra unidad' }, ud(l.unidad));
+    return campo(l.unidad, (v) => putL(l, { unidad: v }), { class: 'pz-ud', 'aria-label': 'Unidad' });
+  }
+
   async function pintarPartida() {
     const p = est.p; const pa = buscarPartida();
     if (!pa) { est.partida = null; url(); pintarFicha(); return; }
@@ -714,10 +730,15 @@
               [['', 'a mano'], ['kg_perfiles', 'Σ kg perfiles'], ['m2_perfiles', 'Σ m² pintura'], ['l_pintura', 'l/m² × Σ m² pintura']].map(([v, t]) => el('option', { value: v, selected: (l.calculo || '') === v }, t)))
               : ['mano_obra', 'maquinaria'].includes(l.tipo) && abiertoP() ? el('select', { class: 'pz-calc', 'aria-label': 'Cómo se calcula la cantidad', onchange: (ev) => putL(l, { calculo: ev.target.value || null }, 'Cálculo cambiado') },
                 [['', 'a mano'], ['x_m2', `${ud(l.unidad)}/m² × Σ m² pintura`]].map(([v, t]) => el('option', { value: v, selected: (l.calculo || '') === v }, t))) : null),
-          el('td', {}, l.calculo || l.tarifa_id || (l.tipo === 'material' && l.catalogo_id) ? el('span', { title: l.equiv_txt || '' }, ud(l.unidad)) : campo(l.unidad, (v) => putL(l, { unidad: v }), { class: 'pz-ud', 'aria-label': 'Unidad' })),
-          el('td', { class: 'n' }, `${pu(l.cantidad_total)} ${ud(l.unidad)}`),
+          el('td', {}, celdaUnidad(l, putL)),
+          el('td', { class: 'n' }, l.calculo || !abiertoP()
+            ? el('span', {}, `${pu(l.cantidad_total)} ${ud(l.unidad)}`)
+            : el('span', { class: 'pz-tot-cel' }, campo(fmt(l.cantidad_total), (v) => putL(l, { cantidad_total: leer(v) }, `Total: ${v} ${ud(l.unidad)}`), { class: 'pz-num', inputmode: 'decimal', 'aria-label': `Total en ${ud(l.unidad)}` }), el('small', { class: 'ayuda' }, ` ${ud(l.unidad)}`)),
+            l.aviso_escala ? el('small', { class: 'pz-aviso-escala' }, `⚠ ${l.aviso_escala}`) : null),
           el('td', { class: 'n' }, precioLinea(l)),
-          el('td', { class: 'n' }, eur(l.importe)),
+          el('td', { class: 'n' }, l.calculo || !abiertoP() || !(l.cantidad_total > 0)
+            ? eur(l.importe)
+            : el('span', { class: 'pz-tot-cel' }, campo(fmt(+Number(l.importe || 0).toFixed(2)), (v) => putL(l, { importe: leer(v) }, 'Importe a mano: de ahí sale el precio'), { class: 'pz-num', inputmode: 'decimal', 'aria-label': 'Importe' }), el('small', { class: 'ayuda' }, ' €'))),
           el('td', {}, el('span', { class: `pz-chip ${CHIP[l.estado_precio]}` }, l.estado_precio), el('small', {}, infoPrecio(l)),
             l.nuevo ? el('div', { class: 'pz-nuevo' }, `Nuevo: ${pu(l.nuevo.precio)} €/${ud(l.unidad)} · ${l.nuevo.proveedor} `,
               el('button', { type: 'button', class: 'primario mini', onclick: () => hacer('POST', `/api/presupuesto-lineas/${l.id}/aplicar`, { sp_id: l.nuevo.sp_id }, 'Precio aplicado') }, 'Aplicar')) : null),
@@ -749,7 +770,7 @@
         abiertoP() ? el('div', { class: 'pz-redactar' },
           el('button', { type: 'button', class: 'ghost mini', onclick: (ev) => redactarDescripcion(pa, ev.target) }, '✨ Redactar con la IA desde la descomposición'),
           el('span', { class: 'ayuda' }, ' Escribe la descripción con los materiales, medidas y acabados que hay en las líneas de abajo y las Skills; tú la revisas antes de guardarla.')) : null,
-        el('p', { class: 'ayuda' }, `Cada línea: cantidad por ${ud(pa.unidad)} de partida × ${fmt(pa.medicion)} ${ud(pa.unidad)} = total. El precio sale de la lista de precios o de la tarifa; si lo escribes a mano queda «estimado». La descomposición es interna: el cliente solo la ve en el PDF detallado (a precio de venta).`),
+        el('p', { class: 'ayuda' }, `Cada línea: cantidad por ${ud(pa.unidad)} de partida × ${fmt(pa.medicion)} ${ud(pa.unidad)} = total. Se puede escribir cualquiera de los cuatro números: la cantidad por ${ud(pa.unidad)}, el total, el precio o el importe (del importe sale el precio). En los materiales de la lista, «Ud» cambia entre las unidades del propio material y la cantidad y el precio se pasan solos. El precio sale de la lista de precios o de la tarifa; si lo escribes a mano queda «estimado». La descomposición es interna: el cliente solo la ve en el PDF detallado (a precio de venta).`),
         pa.piezas?.length ? el('p', { class: 'pz-piezas' }, '📏 ', ...pa.piezas.flatMap((x, i) => [i ? ' · ' : '', `${x.concepto}${x.ml != null ? ` L ${pu(+(x.ml * 1000).toFixed(0))} mm` : ''}: ${pu(x.kg)} kg${x.m2 != null ? ` · ${pu(x.m2)} m²` : ''}`]),
           el('b', {}, ` → por ${ud(pa.unidad)}: ${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura · total ${pu(pa.kg)} kg y ${pu(pa.m2)} m²`)) : null,
         el('div', { class: 'tabla-scroll' }, el('table', { class: 'pz-tabla pz-lineas' },
