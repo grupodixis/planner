@@ -2083,6 +2083,11 @@ const MIGRACIONES = [
   `ALTER TABLE presupuestos ADD CONSTRAINT presupuestos_iva_regimen_chk CHECK (iva_regimen IN ('general', 'reducido', 'isp'))`,
   // «por que recomendamos esta solucion»: lo escribe la IA y sale en el PDF del cliente
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS recomendacion TEXT`,
+  // Fotos y planos del cliente que salen en el PDF: cuales, en que orden, con que pie y, en un PDF, que pagina
+  `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS en_pdf BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS pie TEXT`,
+  `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS pagina INT`,
+  `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 0`,
 ];
 
 async function migrar() {

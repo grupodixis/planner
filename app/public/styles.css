@@ -3250,6 +3250,16 @@ body.gt-mano-on, body.gt-mano-on * { cursor: grabbing !important; user-select: n
 .pz-chip.real, .pz-chip.tarifa, .pz-chip.aceptado { background: #1d4030; color: #7fdca5; } .pz-chip.estimado, .pz-chip.preparacion { background: #3a2f10; color: #f0b060; }
 .pz-chip.solicitado, .pz-chip.enviado { background: #1e2a3a; color: #9cc3ff; } .pz-chip.rechazado { background: #3a1a1a; color: #ff9c9c; }
 .pz-verde { color: #7fdca5; } .pz-naranja { color: #f0b060; }
+.pz-dlg-img { max-width: 720px; }
+.pz-img-lista { display: flex; flex-direction: column; gap: 8px; max-height: 58vh; overflow: auto; margin: 6px 0; }
+.pz-img-fila { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borde); border-radius: 9px; padding: 8px; }
+.pz-img-fila.pz-img-no { opacity: .6; }
+.pz-img-mini { width: 92px; min-width: 92px; height: 68px; display: flex; align-items: center; justify-content: center; background: #0d1117; border-radius: 6px; overflow: hidden; font-size: 24px; }
+.pz-img-mini img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pz-img-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.pz-img-datos input[type=text], .pz-img-datos input:not([type]) { width: 100%; font-size: 13px; }
+.pz-img-ops { display: flex; gap: 14px; font-size: 12px; color: #9aa4b2; align-items: center; }
+.pz-img-ops input { width: 68px; }
 .pz-aviso-iva { background: #2b1d10; border: 1px solid #8a5a1d; border-radius: 9px; padding: 8px 12px; font-size: 13px; color: #f0c98a; }
 .pz-nuevos { background: #15261b; border: 1px solid #2f6b47; border-radius: 9px; padding: 8px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pz-nuevo { margin-top: 4px; font-size: 12px; color: #7fdca5; }

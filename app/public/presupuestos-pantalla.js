@@ -292,7 +292,9 @@
             el('label', {}, el('span', {}, 'Condiciones comerciales y logística (una por línea)'), campo(p.condiciones || '', (v) => put({ condiciones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'Entrega: transporte y descarga en obra…' })),
             el('label', {}, el('span', {}, 'Exclusiones y aclaraciones técnicas (una por línea)'), campo(p.exclusiones || '', (v) => put({ exclusiones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'No incluye albañilería ni ayudas de obra…' })),
             el('label', { class: 'ancho' }, el('span', {}, 'Por qué recomendamos esta solución (una por línea)'),
-              campo(p.recomendacion || '', (v) => put({ recomendacion: v }, 'Guardado'), { multilinea: true, rows: 3, placeholder: '**Ambiente marino:** galvanizado en caliente y tornillería inoxidable A4…' })))),
+              campo(p.recomendacion || '', (v) => put({ recomendacion: v }, 'Guardado'), { multilinea: true, rows: 3, placeholder: '**Ambiente marino:** galvanizado en caliente y tornillería inoxidable A4…' })),
+            el('div', { class: 'ancho' }, el('button', { type: 'button', class: 'ghost', onclick: () => dialogoImagenes(p) }, '📎 Fotos y planos en el PDF…'),
+              el('span', { class: 'ayuda' }, ' Las fotos y los planos que mandó el cliente (o los vuestros), con su pie, debajo de la ficha.')))),
         bloqueClausulas(p),
         bloqueAceptacion(p)),
       el('div', { class: 'pz-kpis' },
@@ -690,6 +692,47 @@
   }
 
   /* ---------- ⚙ Ajustes de presupuestos ---------- */
+  /* ---------- qué fotos y planos salen en el PDF del cliente ---------- */
+  // Sirven las fotos JPG o PNG y los planos en PDF (de un PDF se dibuja la página que se elija).
+  // Un .webp, un .heic o un Excel no se pueden dibujar: salen en gris y sin casilla.
+  async function dialogoImagenes(p) {
+    let ls;
+    try { ls = await api('GET', `/api/presupuestos/${p.id}/adjuntos`); } catch (e) { aviso(e.message); return; }
+    const d = el('dialog', { class: 'dlg-cos pz-dlg pz-dlg-img' }, el('h2', {}, '📎 Fotos y planos en el PDF del cliente'));
+    if (!ls.length) d.append(el('p', { class: 'ayuda' }, 'Este presupuesto no tiene adjuntos. Se suben en el recuadro de la IA («Rehacer con IA…») o llegan con el correo del cliente.'));
+    const guardar = async (a, cambio) => { try { Object.assign(a, await api('PUT', `/api/presupuestos-adjuntos/${a.id}`, cambio)); } catch (e) { aviso(e.message); } };
+    const filas = ls.map((a, i) => {
+      const esImg = /^image\/(jpeg|png)$/.test(a.tipo);
+      const chk = el('input', { type: 'checkbox', checked: !!a.en_pdf, disabled: !a.puede_pdf });
+      const pie = el('input', { value: a.pie || '', maxlength: 160, placeholder: 'Pie: «Puerta actual desde el porche»', disabled: !a.puede_pdf });
+      const pag = el('input', { type: 'number', min: 1, max: 99, value: a.pagina || 1, class: 'pz-num', 'aria-label': 'Página del plano' });
+      const ord = el('input', { type: 'number', min: 0, max: 99, value: a.orden ?? i, class: 'pz-num', 'aria-label': 'Orden' });
+      chk.addEventListener('change', () => guardar(a, { en_pdf: chk.checked }));
+      pie.addEventListener('change', () => guardar(a, { pie: pie.value }));
+      pag.addEventListener('change', () => guardar(a, { pagina: pag.value }));
+      ord.addEventListener('change', () => guardar(a, { orden: ord.value }));
+      return el('div', { class: `pz-img-fila${a.puede_pdf ? '' : ' pz-img-no'}` },
+        el('div', { class: 'pz-img-mini' }, esImg
+          ? el('img', { src: `/api/presupuestos-adjuntos/${a.id}`, alt: a.nombre, loading: 'lazy' })
+          : el('span', {}, a.tipo === 'application/pdf' ? '📄' : '📎')),
+        el('div', { class: 'pz-img-datos' },
+          el('div', {}, el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, a.nombre)),
+          a.puede_pdf
+            ? el('label', { class: 'co-chk' }, chk, ' Sale en el PDF')
+            : el('span', { class: 'ayuda' }, 'Este tipo de archivo no se puede dibujar en el PDF (solo JPG, PNG y planos en PDF).'),
+          a.puede_pdf ? pie : null,
+          a.puede_pdf ? el('div', { class: 'pz-img-ops' },
+            a.tipo === 'application/pdf' ? el('label', {}, 'Página ', pag) : null,
+            el('label', {}, 'Orden ', ord)) : null));
+    });
+    d.append(el('div', { class: 'pz-img-lista' }, ...filas),
+      el('p', { class: 'ayuda' }, 'Salen debajo de la ficha del cliente, bajo el título «Imágenes de referencia»: una a lo ancho si es la única, o dos por fila. Como mucho seis.'),
+      el('div', { class: 'acciones' },
+        el('a', { class: 'boton ghost', href: `/api/presupuestos/${p.id}/pdf`, target: '_blank', rel: 'noopener' }, '📄 Ver el PDF'),
+        el('button', { type: 'button', class: 'primario', onclick: () => d.close() }, 'Listo')));
+    d.addEventListener('close', () => { d.remove(); cargar(); }); document.body.append(d); d.showModal();
+  }
+
   async function dialogoAjustes() {
     const aj = await api('GET', '/api/presupuestos-ajustes');
     const puede = window.s360.tiene('aprobar_descuentos') || window.s360.tiene('usuarios');

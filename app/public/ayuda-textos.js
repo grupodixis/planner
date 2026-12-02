@@ -521,6 +521,7 @@ window.S360_AYUDA = {
         { titulo: 'Estados del precio', texto: '<b>real</b>: confirmado por un proveedor hace menos de 3 meses. <b>tarifa</b>: de la tarifa de mano de obra o maquinaria. <b>estimado</b>: escrito a mano, viejo o sin precio. <b>solicitado</b>: hay una petición de precio en marcha. Escribir un precio a mano lo deja «estimado».' },
         { titulo: 'Pedir precio', texto: '<b>✉ Pedir precio de lo pendiente</b> crea una petición de precio en Compras «para presupuestar» (no crea pedidos). Se envía desde Compras como siempre (portal, correo, PDF, IA). Cuando se confirma una oferta, aquí sale <b>precio nuevo</b>: «Aplicar» o «Aplicar todos» y la línea pasa a real.' },
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
+        { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
       ],
     },
@@ -1035,6 +1036,19 @@ del cliente lleva ahora también <b>contacto, plazo estimado, forma de pago e im
 bloque nuevo <b>«Por qué recomendamos esta solución»</b> que escribe la IA (material y acabado elegidos por el ambiente, qué
 problema evita, qué hay que coordinar con la obra) y que puedes editar en «📄 Lo que sale en el PDF del cliente». Las
 <b>cláusulas empiezan en su propia página</b>, así la primera queda entera para lo comercial.`,
+      ir: '/presupuestos.html',
+    },
+    {
+      id: 113,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'costes'],
+      titulo: '📎 Las fotos y los planos del cliente, dentro del presupuesto',
+      texto: `En «📄 Lo que sale en el PDF del cliente» hay un botón <b>📎 Fotos y planos en el PDF…</b>: marcas cuáles de los
+adjuntos del presupuesto quieres enseñar, les pones un <b>pie</b> («Terraza actual · barandilla de obra a sustituir») y salen
+debajo de la ficha, bajo «Imágenes de referencia»: una a lo ancho si es la única, o dos por fila, hasta seis.
+Valen las fotos <b>JPG y PNG</b> y también los <b>planos en PDF</b>: de un PDF se dibuja la página que elijas, así que un
+alzado o un detalle se puede enseñar sin convertirlo a imagen. Un .webp, un .heic o un Excel no se pueden dibujar y salen
+en gris, sin casilla. <b>No se marca nada solo</b>: eres tú quien decide qué ve el cliente.`,
       ir: '/presupuestos.html',
     },
   ],

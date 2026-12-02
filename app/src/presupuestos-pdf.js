@@ -31,6 +31,37 @@ function empresa(aj) {
   };
 }
 
+const DIR_ADJ = process.env.ARCHIVOS_DIR || require('path').join(__dirname, '..', 'datos-archivos');
+/* Fotos y planos del cliente marcados para salir en el presupuesto («📎 Fotos y planos en el PDF»).
+   PDFKit solo dibuja JPEG y PNG; de un PDF (un plano) se rasteriza la página elegida con MuPDF,
+   igual que en pdf-leer.js, así que un plano en PDF también se puede enseñar. */
+const MAX_IMG = 6;
+async function imagenesDe(presupuestoId) {
+  if (!presupuestoId) return [];
+  const fs = require('fs'); const path = require('path');
+  let rows = [];
+  try {
+    ({ rows } = await require('./db').query(
+      `SELECT id, nombre, tipo, ruta, pie, pagina FROM presupuesto_adjuntos
+        WHERE presupuesto_id = $1 AND en_pdf ORDER BY orden, id`, [presupuestoId]));
+  } catch { return []; }
+  const out = [];
+  for (const a2 of rows.slice(0, MAX_IMG)) {
+    try {
+      const buf = await fs.promises.readFile(path.join(DIR_ADJ, a2.ruta));
+      if (/^image\/(jpeg|png)$/.test(a2.tipo)) out.push({ datos: buf, pie: a2.pie, nombre: a2.nombre });
+      else if (a2.tipo === 'application/pdf') {
+        const m = await import('mupdf');
+        const d = m.Document.openDocument(buf, 'application/pdf');
+        const i = Math.min(Math.max(1, Number(a2.pagina) || 1), d.countPages()) - 1;
+        const pix = d.loadPage(i).toPixmap(m.Matrix.scale(2, 2), m.ColorSpace.DeviceRGB, false, true);
+        out.push({ datos: Buffer.from(pix.asPNG()), pie: a2.pie, nombre: a2.nombre });
+      }
+    } catch (e) { console.warn('Adjunto en el PDF:', a2.nombre, e.message); }
+  }
+  return out;
+}
+
 // El logo, si está puesto en Ajustes (solo imágenes: el PDF no sabe dibujar un SVG)
 async function logoDe(E) {
   if (!E.logo_id) return null;
@@ -156,6 +187,38 @@ async function cliente(p, aj, { detallado = false } = {}) {
     y += h;
   }
   y += 10;
+
+  // fotos y planos del cliente: una a lo ancho, o dos por fila
+  const fotos = await imagenesDe(p.id);
+  if (fotos.length) {
+    const porFila = fotos.length === 1 ? 1 : 2;
+    const hueco = 10;
+    const cw2 = (W - hueco * (porFila - 1)) / porFila;
+    const maxH = fotos.length === 1 ? 205 : 160;
+    sitio(28);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text('IMÁGENES DE REFERENCIA', x0, y, { width: W, characterSpacing: 0.3 });
+    y += 13;
+    for (let i = 0; i < fotos.length; i += porFila) {
+      const cajas = fotos.slice(i, i + porFila).map((f) => {
+        let im = null; try { im = doc.openImage(f.datos); } catch { return null; }
+        const esc = Math.min(cw2 / im.width, maxH / im.height);
+        return { f, w: im.width * esc, h: im.height * esc };
+      }).filter(Boolean);
+      if (!cajas.length) continue;
+      const hImg = Math.max(...cajas.map((c2) => c2.h));
+      const conPie = cajas.some((c2) => c2.f.pie);
+      const hFila = hImg + 8 + (conPie ? 12 : 0);
+      sitio(Math.min(hFila + 4, fin() - 120));
+      cajas.forEach((c2, j) => {
+        const cx = x0 + j * (cw2 + hueco);
+        doc.rect(cx, y, cw2, hImg + 8).fillAndStroke('#f8fafc', C.borde);
+        try { doc.image(c2.f.datos, cx + (cw2 - c2.w) / 2, y + 4 + (hImg - c2.h) / 2, { width: c2.w, height: c2.h }); } catch { /* no se puede dibujar */ }
+        if (c2.f.pie) doc.font('Helvetica').fontSize(6.5).fillColor(C.gris2).text(latin(c2.f.pie), cx, y + hImg + 12, { width: cw2, align: 'center', lineBreak: false, height: 9 });
+      });
+      y += hFila + 4;
+    }
+    y += 6;
+  }
 
   // partidas
   const cols = [['Nº', 0.07, 'center'], ['Concepto y Descripción Técnica', 0.53, 'left'], ['Ud.', 0.06, 'center'], ['Cant.', 0.09, 'right'], ['Precio Ud.', 0.12, 'right'], ['Subtotal', 0.13, 'right']];

@@ -482,8 +482,27 @@ function montar(app, asyncH) {
     res.json({ id });
   }));
   app.get('/api/presupuestos/:id/adjuntos', ver, asyncH(async (req, res) => {
-    const { rows } = await query('SELECT id, nombre, tipo, bytes, origen, creado FROM presupuesto_adjuntos WHERE presupuesto_id = $1 ORDER BY id', [req.params.id]);
+    const { rows } = await query(`SELECT id, nombre, tipo, bytes, origen, creado, en_pdf, pie, pagina, orden,
+             (tipo IN ('image/jpeg', 'image/png', 'application/pdf')) AS puede_pdf
+        FROM presupuesto_adjuntos WHERE presupuesto_id = $1 ORDER BY orden, id`, [req.params.id]);
     res.json(rows);
+  }));
+  // Qué adjuntos salen en el PDF del cliente, con qué pie y, si es un PDF, qué página se dibuja
+  app.put('/api/presupuestos-adjuntos/:id', verAdj, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const { rows: [a] } = await query('SELECT * FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
+    if (!a) throw fallo(404, 'No encontrado');
+    const sets = []; const vals = [a.id]; const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('en_pdf' in b) {
+      if (b.en_pdf && !['image/jpeg', 'image/png', 'application/pdf'].includes(a.tipo)) throw fallo(400, 'En el PDF solo se pueden enseñar fotos JPG o PNG y planos en PDF');
+      poner('en_pdf', !!b.en_pdf);
+    }
+    if ('pie' in b) poner('pie', texto(b.pie, 160));
+    if ('pagina' in b) poner('pagina', Math.max(1, Math.min(99, Number(b.pagina) || 1)));
+    if ('orden' in b) poner('orden', Math.max(0, Math.min(99, Number(b.orden) || 0)));
+    if (!sets.length) return res.json(a);
+    const { rows: [r] } = await query(`UPDATE presupuesto_adjuntos SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals);
+    res.json(r);
   }));
 
   // Skills de presupuestación (ambito=presupuesto) y del compositor (ambito=composicion)
