@@ -3277,6 +3277,10 @@ body.gt-mano-on, body.gt-mano-on * { cursor: grabbing !important; user-select: n
 .pz-opc-chip.sup { background: #3a2a12; color: #f0c98a; }
 .pz-combis tbody tr.pz-combi-rec { background: #10231a; }
 .pz-redactar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: -2px 0 6px; }
+.pz-adj-zona { border: 1px dashed var(--borde); border-radius: 9px; padding: 7px 10px; margin: 6px 0; }
+.pz-adj-zona.sobre { border-color: #3b82f6; background: #0f1b2b; }
+.pz-adj-zona .pz-adj-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.pz-adj-zona .pz-adj { display: inline-flex; align-items: center; gap: 2px; }
 .pz-aviso-iva { background: #2b1d10; border: 1px solid #8a5a1d; border-radius: 9px; padding: 8px 12px; font-size: 13px; color: #f0c98a; }
 .pz-nuevos { background: #15261b; border: 1px solid #2f6b47; border-radius: 9px; padding: 8px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pz-nuevo { margin-top: 4px; font-size: 12px; color: #7fdca5; }
@@ -4237,9 +4241,30 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .ac-escribir label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9aa4b2; }
 .ac-escribir input { font-size: 16px; }
 .ac-escribir-acc { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.ac-zoom { display: flex; align-items: center; gap: 4px; }
+.ac-zoom-lbl { min-width: 48px; text-align: center; font-size: 12px; color: #9aa4b2; font-variant-numeric: tabular-nums; }
+.ac-dlg .ac-cab { grid-area: cab; }
+.ac-dlg .ac-zona { grid-area: zona; }
+.ac-dlg .ac-barra { grid-area: barra; }
+.ac-dlg .ac-ayuda { grid-area: ayuda; }
 @media (max-width: 620px) {
   .ac-dlg { width: 100vw; max-width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
   .ac-barra { gap: 8px; }
   .ac-tool { min-width: 54px; padding: 5px 6px; }
   .ac-ayuda { font-size: 12px; }
+}
+/* Teléfono apaisado: la barra se va al lado, para no comerse la poca altura que hay */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ac-dlg { width: 100vw; max-width: 100vw; height: 100dvh; border-radius: 0; border: 0; margin: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) 186px; grid-template-rows: auto 1fr auto;
+    grid-template-areas: "cab barra" "zona barra" "ayuda barra"; }
+  .ac-barra { flex-direction: column; align-items: stretch; min-width: 0; border-top: 0; border-left: 1px solid var(--borde); padding: 8px; gap: 8px; overflow: auto; }
+  .ac-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .ac-tool { min-width: 0; }
+  .ac-colores { justify-content: space-between; }
+  .ac-color { width: 26px; height: 26px; }
+  .ac-zoom { justify-content: center; flex-wrap: wrap; }
+  .ac-barra-acc { margin-left: 0; flex-direction: column; }
+  .ac-cab { padding: 6px 10px; }
+  .ac-ayuda { padding: 0 10px 6px; font-size: 11px; }
 }

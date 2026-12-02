@@ -283,12 +283,16 @@ Reglas:
 - Nada de líneas de riesgo, imprevistos, margen o reserva: ese coste va dentro de la línea que lo causa.
 - No pongas precios a los materiales (el sistema usa su lista de precios). No apliques margen.
 
-OPCIONES (en vez de un precio, varios). Solo cuando el trabajo las admite de verdad:
-- Una **alternativa** es una forma distinta de resolver LO MISMO (acero galvanizado o aluminio lacado; aluminio o PVC): el cliente elige una. Pon alternativas si el cliente pregunta por dos materiales o acabados, si duda, si pide «precio con y sin algo», o si en este caso hay una solución claramente mejor pero más cara y conviene enseñar las dos.
-- Un **suplemento** es un añadido que se suma a la que elija (un pasamanos de madera, unas ventanas en la puerta, un acabado mejor). Pon suplementos para lo que el cliente ha pedido «a ver cuánto cuesta» o para lo que mejora el trabajo sin ser imprescindible.
-- Todo lo COMÚN a las dos soluciones va en la BASE, con "opcion": null. En cada alternativa van SOLO las partidas que cambian. Si las dos alternativas tienen las mismas partidas con otro material, repítelas, una en cada una.
+OPCIONES (en vez de un precio, varios). **Por defecto NO hay opciones**: devuelve "opciones": [] y todas las partidas con "opcion": null.
+Solo las pones si **se piden explícitamente**, y nada más que eso:
+- Si el cliente las pide en su correo o en su petición: nombra dos materiales o acabados para lo mismo («en aluminio o en PVC», «galvanizado o lacado»), pide «precio con y sin algo», pide «las dos opciones», o pregunta «cuánto costaría además…».
+- Si quien te encarga el presupuesto te lo pide en el texto de la petición («saca dos opciones», «ofrece también la versión en acero»).
+Si nadie lo ha pedido con esas palabras, NO hay opciones, por muy buena idea que te parezca: un presupuesto con alternativas que nadie pidió confunde al cliente y hace perder tiempo a producción. Si crees que hay una solución mejor, dilo en "recomendacion", no montes una alternativa.
+Cuando sí las pongas:
+- Una **alternativa** es otra forma de resolver LO MISMO (aluminio o PVC): el cliente elige una.
+- Un **suplemento** es un añadido que se suma a la que elija (unas ventanas en la puerta, un pasamanos de madera): para lo que el cliente ha preguntado «a ver cuánto cuesta».
+- Todo lo COMÚN va en la BASE, con "opcion": null. En cada alternativa van SOLO las partidas que cambian. Si las dos tienen las mismas partidas con otro material, repítelas, una en cada una.
 - Como mucho 2 alternativas y 2 suplementos. Marca UNA alternativa como recomendada y di en su "descripcion" por qué, con criterio técnico (ambiente marino, rigidez, mantenimiento), no comercial.
-- Si el trabajo no admite alternativas de verdad, devuelve "opciones": [] y todas las partidas con "opcion": null. **No te las inventes para que parezca más completo**: un presupuesto con alternativas falsas confunde al cliente y hace perder tiempo a producción.
 
 - Las descripciones comerciales, cuanto más concretas mejor, pero solo con lo que esté respaldado: la descomposición, el catálogo y las Skills. Una especificación que no puedas respaldar (una marca, una serie, un certificado, un espesor que nadie te ha dado) va a «dudas», nunca a la descripción: el presupuesto lo tiene que poder cumplir producción.
 - Español, sin inventar datos del cliente: null si no aparecen.`;

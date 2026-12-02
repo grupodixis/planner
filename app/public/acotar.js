@@ -129,7 +129,10 @@
       let color = 'amarillo';
       let sel = null;        // anotación seleccionada
       let arrastre = null;   // { an, que: 'a'|'b'|'todo', dx, dy }
-      let caja = { ox: 0, oy: 0, iw: 1, ih: 1 };
+      let caja = { ox: 0, oy: 0, iw: 1, ih: 1 };   // dónde se dibuja la foto, ya con el zoom
+      let fit = { ox: 0, oy: 0, iw: 1, ih: 1, w: 1, h: 1 };   // dónde cabría entera
+      const vista = { k: 1, tx: 0, ty: 0 };        // zoom y desplazamiento
+      const dedos = new Map(); let pellizco = null;
       let base = 16;
 
       const cv = el('canvas', { class: 'ac-lienzo', 'aria-label': 'Foto para acotar' });
@@ -155,6 +158,12 @@
           onclick: () => { color = c.id; if (sel) { sel.color = c.id; pintar(); } pintarBotones(); },
         })));
 
+      const lblZoom = el('span', { class: 'ac-zoom-lbl' }, '100 %');
+      const zonaZoom = el('div', { class: 'ac-zoom' },
+        el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Alejar', title: 'Alejar', onclick: () => zoom(vista.k / 1.5) }, '−'),
+        lblZoom,
+        el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Acercar', title: 'Acercar', onclick: () => zoom(vista.k * 1.5) }, '＋'),
+        el('button', { type: 'button', class: 'ghost mini', title: 'Ver la foto entera', onclick: () => { vista.k = 1; vista.tx = 0; vista.ty = 0; pintar(); } }, 'Entera'));
       const bDeshacer = el('button', { type: 'button', class: 'ghost', onclick: () => { anotaciones.pop(); sel = null; pintar(); } }, '↶ Deshacer');
       const bBorrar = el('button', { type: 'button', class: 'ghost peligro', hidden: true, onclick: () => { quitar(sel); } }, '🗑 Borrar');
       const ayuda = el('p', { class: 'ac-ayuda' });
@@ -186,17 +195,19 @@
             el('button', { type: 'button', class: 'ghost', onclick: () => fin(null) }, 'Cancelar'),
             el('button', { type: 'button', class: 'primario', onclick: () => guardar() }, 'Listo'))),
         el('div', { class: 'ac-zona' }, cv, cuadro),
-        el('div', { class: 'ac-barra' }, tools, colores, el('div', { class: 'ac-barra-acc' }, bDeshacer, bBorrar)),
+        el('div', { class: 'ac-barra' }, tools, colores, zonaZoom, el('div', { class: 'ac-barra-acc' }, bDeshacer, bBorrar)),
         ayuda);
 
       function pintarBotones() {
         for (const b of tools.querySelectorAll('.ac-tool')) b.classList.toggle('on', b.dataset.tool === herramienta);
         for (const b of colores.querySelectorAll('.ac-color')) b.classList.toggle('on', b.dataset.color === color);
         bBorrar.hidden = !sel;
-        ayuda.textContent = herramienta === 'cota' ? 'Arrastra el dedo de un lado a otro de lo que quieras acotar y escribe la medida. Es orientativa: no se calcula sola.'
+        lblZoom.textContent = `${Math.round(vista.k * 100)} %`;
+        const zoomTxt = ' Con dos dedos haces zoom y mueves la foto, para colocar la cota con precisión.';
+        ayuda.textContent = (herramienta === 'cota' ? 'Arrastra el dedo de un lado a otro de lo que quieras acotar y escribe la medida. Es orientativa: no se calcula sola.'
           : herramienta === 'flecha' ? 'Arrastra para señalar algo. Puedes ponerle texto o dejarla sola.'
             : herramienta === 'texto' ? 'Toca donde quieras la nota.'
-              : 'Arrastra lo que ya hay para colocarlo. Los extremos también se mueven.';
+              : 'Arrastra lo que ya hay para colocarlo; los extremos también se mueven. En hueco, arrastra para mover la foto.') + zoomTxt;
       }
 
       function medir() {
@@ -206,10 +217,36 @@
         cv.height = Math.max(1, Math.round(r.height * dpr));
         cx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const iw0 = img.naturalWidth || 1; const ih0 = img.naturalHeight || 1;
-        const k = Math.min(r.width / iw0, r.height / ih0);
-        const iw = iw0 * k; const ih = ih0 * k;
-        caja = { ox: (r.width - iw) / 2, oy: (r.height - ih) / 2, iw, ih };
-        base = Math.max(12, Math.min(iw, ih) / 32);
+        const esc = Math.min(r.width / iw0, r.height / ih0);
+        const iw = iw0 * esc; const ih = ih0 * esc;
+        fit = { ox: (r.width - iw) / 2, oy: (r.height - ih) / 2, iw, ih, w: r.width, h: r.height };
+        limitar();
+        caja = { ox: fit.ox + vista.tx, oy: fit.oy + vista.ty, iw: fit.iw * vista.k, ih: fit.ih * vista.k };
+        // Las cotas se dibujan del tamaño que tendrían SIN zoom: así el zoom es una lupa para colocarlas
+        // con precisión y no se come la pantalla. Al aplanar manda el tamaño real de la foto.
+        base = Math.max(12, Math.min(fit.iw, fit.ih) / 32);
+      }
+
+      /* La foto no se escapa del visor: si está ampliada, lo cubre; si cabe de sobra, se centra */
+      function limitar() {
+        vista.k = Math.max(1, Math.min(8, vista.k));
+        if (vista.k === 1) { vista.tx = 0; vista.ty = 0; return; }
+        const iw = fit.iw * vista.k; const ih = fit.ih * vista.k;
+        vista.tx = iw >= fit.w ? Math.min(-fit.ox, Math.max(fit.w - fit.ox - iw, vista.tx)) : (fit.w - iw) / 2 - fit.ox;
+        vista.ty = ih >= fit.h ? Math.min(-fit.oy, Math.max(fit.h - fit.oy - ih, vista.ty)) : (fit.h - ih) / 2 - fit.oy;
+      }
+
+      // Zoom dejando quieto el punto de la foto que hay bajo (sx, sy), que es lo que espera el dedo
+      function zoom(k2, sx, sy) {
+        if (!img.naturalWidth) return;
+        const r = cv.getBoundingClientRect();
+        const px = sx == null ? r.width / 2 : sx; const py = sy == null ? r.height / 2 : sy;
+        const u = (px - fit.ox - vista.tx) / (fit.iw * vista.k);
+        const v = (py - fit.oy - vista.ty) / (fit.ih * vista.k);
+        vista.k = Math.max(1, Math.min(8, k2));
+        vista.tx = px - fit.ox - u * fit.iw * vista.k;
+        vista.ty = py - fit.oy - v * fit.ih * vista.k;
+        pintar();
       }
 
       function pintar() {
@@ -264,17 +301,62 @@
         sel = null; pintar();
       }
 
+      /* Pellizco con dos dedos: hace zoom y arrastra a la vez, como en cualquier app de fotos.
+         Se ancla el punto de la foto que había en el medio de los dos dedos. */
+      function iniciarPellizco() {
+        const [a, b] = [...dedos.values()];
+        const mx = (a.x + b.x) / 2; const my = (a.y + b.y) / 2;
+        pellizco = {
+          d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+          k0: vista.k,
+          u: (mx - fit.ox - vista.tx) / (fit.iw * vista.k),
+          v: (my - fit.oy - vista.ty) / (fit.ih * vista.k),
+        };
+      }
+      function aplicarPellizco() {
+        const [a, b] = [...dedos.values()];
+        if (!a || !b) return;
+        const mx = (a.x + b.x) / 2; const my = (a.y + b.y) / 2;
+        const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        vista.k = Math.max(1, Math.min(8, pellizco.k0 * (d / pellizco.d0)));
+        vista.tx = mx - fit.ox - pellizco.u * fit.iw * vista.k;
+        vista.ty = my - fit.oy - pellizco.v * fit.ih * vista.k;
+        pintar();
+      }
+
+      // rueda del ratón en el ordenador
+      cv.addEventListener('wheel', (ev) => {
+        if (!cuadro.hidden) return;
+        ev.preventDefault();
+        const r0 = cv.getBoundingClientRect();
+        zoom(vista.k * (ev.deltaY < 0 ? 1.18 : 1 / 1.18), ev.clientX - r0.left, ev.clientY - r0.top);
+      }, { passive: false });
+
       cv.addEventListener('pointerdown', (ev) => {
         if (!cuadro.hidden) return;
         ev.preventDefault();
         cv.setPointerCapture(ev.pointerId);
+        const r0 = cv.getBoundingClientRect();
+        dedos.set(ev.pointerId, { x: ev.clientX - r0.left, y: ev.clientY - r0.top });
+        if (dedos.size >= 2) {
+          // dos dedos: se deja de dibujar y se pellizca (zoom y arrastrar la foto)
+          if (arrastre?.nueva) quitar(arrastre.an);
+          arrastre = null;
+          iniciarPellizco();
+          return;
+        }
         const p = aFoto(ev);
         const hay = queHayEn(p, ev);
         if (hay) {
           sel = hay.an; arrastre = { ...hay, desde: p, orig: JSON.parse(JSON.stringify({ a: hay.an.a, b: hay.an.b })) };
           pintar(); return;
         }
-        if (herramienta === 'mover') { sel = null; pintar(); return; }
+        if (herramienta === 'mover') {
+          sel = null;
+          const r1 = cv.getBoundingClientRect();
+          arrastre = { pan: true, sx: ev.clientX - r1.left, sy: ev.clientY - r1.top, tx0: vista.tx, ty0: vista.ty };
+          pintar(); return;
+        }
         if (herramienta === 'texto') {
           sel = null;
           pedirTexto('', (v) => { if (v) { anotaciones.push({ t: 'texto', a: p, txt: v, color }); } pintar(); });
@@ -287,8 +369,19 @@
       });
 
       cv.addEventListener('pointermove', (ev) => {
+        if (dedos.has(ev.pointerId)) {
+          const r0 = cv.getBoundingClientRect();
+          dedos.set(ev.pointerId, { x: ev.clientX - r0.left, y: ev.clientY - r0.top });
+        }
+        if (pellizco && dedos.size >= 2) { ev.preventDefault(); aplicarPellizco(); return; }
         if (!arrastre) return;
         ev.preventDefault();
+        if (arrastre.pan) {
+          const r1 = cv.getBoundingClientRect();
+          vista.tx = arrastre.tx0 + (ev.clientX - r1.left - arrastre.sx);
+          vista.ty = arrastre.ty0 + (ev.clientY - r1.top - arrastre.sy);
+          pintar(); return;
+        }
         const p = aFoto(ev);
         if (arrastre.que === 'todo') {
           const dx = p.x - arrastre.desde.x; const dy = p.y - arrastre.desde.y;
@@ -300,10 +393,13 @@
         pintar();
       });
 
-      const soltar = () => {
+      const soltar = (ev) => {
+        if (ev && ev.pointerId != null) dedos.delete(ev.pointerId);
+        if (dedos.size < 2) pellizco = null;
         if (!arrastre) return;
-        const { an, nueva, que } = arrastre;
+        const { an, nueva, pan } = arrastre;
         arrastre = null;
+        if (pan) { pintar(); return; }
         if (nueva) {
           // un toque sin arrastrar no es una cota: fuera
           if (dist(an.a, an.b) < Math.max(14, base)) { quitar(an); return; }

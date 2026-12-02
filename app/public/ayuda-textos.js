@@ -524,7 +524,8 @@ window.S360_AYUDA = {
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
         { titulo: 'La descripción comercial', texto: 'Es lo que lee el cliente. <b>✨ Redactar con la IA desde la descomposición</b> la escribe con los materiales, medidas, tratamientos y acabados que hay en las líneas de la partida, los kg y m² de los perfiles y vuestras Skills; puedes darle indicaciones y la revisas antes de guardarla. No inventa marcas ni series: lo que no puede respaldar lo deja como «A confirmar», y nunca pone precios ni horas. El <b>código</b> de la partida se puede cambiar: la IA propone uno con significado (BAR-ESC-110) y, en las alternativas, el PDF le añade su letra.' },
         { titulo: 'Opciones: que el cliente elija', texto: 'Al crear con IA, si el trabajo admite dos soluciones, <b>las propone ella</b> (como mucho dos alternativas y dos suplementos, con una recomendada y su porqué); si no las admite, no se las inventa. <b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
-        { titulo: 'Acotar una foto', texto: 'Cada foto del presupuesto tiene <b>📏 Acotar</b> en «📎 Fotos y planos en el PDF…»: pones cotas, flechas y notas encima y la acotada pasa a ser la que sale en el PDF (la original se queda guardada). La <b>medida la escribes tú</b>: el sistema solo la coloca, no la calcula, y no hay escala ni calibración. Es para ahorrarte el croquis, no para sustituir un plano. También está en Capturar, debajo de cada foto.' },
+        { titulo: 'Adjuntos del expediente', texto: 'La fila <b>«Adjuntos del expediente»</b>, debajo del recuadro de la IA: ves lo que lleva, lo abres, lo quitas y <b>añades más</b> con «＋ Añadir archivos» o arrastrándolos encima (los planos de un enlace de descarga, una carta de compromiso, fotos de la visita). <b>Añadir no rehace el presupuesto</b>: para que la IA los lea, «🤖 Rehacer con IA…».' },
+        { titulo: 'Acotar una foto', texto: 'Con <b>dos dedos</b> (o la rueda del ratón) haces <b>zoom</b> y mueves la foto para colocar la cota con precisión, y en el teléfono <b>apaisado</b> la barra se va al lado. Cada foto del presupuesto tiene <b>📏 Acotar</b> en «📎 Fotos y planos en el PDF…»: pones cotas, flechas y notas encima y la acotada pasa a ser la que sale en el PDF (la original se queda guardada). La <b>medida la escribes tú</b>: el sistema solo la coloca, no la calcula, y no hay escala ni calibración. Es para ahorrarte el croquis, no para sustituir un plano. También está en Capturar, debajo de cada foto.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
       ],
@@ -1124,6 +1125,35 @@ Tiene freno a propósito: <b>como mucho dos alternativas y dos suplementos</b>, 
 hace perder tiempo a producción. Si propone una opción y luego no le pone partidas, el sistema <b>la quita y te lo dice</b>; y si
 una partida dice ir en una opción que no existe, la deja en la base avisando.
 De paso, los códigos con significado (DEM-RET-MAD, PTA-ALU-3H) ya <b>caben en una línea</b> en el PDF.`,
+      ir: '/presupuestos.html',
+    },
+    {
+      id: 118,
+      fecha: '2026-12-02',
+      si: ['capturar', 'presupuestos'],
+      titulo: '🔍 Acotar: zoom en la foto y el móvil apaisado',
+      texto: `Dos cosas que pedía la práctica:
+<b>Zoom.</b> Con <b>dos dedos</b> haces zoom y mueves la foto, como en cualquier app de fotos, para colocar la cota justo donde
+toca. En el ordenador, con la <b>rueda del ratón</b>. Y en la barra hay <b>− / ＋ / Entera</b> con el porcentaje. Las cotas se
+dibujan del tamaño que tendrían sin zoom, así que el zoom es una <b>lupa</b> para afinar y no se te come la pantalla; lo que se
+guarda sale al tamaño de la foto, como siempre.
+<b>Apaisado.</b> Si giras el teléfono, la barra de herramientas <b>se va al lado derecho</b> en vez de comerse la poca altura
+que queda. Para acotar algo ancho (una barandilla de 6 m, un hueco de puerta) se ve mucho mejor así.`,
+      ir: '/capturar.html',
+    },
+    {
+      id: 119,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '📎 Adjuntos del expediente, y las opciones solo si se piden',
+      texto: `<b>Adjuntos.</b> Debajo del recuadro de la IA, en cada presupuesto, hay ahora una fila
+<b>«Adjuntos del expediente»</b>: ves todo lo que lleva, lo abres, lo quitas, y <b>añades más</b> con «＋ Añadir archivos» o
+arrastrándolos encima. Sirve para lo que no vino con el correo: los planos que el cliente mandó por un enlace de descarga, la
+carta de compromiso de una licitación, una foto de la visita. <b>Añadirlos aquí no rehace el presupuesto</b>: solo los guarda en
+el expediente. Si quieres que la IA los lea, «🤖 Rehacer con IA…».
+<b>Opciones.</b> La IA ya no propone alternativas por su cuenta: <b>solo si se piden</b>, en el correo del cliente («en aluminio
+o en PVC», «precio con y sin…», «mándeme las dos opciones») o en el texto de la petición. Si le parece que hay una solución
+mejor, lo dice en «Por qué recomendamos esta solución», que es donde va, y no monta una alternativa que nadie ha pedido.`,
       ir: '/presupuestos.html',
     },
   ],

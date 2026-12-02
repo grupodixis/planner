@@ -263,6 +263,7 @@
               Object.entries(IVA_OPC).map(([k, t]) => el('option', { value: k, selected: (p.iva_regimen || 'general') === k }, t))))),
         p.iva_aviso ? el('div', { class: 'pz-aviso-iva' }, '⚠ ', p.iva_aviso) : null,
         bloqueIA(p),
+        bloqueAdjuntos(p),
         bloqueConversacion(p),
         p.pendientes.nuevos ? el('div', { class: 'pz-nuevos' }, `🔔 ${p.pendientes.nuevos} precio(s) nuevo(s) de proveedores. `,
           el('button', { type: 'button', class: 'primario mini', onclick: () => hacer('POST', `/api/presupuestos/${p.id}/aplicar-todos`, {}, (r) => `${r.aplicados} precio(s) aplicados`) }, 'Aplicar todos'),
@@ -566,11 +567,58 @@
       el('ul', {}, ev.map((e) => el('li', { class: `pz-ev-${e.clase}` }, el('span', { class: 'pz-ev-f' }, new Date(e.creado).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })), ' ', e.texto,
         e.correo_id && window.s360.tiene('compras') ? [' ', el('a', { href: `/correo.html?id=${e.correo_id}`, class: 'pz-ev-l' }, 'ver correo')] : null))),
       (p.datos_pedidos || []).length ? el('p', { class: 'ayuda' }, `Datos pedidos al cliente: ${p.datos_pedidos.join(', ')}. Si contesta en el mismo hilo, se rellenan solos.`) : null));
-    const adj = el('div', { class: 'pz-adj-chips' }); caja.append(adj);
-    api('GET', `/api/presupuestos/${p.id}/adjuntos`).then((ls) => adj.replaceChildren(...(ls.length ? [el('b', {}, 'Adjuntos: ')] : []), ...ls.map((a) => el('a', { class: 'pz-adj', href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, `📎 ${a.nombre}`)))).catch(() => {});
     if (p.estado === 'preparacion') caja.append(el('div', { class: 'pz-acc' }, el('button', { type: 'button', class: 'ghost', onclick: () => dialogoRehacer(p) }, '🤖 Rehacer con IA…')));
     return caja;
   }
+  /* Los adjuntos del expediente: lo que vino con el correo y lo que se añade después (los planos que
+     el cliente mandó por un enlace, la carta de compromiso, una foto de la obra). Añadir aquí NO rehace
+     el presupuesto: solo los guarda en el expediente. Para que la IA los lea, «🤖 Rehacer con IA…». */
+  function bloqueAdjuntos(p) {
+    const chips = el('div', { class: 'pz-adj-chips' });
+    const abierto = abiertoP();
+    const icono = (n) => (/pdf$/i.test(n) ? '📐' : /xlsx?$|csv$/i.test(n) ? '📊' : /\.(jpe?g|png|webp|heic)$/i.test(n) ? '📷' : /docx?$/i.test(n) ? '📝' : '📎');
+    const pintarChips = (ls) => chips.replaceChildren(
+      el('b', {}, `Adjuntos del expediente${ls.length ? ` (${ls.length})` : ''}: `),
+      ...(ls.length ? [] : [el('span', { class: 'ayuda' }, 'ninguno todavía. ')]),
+      ...ls.map((a) => el('span', { class: 'pz-adj' },
+        el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, `${icono(a.nombre)} ${a.nombre}`),
+        a.en_pdf ? el('small', { class: 'pz-verde', title: 'Sale en el PDF del cliente' }, ' · en el PDF') : null,
+        abierto ? el('button', { type: 'button', class: 'ghost mini', 'aria-label': `Quitar ${a.nombre}`, title: 'Quitar del expediente',
+          onclick: async () => { if (!confirm(`¿Quitar «${a.nombre}» del expediente?`)) return; try { await api('DELETE', `/api/presupuestos-adjuntos/${a.id}`); recargar(); } catch (e) { aviso(e.message); } } }, '✕') : null)),
+      abierto ? el('button', { type: 'button', class: 'ghost mini', onclick: () => inp.click() }, '＋ Añadir archivos') : null);
+    const recargar = () => api('GET', `/api/presupuestos/${p.id}/adjuntos`).then(pintarChips).catch(() => {});
+
+    async function subir(archivos) {
+      const fs2 = [...archivos].slice(0, 20);
+      if (!fs2.length) return;
+      chips.replaceChildren(el('span', { class: 'ayuda' }, `Subiendo ${fs2.length} archivo(s)…`));
+      const fallos = [];
+      for (const f of fs2) {
+        try {
+          const r = await fetch(`/api/presupuestos-adjuntos?presupuesto=${p.id}`, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name || 'archivo') }, body: f,
+          });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
+        } catch (e) { fallos.push(`${f.name}: ${e.message}`); }
+      }
+      if (fallos.length) aviso(fallos.join(' · '));
+      else aviso(`${fs2.length} archivo(s) añadidos al expediente. Para que la IA los lea, «🤖 Rehacer con IA…».`);
+      recargar();
+    }
+
+    const inp = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { const f = [...inp.files]; inp.value = ''; subir(f); } });
+    const zona = el('div', { class: 'pz-adj-zona' }, chips, inp);
+    if (abierto) {
+      zona.addEventListener('dragover', (ev) => { ev.preventDefault(); zona.classList.add('sobre'); });
+      zona.addEventListener('dragleave', () => zona.classList.remove('sobre'));
+      zona.addEventListener('drop', (ev) => { ev.preventDefault(); zona.classList.remove('sobre'); subir(ev.dataTransfer.files); });
+      zona.title = 'También puedes arrastrar aquí los archivos';
+    }
+    pintarChips([]); recargar();
+    return zona;
+  }
+
   function dialogoRehacer(p) {
     const t = el('textarea', { rows: 6, class: 'pz-prompt', value: p.prompt || '' });
     const z = zonaAdjuntos();
