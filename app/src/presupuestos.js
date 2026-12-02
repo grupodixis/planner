@@ -80,6 +80,13 @@ async function cargar(id) {
     query('SELECT id, clase, texto, correo_id, creado FROM presupuesto_eventos WHERE presupuesto_id = $1 ORDER BY creado, id', [id]),
   ]);
   const { rows: opcs } = await query('SELECT * FROM presupuesto_opciones WHERE presupuesto_id = $1 ORDER BY orden, id', [id]);
+  // de qué adjunto dice la IA que salió cada partida (para enseñarlo al lado; la página es SU palabra, no una prueba)
+  const origIds = [...new Set(parts.map((x) => x.origen_adjunto_id).filter(Boolean))];
+  const origenes = new Map();
+  if (origIds.length) {
+    const { rows } = await query('SELECT id, nombre, tipo FROM presupuesto_adjuntos WHERE id = ANY($1)', [origIds]);
+    for (const a of rows) origenes.set(a.id, a);
+  }
   p.eventos = eventos;
   if (p.captura_id) p.captura_autor = (await query('SELECT u.nombre FROM capturas c JOIN usuarios u ON u.id = c.usuario_id WHERE c.id = $1', [p.captura_id])).rows[0]?.nombre || null;
   // ofertas confirmadas de lo que se pidió: { sol_linea_id: [{precio, proveedor, sp_id}] }
@@ -153,6 +160,8 @@ async function cargar(id) {
         cantidad_ud: cant, cantidad_total: +(cant * pa.medicion).toFixed(3), importe: r2(imp), nuevo, ofertas: of.length,
         calculo_txt: l.calculo === 'kg_perfiles' ? `Σ kg de los perfiles de la partida${sinEquiv.length ? ` (sin peso: ${sinEquiv.join(', ')})` : ''}` : l.calculo === 'm2_perfiles' ? 'Σ m² de pintura de los perfiles de la partida' : l.calculo === 'l_pintura' ? `${+m2.toFixed(2)} m² de pintura × ${Number(l.por_ud)} l/m²` : l.calculo === 'x_m2' ? `${+m2.toFixed(2)} m² de pintura × ${Number(l.por_ud)} ${l.unidad}/m²` : null, m2_pintura: ['l_pintura', 'x_m2'].includes(l.calculo) ? +m2.toFixed(3) : undefined };
     });
+    const oa = pa.origen_adjunto_id ? origenes.get(pa.origen_adjunto_id) : null;
+    pa.origen = oa ? { adjunto_id: oa.id, nombre: oa.nombre, pdf: oa.tipo === 'application/pdf', imagen: /^image\//.test(oa.tipo || ''), pagina: pa.origen_pagina || null, nota: pa.origen_nota || null } : null;
     pa.coste_ud = r2(pa.lineas.reduce((s, l) => s + (l.precio != null ? l.cantidad_ud * l.precio : 0), 0));
     pa.coste = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
     pa.venta_ud = r2(pa.coste_ud * k);
@@ -613,6 +622,18 @@ function montar(app, asyncH) {
     }
     if ('dto_pct' in b) { const v = num(b.dto_pct); if (v != null && (v < 0 || v > 100)) throw fallo(400, 'El descuento va de 0 a 100 %'); poner('dto_pct', v || null); }
     if ('desglose_kg' in b) poner('desglose_kg', !!b.desglose_kg);   // piezas, medidas y kg en el PDF del cliente
+    // de qué adjunto salió la partida: lo propone la IA y se corrige o se quita a mano
+    if ('origen_adjunto_id' in b) {
+      const aid = num(b.origen_adjunto_id);
+      if (aid) {
+        const { rows: [a] } = await query('SELECT id FROM presupuesto_adjuntos WHERE id = $1 AND presupuesto_id = $2', [aid, pa.presupuesto_id]);
+        if (!a) throw fallo(400, 'Ese adjunto no es de este presupuesto');
+      }
+      poner('origen_adjunto_id', aid || null);
+      if (!aid) { poner('origen_pagina', null); poner('origen_nota', null); }
+    }
+    if ('origen_pagina' in b) { const v = num(b.origen_pagina); poner('origen_pagina', v != null && v >= 1 && v <= 400 ? Math.round(v) : null); }
+    if ('origen_nota' in b) poner('origen_nota', texto(b.origen_nota, 300));
     if (sets.length) await query(`UPDATE presupuesto_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);
     // cómo se mide la partida es de lo que más se corrige (la IA la midió en ud y va en kg): queda anotado
     if ('unidad' in b && (texto(b.unidad, 12) || 'ud') !== pa.unidad) await anotar(pa.presupuesto_id, { partida: pa.nombre, campo: 'unidad de la partida', antes: pa.unidad, despues: texto(b.unidad, 12) || 'ud' });

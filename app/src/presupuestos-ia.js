@@ -276,6 +276,27 @@ async function leerAdjuntos(ids) {
   return { archivos, textos, otros };
 }
 
+/* De qué archivo dice la IA que sacó una partida. Da el nombre tal cual se lo pasamos, pero puede venir con la
+   carpeta por delante, con el «· pág. 2» de las páginas que le mandamos como imagen, o con otras mayúsculas:
+   se empareja con lo que hay en el expediente y, si no cuadra con ninguno, se queda sin origen (mejor nada que
+   un archivo equivocado). La página es SU palabra: aquí solo se guarda, no se comprueba. */
+function origenDe(d, adjuntos) {
+  const vacio = { adjunto_id: null, pagina: null, nota: null };
+  if (!d || typeof d !== 'object') return vacio;
+  let t = String(d.archivo || '').trim();
+  if (!t) return vacio;
+  let pag = num(d.pagina);
+  const mPag = t.match(/\s*·?\s*p[áa]g\.?\s*(\d+)\s*$/i);
+  if (mPag) { if (pag == null) pag = Number(mPag[1]); t = t.slice(0, mPag.index).trim(); }
+  const b = t.toLowerCase();
+  const n = (a) => String(a.nombre || '').toLowerCase();
+  const m = adjuntos.find((a) => n(a) === b)
+    || adjuntos.find((a) => n(a).endsWith(` · ${b}`) || n(a).endsWith(`/${b}`) || b.endsWith(n(a)))
+    || (b.length > 6 ? adjuntos.find((a) => n(a).includes(b)) : null);
+  if (!m) return vacio;
+  return { adjunto_id: m.id, pagina: pag != null && pag >= 1 && pag <= 400 ? Math.round(pag) : null, nota: texto(d.que_pone, 300) };
+}
+
 /* ---------- instrucciones ---------- */
 function instrucciones() {
   return `Eres el presupuestador técnico de HAM Menorca. A partir de lo que pide el cliente (texto y adjuntos: planos, fotos, mediciones) preparas la ESTRUCTURA de un presupuesto y devuelves SOLO un objeto JSON, sin texto alrededor.
@@ -311,6 +332,8 @@ Esquema:
       "unidad": "ml" | "m2" | "ud" | "kg" | "h" | "pa",
       "desglose_kg": true | false   (true en hierro de obra / perfiles a medida: el PDF enseña la medida y los kg de cada pieza),
       "medicion": número,
+      "de_donde": { "archivo": "el nombre EXACTO, tal como te lo paso en adjuntos_leidos, del plano, foto o medición de donde sacas ESTA partida", "pagina": número de página si es un PDF de varias | null, "que_pone": "la cota, la leyenda o la fila que has usado, en pocas palabras" } | null
+         (solo si esta partida sale de un archivo concreto. Si la has sacado del texto del cliente, de las Skills o de tu criterio, pon null. NO adivines el número de página: si no lo sabes, pon null en pagina. Esto se le enseña a la persona para que lo compruebe, así que un archivo o una página equivocados se ven enseguida),
       "lineas": [ {
         "tipo": "material" | "mano_obra" | "maquinaria" | "auxiliar" | "subcontrata",
         "concepto": "material con nombre normalizado y dimensiones, o la tarea",
@@ -395,7 +418,7 @@ async function generar(id, { tituloAuto = false } = {}) {
     const cfg = await require('./ia-proveedores').activo();
     if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)');
     await fase('leyendo los adjuntos');
-    const { rows: adj } = await query('SELECT DISTINCT ON (nombre, bytes) id FROM presupuesto_adjuntos WHERE presupuesto_id = $1 ORDER BY nombre, bytes, id', [id]);
+    const { rows: adj } = await query('SELECT DISTINCT ON (nombre, bytes) id, nombre FROM presupuesto_adjuntos WHERE presupuesto_id = $1 ORDER BY nombre, bytes, id', [id]);
     const { archivos, textos, otros } = await leerAdjuntos(adj.map((a) => a.id));
     // PDF de planos: si llevan lo escrito encima (cotas a mano…), también las páginas como imagen
     for (const a of archivos.filter((x) => x.tipo === 'application/pdf').slice(0, 3)) {
@@ -465,8 +488,9 @@ async function generar(id, { tituloAuto = false } = {}) {
           // código con significado si la IA propone uno razonable (BAR-ESC-110); si no, la numeración de siempre
           const cod = (texto(pa.codigo, 14) || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
           const opcId = pa.opcion ? porClave.get(String(pa.opcion).toUpperCase()) || null : null;
-          const { rows: [pr] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, desglose_kg, opcion_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-            [id, cr.id, /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(cod) ? cod : `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true, opcId]);
+          const org = origenDe(pa.de_donde, adj);
+          const { rows: [pr] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, desglose_kg, opcion_id, origen_adjunto_id, origen_pagina, origen_nota) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+            [id, cr.id, /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(cod) ? cod : `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true, opcId, org.adjunto_id, org.pagina, org.nota]);
           if (pa.opcion && !opcId) avisos.push(`La partida «${texto(pa.nombre, 200) || pi}» decía ir en la opción «${pa.opcion}», que no existe: la he dejado en la base (revísalo).`);
           let li = 0;
           for (const l of (Array.isArray(pa.lineas) ? pa.lineas : []).slice(0, 60)) {
@@ -573,6 +597,34 @@ function montar(app, asyncH) {
   app.delete('/api/presupuestos-adjuntos/:id', verAdj, asyncH(async (req, res) => {
     await query('DELETE FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
     res.json({ ok: true });
+  }));
+  /* Una página de un adjunto como PNG, para verla al lado de la partida que salió de ahí. Un PDF de 40 planos
+     no se abre para comprobar una cota: se mira la miniatura. Se guarda en memoria lo último pedido, que es
+     lo que se vuelve a pedir al pasar por encima otra vez. */
+  const cachePag = new Map();
+  app.get('/api/presupuestos-adjuntos/:id/pagina/:n', verAdj, asyncH(async (req, res) => {
+    const n = Math.max(1, Math.min(400, Number(req.params.n) || 1));
+    const k = `${req.params.id}:${n}:${req.query.ancho === 'grande' ? 'g' : 'p'}`;
+    let png = cachePag.get(k);
+    if (!png) {
+      const { rows: [a] } = await query('SELECT * FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
+      if (!a) throw fallo(404, 'No encontrado');
+      const tipo = tipoDe(a.tipo, a.nombre);
+      if (tipo !== 'application/pdf') throw fallo(400, 'No es un PDF');
+      const buf = await fs.promises.readFile(path.join(DIR, a.ruta));
+      ({ png } = await require('./pdf-leer').pagina(buf, n, req.query.ancho === 'grande' ? 2.2 : 1.1));
+      cachePag.set(k, png); if (cachePag.size > 30) cachePag.delete(cachePag.keys().next().value);
+    }
+    res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.end(png);
+  }));
+  app.get('/api/presupuestos-adjuntos/:id/paginas', verAdj, asyncH(async (req, res) => {
+    const { rows: [a] } = await query('SELECT * FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
+    if (!a) throw fallo(404, 'No encontrado');
+    const tipo = tipoDe(a.tipo, a.nombre);
+    if (tipo !== 'application/pdf') return res.json({ total: 1, tipo });
+    const buf = await fs.promises.readFile(path.join(DIR, a.ruta));
+    res.json({ total: await require('./pdf-leer').paginas(buf).catch(() => 1), tipo });
   }));
 
   // Crear con IA: { titulo, cliente_id, obra_id, prompt, adjunto_ids, skill_ids, gg_pct, bi_pct }

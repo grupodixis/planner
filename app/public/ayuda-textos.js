@@ -1211,5 +1211,23 @@ lo apunta en el expediente (qué partida, qué campo, antes y después) y lo ves
 aprendizaje ya no tiene que adivinar en qué se equivocó la IA: lee la corrección y propone la regla para las Skills.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 123,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '📐 De qué plano sale cada partida, con la página delante',
+      texto: `Cuando la IA prepara un presupuesto con planos, ahora dice <b>de qué archivo y de qué página</b> ha sacado cada
+partida. En la ficha de la partida sale un botón con el nombre del plano y, al pasar por encima, <b>se ve esa página</b> sin
+abrir nada: con 40 planos en el expediente, nadie va a abrir el PDF para comprobar una cota, y por eso no se comprobaba.
+También enseña la cota o la fila que dice haber usado («alzado A-A, hueco 3,10 × 2,20»), y en la lista de partidas queda la
+marca, así se ve de un vistazo qué partidas vienen de un plano y cuáles se las ha sacado de la cabeza.
+<b>Con una advertencia que va en serio:</b> la página la dice la IA, no la comprueba nadie, y se puede equivocar. Justo por eso
+se enseña la miniatura y no solo el número: un plano o una página equivocados se ven al instante. Si está mal, «✎ Corregir»
+deja elegir el archivo y la página a mano —con la página grande delante mientras eliges— y «✕ Quitar» lo deja sin origen. En
+una partida hecha a mano también se puede apuntar de dónde sale.
+Si el archivo que nombra la IA no está en el expediente, se queda <b>sin origen</b> en vez de señalar otro parecido: mejor nada
+que un plano equivocado.`,
+      ir: '/presupuestos.html',
+    },
   ],
 };

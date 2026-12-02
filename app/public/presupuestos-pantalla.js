@@ -234,7 +234,9 @@
           el('td', {}, el('span', { class: 'pz-cod' }, pa.codigo || ''), ' ', pa.nombre,
             pa.opcion ? el('small', { class: `pz-opc-chip${pa.opcion.suplemento ? ' sup' : ''}`, title: pa.opcion.suplemento ? 'Suplemento opcional: se suma a la opción que se elija' : 'Alternativa: solo cuenta si el cliente elige esta opción' }, `${pa.opcion.suplemento ? '＋' : '◆'} ${pa.opcion.nombre}`) : null,
             pa.descripcion ? null : el('small', { class: 'pz-naranja' }, 'sin descripción comercial'),
-            pa.kg ? el('small', { class: 'pz-kg', title: `${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura por ${ud(pa.unidad)}` }, ` ${pu(pa.kg)} kg · ${pu(pa.m2)} m²${pa.desglose_kg ? ' · 📏 en el PDF' : ''}`) : null),
+            pa.kg ? el('small', { class: 'pz-kg', title: `${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura por ${ud(pa.unidad)}` }, ` ${pu(pa.kg)} kg · ${pu(pa.m2)} m²${pa.desglose_kg ? ' · 📏 en el PDF' : ''}`) : null,
+            pa.origen ? el('small', { class: 'pz-origen-mini', title: `Sale de «${pa.origen.nombre}»${pa.origen.pagina ? `, página ${pa.origen.pagina}` : ''}${pa.origen.nota ? `: «${pa.origen.nota}»` : ''}. Abre la partida para verlo.` },
+              ` ${pa.origen.pdf ? '📐' : pa.origen.imagen ? '📷' : '📎'} ${String(pa.origen.nombre).split(' · ').pop()}${pa.origen.pagina ? ` p.${pa.origen.pagina}` : ''}`) : null),
           el('td', { class: 'n' }, `${fmt(pa.medicion)} ${ud(pa.unidad)}`), el('td', { class: 'n' }, eur(pa.coste_ud)), el('td', { class: 'n' }, eur0(pa.coste)),
           el('td', { class: 'n' }, eur(pa.venta_ud)), el('td', { class: 'n' }, eur0(pa.venta), pa.dto_pct ? el('small', { class: 'pz-dto-chip' }, `dto. ${fmt(pa.dto_pct)} %`) : null), el('td', {}, chipsPartida(pa))));
       }
@@ -670,6 +672,66 @@
     return t.filter(Boolean).join(' · ');
   };
 
+  /* De qué plano, foto o medición dice la IA que salió la partida. Al pasar por encima se ve LA PÁGINA, que es
+     lo único que delata un origen mal señalado: el número de página lo dice la IA, no lo comprueba nadie, y con
+     40 planos nadie va a abrir el PDF para verificar una cota. Se corrige y se quita a mano. */
+  function bloqueOrigen(pa, putP) {
+    const abrirDlg = () => dialogoOrigen(pa, putP);
+    const o = pa.origen;
+    if (!o) return abiertoP() ? el('div', { class: 'pz-origen-env' }, el('button', { type: 'button', class: 'ghost mini', title: 'Apuntar de qué plano, foto o medición sale esta partida', onclick: abrirDlg }, '📎 ¿De dónde sale?')) : null;
+    const icono = o.pdf ? '📐' : o.imagen ? '📷' : '📎';
+    const url = o.pdf ? `/api/presupuestos-adjuntos/${o.adjunto_id}/pagina/${o.pagina || 1}` : o.imagen ? `/api/presupuestos-adjuntos/${o.adjunto_id}` : null;
+    const img = url ? el('img', { class: 'pz-mini-img', alt: `${o.nombre}${o.pagina ? `, página ${o.pagina}` : ''}`, loading: 'lazy' }) : null;
+    const panel = el('div', { class: 'pz-mini' },
+      img || el('p', { class: 'ayuda' }, 'Este archivo no se puede ver aquí: ábrelo para mirarlo.'),
+      o.nota ? el('p', { class: 'pz-mini-nota' }, `La IA dice que de aquí sale: «${o.nota}»`) : null,
+      el('p', { class: 'ayuda' }, `${o.nombre}${o.pagina ? ` · página ${o.pagina}` : ''}. La página la dice la IA: compruébala.`),
+      el('div', { class: 'pz-mini-acc' },
+        el('a', { href: `/api/presupuestos-adjuntos/${o.adjunto_id}${o.pdf && o.pagina ? `#page=${o.pagina}` : ''}`, target: '_blank', rel: 'noopener' }, 'Abrir el archivo ↗'),
+        abiertoP() ? el('button', { type: 'button', class: 'ghost mini', onclick: abrirDlg }, '✎ Corregir') : null,
+        abiertoP() ? el('button', { type: 'button', class: 'ghost mini', onclick: () => putP({ origen_adjunto_id: null }, 'Origen quitado') }, '✕ Quitar') : null));
+    // al pasar por encima se asoma; al pulsar se queda fija, que es lo que hace falta para entrar en el panel
+    let puesta = false; let fija = false;
+    const ver = () => { if (img && !puesta) { img.src = url; puesta = true; } panel.classList.add('ver'); };
+    const quitar = () => { if (!fija) panel.classList.remove('ver'); };
+    const chip = el('button', { type: 'button', class: 'pz-origen', title: 'Ver de dónde sale esta partida',
+      onmouseenter: ver, onmouseleave: quitar, onfocus: ver,
+      onclick: () => { fija = !fija; if (fija) ver(); else panel.classList.remove('ver'); } },
+    `${icono} ${o.nombre}${o.pagina ? ` · pág. ${o.pagina}` : ''}`);
+    return el('div', { class: 'pz-origen-env', onmouseleave: quitar }, el('span', { class: 'ayuda' }, 'Sale de: '), chip, panel);
+  }
+
+  async function dialogoOrigen(pa, putP) {
+    const adj = await api('GET', `/api/presupuestos/${est.p.id}/adjuntos`).catch(() => []);
+    if (!adj.length) { aviso('Este presupuesto no tiene adjuntos: añádelos primero en el expediente'); return; }
+    const o = pa.origen || {};
+    const sel = el('select', { 'aria-label': 'Archivo' }, el('option', { value: '' }, '— ninguno —'),
+      adj.map((a) => el('option', { value: a.id, selected: a.id === o.adjunto_id }, a.nombre)));
+    const pag = el('input', { type: 'number', min: 1, max: 400, value: o.pagina || '', class: 'pz-num', 'aria-label': 'Página', placeholder: '1' });
+    const nota = el('input', { type: 'text', value: o.nota || '', placeholder: 'la cota o la fila que se ha usado', 'aria-label': 'Qué pone ahí' });
+    const vista = el('div', { class: 'pz-mini-vista' });
+    const pintarVista = () => {
+      const a = adj.find((x) => String(x.id) === String(sel.value));
+      if (!a) { vista.replaceChildren(); return; }
+      const esPdf = /pdf$/i.test(a.nombre) || a.tipo === 'application/pdf';
+      vista.replaceChildren(el('img', { class: 'pz-mini-img', alt: a.nombre, src: esPdf ? `/api/presupuestos-adjuntos/${a.id}/pagina/${Number(pag.value) || 1}?ancho=grande` : `/api/presupuestos-adjuntos/${a.id}`, onerror: () => vista.replaceChildren(el('p', { class: 'ayuda' }, 'Este archivo no se puede ver aquí.')) }));
+    };
+    sel.onchange = pintarVista; pag.onchange = pintarVista;
+    const d = el('dialog', { class: 'dlg-cos pz-dlg' }, el('h2', {}, '📎 De dónde sale esta partida'),
+      el('p', { class: 'ayuda' }, 'Para poder comprobar de un vistazo el plano o la medición de la que salió, sin abrir el archivo entero.'),
+      el('div', { class: 'pz-campos' },
+        el('label', { class: 'ancho' }, el('span', {}, 'Archivo'), sel),
+        el('label', {}, el('span', {}, 'Página'), pag),
+        el('label', { class: 'ancho' }, el('span', {}, 'Qué pone ahí'), nota)),
+      vista,
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          await putP({ origen_adjunto_id: Number(sel.value) || null, origen_pagina: Number(pag.value) || null, origen_nota: nota.value || null }, sel.value ? 'Origen guardado' : 'Origen quitado');
+          d.close();
+        } }, 'Guardar')));
+    d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); pintarVista();
+  }
+
   /* La unidad de la línea. En un material de la lista se puede cambiar entre LAS SUYAS (kg, ml, barra, m2):
      al cambiarla, la cantidad y el precio se pasan a la nueva, así el dinero no se mueve solo. */
   function celdaUnidad(l, putL) {
@@ -753,6 +815,7 @@
     $('#pz-det').replaceChildren(
       el('div', { class: 'pz-card' },
         el('div', { class: 'pz-miga' }, el('button', { type: 'button', class: 'ghost mini', onclick: () => abrir(p.id) }, '← Volver al presupuesto'), ` ${p.codigo} · ${p.titulo}`),
+        bloqueOrigen(pa, putP),
         el('div', { class: 'pz-campos pz-campos-par' },
           el('label', {}, el('span', {}, 'Código'), campo(pa.codigo, (v) => putP({ codigo: v }), { class: 'pz-cod-in' })),
           el('label', { class: 'ancho' }, el('span', {}, 'Nombre interno'), campo(pa.nombre, (v) => putP({ nombre: v }))),

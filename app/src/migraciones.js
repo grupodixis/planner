@@ -2123,6 +2123,10 @@ const MIGRACIONES = [
    WHERE tipo IS NULL OR tipo = '' OR tipo = 'application/octet-stream'`,
   // lo que una persona corrige a mano en la descomposición (unidad, cantidad, material): de ahí aprende
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS correcciones JSONB NOT NULL DEFAULT '[]'::jsonb`,
+  // de qué adjunto (y qué página) dice la IA que salió cada partida: para verlo al lado, no para fiarse
+  `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_adjunto_id INT REFERENCES presupuesto_adjuntos(id) ON DELETE SET NULL`,
+  `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_pagina INT`,
+  `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_nota TEXT`,
 ];
 
 async function migrar() {
