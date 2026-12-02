@@ -1278,5 +1278,28 @@ y <b>sin €/h</b>; sus horas sumaban 0 € en todos los presupuestos. Ahora la 
 por h: ponlo en Recursos › Tarifa». Lo mismo con un material sin precio en la lista.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 126,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '📐 Despiece: las piezas de la partida, y la medición sale de ellas',
+      texto: `Una partida de estructura se mide en <b>kg</b>, se fabrica por <b>piezas</b> y se compra en <b>barras</b>. Las tres cosas son
+verdad a la vez, y hasta ahora solo había sitio para una: por eso salía «1 ml por kg», que no significa nada, y un IPE 200
+podía valer 122.000 € en vez de 1.500.
+<b>Ahora la partida tiene despiece</b>, igual que el estado de mediciones del proyecto: <b>perfil · uds · longitud → kg</b>, con
+sus grupos («Forjados», «Lucernario», «Cuelgue ascensores») y su línea de <b>recortes y despuntes</b> en porcentaje, que es como
+lo mide el arquitecto en vez de esconderlo en el precio.
+<b>El peso no se teclea</b>: sale del perfil (12,9 kg/ml del IPE 140, 78,5 kg/m² de la chapa de 10). Solo se escribe a mano
+cuando el proyecto da el kilo y no las medidas, que es lo que pasa con las chapas de los nudos.
+<b>Y la medición de la partida pasa a ser la suma del despiece</b> cuando se mide en kg: deja de poderse teclear, se cambia
+una pieza y se recalcula sola. Probado con el CAP_05 de un proyecto real: <b>1.365,585 kg contra los 1.365,59 kg del estado de
+mediciones</b>, con las piezas (1.187,47) y la merma (178,12) coincidiendo exactas.
+Con eso, la composición se queda limpia: <b>1 kg de acero por kg</b> de partida, las horas por kg y la pintura por los m² que
+salen del propio despiece. Y la partida se puede contrastar con el mercado, que para perfiles laminados va de 2,9 a 4,3 €/kg
+colocada.
+Lo que todavía no hace: la IA aún no lee el estado de mediciones del PDF para rellenar el despiece (hay que meterlo a mano o
+pegarlo), y el pedido todavía no tira de las longitudes del despiece. Van a continuación.`,
+      ir: '/presupuestos.html',
+    },
   ],
 };

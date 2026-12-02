@@ -841,7 +841,10 @@
           el('label', {}, el('span', {}, 'Código'), campo(pa.codigo, (v) => putP({ codigo: v }), { class: 'pz-cod-in' })),
           el('label', { class: 'ancho' }, el('span', {}, 'Nombre interno'), campo(pa.nombre, (v) => putP({ nombre: v }))),
           el('label', {}, el('span', {}, 'Unidad'), campo(pa.unidad, (v) => putP({ unidad: v }), { class: 'pz-ud' })),
-          el('label', {}, el('span', {}, 'Medición'), campo(fmt(pa.medicion), (v) => putP({ medicion: leer(v) }), { class: 'pz-num', inputmode: 'decimal' })),
+          el('label', { title: pa.medicion_de_despiece ? 'Esta partida se mide por su despiece: cambia las piezas y la medición se recalcula sola' : '' }, el('span', {}, 'Medición'),
+            pa.medicion_de_despiece
+              ? el('span', { class: 'pz-med-calc' }, `${fmt(pa.medicion)} ${ud(pa.unidad)}`, el('small', {}, 'suma del despiece'))
+              : campo(fmt(pa.medicion), (v) => putP({ medicion: leer(v) }), { class: 'pz-num', inputmode: 'decimal' })),
           el('label', { title: 'Descuento de esta partida: sale en el PDF del cliente (precio, «Dto. %» y subtotal ya rebajado)' }, el('span', {}, 'Dto. %'), campo(pa.dto_pct ? fmt(pa.dto_pct) : '', (v) => putP({ dto_pct: leer(v) || null }, 'Descuento de la partida guardado'), { class: 'pz-num', inputmode: 'decimal', placeholder: '0' })),
           el('label', { class: 'pz-chk-kg', title: 'Hierro de obra: en el PDF del cliente salen la medida y los kg de cada pieza y los kg totales' }, el('span', {}, 'PDF'), el('span', {}, el('input', { type: 'checkbox', checked: !!pa.desglose_kg, disabled: !abiertoP(), onchange: (ev) => putP({ desglose_kg: ev.target.checked }, ev.target.checked ? 'Medidas y kg en el PDF' : 'Sin medidas ni kg en el PDF') }), ' 📏 medidas y kg')),
           el('label', {}, el('span', {}, 'Capítulo'), el('select', { disabled: !abiertoP(), onchange: (ev) => putP({ capitulo_id: ev.target.value }, 'Movida de capítulo') }, p.capitulos.filter((c) => c.id).map((c) => el('option', { value: c.id, selected: c.id === pa.capitulo_id }, `${c.codigo} · ${c.nombre}`)))),
@@ -854,6 +857,7 @@
         abiertoP() ? el('div', { class: 'pz-redactar' },
           el('button', { type: 'button', class: 'ghost mini', onclick: (ev) => redactarDescripcion(pa, ev.target) }, '✨ Redactar con la IA desde la descomposición'),
           el('span', { class: 'ayuda' }, ' Escribe la descripción con los materiales, medidas y acabados que hay en las líneas de abajo y las Skills; tú la revisas antes de guardarla.')) : null,
+        bloqueDespiece(pa),
         el('p', { class: 'ayuda' }, `Cada línea: cantidad por ${ud(pa.unidad)} de partida × ${fmt(pa.medicion)} ${ud(pa.unidad)} = total. Se puede escribir cualquiera de los cuatro números: la cantidad por ${ud(pa.unidad)}, el total, el precio o el importe (del importe sale el precio). En los materiales de la lista, «Ud» cambia entre las unidades del propio material y la cantidad y el precio se pasan solos. El precio sale de la lista de precios o de la tarifa; si lo escribes a mano queda «estimado». La descomposición es interna: el cliente solo la ve en el PDF detallado (a precio de venta).`),
         pa.piezas?.length ? el('p', { class: 'pz-piezas' }, '📏 ', ...pa.piezas.flatMap((x, i) => [i ? ' · ' : '', `${x.concepto}${x.ml != null ? ` L ${pu(+(x.ml * 1000).toFixed(0))} mm` : ''}: ${pu(x.kg)} kg${x.m2 != null ? ` · ${pu(x.m2)} m²` : ''}`]),
           el('b', {}, ` → por ${ud(pa.unidad)}: ${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura · total ${pu(pa.kg)} kg y ${pu(pa.m2)} m²`)) : null,
@@ -864,6 +868,59 @@
           abiertoP() ? el('button', { type: 'button', class: 'ghost', onclick: () => copiarDe(pa) }, '⧉ Copiar de otra partida') : null,
           abiertoP() ? el('button', { type: 'button', class: 'ghost peligro', onclick: () => { if (confirm('¿Borrar esta partida?')) hacer('DELETE', `/api/presupuesto-partidas/${pa.id}`, null, 'Partida borrada').then(() => abrir(p.id)); } }, 'Borrar partida') : null)));
   }
+
+  /* El despiece: las piezas que hay que fabricar, igual que el estado de mediciones del proyecto (uds × longitud).
+     El peso no se teclea, sale del perfil; solo se escribe cuando el proyecto da el kilo y no las medidas, que es
+     lo que pasa con las chapas de los nudos. De aquí sale la medición de una partida medida en kg, y de aquí
+     saldrán las longitudes para pedir. */
+  function bloqueDespiece(pa) {
+    const putD = (d, b, msg) => hacer('PUT', `/api/presupuesto-despiece/${d.id}`, b, msg || 'Guardado');
+    const nueva = (b, msg) => hacer('POST', `/api/presupuesto-partidas/${pa.id}/despiece`, b, msg || 'Pieza añadida');
+    const ds = pa.despiece || [];
+    const filas = []; let grupo = null;
+    for (const d of ds) {
+      if (d.tipo !== 'merma' && (d.grupo || '') !== grupo) {
+        grupo = d.grupo || '';
+        filas.push(el('tr', { class: 'pz-dg' }, el('td', { colspan: 7 },
+          abiertoP() ? campo(grupo, (v) => putD(d, { grupo: v }, 'Grupo guardado'), { placeholder: 'sin grupo (Forjados, Lucernario…)', class: 'pz-dg-in' }) : grupo || '—')));
+      }
+      const aMano = d.kg_pieza != null;
+      filas.push(el('tr', {},
+        el('td', {}, abiertoP()
+          ? buscadorMaterial((b) => putD(d, b, 'Perfil cambiado'), { valor: d.concepto, placeholder: 'Perfil o chapa de la lista', clase: 'pz-in-con' })
+          : el('span', {}, d.concepto),
+          d.nota ? el('small', { class: 'ayuda' }, d.nota) : null),
+        el('td', { class: 'n' }, d.tipo === 'merma' ? el('span', { class: 'ayuda' }, '—')
+          : abiertoP() ? campo(fmt(d.uds), (v) => putD(d, { uds: leer(v) }), { class: 'pz-num pz-d1', inputmode: 'decimal' }) : fmt(d.uds)),
+        el('td', { class: 'n' }, d.tipo === 'merma'
+          ? el('span', { class: 'pz-tot-cel' }, abiertoP() ? campo(fmt(d.merma_pct), (v) => putD(d, { merma_pct: leer(v) }), { class: 'pz-num pz-d1', inputmode: 'decimal' }) : fmt(d.merma_pct), el('small', { class: 'ayuda' }, ' %'))
+          : el('span', { class: 'pz-tot-cel' }, abiertoP() ? campo(d.longitud == null ? '' : fmt(d.longitud), (v) => putD(d, { longitud: leer(v) }), { class: 'pz-num pz-d1', inputmode: 'decimal', placeholder: aMano ? '—' : 'largo' }) : (d.longitud == null ? '—' : fmt(d.longitud)), el('small', { class: 'ayuda' }, ' m'))),
+        el('td', { class: 'n' }, d.tipo === 'merma' ? el('span', { class: 'ayuda' }, '—')
+          : el('span', { class: 'pz-tot-cel' }, abiertoP() ? campo(d.ancho == null ? '' : fmt(d.ancho), (v) => putD(d, { ancho: leer(v) }), { class: 'pz-num pz-d1', inputmode: 'decimal', placeholder: '—' }) : (d.ancho == null ? '—' : fmt(d.ancho)), el('small', { class: 'ayuda' }, ' m'))),
+        el('td', { class: 'n' }, d.tipo === 'merma' ? el('span', { class: 'ayuda' }, '—')
+          : el('span', { class: 'pz-tot-cel' }, abiertoP() ? campo(d.kg_pieza == null ? '' : fmt(d.kg_pieza), (v) => putD(d, { kg_pieza: leer(v) }, leer(v) == null ? 'El peso vuelve a salir del perfil' : 'Peso escrito a mano'), { class: 'pz-num pz-d1', inputmode: 'decimal', placeholder: 'del perfil' }) : (d.kg_pieza == null ? '—' : fmt(d.kg_pieza)), el('small', { class: 'ayuda' }, ' kg/ud'))),
+        el('td', { class: 'n' }, d.kg == null ? el('small', { class: 'pz-falta-txt' }, '⚠ sin peso') : el('b', { class: 'pz-verde' }, `${pu(d.kg)} kg`),
+          d.como ? el('small', { class: 'ayuda' }, d.como) : null),
+        el('td', {}, abiertoP() ? el('button', { type: 'button', class: 'pz-x', title: 'Quitar la pieza', onclick: () => hacer('DELETE', `/api/presupuesto-despiece/${d.id}`, null, 'Pieza quitada') }, '✕') : null)));
+    }
+    if (!ds.length && !abiertoP()) return null;
+    return el('div', { class: 'pz-doc pz-despiece' },
+      el('h3', {}, '📐 Despiece · lo que hay que fabricar',
+        ds.length ? el('small', { class: 'ayuda' }, ` · ${pu(pa.despiece_kg)} kg${pa.despiece_m2 ? ` y ${pu(pa.despiece_m2)} m² de pintura` : ''}`) : null),
+      (pa.despiece_sin_m2 || []).length ? el('p', { class: 'ayuda pz-naranja', title: (pa.despiece_sin_m2 || []).join(', ') },
+        `⚠ ${pa.despiece_sin_m2.length} pieza(s) sin superficie: los ${pu(pa.despiece_m2)} m² de pintura se quedan cortos, y con ellos el consumo de pintura. Pon su longitud y su ancho, o añade la pintura a mano.`) : null,
+      el('p', { class: 'ayuda' }, pa.medicion_de_despiece
+        ? `La medición de esta partida es la suma del despiece: ${pu(pa.medicion)} kg. Cambia las piezas y se recalcula sola.`
+        : `Las piezas de toda la partida (uds × longitud, como el estado de mediciones del proyecto). El peso sale del perfil; escríbelo a mano solo si el proyecto da el kilo y no las medidas.${U_ESKG(pa) ? '' : ` Esta partida se mide en ${ud(pa.unidad)}, así que su medición se sigue escribiendo a mano.`}`),
+      ds.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'pz-tabla pz-lineas' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Perfil o chapa'), el('th', { class: 'n' }, 'Uds'), el('th', { class: 'n' }, 'Longitud'), el('th', { class: 'n' }, 'Ancho'), el('th', { class: 'n' }, 'Peso a mano'), el('th', { class: 'n' }, 'Kg'), el('th', {}))),
+        el('tbody', {}, filas),
+        el('tfoot', {}, el('tr', {}, el('td', { colspan: 5, class: 'n' }, 'Total del despiece'), el('td', { class: 'n' }, el('b', { class: 'pz-verde' }, `${pu(pa.despiece_kg)} kg`)), el('td', {}))))) : null,
+      abiertoP() ? el('div', { class: 'pz-acc' },
+        el('div', { class: 'pz-d-nueva' }, buscadorMaterial((b) => nueva({ ...b, uds: 1 }), { placeholder: '＋ Pieza: escribe el perfil (IPE 200, tubo 40x40…)' })),
+        ds.some((d) => d.tipo === 'merma') ? null : el('button', { type: 'button', class: 'ghost mini', title: 'Como en el estado de mediciones: un porcentaje del acero, medido, no escondido en el precio', onclick: () => nueva({ tipo: 'merma', concepto: 'Recortes y despuntes', merma_pct: 15 }, 'Recortes y despuntes añadidos') }, '＋ Recortes y despuntes')) : null);
+  }
+  const U_ESKG = (pa) => ud(pa.unidad) === 'kg';
 
   // fila para añadir una línea de cada tipo
   // Buscador de la lista de materiales: elegir uno o añadir uno nuevo a la lista. elegir({ catalogo_id } | { nuevo_material })

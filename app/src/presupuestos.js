@@ -74,6 +74,49 @@ async function ajustesP() {
   return { ...AJ_P, ...v };
 }
 
+/* El peso de cada pieza del despiece. NO se teclea nunca: sale del perfil, igual que en el estado de mediciones
+   del proyecto. Tres formas de llegar al kilo, por este orden:
+     · perfil con kg/ml  →  uds × longitud × kg/ml        (IPE 180 · 4 × 2,30 m × 18,8 = 172,96 kg)
+     · chapa con kg/m²   →  uds × longitud × ancho × kg/m² (chapa 10 mm · 8 × 0,35 × 0,40 × 78,5 = 87,9 kg)
+     · material en kg    →  uds × kg por unidad
+   Y las líneas de «recortes y despuntes», que son un porcentaje de lo anterior: el arquitecto las mide, no las
+   esconde en el precio (en el CAP_05 de Bardají son el 15 %), así que aquí también son una línea con su peso.
+   La superficie a pintar sale del mismo sitio: m²/ml del perfil, o las dos caras de la chapa. */
+function despieceDe(pa, todas, eqs) {
+  const mias = todas.filter((d) => d.partida_id === pa.id);
+  const out = mias.map((d) => {
+    const eq = eqs.get(d.id) || null;
+    const uds = Number(d.uds) || 0;
+    const lon = d.longitud == null ? null : Number(d.longitud);
+    const anc = d.ancho == null ? null : Number(d.ancho);
+    let kg = null; let ml = null; let m2 = null; let como = null;
+    // el peso escrito a mano manda: es la forma de transcribir un estado de mediciones que solo da kg
+    if (d.tipo === 'pieza' && d.kg_pieza != null) {
+      kg = uds * Number(d.kg_pieza); como = `${num3(d.kg_pieza)} kg/ud a mano`;
+      if (d.m2_pieza != null) m2 = uds * Number(d.m2_pieza);
+      if (lon) ml = uds * lon;
+    } else if (d.tipo === 'pieza' && eq) {
+      if (eq.kg_ml && lon) { ml = uds * lon; kg = ml * eq.kg_ml; como = `${eq.kg_ml} kg/ml`; }
+      else if (eq.kg_m2 && lon && anc) { const s = uds * lon * anc; kg = s * eq.kg_m2; m2 = 2 * s; como = `${eq.kg_m2} kg/m²`; }
+      else if (eq.base === 'kg' || U.unidad(eq.unidad) === 'kg') { kg = uds; como = 'en kg'; }
+      if (ml != null && eq.pint_m2_ml) m2 = ml * eq.pint_m2_ml;
+    }
+    return { ...d, uds, longitud: lon, ancho: anc, kg: kg == null ? null : +kg.toFixed(3), ml: ml == null ? null : +ml.toFixed(4),
+      m2: m2 == null ? null : +m2.toFixed(3), como, kg_ml: eq?.kg_ml || null, kg_m2: eq?.kg_m2 || null };
+  });
+  // la merma va sobre lo que pesan las piezas, así que se calcula después
+  const kgPiezas = out.filter((d) => d.tipo === 'pieza').reduce((t, d) => t + (d.kg || 0), 0);
+  const m2Piezas = out.filter((d) => d.tipo === 'pieza').reduce((t, d) => t + (d.m2 || 0), 0);
+  for (const d of out.filter((x) => x.tipo === 'merma')) {
+    const pct = Number(d.merma_pct) || 0;
+    d.kg = +(kgPiezas * pct / 100).toFixed(3);
+    d.m2 = +(m2Piezas * pct / 100).toFixed(3);
+    d.como = `${String(pct).replace('.', ',')} % de ${num3(kgPiezas)} kg`;
+  }
+  return out;
+}
+const num3 = (n) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 });
+
 /* ---------- el presupuesto entero, con sus cálculos ---------- */
 async function cargar(id) {
   const { rows: [p] } = await query(`
@@ -118,6 +161,14 @@ async function cargar(id) {
   const eqLinea = async (l) => (l.catalogo_id ? mats.get(l.catalogo_id) : await U.equivalencias(null, l.concepto, l.unidad));
   const eqs = new Map();
   for (const l of lins) if (l.tipo === 'material' && !l.calculo) eqs.set(l.id, await eqLinea(l));
+  /* El despiece: la lista de piezas de cada partida (uds × longitud → kg). Cuando una partida lo tiene, de ahí
+     salen su peso y sus m² de pintura, y en las partidas medidas en kg, su propia medición. */
+  const { rows: desp } = await query(`SELECT d.*, d.uds::float AS uds, d.longitud::float AS longitud, d.ancho::float AS ancho, d.merma_pct::float AS merma_pct,
+                                             d.kg_pieza::float AS kg_pieza, d.m2_pieza::float AS m2_pieza
+                                        FROM presupuesto_despiece d JOIN presupuesto_partidas pp ON pp.id = d.partida_id
+                                       WHERE pp.presupuesto_id = $1 ORDER BY (d.tipo = 'merma'), d.orden, d.id`, [id]);
+  const eqsD = new Map();
+  for (const d of desp) eqsD.set(d.id, d.catalogo_id ? (mats.get(d.catalogo_id) || await U.deCatalogo(d.catalogo_id)) : await U.equivalencias(null, d.concepto, 'ml'));
   const pend = { estimado: 0, solicitado: 0, nuevos: 0, sin_precio: 0 };
   p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 }));
   const sinCap = { id: null, codigo: '', nombre: 'Sin capítulo', partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 };
@@ -141,6 +192,24 @@ async function cargar(id) {
       if (s != null) m2 += s;
       if (k1 != null) piezas.push({ concepto: l.concepto, ml: ml != null ? +ml.toFixed(4) : null, kg: +k1.toFixed(3), m2: s != null ? +s.toFixed(3) : null });
     }
+    /* Con despiece, el peso y la superficie de la partida son los del despiece (absolutos, de toda la partida,
+       igual que el estado de mediciones del proyecto), y lo de las líneas de composición deja de usarse.
+       Para que el resto del sistema no cambie nada, se traducen a «por unidad de partida», que es lo que ya
+       entienden «Σ kg de los perfiles», «Σ m² de pintura» y el consumo de pintura por m². */
+    pa.despiece = despieceDe(pa, desp, eqsD);
+    if (pa.despiece.length) {
+      pa.despiece_kg = +pa.despiece.reduce((t, d) => t + (d.kg || 0), 0).toFixed(3);
+      pa.despiece_m2 = +pa.despiece.reduce((t, d) => t + (d.m2 || 0), 0).toFixed(3);
+      pa.medicion_de_despiece = U.unidad(pa.unidad) === 'kg';
+      if (pa.medicion_de_despiece && pa.despiece_kg > 0) pa.medicion = pa.despiece_kg;
+      if (pa.medicion > 0) { kg = pa.despiece_kg / pa.medicion; m2 = pa.despiece_m2 / pa.medicion; }
+      piezas.length = 0;
+      for (const d of pa.despiece.filter((x) => x.kg)) piezas.push({ concepto: d.concepto, uds: d.uds, longitud: d.longitud, ml: d.ml, kg: d.kg, m2: d.m2, grupo: d.grupo });
+      sinEquiv.length = 0;
+      for (const d of pa.despiece.filter((x) => x.tipo === 'pieza' && !x.kg)) sinEquiv.push(d.concepto);
+      // si una pieza no tiene superficie, los m² de pintura salen cortos: la pintura se calcula con ellos
+      pa.despiece_sin_m2 = pa.despiece.filter((x) => x.tipo === 'pieza' && x.kg && !x.m2).map((x) => x.concepto);
+    } else { pa.despiece_kg = null; pa.despiece_m2 = null; pa.medicion_de_despiece = false; }
     pa.kg_ud = +kg.toFixed(3); pa.m2_ud = +m2.toFixed(3); pa.piezas = piezas;
     pa.kg = +(kg * pa.medicion).toFixed(2); pa.m2 = +(m2 * pa.medicion).toFixed(2);
     pa.lineas = ls.map((l) => {
@@ -624,7 +693,15 @@ function montar(app, asyncH) {
     if ('codigo' in b) poner('codigo', texto(b.codigo, 20));
     if ('descripcion' in b) poner('descripcion', texto(b.descripcion, 4000));
     if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
-    if ('medicion' in b) { const v = num(b.medicion); if (v == null || v < 0) throw fallo(400, 'Medición no válida'); poner('medicion', v); }
+    if ('medicion' in b) {
+      const v = num(b.medicion); if (v == null || v < 0) throw fallo(400, 'Medición no válida');
+      // con despiece y medida en kg, la medición ES la suma del despiece: se cambia el despiece, no el número
+      const { rows: [{ n }] } = await query('SELECT count(*)::int AS n FROM presupuesto_despiece WHERE partida_id = $1', [pa.id]);
+      if (n && U.unidad(texto(b.unidad, 12) || pa.unidad) === 'kg' && Math.abs(v - Number(pa.medicion)) > 1e-6) {
+        throw fallo(400, 'Esta partida se mide por su despiece: cambia las piezas y la medición se recalcula sola');
+      }
+      poner('medicion', v);
+    }
     if ('capitulo_id' in b) poner('capitulo_id', num(b.capitulo_id));
     // a qué opción pertenece la partida (null = base: va siempre)
     if ('opcion_id' in b) {
@@ -662,6 +739,83 @@ function montar(app, asyncH) {
   }));
 
   // Líneas: { tipo, catalogo_id | tarifa_id | concepto, unidad, por_ud, precio, calculo }
+  /* ---------- despiece de la partida (las piezas que hay que fabricar) ---------- */
+  /* La medición de una partida medida en kg pasa a ser la suma de su despiece, y se guarda en la propia partida
+     para que el resto del sistema (PDF, proyecto, certificaciones, pedidos) la vea sin tener que cambiar nada. */
+  async function medicionDesdeDespiece(partidaId) {
+    const { rows: [pa] } = await query('SELECT id, unidad, medicion::float AS medicion FROM presupuesto_partidas WHERE id = $1', [partidaId]);
+    if (!pa || U.unidad(pa.unidad) !== 'kg') return;
+    const { rows: ds } = await query(`SELECT d.*, d.uds::float AS uds, d.longitud::float AS longitud, d.ancho::float AS ancho, d.merma_pct::float AS merma_pct,
+                                             d.kg_pieza::float AS kg_pieza, d.m2_pieza::float AS m2_pieza
+                                        FROM presupuesto_despiece d WHERE d.partida_id = $1 ORDER BY (d.tipo = 'merma'), d.orden, d.id`, [partidaId]);
+    if (!ds.length) return;
+    const eqs = new Map();
+    for (const d of ds) eqs.set(d.id, d.catalogo_id ? await U.deCatalogo(d.catalogo_id) : await U.equivalencias(null, d.concepto, 'ml'));
+    const kg = despieceDe({ id: partidaId }, ds, eqs).reduce((t, d) => t + (d.kg || 0), 0);
+    if (kg > 0 && Math.abs(kg - Number(pa.medicion)) > 1e-6) await query('UPDATE presupuesto_partidas SET medicion = $2 WHERE id = $1', [partidaId, +kg.toFixed(3)]);
+  }
+  const campoD = (b, l) => {
+    const out = {};
+    if ('grupo' in b) out.grupo = texto(b.grupo, 120);
+    if ('concepto' in b) out.concepto = texto(b.concepto, 300) || '(sin concepto)';
+    if ('uds' in b) out.uds = Math.max(0, num(b.uds) ?? 1);
+    if ('longitud' in b) out.longitud = num(b.longitud) != null ? Math.max(0, num(b.longitud)) : null;
+    if ('ancho' in b) out.ancho = num(b.ancho) != null ? Math.max(0, num(b.ancho)) : null;
+    if ('merma_pct' in b) out.merma_pct = num(b.merma_pct) != null ? Math.max(0, Math.min(100, num(b.merma_pct))) : null;
+    if ('kg_pieza' in b) out.kg_pieza = num(b.kg_pieza) != null ? Math.max(0, num(b.kg_pieza)) : null;
+    if ('m2_pieza' in b) out.m2_pieza = num(b.m2_pieza) != null ? Math.max(0, num(b.m2_pieza)) : null;
+    if ('nota' in b) out.nota = texto(b.nota, 300);
+    if ('orden' in b) out.orden = Math.max(0, Math.round(num(b.orden) ?? 0));
+    return out;
+  };
+  app.post('/api/presupuesto-partidas/:id/despiece', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const b = req.body || {};
+    const tipo = b.tipo === 'merma' ? 'merma' : 'pieza';
+    let catalogoId = num(b.catalogo_id) || null;
+    let concepto = texto(b.concepto, 300);
+    if (tipo === 'pieza' && catalogoId) {
+      const { rows: [c] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1', [catalogoId]);
+      if (!c) throw fallo(400, 'Ese material no está en la lista');
+      concepto = concepto || c.nombre;
+    }
+    if (!concepto) concepto = tipo === 'merma' ? 'Recortes y despuntes' : '(sin concepto)';
+    const { rows: [m] } = await query('SELECT COALESCE(max(orden), -1) + 1 AS n FROM presupuesto_despiece WHERE partida_id = $1', [pa.id]);
+    const d = { grupo: texto(b.grupo, 120), uds: Math.max(0, num(b.uds) ?? 1), longitud: num(b.longitud), ancho: num(b.ancho),
+      merma_pct: tipo === 'merma' ? (num(b.merma_pct) ?? 15) : null, nota: texto(b.nota, 300) };
+    const { rows: [r] } = await query(`INSERT INTO presupuesto_despiece (partida_id, tipo, grupo, catalogo_id, concepto, uds, longitud, ancho, merma_pct, nota, orden, kg_pieza, m2_pieza)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [pa.id, tipo, d.grupo, catalogoId, concepto, d.uds, d.longitud, d.ancho, d.merma_pct, d.nota, m.n, num(b.kg_pieza), num(b.m2_pieza)]);
+    await medicionDesdeDespiece(pa.id); await tocar(pa.presupuesto_id);
+    res.json({ ...(await cargar(pa.presupuesto_id)), despiece_nuevo: r.id });
+  }));
+  app.put('/api/presupuesto-despiece/:id', ver, asyncH(async (req, res) => {
+    const { rows: [d] } = await query(`SELECT d.*, pp.presupuesto_id, p.estado FROM presupuesto_despiece d
+                                         JOIN presupuesto_partidas pp ON pp.id = d.partida_id JOIN presupuestos p ON p.id = pp.presupuesto_id WHERE d.id = $1`, [req.params.id]);
+    if (!d) throw fallo(404, 'No encontrado'); editable(d);
+    const b = req.body || {};
+    const campos = campoD(b, d);
+    if ('catalogo_id' in b) {
+      const cid = num(b.catalogo_id) || null;
+      if (cid) { const { rows: [c] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1', [cid]); if (!c) throw fallo(400, 'Ese material no está en la lista'); campos.catalogo_id = cid; if (!('concepto' in b)) campos.concepto = c.nombre; }
+      else campos.catalogo_id = null;
+    }
+    const claves = Object.keys(campos);
+    if (claves.length) {
+      await query(`UPDATE presupuesto_despiece SET ${claves.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [d.id, ...claves.map((k) => campos[k])]);
+    }
+    await medicionDesdeDespiece(d.partida_id); await tocar(d.presupuesto_id);
+    res.json(await cargar(d.presupuesto_id));
+  }));
+  app.delete('/api/presupuesto-despiece/:id', ver, asyncH(async (req, res) => {
+    const { rows: [d] } = await query(`SELECT d.*, pp.presupuesto_id, p.estado FROM presupuesto_despiece d
+                                         JOIN presupuesto_partidas pp ON pp.id = d.partida_id JOIN presupuestos p ON p.id = pp.presupuesto_id WHERE d.id = $1`, [req.params.id]);
+    if (!d) throw fallo(404, 'No encontrado'); editable(d);
+    await query('DELETE FROM presupuesto_despiece WHERE id = $1', [d.id]);
+    await medicionDesdeDespiece(d.partida_id); await tocar(d.presupuesto_id);
+    res.json(await cargar(d.presupuesto_id));
+  }));
+
   app.post('/api/presupuesto-partidas/:id/lineas', ver, asyncH(async (req, res) => {
     const pa = await dePartida(Number(req.params.id));
     const l = await lineaNueva({ ...(req.body || {}), usuarioId: req.usuario.id, esperar_web: 6000 });
@@ -691,11 +845,18 @@ function montar(app, asyncH) {
       if (deLista && U.unidad(u) !== U.unidad(l.unidad)) {
         // un material de la lista solo se mide en SUS unidades (kg, ml, barra, m2...), nunca en cualquier cosa
         const f = eq?.factores || {};
-        if (!f[U.unidad(u)] || !f[U.unidad(l.unidad)]) throw fallo(400, `No sé pasar «${l.concepto}» de ${l.unidad} a ${u}: falta su peso o su medida en la ficha del material`);
+        /* Si el material no tiene ni peso ni medida, no hay equivalencia que respetar: se deja cambiar la unidad
+           tal cual (el precio se queda como está). Es el caso de un «acero laminado» genérico en una partida
+           medida en kg, donde la línea tiene que ir en kg y el artículo no sabe nada de geometría. */
+        const otras = Object.keys(f).filter((k) => k !== U.unidad(l.unidad));
+        if (!otras.length) { poner('unidad_ver', null); }   // no hay equivalencia que respetar: se cambia y ya
+        else if (!f[U.unidad(u)] || !f[U.unidad(l.unidad)]) throw fallo(400, `No sé pasar «${l.concepto}» de ${l.unidad} a ${u}: falta su peso o su medida en la ficha del material`);
+        else {
         const c2 = U.convertirCantidad(Number(l.por_ud), l.unidad, u, f);
         if (c2 != null && !('por_ud' in b) && !('cantidad_total' in b)) poner('por_ud', +c2.toFixed(4));
         if (l.precio != null && !('precio' in b)) { const p2 = U.convertirPrecio(Number(l.precio), l.unidad, u, f); if (p2 != null) poner('precio', +p2.toFixed(4)); }
         poner('unidad_ver', null);
+        }
       } else if (!deLista && l.precio != null && l.tipo === 'material' && !('precio' in b)) {
         const p = eq ? U.convertirPrecio(Number(l.precio), l.unidad, u, eq.factores) : null; if (p != null) poner('precio', +p.toFixed(4));
       }

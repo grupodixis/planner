@@ -3400,6 +3400,16 @@ dialog.pz-dlg { width: min(760px, calc(100vw - 32px)); } dialog.pz-dlg-ancho { w
 .pz-falta-txt { color: #e06c6c; }
 .pz-exactitud { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline; margin: 6px 0 2px; font-size: 13px; }
 .pz-exactitud b { font-weight: 600; }
+/* Despiece: las piezas de la partida (uds × longitud → kg) */
+.pz-despiece h3 small { font-weight: 400; }
+.pz-despiece .pz-d1 { width: 74px; }
+.pz-despiece .pz-in-con { min-width: 200px; }
+.pz-dg td { background: #ffffff08; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); }
+.pz-dg .pz-dg-in { background: transparent; border: 0; border-bottom: 1px dashed var(--borde); border-radius: 0; padding: 1px 2px; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); width: 260px; }
+.pz-despiece tfoot td { border-top: 1px solid var(--borde); padding-top: 7px; }
+.pz-d-nueva { flex: 1; min-width: 260px; }
+.pz-med-calc { display: inline-flex; flex-direction: column; border: 1px dashed var(--borde); border-radius: 6px; padding: 4px 9px; color: var(--verde); background: #ffffff0a; }
+.pz-med-calc small { color: var(--suave); font-size: 10.5px; }
 .pz-pedira { max-width: 220px; }
 .pz-pedira small { display: block; font-weight: 400; line-height: 1.25; white-space: normal; }
 @media (max-width: 700px) { .pz-mini { left: auto; right: 0; } }

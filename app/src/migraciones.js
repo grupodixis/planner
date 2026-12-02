@@ -2147,6 +2147,29 @@ const MIGRACIONES = [
     WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL AND (nombre = 'Chapas' OR nombre ILIKE 'chapa%')`,
   `UPDATE articulo_categorias SET reglas_pedido = '{"formato":"m2","sobrante":"merma"}'::jsonb
     WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL AND (nombre = 'Vidrio' OR nombre ILIKE 'vidrio%')`,
+  /* Despiece de la partida: la lista de piezas que hay que fabricar, igual que el estado de mediciones del
+     proyecto (uds × longitud → kg). Es el nivel que faltaba: sin él, una partida medida en kg tenía que meter
+     perfiles «por kg» y salía «1 ml por kg», que no significa nada. El peso NO se teclea: sale del perfil. */
+  `CREATE TABLE IF NOT EXISTS presupuesto_despiece (
+     id            SERIAL PRIMARY KEY,
+     partida_id    INT NOT NULL REFERENCES presupuesto_partidas(id) ON DELETE CASCADE,
+     tipo          TEXT NOT NULL DEFAULT 'pieza' CHECK (tipo IN ('pieza', 'merma')),
+     grupo         TEXT,                        -- «Forjados», «Lucernario»… como en el estado de mediciones
+     catalogo_id   INT REFERENCES catalogo(id) ON DELETE SET NULL,
+     concepto      TEXT NOT NULL,
+     uds           NUMERIC(12,3) NOT NULL DEFAULT 1,
+     longitud      NUMERIC(12,4),               -- m (perfiles) o el largo de la chapa
+     ancho         NUMERIC(12,4),               -- m (chapa: uds × longitud × ancho = m²)
+     merma_pct     NUMERIC(6,2),                -- solo en las líneas de tipo «merma» (recortes y despuntes)
+     nota          TEXT,
+     orden         INT NOT NULL DEFAULT 0,
+     creado        TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS ix_despiece_partida ON presupuesto_despiece(partida_id, orden, id)`,
+  /* A veces el estado de mediciones del proyecto da solo el peso, sin medidas: las chapas de los nudos del
+     CAP_05 son «Tipo 1 · 8 uds · 87,20 kg» y nada más. Para poder transcribirlo tal cual, el peso de la pieza
+     se puede escribir a mano; mientras no se escriba, sale del perfil como siempre. */
+  `ALTER TABLE presupuesto_despiece ADD COLUMN IF NOT EXISTS kg_pieza NUMERIC(12,4)`,
+  `ALTER TABLE presupuesto_despiece ADD COLUMN IF NOT EXISTS m2_pieza NUMERIC(12,4)`,
 ];
 
 async function migrar() {
