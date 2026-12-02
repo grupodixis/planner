@@ -101,6 +101,53 @@ async function habitual({ catalogo_id, descripcion }) {
       ORDER BY (p.origen = 'estimado'), (p.origen = 'tarifa'), (p.via = 'presupuesto') IS TRUE, p.fecha DESC, (p.origen = 'pedido') DESC, p.id DESC LIMIT 1`, [catalogo_id || norm(descripcion)]);
   return r ? { ...r, viejo: r.dias > DIAS_VIEJO } : null;
 }
+/* Cuando la lista no tiene precio de un material, se estima con los de su misma familia que SÍ lo tienen,
+   por €/kg, que es como se compra el metal de verdad: un tubo de 40×40 y uno de 100×100 valen lo mismo por
+   kilo y muy distinto por metro. Se hace solo si el material tiene peso conocido (kg/ml o kg/m²): sin peso no
+   hay €/kg y estimar a ciegas sería inventar.
+   Y solo con los de su misma clase (inox con inox, aluminio con aluminio): el inox vale cuatro veces el acero
+   negro, así que mezclarlos daría un número peor que no dar ninguno. */
+const CLASES_MAT = [['inox', /\binox|aisi|304|316/i], ['aluminio', /alumin/i], ['galvanizado', /galvan/i], ['laton', /lat[oó]n|cobre|bronce/i]];
+const claseDe = (n) => (CLASES_MAT.find(([, re]) => re.test(n || '')) || ['acero'])[0];
+async function estimarPorFamilia(catalogoId, unidad) {
+  const { rows: [yo] } = await query('SELECT nombre, categoria_id, equiv, unidad_base FROM catalogo WHERE id = $1', [catalogoId]);
+  if (!yo?.categoria_id && !yo?.equiv?.forma) return null;
+  const eq = yo.equiv || {};
+  const kgPorUnidad = Number(eq.kg_ml) || Number(eq.kg_m2) || (U.unidad(yo.unidad_base) === 'kg' ? 1 : null);
+  if (!kgPorUnidad) return null;
+  const clase = claseDe(yo.nombre);
+  const regex = (CLASES_MAT.find(([k]) => k === clase) || [])[1];
+  /* Se comparan por FORMA (UPN con UPN, tubo con tubo, chapa con chapa) antes que por categoría: la forma es
+     un dato del propio artículo y la categoría es un cajón que puede tener desde un tornillo hasta una viga.
+     Con la categoría a secas, un UPN 200 salía a 2,70 €/kg (mediana de 573 artículos de todo tipo, entre 0,45
+     y 12) cuando el acero estructural ronda 1,0-1,5: el número habría sido el doble de lo real. */
+  const porForma = !!eq.forma;
+  const { rows: [r] } = await query(
+    `WITH hermanos AS (
+       SELECT c.id, c.nombre,
+              CASE lower(COALESCE(p.unidad_base, p.unidad))
+                WHEN 'kg' THEN COALESCE(p.precio_base, p.precio)::float
+                WHEN 'ml' THEN COALESCE(p.precio_base, p.precio)::float / NULLIF((c.equiv->>'kg_ml')::float, 0)
+                WHEN 'm2' THEN COALESCE(p.precio_base, p.precio)::float / NULLIF((c.equiv->>'kg_m2')::float, 0)
+              END AS eur_kg
+         FROM catalogo c
+         JOIN LATERAL (SELECT precio, precio_base, unidad, unidad_base FROM precios WHERE catalogo_id = c.id
+                        ORDER BY (origen = 'estimado'), fecha DESC, id DESC LIMIT 1) p ON TRUE
+        WHERE c.id <> $2 AND c.activo IS NOT FALSE
+          AND ($6::boolean IS TRUE AND c.equiv->>'forma' = $7 OR $6::boolean IS FALSE AND c.categoria_id = $1)
+          AND (c.equiv->>'kg_ml' IS NOT NULL OR c.equiv->>'kg_m2' IS NOT NULL OR lower(COALESCE(c.unidad_base, '')) = 'kg')
+          AND ($3::text IS NULL OR c.nombre ~* $3) AND ($4::boolean IS FALSE OR c.nombre !~* $5))
+     SELECT count(*)::int AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_kg) AS mediana,
+            min(eur_kg) AS minimo, max(eur_kg) AS maximo
+       FROM hermanos WHERE eur_kg > 0 AND eur_kg < 100`,
+    [yo.categoria_id, catalogoId, regex ? regex.source : null, clase === 'acero', CLASES_MAT.map(([, re]) => re.source).join('|'), porForma, eq.forma || null]);
+  if (!r?.n || r.n < 3 || !(r.mediana > 0)) return null;   // con menos de tres no es una mediana, es una anécdota
+  const precio = U.unidad(unidad) === 'kg' ? r.mediana : await U.precioEn(catalogoId, r.mediana, 'kg', unidad);
+  if (!(precio > 0)) return null;
+  return { precio: +Number(precio).toFixed(4), eur_kg: +Number(r.mediana).toFixed(3), n: r.n, por: porForma ? eq.forma : 'su familia',
+    rango: [+Number(r.minimo).toFixed(2), +Number(r.maximo).toFixed(2)], clase };
+}
+
 // Para las líneas de una petición: { linea_id: habitual } (sin contar los precios de esta misma petición)
 async function habitualesDeSolicitud(solId) {
   const { rows } = await query(
@@ -321,4 +368,4 @@ function montar(app, asyncH, auth) {
   }));
 }
 
-module.exports = { enBase, montar, registrarOferta, registrarPedido, cargaInicial, habitual, habitualesDeSolicitud, aprender, memoriaProveedor, norm, DIAS_VIEJO };
+module.exports = { estimarPorFamilia, enBase, montar, registrarOferta, registrarPedido, cargaInicial, habitual, habitualesDeSolicitud, aprender, memoriaProveedor, norm, DIAS_VIEJO };

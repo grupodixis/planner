@@ -1252,5 +1252,28 @@ Todavía <b>no</b> hace dos cosas: el sobrante aún no cambia el coste del escan
 pedido de verdad sigue saliendo como hasta ahora. Van después.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 125,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '🔴 Una línea sin precio ya no vale 0 € en silencio',
+      texto: `Era el fallo que hacía que los presupuestos no cuadraran, y no se veía: <b>una línea sin precio sumaba 0 €</b>.
+El presupuesto salía completo, con su material y sus horas, y más barato de lo que es. En un presupuesto de prueba eran
+<b>956 € de 1.995 €: estaba un 48 % barato</b> por una sola línea.
+Tres cosas cambian:
+<b>1. Se ve.</b> El precio que falta sale en rojo en la línea y pone «sin precio»; la partida avisa «⚠ 2 sin precio»; y el
+recuadro de arriba a la derecha deja de decir «Pendiente» para decir <b>«Sin precio · 2 líneas · suman 0 € al coste»</b>. Al
+enviar el presupuesto, si quedan líneas sin precio, hay que confirmarlo sabiendo que el margen que ves no es el real.
+<b>2. Se tapa solo lo que ya se sabía.</b> Al abrir un presupuesto en preparación, las líneas <b>sin</b> precio vuelven a
+preguntar a la lista (solo esas: no se toca ningún precio que ya tenga). La mayoría de los agujeros eran de esto: el
+presupuesto se quedaba con el «no hay precio» del día que se generó y nadie volvía a preguntar, aunque el precio estuviera
+en la lista desde hacía semanas.
+<b>3. Si la lista no lo tiene, se estima con los parecidos.</b> Con los materiales de <b>su misma forma y su misma clase</b>
+(UPN con UPN, inox con inox) que sí tienen precio, por €/kg, que es como se compra el metal. Queda marcado como estimado y
+dice con cuántos se ha estimado y entre qué precios. Se compara por forma y no por familia a propósito: por familia, un
+UPN 200 salía a 2,70 €/kg (mediana de 573 artículos, de un tornillo a una viga) cuando el acero estructural ronda 1,2.
+Si no hay ni eso, la línea se queda en rojo. Mejor un agujero que se ve que un número inventado.`,
+      ir: '/presupuestos.html',
+    },
   ],
 };

@@ -78,6 +78,20 @@
     }
     if (est.p.ia_estado === 'creando') { pintarCreando(); clearTimeout(est.sondeo); est.sondeo = setTimeout(async () => { const antes = est.p?.ia_estado; await cargar(); if (antes === 'creando' && est.p?.ia_estado !== 'creando') cargarLista(); }, 2000); return; }
     pintar();
+    await taparHuecos();
+  }
+
+  /* Un agujero de precio que la lista ya sabe tapar no debería durar. Al abrir un presupuesto en preparación se
+     rellenan SOLO las líneas sin precio (no se toca nada de lo que ya tiene uno). Era el fallo más caro que
+     había: el presupuesto se quedaba con el «no hay precio» del día que se generó y nadie volvía a preguntar,
+     así que esas líneas sumaban 0 € para siempre. En un presupuesto de prueba eran 956 € de 1.995 €. */
+  async function taparHuecos() {
+    const p = est.p;
+    if (!p || p.estado !== 'preparacion' || !p.pendientes?.sin_precio) return;
+    const r = await api('POST', `/api/presupuestos/${p.id}/actualizar-precios`, { solo_huecos: true }).catch(() => null);
+    if (!r || !r.cambiados) return;
+    est.p = r; pintar(); cargarLista();
+    aviso(`${r.cambiados} precio(s) que faltaban ya estaban en la lista: rellenados`);
   }
   /* ---------- lead (capturado desde el móvil) ---------- */
   function pintarLead() {
@@ -235,6 +249,7 @@
             pa.opcion ? el('small', { class: `pz-opc-chip${pa.opcion.suplemento ? ' sup' : ''}`, title: pa.opcion.suplemento ? 'Suplemento opcional: se suma a la opción que se elija' : 'Alternativa: solo cuenta si el cliente elige esta opción' }, `${pa.opcion.suplemento ? '＋' : '◆'} ${pa.opcion.nombre}`) : null,
             pa.descripcion ? null : el('small', { class: 'pz-naranja' }, 'sin descripción comercial'),
             pa.kg ? el('small', { class: 'pz-kg', title: `${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura por ${ud(pa.unidad)}` }, ` ${pu(pa.kg)} kg · ${pu(pa.m2)} m²${pa.desglose_kg ? ' · 📏 en el PDF' : ''}`) : null,
+            pa.sin_precio ? el('small', { class: 'pz-falta-txt', title: 'Esas líneas suman 0 € al coste de la partida: ponles precio, pídelo o quítalas' }, ` ⚠ ${pa.sin_precio} sin precio`) : null,
             pa.origen ? el('small', { class: 'pz-origen-mini', title: `Sale de «${pa.origen.nombre}»${pa.origen.pagina ? `, página ${pa.origen.pagina}` : ''}${pa.origen.nota ? `: «${pa.origen.nota}»` : ''}. Abre la partida para verlo.` },
               ` ${pa.origen.pdf ? '📐' : pa.origen.imagen ? '📷' : '📎'} ${String(pa.origen.nombre).split(' · ').pop()}${pa.origen.pagina ? ` p.${pa.origen.pagina}` : ''}`) : null),
           el('td', { class: 'n' }, `${fmt(pa.medicion)} ${ud(pa.unidad)}`), el('td', { class: 'n' }, eur(pa.coste_ud)), el('td', { class: 'n' }, eur0(pa.coste)),
@@ -313,8 +328,14 @@
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Coste técnico'), el('b', {}, eur0(p.coste)), el('small', {}, p.real_pct == null ? '—' : `${p.real_pct} % del coste con precio real o de tarifa`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Margen'), el('b', { class: p.perdidas || p.no_cubre_gg ? 'pz-rojo' : '' }, `+ ${fmt(p.dto_total ? p.margen_real_pct : p.margen_pct)} %`), el('small', {}, p.dto_total ? `tras el descuento (sin él, +${fmt(p.margen_pct)} %)` : `GG ${fmt(p.gg_pct)} % + beneficio ${fmt(p.bi_pct)} %`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Precio de venta (sin IVA)'), el('b', { class: 'pz-verde' }, eur0(p.venta)), el('small', {}, `${p.iva_regimen === 'isp' ? 'sin IVA (inversión del sujeto pasivo)' : `con IVA ${eur0(p.total ?? p.venta * 1.21)}`}${p.dto_total ? ` · dto. ${fmt(p.dto_total_pct)} %` : ''}`)),
-        el('div', { class: 'pz-kpi' }, el('small', {}, 'Pendiente'), el('b', { class: pendientes ? 'pz-naranja' : 'pz-verde' }, pendientes ? `${pendientes} precio${pendientes === 1 ? '' : 's'}` : 'nada'),
-          el('small', {}, `${p.pendientes.estimado} estimados · ${p.pendientes.solicitado} solicitados${p.pendientes.nuevos ? ` · ${p.pendientes.nuevos} nuevos` : ''}`))));
+        /* Un precio estimado es un precio; una línea SIN precio es un agujero que suma 0 € y hace que el
+           presupuesto parezca barato. Van separados a propósito, y el agujero manda. */
+        el('div', { class: 'pz-kpi' }, el('small', {}, p.pendientes.sin_precio ? 'Sin precio' : 'Pendiente'),
+          el('b', { class: p.pendientes.sin_precio ? 'pz-rojo' : pendientes ? 'pz-naranja' : 'pz-verde' },
+            p.pendientes.sin_precio ? `${p.pendientes.sin_precio} línea${p.pendientes.sin_precio === 1 ? '' : 's'}` : pendientes ? `${pendientes} precio${pendientes === 1 ? '' : 's'}` : 'nada'),
+          el('small', {}, p.pendientes.sin_precio
+            ? `suman 0 € al coste: ponles precio, pídelo o prueba «⟳ Actualizar precios» · ${p.pendientes.estimado} estimados`
+            : `${p.pendientes.estimado} estimados · ${p.pendientes.solicitado} solicitados${p.pendientes.nuevos ? ` · ${p.pendientes.nuevos} nuevos` : ''}`))));
   }
 
   /* ---------- 📜 Cláusulas del presupuesto ---------- */
@@ -770,7 +791,7 @@
         const uv = l.unidad_ver || l.unidad;
         const val = l.unidad_ver ? l.precio_ver : l.precio;
         const inp = campo(fmt(val == null ? '' : +Number(val).toFixed(4)), (v) => putL(l, { precio: leer(v), precio_unidad: uv }, l.unidad_ver ? `Precio en €/${ud(uv)}: pasado a €/${ud(l.unidad)}` : 'Precio a mano: queda como estimado'),
-          { class: `pz-num${l.precio == null ? ' falta' : ''}`, inputmode: 'decimal', 'aria-label': `Coste por ${ud(uv)}` });
+          { class: `pz-num${l.precio == null ? ' falta' : ''}`, inputmode: 'decimal', 'aria-label': `Coste por ${ud(uv)}`, placeholder: l.precio == null ? 'sin precio' : '', title: l.precio == null ? 'Esta línea no tiene precio: suma 0 € al presupuesto' : '' });
         const us = l.unidades || [l.unidad];
         const sel = us.length > 1 && abiertoP()
           ? el('select', { class: 'pz-upre', 'aria-label': 'Unidad del precio', title: l.equiv_txt || '', onchange: (ev) => putL(l, { precio_unidad: ev.target.value }, `Precio en €/${ud(ev.target.value)}`) },
@@ -1058,6 +1079,10 @@
     bEnviar.addEventListener('click', async () => {
       if (!para.value.trim()) { aviso('Falta el destinatario'); para.focus(); return; }
       if (!asunto.value.trim() || !cuerpo.value.trim()) { aviso('Faltan el asunto o el texto'); return; }
+      /* Mandar un presupuesto con líneas sin precio es mandar un precio que no es: esas líneas han sumado 0 €
+         y el margen que se ve en pantalla no existe. Se puede mandar igual, pero no sin verlo. */
+      if (envio && p.pendientes.sin_precio
+        && !confirm(`⚠ Hay ${p.pendientes.sin_precio} línea(s) SIN PRECIO en la descomposición.\n\nHan sumado 0 € al coste, así que el precio de venta y el margen que ves son más bajos que los de verdad.\n\n¿Mandarlo igual?`)) return;
       if (!confirm(`¿Enviar a ${para.value}${pdf.value ? ' con el PDF' : ''}?`)) return;
       bEnviar.disabled = true; bEnviar.textContent = 'Enviando…';
       try {

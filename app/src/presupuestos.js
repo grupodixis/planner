@@ -36,7 +36,16 @@ async function siguienteCodigo(c) {
 // Material: último precio de la lista, en la unidad de la línea
 async function precioMaterial(catalogoId, unidad, descripcion) {
   const h = await precios.habitual({ catalogo_id: catalogoId || null, descripcion });
-  if (!h) return { precio: null, estado_precio: 'estimado', fuente: null, precio_info: { aviso: 'Sin precio en el sistema' } };
+  /* Paso 4 del procedimiento: si la lista no tiene precio, se ESTIMA; lo que no se puede es dejar la línea en
+     blanco, porque una línea sin precio suma 0 € y el presupuesto sale barato sin que nadie se entere. */
+  if (!h) {
+    const e = catalogoId ? await precios.estimarPorFamilia(catalogoId, unidad).catch(() => null) : null;
+    if (e) {
+      return { precio: e.precio, estado_precio: 'estimado', fuente: 'parecidos',
+        precio_info: { estimado: true, parecidos: e, aviso: `Estimado con ${e.n} materiales de su familia (${String(e.eur_kg).replace('.', ',')} €/kg de media, entre ${String(e.rango[0]).replace('.', ',')} y ${String(e.rango[1]).replace('.', ',')}): pide precio para confirmarlo` } };
+    }
+    return { precio: null, estado_precio: 'estimado', fuente: null, precio_info: { aviso: 'Sin precio en el sistema y sin materiales parecidos con los que estimarlo: ponlo a mano o pide precio' } };
+  }
   const p = U.unidad(h.unidad) === U.unidad(unidad) ? h.precio : await U.precioEn(catalogoId, h.precio, h.unidad, unidad);
   const info = { proveedor: h.proveedor, fecha: h.fecha, dias: h.dias, origen: h.origen, base: { precio: h.precio, unidad: h.unidad },
     cotizo: h.precio_orig != null && h.unidad_orig && h.unidad_orig !== h.unidad ? { precio: h.precio_orig, unidad: h.unidad_orig } : null };
@@ -106,7 +115,7 @@ async function cargar(id) {
   const eqLinea = async (l) => (l.catalogo_id ? mats.get(l.catalogo_id) : await U.equivalencias(null, l.concepto, l.unidad));
   const eqs = new Map();
   for (const l of lins) if (l.tipo === 'material' && !l.calculo) eqs.set(l.id, await eqLinea(l));
-  const pend = { estimado: 0, solicitado: 0, nuevos: 0 };
+  const pend = { estimado: 0, solicitado: 0, nuevos: 0, sin_precio: 0 };
   p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 }));
   const sinCap = { id: null, codigo: '', nombre: 'Sin capítulo', partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 };
   // Opciones: alternativas excluyentes (suplemento = false) y suplementos que se suman (suplemento = true).
@@ -139,6 +148,7 @@ async function cargar(id) {
       // petición anulada o cerrada sin ofertas: vuelve a contar como estimado
       if (l.estado_precio === 'solicitado' && l.sol_estado && l.sol_estado !== 'abierta' && !of.length) { l.estado_precio = 'estimado'; l.sol_cerrada = true; }
       if (l.estado_precio === 'estimado') pend.estimado++;
+      if (l.precio == null) pend.sin_precio++;   // lo que de verdad falsea el total: suma 0 € sin decir nada
       if (l.estado_precio === 'solicitado') pend.solicitado++;
       if (nuevo) pend.nuevos++;
       // precio en otra unidad (€/kg en perfiles…): se guarda en la de la línea y se enseña en la que se eligió
@@ -162,6 +172,8 @@ async function cargar(id) {
     });
     const oa = pa.origen_adjunto_id ? origenes.get(pa.origen_adjunto_id) : null;
     pa.origen = oa ? { adjunto_id: oa.id, nombre: oa.nombre, pdf: oa.tipo === 'application/pdf', imagen: /^image\//.test(oa.tipo || ''), pagina: pa.origen_pagina || null, nota: pa.origen_nota || null } : null;
+    /* Una línea sin precio suma 0 €: la partida sale completa y barata. Se cuenta aquí para poder decirlo. */
+    pa.sin_precio = pa.lineas.filter((l) => l.precio == null).length;
     pa.coste_ud = r2(pa.lineas.reduce((s, l) => s + (l.precio != null ? l.cantidad_ud * l.precio : 0), 0));
     pa.coste = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
     pa.venta_ud = r2(pa.coste_ud * k);
@@ -812,8 +824,12 @@ function montar(app, asyncH) {
   app.post('/api/presupuestos/:id/actualizar-precios', ver, asyncH(async (req, res) => {
     const id = Number(req.params.id);
     const { rows: [p] } = await query('SELECT * FROM presupuestos WHERE id = $1', [id]); editable(p);
+    /* «solo_huecos» rellena únicamente las líneas que no tienen precio: no pisa nada, solo tapa agujeros, así
+       que se puede lanzar solo al abrir el presupuesto. Sin él, repasa también lo que vino de la lista y de la
+       tarifa (que es lo que hace el botón, a mano y a propósito). */
+    const soloHuecos = req.body?.solo_huecos === true;
     const { rows } = await query(`SELECT l.* FROM presupuesto_lineas l JOIN presupuesto_partidas pp ON pp.id = l.partida_id
-                                   WHERE pp.presupuesto_id = $1 AND (l.fuente IN ('lista', 'tarifa') OR (l.fuente IS NULL AND l.precio IS NULL))`, [id]);
+                                   WHERE pp.presupuesto_id = $1 AND ${soloHuecos ? 'l.precio IS NULL' : "(l.fuente IN ('lista', 'tarifa') OR (l.fuente IS NULL AND l.precio IS NULL))"}`, [id]);
     const td = await tarifa.datos(); let n = 0;
     for (const l of rows) {
       let r = null;

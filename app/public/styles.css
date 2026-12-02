@@ -3394,6 +3394,12 @@ dialog.pz-dlg { width: min(760px, calc(100vw - 32px)); } dialog.pz-dlg-ancho { w
 .pz-mini-vista { margin: 10px 0 0; }
 .pz-mini-vista .pz-mini-img { max-height: 420px; }
 .pz-origen-mini { opacity: .72; }
+/* El precio que falta: la línea suma 0 € y el presupuesto sale barato sin avisar. Se ve en rojo. */
+.pz-num.falta { border-color: var(--rojo, #e06c6c); background: #e06c6c1a; }
+.pz-num.falta::placeholder { color: #e06c6c; }
+.pz-falta-txt { color: #e06c6c; }
+.pz-exactitud { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline; margin: 6px 0 2px; font-size: 13px; }
+.pz-exactitud b { font-weight: 600; }
 .pz-pedira { max-width: 220px; }
 .pz-pedira small { display: block; font-weight: 400; line-height: 1.25; white-space: normal; }
 @media (max-width: 700px) { .pz-mini { left: auto; right: 0; } }
