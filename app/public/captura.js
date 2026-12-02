@@ -87,10 +87,32 @@
           : a.clase === 'video' ? el('video', { src: a.url, muted: true, playsinline: '', preload: 'metadata' })
             : a.clase === 'audio' ? el('audio', { src: a.url, controls: '' }) : el('span', { class: 'cap-doc', title: a.nombre || '' }, '📄', el('small', {}, (a.nombre || '').slice(0, 18))),
         a.subiendo ? el('span', { class: 'cap-subiendo' }, 'subiendo…') : null,
+        a.clase === 'foto' && window.Acotar ? el('button', { type: 'button', class: 'cap-acotar', title: 'Poner cotas y notas encima de la foto', onclick: () => acotar(a) }, '📏 Acotar') : null,
         el('button', { type: 'button', class: 'cap-quitar', 'aria-label': 'Quitar', onclick: () => { est.adjuntos.splice(i, 1); pintarAdjuntos(); } }, '✕'))));
     }
+    /* Poner cotas indicativas encima de la foto, para no tener que dibujar el croquis.
+       Se sube la foto ya con las cotas quemadas: así entra igual en la bandeja, en el presupuesto y
+       en el PDF del cliente sin tocar nada, y sigue funcionando sin cobertura. */
+    async function acotar(a) {
+      if (a.subiendo) { toast('Espera a que acabe de subirse'); return; }
+      const r = await window.Acotar.abrir({ src: a.urlOriginal || a.url, nombre: a.nombre || 'foto.jpg', datos: a.cotas || null, toast });
+      if (!r) return;
+      const anterior = a.url;
+      a.url = URL.createObjectURL(r.blob); a.cotas = r.datos; a.nombre = r.nombre; a.subiendo = true;
+      pintarAdjuntos();
+      try {
+        a.id = await window.s360.subirArchivo(new File([r.blob], r.nombre, { type: 'image/jpeg' }));
+        toast('Foto acotada');
+      } catch (e) {
+        toast(e.message, true);
+        a.url = anterior; a.cotas = null;
+      }
+      a.subiendo = false; pintarAdjuntos();
+    }
+
     async function añadir(blob, nombre, clase) {
-      const a = { url: URL.createObjectURL(blob), clase, subiendo: true, id: null, nombre };
+      const url = URL.createObjectURL(blob);
+      const a = { url, urlOriginal: url, clase, subiendo: true, id: null, nombre };
       est.adjuntos.push(a); pintarAdjuntos();
       try {
         a.id = clase === 'foto' ? await window.s360.subirArchivo(new File([blob], nombre, { type: blob.type })) : await subirBlob(blob, nombre);

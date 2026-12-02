@@ -289,7 +289,7 @@ async function cliente(p, aj, { detallado = false } = {}) {
 
   caps.forEach((c, ci) => {
     if (variosCaps) {
-      sitioItems(34);
+      sitioItems(52);   // cabecera + al menos una partida: que no se quede sola al pie de la página
       doc.rect(x0, y, W, 16).fill(C.lbl);
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.osc).text(latin(`${c.codigo || ci + 1}. ${String(c.nombre || '').toUpperCase()}`), x0 + 4, y + 4, { width: W * 0.8 });
       doc.text(eur(c.venta_base ?? c.venta), x0, y + 4, { width: W - 4, align: 'right' });

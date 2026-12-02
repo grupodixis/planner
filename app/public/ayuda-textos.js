@@ -400,6 +400,7 @@ window.S360_AYUDA = {
           titulo: 'Cómo capturar',
           pasos: [
             { sel: '#captura', texto: 'Escribe, haz una <b>foto</b>, graba un <b>audio</b> (hasta 3 min) o un <b>vídeo</b> (30 s). Si quieres, di de qué tipo es y de qué proyecto.' },
+            { sel: '.cap-adjuntos', opcional: true, texto: 'Debajo de cada foto, <b>📏 Acotar</b>: pones cotas, flechas y notas encima y te ahorras el croquis. La <b>medida la escribes tú</b> (la del flexómetro o la del láser): el sistema solo la coloca, no la calcula. Se sube ya con las cotas puestas, y sin cobertura se envía sola al volver la señal.' },
             { sel: '#mis-asuntos-panel', opcional: true, texto: '<b>Asuntos a mi cargo</b>: lo que te han asignado desde la bandeja. Cuando lo tengas, márcalo como <b>resuelto</b>.' },
           ],
         },
@@ -523,6 +524,7 @@ window.S360_AYUDA = {
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
         { titulo: 'La descripción comercial', texto: 'Es lo que lee el cliente. <b>✨ Redactar con la IA desde la descomposición</b> la escribe con los materiales, medidas, tratamientos y acabados que hay en las líneas de la partida, los kg y m² de los perfiles y vuestras Skills; puedes darle indicaciones y la revisas antes de guardarla. No inventa marcas ni series: lo que no puede respaldar lo deja como «A confirmar», y nunca pone precios ni horas. El <b>código</b> de la partida se puede cambiar: la IA propone uno con significado (BAR-ESC-110) y, en las alternativas, el PDF le añade su letra.' },
         { titulo: 'Opciones: que el cliente elija', texto: '<b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
+        { titulo: 'Acotar una foto', texto: 'Cada foto del presupuesto tiene <b>📏 Acotar</b> en «📎 Fotos y planos en el PDF…»: pones cotas, flechas y notas encima y la acotada pasa a ser la que sale en el PDF (la original se queda guardada). La <b>medida la escribes tú</b>: el sistema solo la coloca, no la calcula, y no hay escala ni calibración. Es para ahorrarte el croquis, no para sustituir un plano. También está en Capturar, debajo de cada foto.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
       ],
@@ -1088,6 +1090,24 @@ horas: la descomposición sigue siendo interna.
 Al crear un presupuesto con IA, las descripciones salen ya con esa estructura y cada partida con un <b>código con significado</b>
 (BAR-ESC-110, ZAN-UPN200) en vez de 1.01; en las alternativas, el código lleva su letra (1.01-A, 1.02-B).`,
       ir: '/presupuestos.html',
+    },
+    {
+      id: 116,
+      fecha: '2026-12-02',
+      si: ['capturar', 'presupuestos'],
+      titulo: '📏 Acotar una foto: una cota encima y te ahorras el croquis',
+      texto: `En <b>Capturar</b>, debajo de cada foto, hay un botón <b>📏 Acotar</b>. Se abre la foto a pantalla completa y
+pones encima:
+<b>Cotas</b> (arrastras el dedo de un lado a otro de lo que quieras acotar y escribes la medida),
+<b>flechas</b> para señalar algo y <b>notas</b> de texto, en cuatro colores, con deshacer.
+También está en el presupuesto: en «📄 Lo que sale en el PDF del cliente» › «📎 Fotos y planos en el PDF…», cada foto tiene
+su <b>📏 Acotar</b>, y la acotada pasa a ser la que sale en el PDF (la original se queda guardada por si acaso).
+<b>Importante, para que nadie se confunda:</b> la medida <b>la escribes tú</b> (la del flexómetro o la del láser). El sistema
+solo la coloca donde digas: <b>no la calcula</b>, ni hay escala ni calibración. Una foto tiene perspectiva, así que una medida
+deducida de ella sería mentira, y preferimos no decirla. Es para no tener que dibujar el croquis, no para sustituir un plano.
+La foto se sube <b>ya con las cotas puestas</b>, así que entra igual en la bandeja, en el presupuesto y en el PDF del cliente, y
+<b>funciona sin cobertura</b>: se envía sola cuando vuelve la señal.`,
+      ir: '/capturar.html',
     },
   ],
 };

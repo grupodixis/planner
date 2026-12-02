@@ -1393,6 +1393,9 @@ button.t-deps.vacia { opacity: .55; }
 .cap-adj.audio { width: 100%; height: auto; padding: 6px 30px 6px 6px; }
 .cap-adj audio { width: 100%; }
 .cap-subiendo { position: absolute; inset: auto 0 0 0; font-size: 10px; background: rgba(0,0,0,.6); text-align: center; }
+.cap-adj.foto { min-width: 72px; height: auto; align-content: start; }
+.cap-acotar { display: block; width: 100%; padding: 2px 0 3px; border: 0; border-top: 1px solid var(--borde); border-radius: 0; background: #17314d; color: #cfe3ff; font-size: 10.5px; line-height: 1.2; cursor: pointer; }
+.cap-acotar:hover { background: #1d3f63; }
 .cap-quitar { position: absolute; top: 2px; right: 2px; padding: 0 6px; font-size: 12px; border-radius: 10px; background: rgba(0,0,0,.65); }
 .cap-mas summary { cursor: pointer; color: var(--azul); font-size: 14px; }
 .cap-mas-cuerpo { display: grid; gap: 8px; margin-top: 8px; }
@@ -3256,6 +3259,7 @@ body.gt-mano-on, body.gt-mano-on * { cursor: grabbing !important; user-select: n
 .pz-img-fila.pz-img-no { opacity: .6; }
 .pz-img-mini { width: 92px; min-width: 92px; height: 68px; display: flex; align-items: center; justify-content: center; background: #0d1117; border-radius: 6px; overflow: hidden; font-size: 24px; }
 .pz-img-mini img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pz-img-acotar { align-self: center; flex: none; white-space: nowrap; }
 .pz-img-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .pz-img-datos input[type=text], .pz-img-datos input:not([type]) { width: 100%; font-size: 13px; }
 .pz-img-ops { display: flex; gap: 14px; font-size: 12px; color: #9aa4b2; align-items: center; }
@@ -4209,3 +4213,33 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .pz-conv:empty { display: none; }
 .pz-conv { margin: .4rem 0; }
 .pz-conv .co-msg { margin-top: .3rem; }
+
+/* ---------- Acotar una foto (acotar.js) ---------- */
+.ac-dlg { width: min(980px, 96vw); max-width: 96vw; height: min(92vh, 900px); padding: 0; border: 1px solid var(--borde); border-radius: 14px; background: var(--fondo2, #141414); color: var(--texto, #e7e7e7); display: flex; flex-direction: column; overflow: hidden; }
+.ac-dlg::backdrop { background: rgba(0, 0, 0, .75); }
+.ac-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--borde); flex: none; }
+.ac-cab-acc { display: flex; gap: 8px; }
+.ac-zona { position: relative; flex: 1; min-height: 0; background: #0b0d12; }
+.ac-lienzo { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.ac-barra { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--borde); flex: none; }
+.ac-tools { display: flex; gap: 6px; }
+.ac-tool { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 60px; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; line-height: 1.1; }
+.ac-tool span { font-size: 17px; }
+.ac-tool small { font-size: 11px; color: #9aa4b2; }
+.ac-tool.on { background: #17314d; border-color: #3b82f6; }
+.ac-tool.on small { color: #cfe3ff; }
+.ac-colores { display: flex; gap: 6px; }
+.ac-color { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); cursor: pointer; padding: 0; }
+.ac-color.on { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, .35); }
+.ac-barra-acc { display: flex; gap: 8px; margin-left: auto; }
+.ac-ayuda { margin: 0; padding: 0 12px 10px; font-size: 12.5px; color: #9aa4b2; flex: none; }
+.ac-escribir { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(340px, 92%); background: var(--fondo2, #141414); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.ac-escribir label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9aa4b2; }
+.ac-escribir input { font-size: 16px; }
+.ac-escribir-acc { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+@media (max-width: 620px) {
+  .ac-dlg { width: 100vw; max-width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+  .ac-barra { gap: 8px; }
+  .ac-tool { min-width: 54px; padding: 5px 6px; }
+  .ac-ayuda { font-size: 12px; }
+}

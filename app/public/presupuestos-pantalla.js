@@ -796,6 +796,26 @@
   /* ---------- qué fotos y planos salen en el PDF del cliente ---------- */
   // Sirven las fotos JPG o PNG y los planos en PDF (de un PDF se dibuja la página que se elija).
   // Un .webp, un .heic o un Excel no se pueden dibujar: salen en gris y sin casilla.
+  /* Acotar una foto del presupuesto: cotas indicativas encima, para no tener que dibujar el croquis.
+     Se guarda como un adjunto NUEVO (la original se queda por si acaso) y pasa a ser el que sale en el
+     PDF, heredando el pie y el orden de la de partida. */
+  async function acotarAdjunto(p, a, dlg) {
+    const r = await window.Acotar.abrir({ src: `/api/presupuestos-adjuntos/${a.id}`, nombre: a.nombre || 'foto.jpg', toast: aviso });
+    if (!r) return;
+    try {
+      const res = await fetch(`/api/presupuestos-adjuntos?presupuesto=${p.id}`, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'image/jpeg', 'X-Nombre': encodeURIComponent(r.nombre) }, body: r.blob,
+      });
+      const nuevo = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(nuevo.error || `Error ${res.status}`);
+      await api('PUT', `/api/presupuestos-adjuntos/${nuevo.id}`, { en_pdf: true, pie: a.pie || '', orden: a.orden ?? 0 });
+      if (a.en_pdf) await api('PUT', `/api/presupuestos-adjuntos/${a.id}`, { en_pdf: false });
+      aviso('Foto acotada: es la que sale ahora en el PDF');
+      if (dlg) { dlg.close(); dialogoImagenes(p); }
+    } catch (e) { aviso(e.message); }
+  }
+
   async function dialogoImagenes(p) {
     let ls;
     try { ls = await api('GET', `/api/presupuestos/${p.id}/adjuntos`); } catch (e) { aviso(e.message); return; }
@@ -816,6 +836,7 @@
         el('div', { class: 'pz-img-mini' }, esImg
           ? el('img', { src: `/api/presupuestos-adjuntos/${a.id}`, alt: a.nombre, loading: 'lazy' })
           : el('span', {}, a.tipo === 'application/pdf' ? '📄' : '📎')),
+        esImg && window.Acotar && abiertoP() ? el('button', { type: 'button', class: 'ghost mini pz-img-acotar', title: 'Poner cotas indicativas y notas encima de la foto', onclick: () => acotarAdjunto(p, a, d) }, '📏 Acotar') : null,
         el('div', { class: 'pz-img-datos' },
           el('div', {}, el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, a.nombre)),
           a.puede_pdf
