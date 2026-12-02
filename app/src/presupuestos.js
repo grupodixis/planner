@@ -221,6 +221,13 @@ async function cargar(id) {
   p.real_pct = coste ? Math.round((costeReal / coste) * 100) : null;
   p.pendientes = pend;
   p.n_partidas = parts.length;
+  p.enlaces_descarga = enlacesDescarga(p.prompt);
+  // marcas de la casa (HAM, ALUFAC...), para el selector de la ficha y para saber cuál sale por defecto
+  try {
+    const ajc = await require('./compras').ajustes();
+    p.marcas = (ajc.marcas || []).map((m) => ({ clave: m.clave, nombre: m.nombre }));
+    p.marca_defecto = ajc.marca_defecto || null;
+  } catch { p.marcas = []; p.marca_defecto = null; }
   // IVA: régimen, importe y el aviso del 40 % de material cuando se ha elegido el tipo reducido
   const iv = ivaDe(p);
   p.iva_pct = iv.pct; p.iva_txt = iv.txt; p.iva_corto = iv.corto;
@@ -267,6 +274,30 @@ const IVA = {
   isp: { pct: 0, txt: 'IVA · Inversión del sujeto pasivo (art. 84.Uno.2.º f LIVA): lo declara el destinatario', corto: 'Inversión del sujeto pasivo' },
 };
 const ivaDe = (p) => IVA[p?.iva_regimen] || IVA.general;
+
+/* Enlaces de descarga que manda el cliente cuando los planos no caben en el correo. No se bajan solos
+   (SwissTransfer y WeTransfer rechazan a quien no es un navegador), pero sí se sacan del cuerpo del
+   correo para que no se pierdan en veinte líneas de texto legal, y se abren de un clic. */
+const SERVICIOS = [
+  [/https?:\/\/(?:www\.)?swisstransfer\.com\/[^\s<>"')]+/gi, 'SwissTransfer'],
+  [/https?:\/\/(?:www\.)?wetransfer\.com\/[^\s<>"')]+/gi, 'WeTransfer'],
+  [/https?:\/\/we\.tl\/[^\s<>"')]+/gi, 'WeTransfer'],
+  [/https?:\/\/mega\.(?:nz|co\.nz)\/[^\s<>"')]+/gi, 'MEGA'],
+  [/https?:\/\/(?:www\.)?dropbox\.com\/[^\s<>"')]+/gi, 'Dropbox'],
+  [/https?:\/\/drive\.google\.com\/[^\s<>"')]+/gi, 'Google Drive'],
+  [/https?:\/\/[\w.-]*\b(?:sharepoint|1drv)\.(?:com|ms)\/[^\s<>"')]+/gi, 'OneDrive'],
+  [/https?:\/\/[\w.-]*\bsend\.(?:vis|tresorit)[^\s<>"')]+/gi, 'Envío de archivos'],
+];
+function enlacesDescarga(txt) {
+  const vistos = new Map();
+  for (const [re, servicio] of SERVICIOS) {
+    for (const m of String(txt || '').matchAll(re)) {
+      const url = m[0].replace(/[.,;:)\]]+$/, '');
+      if (!vistos.has(url)) vistos.set(url, { url, servicio });
+    }
+  }
+  return [...vistos.values()].slice(0, 8);
+}
 
 const eurTxt = (v) => `${Number(v || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const fmtPct = (v) => String(+Number(v || 0).toFixed(2)).replace('.', ',');
@@ -413,6 +444,7 @@ function montar(app, asyncH) {
     if ('validez_dias' in b) poner('validez_dias', Math.max(1, Math.min(365, Number(b.validez_dias) || 30)));
     for (const k of ['condiciones', 'notas', 'exclusiones', 'alcance', 'recomendacion']) if (k in b) poner(k, texto(b[k], 4000));
     if ('iva_regimen' in b) { if (!IVA[b.iva_regimen]) throw fallo(400, 'Régimen de IVA no válido'); poner('iva_regimen', b.iva_regimen); }
+    if ('marca' in b) poner('marca', texto(b.marca, 20) || null);
     for (const k of ['plazo', 'forma_pago', 'atencion', 'calidad']) if (k in b) poner(k, texto(b[k], 400));
     // descuento general: { dto_pct } o { dto_objetivo } = «dejarlo en X €» sin IVA (el otro se borra) · { dto_motivo }
     if ('dto_pct' in b) { const v = num(b.dto_pct); if (v != null && (v < 0 || v > 100)) throw fallo(400, 'El descuento va de 0 a 100 %'); poner('dto_pct', v || null); poner('dto_objetivo', null); }
@@ -873,4 +905,4 @@ async function preciosAntiguosALista() {
   if (rows.length) console.log(`Presupuestos: ${rows.length} precio(s) corregido(s) a mano pasados a la Lista de precios`);
 }
 
-module.exports = { IVA, ivaDe, lineaNueva, insertarLinea, siguienteCodigo, normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };
+module.exports = { IVA, ivaDe, enlacesDescarga, lineaNueva, insertarLinea, siguienteCodigo, normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };

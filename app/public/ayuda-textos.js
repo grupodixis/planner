@@ -524,7 +524,8 @@ window.S360_AYUDA = {
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
         { titulo: 'La descripción comercial', texto: 'Es lo que lee el cliente. <b>✨ Redactar con la IA desde la descomposición</b> la escribe con los materiales, medidas, tratamientos y acabados que hay en las líneas de la partida, los kg y m² de los perfiles y vuestras Skills; puedes darle indicaciones y la revisas antes de guardarla. No inventa marcas ni series: lo que no puede respaldar lo deja como «A confirmar», y nunca pone precios ni horas. El <b>código</b> de la partida se puede cambiar: la IA propone uno con significado (BAR-ESC-110) y, en las alternativas, el PDF le añade su letra.' },
         { titulo: 'Opciones: que el cliente elija', texto: 'Al crear con IA, si el trabajo admite dos soluciones, <b>las propone ella</b> (como mucho dos alternativas y dos suplementos, con una recomendada y su porqué); si no las admite, no se las inventa. <b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
-        { titulo: 'Adjuntos del expediente', texto: 'La fila <b>«Adjuntos del expediente»</b>, debajo del recuadro de la IA: ves lo que lleva, lo abres, lo quitas y <b>añades más</b> con «＋ Añadir archivos» o arrastrándolos encima (los planos de un enlace de descarga, una carta de compromiso, fotos de la visita). <b>Añadir no rehace el presupuesto</b>: para que la IA los lea, «🤖 Rehacer con IA…».' },
+        { titulo: 'Marca con la que sale', texto: 'El desplegable <b>Marca</b>, al lado del IVA: con cuál de las marcas de la casa (HAM, ALUFAC) sale el presupuesto. Cambia el nombre, el lema, el correo, la web y el logo de la cabecera del PDF, del PDF interno, del justificante de aceptación y de la firma de los correos; la razón social, el CIF, la dirección y el teléfono son los mismos. Las marcas se configuran en Compras › Ajustes › Marcas de la casa.' },
+        { titulo: 'Adjuntos del expediente', texto: 'La fila <b>«Adjuntos del expediente»</b>, debajo del recuadro de la IA: ves lo que lleva, lo abres, lo quitas y <b>añades más</b> con «＋ Añadir archivos» o arrastrándolos encima (los planos de un enlace de descarga, una carta de compromiso, fotos de la visita). <b>Añadir no rehace el presupuesto</b>: para que la IA los lea, «🤖 Rehacer con IA…». Si el cliente mandó los planos por <b>un enlace de descarga</b> (SwissTransfer, WeTransfer, MEGA, Dropbox, Drive, OneDrive), el enlace sale en un botón encima: ábrelo, baja el zip y suéltalo ahí, que el sistema <b>saca los archivos de dentro</b> uno a uno.' },
         { titulo: 'Acotar una foto', texto: 'Con <b>dos dedos</b> (o la rueda del ratón) haces <b>zoom</b> y mueves la foto para colocar la cota con precisión, y en el teléfono <b>apaisado</b> la barra se va al lado. Cada foto del presupuesto tiene <b>📏 Acotar</b> en «📎 Fotos y planos en el PDF…»: pones cotas, flechas y notas encima y la acotada pasa a ser la que sale en el PDF (la original se queda guardada). La <b>medida la escribes tú</b>: el sistema solo la coloca, no la calcula, y no hay escala ni calibración. Es para ahorrarte el croquis, no para sustituir un plano. También está en Capturar, debajo de cada foto.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
@@ -1154,6 +1155,39 @@ el expediente. Si quieres que la IA los lea, «🤖 Rehacer con IA…».
 <b>Opciones.</b> La IA ya no propone alternativas por su cuenta: <b>solo si se piden</b>, en el correo del cliente («en aluminio
 o en PVC», «precio con y sin…», «mándeme las dos opciones») o en el texto de la petición. Si le parece que hay una solución
 mejor, lo dice en «Por qué recomendamos esta solución», que es donde va, y no monta una alternativa que nadie ha pedido.`,
+      ir: '/presupuestos.html',
+    },
+    {
+      id: 120,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'compras'],
+      titulo: '🏷 Dos marcas: HAM y ALUFAC, cada una con su logo',
+      texto: `Los <b>logos de HAM y de ALUFAC</b> ya están dentro del sistema, sacados de vuestras webs y pasados a PNG
+(el PDF no sabe dibujar un SVG).
+En <b>Compras › Ajustes</b> hay un apartado <b>«Marcas de la casa»</b>: la empresa es la misma —razón social, CIF, dirección y
+teléfono— y lo que cambia según la marca es el <b>nombre, el lema, el correo, la web y el logo</b>. Puedes cambiar cualquiera
+de esos datos y marcar cuál es <b>la de serie</b>.
+En cada presupuesto, al lado del IVA, hay un desplegable <b>Marca</b>: eliges con cuál sale. Afecta a la cabecera del
+<b>PDF del cliente</b>, al PDF interno, al <b>justificante de aceptación</b> y a la firma de los correos que se le mandan.
+Así un trabajo de cerrajería sale como HAM y uno de carpintería de aluminio como ALUFAC, sin tocar nada más.`,
+      ir: '/compras.html?vista=ajustes',
+    },
+    {
+      id: 121,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'compras'],
+      titulo: '📥 Enlaces de planos y zips, y el aviso de IA en el acuse',
+      texto: `<b>El acuse automático dice que es automático.</b> El correo que el sistema contesta solo al registrar una
+petición lleva ahora al pie: «Este correo lo ha generado automáticamente nuestro sistema con inteligencia artificial, al
+registrar su solicitud. Si responde, le leerá una persona.»
+<b>Los enlaces de descarga ya no se pierden.</b> Cuando el cliente manda los planos por <b>SwissTransfer, WeTransfer, MEGA,
+Dropbox, Drive o OneDrive</b> porque no caben en el correo, el enlace sale en un botón arriba de los adjuntos del expediente, en
+vez de quedar enterrado entre veinte líneas de texto legal.
+<b>Y el zip se abre solo.</b> Bajas el zip, lo sueltas en los adjuntos del expediente y el sistema <b>saca los archivos de
+dentro</b> y los deja uno a uno (hasta 40 archivos y 150 MB), saltándose la basura de Mac. El zip se queda también, por si algo
+se ha saltado. Después, «🤖 Rehacer con IA…» y ya lee los planos.
+Lo que <b>no</b> hace es bajarlos solo: SwissTransfer y WeTransfer rechazan a quien no es un navegador de verdad, y no vamos a
+hacerles creer que lo somos. Hay un paso tuyo: abrir y soltar.`,
       ir: '/presupuestos.html',
     },
   ],

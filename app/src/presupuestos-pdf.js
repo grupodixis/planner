@@ -22,12 +22,21 @@ const TIPO_TXT = { material: 'Materiales', mano_obra: 'Mano de obra', maquinaria
 const ESTADO_TXT = { real: 'precio real', tarifa: 'tarifa', estimado: 'estimado', solicitado: 'pedido precio' };
 const fechaLarga = (d = new Date()) => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Madrid' });
 
-function empresa(aj) {
+/* La empresa es siempre la misma (razón social, CIF, dirección, teléfono). Lo que cambia según la
+   MARCA con la que salga el presupuesto es el nombre, el lema, el correo, la web y el logo. */
+function marcaDe(aj, clave) {
+  const ms = Array.isArray(aj.marcas) ? aj.marcas : [];
+  if (!ms.length) return null;
+  return ms.find((m) => m.clave === clave) || ms.find((m) => m.clave === aj.marca_defecto) || ms[0];
+}
+function empresa(aj, clave) {
   const e = aj.empresa || {};
+  const m = marcaDe(aj, clave) || {};
   return {
-    marca: e.nombre_comercial || e.nombre || 'Empresa', razon: e.razon_social || '', cif: e.cif || '',
-    direccion: e.direccion || '', telefono: e.telefono || '', movil: e.movil || '', email: e.email_comercial || e.email || '', web: e.web || '',
-    lema: e.lema || '', logo_id: e.logo_id || null,
+    marca: m.nombre || e.nombre_comercial || e.nombre || 'Empresa', razon: e.razon_social || '', cif: e.cif || '',
+    direccion: e.direccion || '', telefono: e.telefono || '', movil: e.movil || '',
+    email: m.email || e.email_comercial || e.email || '', web: m.web || e.web || '',
+    lema: m.lema || e.lema || '', logo_id: m.logo_id || (m.nombre ? null : e.logo_id) || null, logo_url: m.logo_url || '',
   };
 }
 
@@ -62,8 +71,12 @@ async function imagenesDe(presupuestoId) {
   return out;
 }
 
-// El logo, si está puesto en Ajustes (solo imágenes: el PDF no sabe dibujar un SVG)
+/* El logo de la marca. Puede venir de dos sitios: un PNG o JPG que trae la propia aplicación
+   (public/marcas/ham.png) o uno subido en Ajustes. El PDF no sabe dibujar un SVG. */
 async function logoDe(E) {
+  if (E.logo_url && /^\/[\w./-]+\.(png|jpe?g)$/i.test(E.logo_url) && !E.logo_url.includes('..')) {
+    try { return await require('fs').promises.readFile(require('path').join(__dirname, '..', 'public', E.logo_url.replace(/^\//, ''))); } catch { /* sigue con el subido */ }
+  }
   if (!E.logo_id) return null;
   try {
     const a = await require('./archivos').leer(Number(E.logo_id));
@@ -126,7 +139,7 @@ function pies(doc, E, x0, W, codigo, interno) {
 
 /* ---------- presupuesto para el cliente ---------- */
 async function cliente(p, aj, { detallado = false } = {}) {
-  const E = empresa(aj);
+  const E = empresa(aj, p.marca);
   const doc = new PDFDocument({ size: 'A4', margins: { top: 28, bottom: 34, left: 34, right: 34 }, bufferPages: true, info: { Title: `Presupuesto ${p.codigo}`, Author: E.marca } });
   const x0 = 34; const W = doc.page.width - 68; const fin = () => doc.page.height - 40;
   const logo = await logoDe(E);
@@ -465,7 +478,7 @@ async function cliente(p, aj, { detallado = false } = {}) {
 
 /* ---------- documento interno de costes ---------- */
 async function interno(p, aj) {
-  const E = empresa(aj);
+  const E = empresa(aj, p.marca);
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margins: { top: 28, bottom: 34, left: 34, right: 34 }, bufferPages: true, info: { Title: `Costes ${p.codigo} (interno)`, Author: E.marca } });
   const x0 = 34; const W = doc.page.width - 68; const fin = () => doc.page.height - 40;
   const logo = await logoDe(E);

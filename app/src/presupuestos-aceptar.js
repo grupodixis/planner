@@ -60,7 +60,8 @@ async function congelar(id, req, { nuevo = false } = {}) {
     iva_pct: p.iva_pct, iva_txt: p.iva_txt, iva_regimen: p.iva_regimen,
     dto: p.dto_general ? r2(p.dto_general) : null,
     clausulas: await require('./presupuestos-clausulas').paraCliente(p, aj),
-    empresa: { nombre: E.nombre_comercial || E.nombre, razon: E.razon_social, cif: E.cif, telefono: E.telefono || E.movil, email: E.email_comercial || E.email, web: E.web },
+    empresa: (() => { const M = require('./presupuestos-pdf').util.empresa(aj, p.marca);
+      return { nombre: M.marca, razon: E.razon_social, cif: E.cif, telefono: E.telefono || E.movil, email: M.email, web: M.web }; })(),
   };
   const n = crypto.randomBytes(18).toString('base64url');
   const { rows: [r] } = await query(
@@ -113,10 +114,10 @@ const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteA
 
 /* ---------- certificado de aceptación (PDF) ---------- */
 async function certificado(aid) {
-  const { rows: [a] } = await query(`SELECT a.*, p.codigo, p.titulo, p.acept_datos FROM presupuesto_aceptaciones a JOIN presupuestos p ON p.id = a.presupuesto_id WHERE a.id = $1 AND a.estado = 'aceptado'`, [aid]);
+  const { rows: [a] } = await query(`SELECT a.*, p.codigo, p.titulo, p.acept_datos, p.marca FROM presupuesto_aceptaciones a JOIN presupuestos p ON p.id = a.presupuesto_id WHERE a.id = $1 AND a.estado = 'aceptado'`, [aid]);
   if (!a) throw fallo(404, 'No hay aceptación');
   const U = require('./presupuestos-pdf').util; const L = U.latin;
-  const aj = await require('./compras').ajustes(); const E = U.empresa(aj);
+  const aj = await require('./compras').ajustes(); const E = U.empresa(aj, a.marca);
   const d = a.acept_datos || {}; const imp = a.importes || {};
   const doc = new PDFDocument({ size: 'A4', margins: { top: 28, bottom: 34, left: 40, right: 40 }, bufferPages: true, info: { Title: `Aceptación ${a.codigo}`, Author: E.marca } });
   const x0 = 40; const W = doc.page.width - 80; const fin = () => doc.page.height - 44;

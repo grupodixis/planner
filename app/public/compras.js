@@ -771,6 +771,51 @@
         aj.empresa.logo_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => { aj.empresa.logo_id = null; pintar(); poner(''); } }, 'Quitar') : null));
   }
 
+  /* Marcas de la casa (HAM, ALUFAC...). La empresa es la misma —razón social, CIF, dirección y
+     teléfono—; lo que cambia según la marca es con qué nombre, lema, correo, web y logo sale el
+     presupuesto. Cada presupuesto elige la suya en su ficha. */
+  function bloqueMarcas(aj, guardar) {
+    const ms = (aj.marcas || []).map((m) => ({ ...m }));
+    const guardarMarcas = () => guardar({ marcas: ms, marca_defecto: aj.marca_defecto });
+    const ficha = (m, i) => {
+      const logo = el('div', { class: 'cmp-logo-vista' });
+      const pintarLogo = () => logo.replaceChildren(m.logo_url || m.logo_id
+        ? el('img', { src: m.logo_url || `/api/archivos/${m.logo_id}`, alt: `Logo de ${m.nombre}` })
+        : el('span', { class: 'ayuda' }, 'Sin logo'));
+      pintarLogo();
+      const file = el('input', { type: 'file', accept: 'image/png,image/jpeg' });
+      file.addEventListener('change', async () => {
+        const f = file.files?.[0]; file.value = '';
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) { toast('El logo no puede pasar de 2 MB', true); return; }
+        try {
+          const r = await fetch('/api/archivos', { method: 'POST', headers: { 'content-type': f.type }, body: f });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se ha podido subir');
+          const { id } = await r.json();
+          m.logo_id = id; m.logo_url = ''; pintarLogo(); guardarMarcas();
+        } catch (e) { toast(e.message, true); }
+      });
+      const txt = (etq, k, ph) => el('label', { class: 'cmp-campo' }, el('span', {}, etq),
+        el('input', { value: m[k] || '', maxlength: 200, placeholder: ph || '', onchange: (ev) => { m[k] = ev.target.value; guardarMarcas(); } }));
+      return el('div', { class: `cmp-marca${aj.marca_defecto === m.clave ? ' def' : ''}` },
+        el('div', { class: 'cmp-marca-cab' },
+          el('b', {}, m.nombre || `Marca ${i + 1}`),
+          el('label', { class: 'co-chk' }, el('input', { type: 'radio', name: 'marca-def', checked: aj.marca_defecto === m.clave,
+            onchange: () => { aj.marca_defecto = m.clave; guardar({ marcas: ms, marca_defecto: m.clave }); } }), ' La de serie')),
+        el('div', { class: 'cmp-marca-campos' },
+          txt('Nombre', 'nombre', 'HAM Estructuras Metálicas Menorca'),
+          txt('Lema', 'lema', 'Estructuras metálicas y cerramientos · Menorca'),
+          txt('Correo para clientes', 'email', 'info@hamenorca.com'),
+          txt('Web', 'web', 'www.hamenorca.com')),
+        el('div', { class: 'cmp-logo' }, logo, file,
+          m.logo_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => { m.logo_id = null; pintarLogo(); guardarMarcas(); } }, 'Quitar') : null));
+    };
+    return el('section', { class: 'cmp-marcas-cont' }, el('h3', { class: 'cmp-h3' }, '🏷 Marcas de la casa'),
+      el('p', { class: 'ayuda' }, 'La empresa es la misma (razón social, CIF, dirección y teléfono). Lo que cambia es con qué ',
+        el('b', {}, 'nombre, lema, correo, web y logo'), ' sale el presupuesto. Cada presupuesto elige la suya en su ficha, y de entrada coge la de serie.'),
+      el('div', { class: 'cmp-marcas' }, ...ms.map(ficha)));
+  }
+
   async function pintarAjustes() {
     const aj = await api('GET', '/api/compras/ajustes');
     estado.ajustes = aj;
@@ -795,6 +840,7 @@
         campo('Lema (debajo del nombre, en los presupuestos)', aj.empresa.lema, emp('lema'), { maxlength: 200, ancho: 'ancho', placeholder: 'Carpintería metálica y cerramientos · Menorca' }),
         bloqueLogo(aj, emp('logo_id')),
         campo('Condiciones (al pie del pedido)', aj.condiciones, (v) => guardar({ condiciones: v }), { tag: 'textarea', rows: 5, ancho: 'ancho' })),
+      bloqueMarcas(aj, guardar),
       tiene('usuarios') ? await panelCorreo() : null));
   }
 

@@ -2092,6 +2092,14 @@ dialog.dlg-cos { width: min(460px, calc(100vw - 24px)); }
 .cmp-pasos li.ahora { color: var(--naranja); } .cmp-pasos li.ahora i { background: #8a5a1a; color: #fff; }
 .cmp-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; }
 .cmp-campos .ancho, .cmp-campos h3.ancho { grid-column: 1 / -1; }
+.cmp-marcas-cont { margin-top: 18px; }
+.cmp-marcas { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 8px; }
+.cmp-marca { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cmp-marca.def { border-color: #16a34a; }
+.cmp-marca-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cmp-marca-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.cmp-marca-campos .cmp-campo { min-width: 0; }
+@media (max-width: 560px) { .cmp-marca-campos { grid-template-columns: 1fr; } }
 .cmp-logo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cmp-logo-vista { min-width: 120px; min-height: 44px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid var(--borde); border-radius: 7px; padding: 4px 8px; }
 .cmp-logo-vista img { max-width: 160px; max-height: 50px; display: block; }
@@ -3277,6 +3285,9 @@ body.gt-mano-on, body.gt-mano-on * { cursor: grabbing !important; user-select: n
 .pz-opc-chip.sup { background: #3a2a12; color: #f0c98a; }
 .pz-combis tbody tr.pz-combi-rec { background: #10231a; }
 .pz-redactar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: -2px 0 6px; }
+.pz-enlaces { margin-bottom: 7px; font-size: 13px; }
+.pz-enlace { display: inline-block; margin-right: 8px; padding: 2px 9px; border-radius: 999px; background: #17314d; color: #9ec5ff; text-decoration: none; }
+.pz-enlace:hover { background: #1d3f63; }
 .pz-adj-zona { border: 1px dashed var(--borde); border-radius: 9px; padding: 7px 10px; margin: 6px 0; }
 .pz-adj-zona.sobre { border-color: #3b82f6; background: #0f1b2b; }
 .pz-adj-zona .pz-adj-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }

@@ -2106,6 +2106,8 @@ const MIGRACIONES = [
   // qué eligió el cliente al aceptar (si no eligió, manda la recomendada)
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS opcion_elegida_id INT REFERENCES presupuesto_opciones(id) ON DELETE SET NULL`,
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS suplementos_elegidos INT[] NOT NULL DEFAULT '{}'`,
+  // con que marca de la casa sale el presupuesto (HAM, ALUFAC...); null = la de serie de Ajustes
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS marca TEXT`,
 ];
 
 async function migrar() {

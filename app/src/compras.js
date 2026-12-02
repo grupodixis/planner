@@ -24,6 +24,15 @@ const AJUSTES_DEF = {
   empresa: { nombre: 'HAM Menorca', cif: 'B57825432', direccion: 'Av. Circunval·lació, 11 · Pol. Ind. Sant Lluís, 07710 Sant Lluís (Menorca)', telefono: '+34 971 35 20 18',
     email: 'compras@hamenorca.com', razon_social: 'Dixis Recursos y Soluciones S.L.', nombre_comercial: 'HAM Estructuras Metálicas Menorca', movil: '+34 669 769 541',
     email_comercial: 'info@hamenorca.com', web: 'www.hamenorca.com', lema: '', logo_id: null },
+  /* Marcas de la casa. La empresa es la misma (razón social, CIF, dirección y teléfono), lo que cambia
+     es con qué nombre, lema, correo, web y logo sale el presupuesto. Cada presupuesto elige la suya. */
+  marcas: [
+    { clave: 'ham', nombre: 'HAM Estructuras Metálicas Menorca', lema: 'Estructuras metálicas, cerrajería y cerramientos · Menorca',
+      email: 'info@hamenorca.com', web: 'www.hamenorca.com', logo_url: '/marcas/ham.png', logo_id: null },
+    { clave: 'alufac', nombre: 'ALUFAC', lema: 'Carpintería de aluminio, PVC y cerramientos a medida · Menorca',
+      email: 'info@alufac.es', web: 'alufac.es', logo_url: '/marcas/alufac.png', logo_id: null },
+  ],
+  marca_defecto: 'ham',
   entregar_en: 'Taller HAM Menorca',
   condiciones: 'Indicar el nº de pedido en el albarán y en la factura.\nEnviar el certificado de material (3.1 EN 10204) con la entrega cuando corresponda.\nFacturas a compras@hamenorca.com.',
 };
@@ -32,7 +41,8 @@ async function ajustes() {
   const v = rows[0]?.valor || {};
   const emp = { ...AJUSTES_DEF.empresa };
   for (const [k, x] of Object.entries(v.empresa || {})) if (x) emp[k] = x;   // un campo vacío en Ajustes no borra el de serie
-  return { ...AJUSTES_DEF, ...v, empresa: emp };
+  const marcas = Array.isArray(v.marcas) && v.marcas.length ? v.marcas : AJUSTES_DEF.marcas;
+  return { ...AJUSTES_DEF, ...v, empresa: emp, marcas, marca_defecto: v.marca_defecto || AJUSTES_DEF.marca_defecto };
 }
 
 /* ---------- Proveedores ---------- */
@@ -274,6 +284,22 @@ function montar(app, asyncH) {
       v.empresa.logo_id = lid || null;
       if (lid) await query(`UPDATE archivos SET ref_tipo = 'empresa', ref_id = 0 WHERE id = $1`, [lid]);
     }
+    if ('marcas' in b) {
+      const ms = (Array.isArray(b.marcas) ? b.marcas : []).slice(0, 4).map((m, i) => ({
+        clave: (texto(m.clave, 20) || `m${i + 1}`).toLowerCase().replace(/[^a-z0-9_-]/g, ''),
+        nombre: texto(m.nombre, 200) || '',
+        lema: texto(m.lema, 200) || '',
+        email: texto(m.email, 200) || '',
+        web: texto(m.web, 200) || '',
+        logo_url: texto(m.logo_url, 300) || '',
+        logo_id: num(m.logo_id) || null,
+      })).filter((m) => m.nombre);
+      if (ms.some((m, i) => ms.findIndex((x) => x.clave === m.clave) !== i)) throw fallo(400, 'Hay dos marcas con la misma clave');
+      v.marcas = ms;
+      for (const m of ms) if (m.logo_id) await query(`UPDATE archivos SET ref_tipo = 'empresa', ref_id = 0 WHERE id = $1`, [m.logo_id]);
+    } else v.marcas = act.marcas;
+    v.marca_defecto = 'marca_defecto' in b ? (texto(b.marca_defecto, 20) || '') : act.marca_defecto;
+    if (v.marca_defecto && !(v.marcas || []).some((m) => m.clave === v.marca_defecto)) throw fallo(400, 'La marca de serie no está en la lista');
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('compras', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));

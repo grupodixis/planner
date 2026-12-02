@@ -110,7 +110,7 @@ async function acuse(c, p, cl, falta, obraFalta) {
   const b = await cuentaDe(c);
   if (b && String(c.de_email).toLowerCase() === String(b.direccion || '').toLowerCase()) return null;   // nosotros mismos
   const aj = await require('./compras').ajustes();
-  const emp = aj.empresa?.nombre || 'HAM Menorca';
+  const emp = require('./presupuestos-pdf').util.empresa(aj, p.marca).marca || aj.empresa?.nombre || 'HAM Menorca';
   const pidos = [...falta, ...(obraFalta ? ['Dirección de la obra'] : [])];
   const saludo = cl?.nombre && !cl.nombre.includes('@') ? `Buenos días${c.de_nombre ? `, ${String(c.de_nombre).split(' ')[0]}` : ''}:` : 'Buenos días:';
   const cuerpo = `${saludo}
@@ -124,7 +124,10 @@ ${pidos.map((x) => `  - ${x}`).join('\n')}
 Si tiene planos, mediciones o fotos que no nos haya enviado, puede adjuntarlos también respondiendo a este correo. Por favor, mantenga la referencia ${p.codigo} en el asunto.
 
 Un saludo,
-${emp}`;
+${emp}
+
+--
+Este correo lo ha generado automáticamente nuestro sistema con inteligencia artificial, al registrar su solicitud. Si responde, le leerá una persona.`;
   const asunto = `Re: ${String(c.asunto || 'Solicitud de presupuesto').replace(/^(re|aw):\s*/i, '')} [${p.codigo}]`;
   await require('./correo').enviarDesde({ buzon: b, para: c.de_email, asunto, texto: cuerpo, enRespuestaA: c.message_id, referencias: [...(c.referencias || []), c.message_id].filter(Boolean),
     ref: { tipo: 'acuse_presupuesto', id: p.id } });

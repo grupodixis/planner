@@ -71,12 +71,13 @@ function plantilla(ctx, tipo, emp) {
 // Borrador con IA (si no hay IA configurada, una plantilla)
 async function redactar(id, { tipo = 'consulta', indicaciones = null } = {}, usuario) {
   const ctx = await contexto(id); const p = ctx.p;
-  const aj = await require('./compras').ajustes(); const emp = aj.empresa?.nombre || 'HAM Menorca';
+  const aj = await require('./compras').ajustes();
+  const emp = require('./presupuestos-pdf').util.empresa(aj, p.marca).marca || aj.empresa?.nombre || 'HAM Menorca';
   const base = plantilla(ctx, tipo, emp);
   const cfg = await require('./ia-proveedores').activo().catch(() => null);
   if (!cfg?.clave && !process.env.IA_GEMINI_URL) return { ...base, ia: false };
   const firma = `${usuario?.nombre || ''}\n${emp}`.trim();
-  const ins = `Redactas UN correo de HAM Menorca (carpintería metálica, Menorca) a un cliente, en español de España, cordial y profesional, breve, sin florituras ni emojis, tratando de usted. Devuelve SOLO JSON: { "asunto": "...", "texto": "..." }.
+  const ins = `Redactas UN correo de ${emp} (carpintería metálica y de aluminio, Menorca) a un cliente, en español de España, cordial y profesional, breve, sin florituras ni emojis, tratando de usted. Devuelve SOLO JSON: { "asunto": "...", "texto": "..." }.
 ${tipo === 'presupuesto'
     ? `Es el ENVÍO DEL PRESUPUESTO (va adjunto en PDF). Di qué es, el importe sin IVA tal cual te lo paso, el plazo si lo hay, la validez y que quedamos a su disposición. Si hay descuento, menciónalo con naturalidad (sin porcentajes internos de margen). No inventes condiciones. El asunto debe llevar el código ${p.codigo}.`
     : `Es una CONSULTA al cliente para poder preparar o ajustar el presupuesto: pregunta de forma clara y numerada lo que se te pasa en «que_preguntar» (dudas técnicas y datos que faltan), sin tecnicismos internos (nada de «la IA ha supuesto», ni categorías internas salvo que el cliente las entienda). Si «que_preguntar» está vacío, usa las indicaciones. El asunto debe llevar el código [${p.codigo}].`}

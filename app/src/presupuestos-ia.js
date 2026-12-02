@@ -187,6 +187,31 @@ async function guardarAdjunto({ datos, nombre, tipo, presupuestoId = null, orige
     [presupuestoId, String(nombre || 'archivo').slice(0, 200), tipoDe(tipo, nombre), datos.length, rel, origen, usuarioId, composicionId]);
   return r.id;
 }
+/* Un enlace de descarga (SwissTransfer, WeTransfer, Mega...) se baja como UN zip con los planos
+   dentro. Al adjuntarlo, se sacan los archivos y se guardan uno a uno en el expediente, que es lo que
+   hace falta para poder leerlos y enseñarlos. El zip se queda también, por si algo se ha saltado. */
+const ZIP_MAX_ARCHIVOS = 40; const ZIP_MAX_TOTAL = 150 * 1024 * 1024;
+async function sacarDelZip({ datos, presupuestoId, usuarioId }) {
+  const JSZip = require('jszip');
+  const z = await JSZip.loadAsync(datos);
+  const dentro = Object.values(z.files)
+    .filter((f) => !f.dir && !/(^|\/)(__MACOSX|\.)/.test(f.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const sacados = []; const saltados = []; let total = 0;
+  for (const f of dentro) {
+    if (sacados.length >= ZIP_MAX_ARCHIVOS) { saltados.push(`${f.name} (ya iban ${ZIP_MAX_ARCHIVOS} archivos)`); continue; }
+    let buf;
+    try { buf = await f.async('nodebuffer'); } catch (e) { saltados.push(`${f.name} (no se ha podido abrir)`); continue; }
+    if (buf.length > MAX_ADJ) { saltados.push(`${f.name} (${(buf.length / 1048576).toFixed(0)} MB, pasa del límite)`); continue; }
+    if (total + buf.length > ZIP_MAX_TOTAL) { saltados.push(`${f.name} (no cabe: el zip trae más de 150 MB)`); continue; }
+    total += buf.length;
+    const nombre = f.name.split('/').pop().slice(0, 200);
+    const id = await guardarAdjunto({ datos: buf, nombre, tipo: null, presupuestoId, origen: 'zip', usuarioId });
+    sacados.push({ id, nombre, bytes: buf.length });
+  }
+  return { sacados, saltados };
+}
+
 async function excelATexto(datos) {
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook();
@@ -501,7 +526,16 @@ function montar(app, asyncH) {
   app.post('/api/presupuestos-adjuntos', verAdj, express.raw({ type: () => true, limit: MAX_ADJ }), asyncH(async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw fallo(400, 'Archivo vacío');
     const nombre = req.headers['x-nombre'] ? decodeURIComponent(String(req.headers['x-nombre'])).slice(0, 200) : 'archivo';
-    const id = await guardarAdjunto({ datos: req.body, nombre, tipo: req.headers['content-type'], presupuestoId: Number(req.query.presupuesto) || null, composicionId: Number(req.query.composicion) || null, usuarioId: req.usuario.id });
+    const presupuestoId = Number(req.query.presupuesto) || null;
+    const id = await guardarAdjunto({ datos: req.body, nombre, tipo: req.headers['content-type'], presupuestoId, composicionId: Number(req.query.composicion) || null, usuarioId: req.usuario.id });
+    // un zip (lo típico al bajar un enlace de planos) se abre y sus archivos entran uno a uno
+    const esZip = /\.zip$/i.test(nombre) || req.body.slice(0, 2).toString('latin1') === 'PK';
+    if (esZip && presupuestoId && req.query.descomprimir !== 'no') {
+      try {
+        const r = await sacarDelZip({ datos: req.body, presupuestoId, usuarioId: req.usuario.id });
+        return res.status(201).json({ id, nombre, zip: r });
+      } catch (e) { return res.status(201).json({ id, nombre, zip: { sacados: [], saltados: [`No se ha podido abrir el zip: ${e.message}`] } }); }
+    }
     res.status(201).json({ id, nombre });
   }));
   app.get('/api/presupuestos-adjuntos/:id', verAdj, asyncH(async (req, res) => {

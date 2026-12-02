@@ -260,7 +260,11 @@
           el('label', {}, el('span', {}, 'Validez (días)'), campo(p.validez_dias, (v) => put({ validez_dias: v }), { class: 'pz-num', inputmode: 'numeric' })),
           el('label', {}, el('span', {}, 'IVA'),
             el('select', { disabled: !abiertoP(), 'aria-label': 'Régimen de IVA', onchange: (ev) => put({ iva_regimen: ev.target.value }, 'IVA cambiado') },
-              Object.entries(IVA_OPC).map(([k, t]) => el('option', { value: k, selected: (p.iva_regimen || 'general') === k }, t))))),
+              Object.entries(IVA_OPC).map(([k, t]) => el('option', { value: k, selected: (p.iva_regimen || 'general') === k }, t))),
+            null),
+          (p.marcas || []).length > 1 ? el('label', {}, el('span', {}, 'Marca', el('small', {}, ' (con la que sale)')),
+            el('select', { disabled: !abiertoP(), 'aria-label': 'Marca con la que sale el presupuesto', onchange: (ev) => put({ marca: ev.target.value }, 'Marca cambiada') },
+              p.marcas.map((m) => el('option', { value: m.clave, selected: (p.marca || p.marca_defecto) === m.clave }, m.nombre)))) : null),
         p.iva_aviso ? el('div', { class: 'pz-aviso-iva' }, '⚠ ', p.iva_aviso) : null,
         bloqueIA(p),
         bloqueAdjuntos(p),
@@ -592,23 +596,33 @@
       const fs2 = [...archivos].slice(0, 20);
       if (!fs2.length) return;
       chips.replaceChildren(el('span', { class: 'ayuda' }, `Subiendo ${fs2.length} archivo(s)…`));
-      const fallos = [];
+      const fallos = []; const delZip = [];
       for (const f of fs2) {
         try {
           const r = await fetch(`/api/presupuestos-adjuntos?presupuesto=${p.id}`, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name || 'archivo') }, body: f,
           });
-          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+          if (j.zip) {
+            if (j.zip.sacados?.length) delZip.push(`Del zip «${f.name}» he sacado ${j.zip.sacados.length} archivo(s)`);
+            for (const x of (j.zip.saltados || []).slice(0, 4)) delZip.push(`Saltado: ${x}`);
+          }
         } catch (e) { fallos.push(`${f.name}: ${e.message}`); }
       }
       if (fallos.length) aviso(fallos.join(' · '));
+      else if (delZip.length) aviso(delZip.join(' · '));
       else aviso(`${fs2.length} archivo(s) añadidos al expediente. Para que la IA los lea, «🤖 Rehacer con IA…».`);
       recargar();
     }
 
     const inp = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { const f = [...inp.files]; inp.value = ''; subir(f); } });
-    const zona = el('div', { class: 'pz-adj-zona' }, chips, inp);
+    const enl = (p.enlaces_descarga || []).length ? el('div', { class: 'pz-enlaces' },
+      el('b', {}, '📥 Enlaces de descarga del cliente: '),
+      ...p.enlaces_descarga.map((x) => el('a', { class: 'pz-enlace', href: x.url, target: '_blank', rel: 'noopener noreferrer' }, `${x.servicio} ↗`)),
+      el('div', { class: 'ayuda' }, 'Ábrelo, baja el zip y suéltalo aquí: el sistema saca los archivos de dentro y los deja en el expediente uno a uno.')) : null;
+    const zona = el('div', { class: 'pz-adj-zona' }, enl, chips, inp);
     if (abierto) {
       zona.addEventListener('dragover', (ev) => { ev.preventDefault(); zona.classList.add('sobre'); });
       zona.addEventListener('dragleave', () => zona.classList.remove('sobre'));
