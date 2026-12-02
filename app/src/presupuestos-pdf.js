@@ -221,7 +221,7 @@ async function cliente(p, aj, { detallado = false } = {}) {
   }
 
   // partidas
-  const cols = [['Nº', 0.07, 'center'], ['Concepto y Descripción Técnica', 0.53, 'left'], ['Ud.', 0.06, 'center'], ['Cant.', 0.09, 'right'], ['Precio Ud.', 0.12, 'right'], ['Subtotal', 0.13, 'right']];
+  const cols = [['Nº', 0.095, 'center'], ['Concepto y Descripción Técnica', 0.505, 'left'], ['Ud.', 0.06, 'center'], ['Cant.', 0.09, 'right'], ['Precio Ud.', 0.12, 'right'], ['Subtotal', 0.13, 'right']];
   const xs = []; let acc = x0; for (const c of cols) { xs.push(acc); acc += c[1] * W; }
   const cabItems = () => {
     doc.rect(x0, y, W, 17).fill(C.osc);
@@ -243,7 +243,8 @@ async function cliente(p, aj, { detallado = false } = {}) {
       if (piezas.length) h += 4 + (piezas.length + 1) * 9.5;
       sitioItems(Math.min(h, fin() - 140));
       // números primero (en la primera línea de la partida), luego nombre y descripción (que puede seguir en otra página)
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.osc).text(latin(cod), xs[0] + 2, y + 5, { width: cols[0][1] * W - 4, align: 'center' });
+      const fCod = cod.length > 9 ? 6.5 : cod.length > 7 ? 7.5 : 8.5;
+      doc.font('Helvetica-Bold').fontSize(fCod).fillColor(C.osc).text(latin(cod), xs[0] + 2, y + 5, { width: cols[0][1] * W - 4, align: 'center' });
       doc.font('Helvetica').fontSize(8.5).fillColor(C.texto).text(ud(pa.unidad), xs[2], y + 5, { width: cols[2][1] * W, align: 'center' });
       doc.font('Helvetica-Bold').text(cant(pa.medicion), xs[3], y + 5, { width: cols[3][1] * W - 4, align: 'right' });
       doc.font('Helvetica').text(eur(pa.venta_ud), xs[4], y + 5, { width: cols[4][1] * W - 4, align: 'right' });

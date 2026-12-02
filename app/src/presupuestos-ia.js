@@ -246,9 +246,17 @@ Esquema:
   "recomendacion": [ "por qué esta solución es la buena para ESTE caso: material y acabado elegidos por el ambiente (marino, interior, piscina), por qué ese perfil o espesor, qué problema evita (corrosión, descuelgue, dilatación, mantenimiento), y qué hay que coordinar con la obra. Una línea por idea, empezando por **lo que es** y luego el porqué. Solo lo que se sostenga con las Skills, el catálogo y lo que te haya contado el cliente: nada de marcas ni series que no uses" ],
   "cliente": { "nombre": texto|null, "cif": texto|null, "email": texto|null, "telefono": texto|null, "direccion": texto|null, "contacto": texto|null },
   "obra": { "nombre": texto|null, "direccion": texto|null, "localidad": texto|null },
+  "opciones": [ {
+      "clave": "A" | "B" | "S1" | "S2"   (como la llamas abajo en las partidas),
+      "nombre": "cómo se la enseñamos al cliente (p. ej. «Acero galvanizado y lacado RAL 7016»)",
+      "descripcion": "por qué esta y qué gana o pierde frente a la otra, en 1-2 frases",
+      "suplemento": false | true   (false = ALTERNATIVA excluyente; true = SUPLEMENTO que se suma a la que elija),
+      "recomendada": true | false  (solo en UNA alternativa; en los suplementos siempre false)
+    } ],
   "capitulos": [ { "nombre": texto, "partidas": [ {
       "nombre": "nombre interno corto",
-      "codigo": "código corto y con significado, en MAYÚSCULAS y con guiones, que diga de qué es (BAR-ESC-110 para una barandilla de escalera de 1,10 m, ZAN-UPN200, PTA-ALU-3H). Máximo 14 caracteres" | null,
+      "opcion": "la clave de la opción a la que pertenece, o null si va en la BASE (va siempre)" | null,
+      "codigo": "código corto y con significado, en MAYÚSCULAS y con guiones, que diga de qué es (BAR-ESC-110 para una barandilla de escalera de 1,10 m, ZAN-UPN200, PTA-ALU-3H). Máximo 11 caracteres" | null,
       "descripcion_comercial": "lo que lee el cliente, al estilo de HAM. Primero UNA frase de qué es y qué incluye el trabajo (suministro, fabricación en taller e instalación…). Después una línea por elemento, empezando por «• **Elemento:**», con MEDIDA, PERFIL o material con su calidad, UNIÓN (soldadura, atornillado) y ACABADO con su norma y color. Y al final, una línea de qué va incluido (transporte, montaje, sellado, ayudas). Cada línea del desglose que el cliente notaría tiene que estar aquí: si en la descomposición hay un perfil, un tratamiento o un vidrio, se nombra. Sé concreto y técnico, pero SOLO con lo que se sostenga: las medidas y los materiales salen de la descomposición y del catálogo, y los sistemas y normas, de las Skills. NUNCA inventes marcas, series ni certificados comerciales que la empresa no use (nada de «serie X de tal fabricante» si no está en las Skills): si crees que hace falta un dato así, ponlo en dudas, no en la descripción. Puedes usar **negrita** y saltos de línea",
       "unidad": "ml" | "m2" | "ud" | "kg" | "h" | "pa",
       "desglose_kg": true | false   (true en hierro de obra / perfiles a medida: el PDF enseña la medida y los kg de cada pieza),
@@ -274,6 +282,14 @@ Reglas:
 - Galvanizado en caliente como subcontrata con "calculo" kg_perfiles y "por_ud" 1. La pintura la hacemos nosotros (nunca al horno): elige el sistema por la categoría de corrosividad (C2…C5) y pon UNA línea auxiliar por componente (imprimación, intermedia, acabado, diluyente), unidad «l», "calculo" l_pintura, "por_ud" = consumo práctico en l/m² (espesor seco µm ÷ (10 × sólidos en volumen %) ÷ (1 − pérdidas)) y en "nota" el cálculo; en el concepto, lo que necesita el proveedor para cotizar (tipo, función, espesor seco, color RAL y brillo del acabado, categoría). precio_estimado en €/l. Además sus horas de mano de obra. Si la pinta un taller de fuera, una subcontrata con "calculo" m2_perfiles y el sistema completo en el concepto.
 - Nada de líneas de riesgo, imprevistos, margen o reserva: ese coste va dentro de la línea que lo causa.
 - No pongas precios a los materiales (el sistema usa su lista de precios). No apliques margen.
+
+OPCIONES (en vez de un precio, varios). Solo cuando el trabajo las admite de verdad:
+- Una **alternativa** es una forma distinta de resolver LO MISMO (acero galvanizado o aluminio lacado; aluminio o PVC): el cliente elige una. Pon alternativas si el cliente pregunta por dos materiales o acabados, si duda, si pide «precio con y sin algo», o si en este caso hay una solución claramente mejor pero más cara y conviene enseñar las dos.
+- Un **suplemento** es un añadido que se suma a la que elija (un pasamanos de madera, unas ventanas en la puerta, un acabado mejor). Pon suplementos para lo que el cliente ha pedido «a ver cuánto cuesta» o para lo que mejora el trabajo sin ser imprescindible.
+- Todo lo COMÚN a las dos soluciones va en la BASE, con "opcion": null. En cada alternativa van SOLO las partidas que cambian. Si las dos alternativas tienen las mismas partidas con otro material, repítelas, una en cada una.
+- Como mucho 2 alternativas y 2 suplementos. Marca UNA alternativa como recomendada y di en su "descripcion" por qué, con criterio técnico (ambiente marino, rigidez, mantenimiento), no comercial.
+- Si el trabajo no admite alternativas de verdad, devuelve "opciones": [] y todas las partidas con "opcion": null. **No te las inventes para que parezca más completo**: un presupuesto con alternativas falsas confunde al cliente y hace perder tiempo a producción.
+
 - Las descripciones comerciales, cuanto más concretas mejor, pero solo con lo que esté respaldado: la descomposición, el catálogo y las Skills. Una especificación que no puedas respaldar (una marca, una serie, un certificado, un espesor que nadie te ha dado) va a «dudas», nunca a la descripción: el presupuesto lo tiene que poder cumplir producción.
 - Español, sin inventar datos del cliente: null si no aparecen.`;
 }
@@ -359,6 +375,32 @@ async function generar(id, { tituloAuto = false } = {}) {
     await tx(async (c) => {
       await c.query('DELETE FROM presupuesto_capitulos WHERE presupuesto_id = $1', [id]);
       await c.query('DELETE FROM presupuesto_partidas WHERE presupuesto_id = $1', [id]);
+      await c.query('DELETE FROM presupuesto_opciones WHERE presupuesto_id = $1', [id]);
+      await c.query(`UPDATE presupuestos SET opcion_elegida_id = NULL, suplementos_elegidos = '{}' WHERE id = $1`, [id]);
+
+      /* Opciones que propone la IA: alternativas excluyentes y suplementos. Como mucho 2 de cada, y
+         una sola recomendada. Si propone alguna sin partidas, se quita luego: una opción vacía en el
+         PDF del cliente es peor que no tenerla. */
+      const porClave = new Map();
+      const prop = (Array.isArray(d.opciones) ? d.opciones : []).filter((o) => texto(o.nombre, 200));
+      const alts = prop.filter((o) => !o.suplemento).slice(0, 2);
+      const sups = prop.filter((o) => o.suplemento).slice(0, 2);
+      let oi = 0; let yaRec = false;
+      for (const o of [...alts, ...sups]) {
+        const rec = !o.suplemento && o.recomendada === true && !yaRec;
+        if (rec) yaRec = true;
+        const { rows: [or] } = await c.query(`INSERT INTO presupuesto_opciones (presupuesto_id, nombre, descripcion, suplemento, recomendada, orden)
+            VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [id, texto(o.nombre, 200), texto(o.descripcion, 1000), !!o.suplemento, rec, oi++]);
+        const clave = texto(o.clave, 20);
+        if (clave) porClave.set(clave.toUpperCase(), or.id);
+      }
+      // si propuso alternativas y no marcó ninguna, manda la primera
+      if (alts.length && !yaRec) {
+        const primera = porClave.get(String(texto(alts[0].clave, 20) || '').toUpperCase());
+        if (primera) await c.query('UPDATE presupuesto_opciones SET recomendada = TRUE WHERE id = $1', [primera]);
+      }
+
       let ci = 0;
       for (const cap of (Array.isArray(d.capitulos) ? d.capitulos : []).slice(0, 40)) {
         ci++;
@@ -368,8 +410,10 @@ async function generar(id, { tituloAuto = false } = {}) {
           pi++;
           // código con significado si la IA propone uno razonable (BAR-ESC-110); si no, la numeración de siempre
           const cod = (texto(pa.codigo, 14) || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
-          const { rows: [pr] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, desglose_kg) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-            [id, cr.id, /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(cod) ? cod : `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true]);
+          const opcId = pa.opcion ? porClave.get(String(pa.opcion).toUpperCase()) || null : null;
+          const { rows: [pr] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, desglose_kg, opcion_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+            [id, cr.id, /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(cod) ? cod : `${ci}.${String(pi).padStart(2, '0')}`, texto(pa.nombre, 200) || `Partida ${pi}`, texto(pa.descripcion_comercial, 4000), U.unidad(pa.unidad) || texto(pa.unidad, 12) || 'ud', Math.max(0, num(pa.medicion) ?? 1), pi, pa.desglose_kg === true, opcId]);
+          if (pa.opcion && !opcId) avisos.push(`La partida «${texto(pa.nombre, 200) || pi}» decía ir en la opción «${pa.opcion}», que no existe: la he dejado en la base (revísalo).`);
           let li = 0;
           for (const l of (Array.isArray(pa.lineas) ? pa.lineas : []).slice(0, 60)) {
             const tipo = TIPOS.includes(l.tipo) ? l.tipo : 'auxiliar';
@@ -410,6 +454,15 @@ async function generar(id, { tituloAuto = false } = {}) {
           }
         }
       }
+      // Una opción sin partidas en el PDF del cliente es peor que no tenerla: fuera, y se avisa
+      const { rows: vacias } = await c.query(`DELETE FROM presupuesto_opciones o WHERE o.presupuesto_id = $1
+          AND NOT EXISTS (SELECT 1 FROM presupuesto_partidas p WHERE p.opcion_id = o.id) RETURNING nombre`, [id]);
+      for (const v of vacias) avisos.push(`La IA propuso la opción «${v.nombre}» pero no le puso ninguna partida: la he quitado.`);
+      // si se quedó sin recomendada (porque era la vacía), manda la primera alternativa que quede
+      await c.query(`UPDATE presupuesto_opciones SET recomendada = TRUE WHERE id = (
+            SELECT id FROM presupuesto_opciones WHERE presupuesto_id = $1 AND NOT suplemento ORDER BY orden, id LIMIT 1)
+          AND NOT EXISTS (SELECT 1 FROM presupuesto_opciones WHERE presupuesto_id = $1 AND recomendada)`, [id]);
+
       const dudas = (Array.isArray(d.dudas) ? d.dudas : []).map((x) => (typeof x === 'string' ? { partida: null, texto: x } : { partida: texto(x.partida, 200), texto: texto(x.texto, 500) })).filter((x) => x.texto).slice(0, 40);
       for (const n of (Array.isArray(d.no_leido) ? d.no_leido : []).slice(0, 10)) avisos.push(`La IA no pudo interpretar: ${String(n).slice(0, 200)}`);
       const lista = (x) => (Array.isArray(x) ? x.map((t) => texto(t, 300)).filter(Boolean).slice(0, 12).join('\n') : texto(x, 2000));

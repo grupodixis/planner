@@ -523,7 +523,7 @@ window.S360_AYUDA = {
         { titulo: 'Pedir precio', texto: '<b>✉ Pedir precio de lo pendiente</b> crea una petición de precio en Compras «para presupuestar» (no crea pedidos). Se envía desde Compras como siempre (portal, correo, PDF, IA). Cuando se confirma una oferta, aquí sale <b>precio nuevo</b>: «Aplicar» o «Aplicar todos» y la línea pasa a real.' },
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
         { titulo: 'La descripción comercial', texto: 'Es lo que lee el cliente. <b>✨ Redactar con la IA desde la descomposición</b> la escribe con los materiales, medidas, tratamientos y acabados que hay en las líneas de la partida, los kg y m² de los perfiles y vuestras Skills; puedes darle indicaciones y la revisas antes de guardarla. No inventa marcas ni series: lo que no puede respaldar lo deja como «A confirmar», y nunca pone precios ni horas. El <b>código</b> de la partida se puede cambiar: la IA propone uno con significado (BAR-ESC-110) y, en las alternativas, el PDF le añade su letra.' },
-        { titulo: 'Opciones: que el cliente elija', texto: '<b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
+        { titulo: 'Opciones: que el cliente elija', texto: 'Al crear con IA, si el trabajo admite dos soluciones, <b>las propone ella</b> (como mucho dos alternativas y dos suplementos, con una recomendada y su porqué); si no las admite, no se las inventa. <b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
         { titulo: 'Acotar una foto', texto: 'Cada foto del presupuesto tiene <b>📏 Acotar</b> en «📎 Fotos y planos en el PDF…»: pones cotas, flechas y notas encima y la acotada pasa a ser la que sale en el PDF (la original se queda guardada). La <b>medida la escribes tú</b>: el sistema solo la coloca, no la calcula, y no hay escala ni calibración. Es para ahorrarte el croquis, no para sustituir un plano. También está en Capturar, debajo de cada foto.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
@@ -1108,6 +1108,23 @@ deducida de ella sería mentira, y preferimos no decirla. Es para no tener que d
 La foto se sube <b>ya con las cotas puestas</b>, así que entra igual en la bandeja, en el presupuesto y en el PDF del cliente, y
 <b>funciona sin cobertura</b>: se envía sola cuando vuelve la señal.`,
       ir: '/capturar.html',
+    },
+    {
+      id: 117,
+      fecha: '2026-12-02',
+      si: ['presupuestos'],
+      titulo: '⚖ La IA propone ella sola las alternativas',
+      texto: `Al crear un presupuesto con IA, si lo que pide el cliente admite dos soluciones, ahora las <b>propone</b>:
+monta las <b>alternativas</b> («Aluminio RPT lacado marino» o «PVC foliado verde»), marca cuál recomienda y escribe por qué con
+criterio técnico, y añade los <b>suplementos</b> de lo que el cliente ha preguntado «a ver cuánto cuesta». Lo común a las dos
+soluciones se queda en la <b>base</b>; en cada alternativa van solo las partidas que cambian. Tú las revisas, las cambias o las
+quitas como cualquier otra cosa del borrador.
+Tiene freno a propósito: <b>como mucho dos alternativas y dos suplementos</b>, y la instrucción es clara en que
+<b>si el trabajo no las admite de verdad, no se las invente</b> — un presupuesto con alternativas falsas confunde al cliente y
+hace perder tiempo a producción. Si propone una opción y luego no le pone partidas, el sistema <b>la quita y te lo dice</b>; y si
+una partida dice ir en una opción que no existe, la deja en la base avisando.
+De paso, los códigos con significado (DEM-RET-MAD, PTA-ALU-3H) ya <b>caben en una línea</b> en el PDF.`,
+      ir: '/presupuestos.html',
     },
   ],
 };
