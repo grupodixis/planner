@@ -3394,6 +3394,8 @@ dialog.pz-dlg { width: min(760px, calc(100vw - 32px)); } dialog.pz-dlg-ancho { w
 .pz-mini-vista { margin: 10px 0 0; }
 .pz-mini-vista .pz-mini-img { max-height: 420px; }
 .pz-origen-mini { opacity: .72; }
+.pz-pedira { max-width: 220px; }
+.pz-pedira small { display: block; font-weight: 400; line-height: 1.25; white-space: normal; }
 @media (max-width: 700px) { .pz-mini { left: auto; right: 0; } }
 .pz-tot-cel { display: inline-flex; align-items: baseline; gap: 3px; justify-content: flex-end; }
 .pz-tot-cel .pz-num { width: 92px; }

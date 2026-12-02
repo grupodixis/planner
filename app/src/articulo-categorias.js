@@ -40,7 +40,7 @@ let cats = null;
 async function categorias() {
   // las principales por su orden y, detrás de cada una, sus subcategorías por nombre
   if (!cats) {
-    cats = (await query(`SELECT c.*, p.clave AS padre_clave, p.nombre AS padre_nombre FROM articulo_categorias c LEFT JOIN articulo_categorias p ON p.id = c.padre_id
+    cats = (await query(`SELECT c.*, p.clave AS padre_clave, p.nombre AS padre_nombre, p.reglas_pedido AS padre_reglas_pedido FROM articulo_categorias c LEFT JOIN articulo_categorias p ON p.id = c.padre_id
       ORDER BY COALESCE(p.orden, c.orden), COALESCE(c.padre_id, c.id), c.padre_id NULLS FIRST, lower(c.nombre)`)).rows;
   }
   return cats;
@@ -196,6 +196,12 @@ function montar(app, asyncH) {
     if (b.orden !== undefined) poner('orden', Number(b.orden) || 0);
     if (b.cuenta_id !== undefined) poner('cuenta_id', Number(b.cuenta_id) || null);
     if (b.centro_id !== undefined) poner('centro_id', Number(b.centro_id) || null);
+    // cómo se compra lo de esta familia: barras de 6 ml, chapas de 2500×1250, a medida… (null = la de su categoría madre)
+    if (b.reglas_pedido !== undefined) {
+      const r = b.reglas_pedido ? require('./reglas-pedido').normalizar(b.reglas_pedido) : null;
+      if (b.reglas_pedido && !r) throw fallo(400, 'Reglas de pedido no válidas: falta el formato');
+      poner('reglas_pedido', r ? JSON.stringify(r) : null);
+    }
     if (b.padre_id !== undefined) {
       const pid = Number(b.padre_id) || null; const cs = await categorias();
       if (pid && (pid === id || !cs.some((x) => x.id === pid && !x.padre_id))) throw fallo(400, 'Categoría principal no válida');

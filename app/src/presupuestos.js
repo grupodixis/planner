@@ -828,6 +828,32 @@ function montar(app, asyncH) {
 
   // Pedir precio de líneas de material a proveedores: petición de precio «para presupuestar» en Compras
   // { linea_ids, proveedor_ids, responder_antes, notas }
+  // las del mismo material y unidad van juntas en una sola línea de la petición
+  const agrupar = (lineas) => {
+    const grupos = new Map();
+    for (const l of lineas) { const k = `${l.catalogo_id || l.concepto}|${U.unidad(l.unidad)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
+    return grupos;
+  };
+  /* Antes de mandarla: qué se le va a pedir de verdad a cada proveedor. Es donde se ve que «818 ml de tubo» van
+     a salir como «137 barras de 6 ml», y también dónde falta el dato para poder convertirlo. */
+  app.post('/api/presupuestos/:id/pedir-precio/previo', ver, asyncH(async (req, res) => {
+    const p = await cargar(Number(req.params.id));
+    if (!p) throw fallo(404, 'Presupuesto no encontrado');
+    const ids = new Set((req.body?.linea_ids || []).map(Number));
+    const lineas = p.capitulos.flatMap((c) => c.partidas.flatMap((pa) => pa.lineas.filter((l) => ids.has(l.id))));
+    const R = require('./reglas-pedido');
+    const out = {};
+    for (const ls of agrupar(lineas).values()) {
+      const cant = +ls.reduce((s, l) => s + l.cantidad_total, 0).toFixed(3);
+      const regla = ls[0].catalogo_id ? await R.de(ls[0].catalogo_id).catch(() => null) : null;
+      const ped = regla ? await R.paraPedir({ catalogoId: ls[0].catalogo_id, concepto: ls[0].concepto, cantidad: cant, unidad: ls[0].unidad }).catch(() => null) : null;
+      // hay regla pero no se ha podido convertir: casi siempre porque nadie ha dicho el largo de la barra
+      const falta = regla && !ped && regla.formato === 'barra' ? 'no sé el largo de las barras de este material: ponlo en su familia (⚙ Categorías › Cómo se pide)'
+        : regla && !ped && regla.formato === 'chapa' ? 'no sé el formato de esta chapa: ponlo en su familia (⚙ Categorías › Cómo se pide)' : null;
+      for (const l of ls) out[l.id] = { junto: ls.length > 1 ? cant : null, texto: ped?.texto || null, nota: ped?.nota || null, falta, viene_de: regla?.viene_de || null };
+    }
+    res.json(out);
+  }));
   app.post('/api/presupuestos/:id/pedir-precio', ver, asyncH(async (req, res) => {
     const id = Number(req.params.id); const b = req.body || {};
     const p = await cargar(id); editable(p);
@@ -836,9 +862,15 @@ function montar(app, asyncH) {
     if (!provs.length) throw fallo(400, 'Elige al menos un proveedor');
     const lineas = p.capitulos.flatMap((c) => c.partidas.flatMap((pa) => pa.lineas.filter((l) => ids.has(l.id)).map((l) => ({ ...l, partida: pa }))));
     if (!lineas.length) throw fallo(400, 'Marca alguna línea');
-    // las del mismo material y unidad van juntas en una sola línea de la petición
-    const grupos = new Map();
-    for (const l of lineas) { const k = `${l.catalogo_id || l.concepto}|${U.unidad(l.unidad)}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
+    /* Pedir precio de «0 kg de galvanizado» es gastarle el tiempo al proveedor y volver sin precio. Pasa con las
+       partidas medidas en ud, que no tienen kg calculados, y nadie se da cuenta hasta que el galvanizador contesta
+       preguntando qué quieres. Aquí se para: la cantidad se arregla en la partida, no en la petición. */
+    const cero = lineas.filter((l) => !(Number(l.cantidad_total) > 0));
+    if (cero.length) {
+      throw fallo(400, `No se puede pedir precio con cantidad 0: ${cero.slice(0, 4).map((l) => `«${l.concepto}» en ${l.partida.codigo || l.partida.nombre}`).join(', ')}${cero.length > 4 ? ` y ${cero.length - 4} más` : ''}. `
+        + 'Pon la cantidad en la partida (si sale de Σ kg de los perfiles, la partida no tiene perfiles con peso) o desmárcala de la petición.');
+    }
+    const grupos = agrupar(lineas);
     const sid = await tx(async (c) => {
       const codigo = await require('./solicitudes').siguienteCodigo(c);
       const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.responder_antes || '') ? b.responder_antes : null;
@@ -847,8 +879,11 @@ function montar(app, asyncH) {
       let i = 0;
       for (const ls of grupos.values()) {
         const cant = ls.reduce((s, l) => s + l.cantidad_total, 0);
-        const { rows: [sl] } = await c.query(`INSERT INTO solicitud_lineas (solicitud_id, catalogo_id, descripcion, cantidad, unidad, orden) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-          [s.id, ls[0].catalogo_id, ls[0].concepto, +cant.toFixed(3), ls[0].unidad, i++]);
+        /* El proveedor vende barras y chapas, no metros lineales: se le pide en unidades enteras según la regla
+           de su familia, y se le enseña también lo que se necesita, que es lo que explica la cantidad. */
+        const ped = await require('./reglas-pedido').paraPedir({ catalogoId: ls[0].catalogo_id, concepto: ls[0].concepto, cantidad: +cant.toFixed(3), unidad: ls[0].unidad }).catch(() => null);
+        const { rows: [sl] } = await c.query(`INSERT INTO solicitud_lineas (solicitud_id, catalogo_id, descripcion, cantidad, unidad, orden, pedido_cantidad, pedido_unidad, pedido_nota, pedido_texto) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          [s.id, ls[0].catalogo_id, ls[0].concepto, +cant.toFixed(3), ls[0].unidad, i++, ped?.cantidad ?? null, ped?.unidad ?? null, ped?.nota ?? null, ped?.texto ?? null]);
         for (const l of ls) await c.query(`UPDATE presupuesto_lineas SET sol_linea_id = $2, estado_precio = 'solicitado' WHERE id = $1`, [l.id, sl.id]);
       }
       for (const pv of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [s.id, pv]);

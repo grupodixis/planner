@@ -59,6 +59,7 @@ async function vista(r) {
   const aj = await ajustes();
   const [{ rows: lineas }, { rows: precios }, { rows: arch }] = [
     await query(`SELECT l.id, l.descripcion, l.cantidad::float AS cantidad, l.unidad, COALESCE(l.catalogo_id, e.catalogo_id) AS catalogo_id,
+                          l.pedido_cantidad::float AS pedido_cantidad, l.pedido_unidad, l.pedido_texto,
                           pr.codigo AS proyecto_codigo, pa.codigo AS partida_codigo, pa.nombre AS partida_nombre, ${REF.SQL_OTS} AS ots, ${REF.SQL_PROY_TAREA} AS proyecto_tarea
                    FROM solicitud_lineas l LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id
                    LEFT JOIN partidas pa ON pa.id = e.partida_id LEFT JOIN proyectos pr ON pr.id = pa.proyecto_id

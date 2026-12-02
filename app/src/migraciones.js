@@ -2127,6 +2127,26 @@ const MIGRACIONES = [
   `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_adjunto_id INT REFERENCES presupuesto_adjuntos(id) ON DELETE SET NULL`,
   `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_pagina INT`,
   `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS origen_nota TEXT`,
+  /* Reglas de pedido por familia: cómo se compra lo que se mide de otra manera (barras de 6 ml, chapas de
+     2500×1250). Se hereda de la categoría madre; la del artículo manda sobre la de su familia. */
+  `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS reglas_pedido JSONB`,
+  `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS reglas_pedido JSONB`,
+  // lo que de verdad se le pide al proveedor (137 barras), al lado de lo que se necesita (818 ml)
+  `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS pedido_cantidad NUMERIC(14,3)`,
+  `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS pedido_unidad TEXT`,
+  `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS pedido_nota TEXT`,
+  `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS pedido_texto TEXT`,
+  // de serie, lo que se compra así en la casa (solo donde no haya nada puesto a mano)
+  `UPDATE articulo_categorias SET reglas_pedido = '{"formato":"barra","largos_ml":[6.5,6],"sobrante":"cobrar"}'::jsonb
+    WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL AND nombre ILIKE '%aluminio%'`,
+  `UPDATE articulo_categorias SET reglas_pedido = '{"formato":"barra","largos_ml":[6],"sobrante":"retal"}'::jsonb
+    WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL
+      AND (nombre IN ('Tubos acero', 'Tubos inox', 'Pletinas y macizos', 'Perfiles laminados', 'Perfiles inox', 'Correas')
+           OR nombre ILIKE 'tubo%' OR nombre ILIKE 'perfil%' OR nombre ILIKE 'pletina%')`,
+  `UPDATE articulo_categorias SET reglas_pedido = '{"formato":"chapa","formatos_chapa":[[2500,1250],[2000,1000],[3000,1500]],"sobrante":"retal"}'::jsonb
+    WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL AND (nombre = 'Chapas' OR nombre ILIKE 'chapa%')`,
+  `UPDATE articulo_categorias SET reglas_pedido = '{"formato":"m2","sobrante":"merma"}'::jsonb
+    WHERE reglas_pedido IS NULL AND padre_id IS NOT NULL AND (nombre = 'Vidrio' OR nombre ILIKE 'vidrio%')`,
 ];
 
 async function migrar() {

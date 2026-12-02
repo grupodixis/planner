@@ -1080,12 +1080,29 @@
     $('#pz-det .pz-card')?.prepend(el('div', { class: 'pz-nuevos' }, ...partes.flatMap((t) => [t, el('br')]),
       el('a', { class: 'boton ghost mini', href: `/compras.html?vista=precios${solId ? `&sol=${solId}` : ''}` }, 'Ver en Compras')));
   }
+  /* Lo que haría inútil la petición antes de mandarla. Pedir «0 kg de galvanizado» o «586,16 ud de perfil de
+     aluminio» no es un precio que un proveedor pueda dar: o pregunta, o se lo inventa. Cantidad 0 bloquea; lo
+     demás avisa, porque a veces se pide precio de algo que de verdad va por unidades. */
+  const RE_POR_MEDIDA = /\b(perfil|perfileria|tubo|tubular|pletina|macizo|angular|redondo|cuadradillo|chapa|vidrio|laminar|laminado|panel|correa|upn|upe|ipe|ipn|hea|heb|hem|junquillo|pasamanos)\b/i;
+  function pegasPedir(l) {
+    const avisos = []; let bloquea = false;
+    if (!(Number(l.cantidad_total) > 0)) {
+      bloquea = true;
+      avisos.push(l.calculo === 'kg_perfiles' ? 'cantidad 0: la partida no tiene perfiles con peso, pon los kg'
+        : l.calculo === 'm2_perfiles' ? 'cantidad 0: la partida no tiene m² de pintura'
+          : 'cantidad 0: pon la cantidad en la partida');
+    }
+    if (l.tipo === 'material' && !l.catalogo_id) avisos.push('no está en la lista de materiales: elígelo para que el proveedor sepa qué es');
+    if (l.tipo === 'material' && ud(l.unidad) === 'ud' && RE_POR_MEDIDA.test(l.concepto || '')) avisos.push('medido en ud: ¿no va en ml, m² o kg?');
+    return { avisos, bloquea };
+  }
+
   async function dialogoPedir() {
     const p = est.p;
     const ls = p.capitulos.flatMap((c) => c.partidas.flatMap((pa) => pa.lineas.filter((l) => l.tipo === 'material' || l.tipo === 'subcontrata' || l.tipo === 'auxiliar').map((l) => ({ ...l, pa }))));
     const candidatas = ls.filter((l) => l.estado_precio !== 'tarifa');
     if (!candidatas.length) { aviso('No hay materiales, auxiliares ni subcontratas en este presupuesto'); return; }
-    const marc = new Set(candidatas.filter((l) => l.estado_precio === 'estimado').map((l) => l.id));
+    const marc = new Set(candidatas.filter((l) => l.estado_precio === 'estimado' && !pegasPedir(l).bloquea).map((l) => l.id));
     const cats = [...new Set(candidatas.map((l) => l.catalogo_id).filter(Boolean))];
     const provs = await api('GET', `/api/presupuestos/${p.id}/proveedores-sugeridos?catalogo=${cats.join(',')}`).catch(() => []);
     const elegidos = new Set();
@@ -1093,7 +1110,30 @@
     const nota = el('input', { value: `Precio para presupuesto${p.obra ? `, obra ${p.obra}` : ''}`, maxlength: 300, 'aria-label': 'Nota para el proveedor' });
     const boton = el('button', { type: 'button', class: 'primario' }, '✉ Crear la petición');
     const enviarYa = el('input', { type: 'checkbox', checked: true });
-    const contar = () => { boton.textContent = `✉ ${enviarYa.checked ? 'Crear y enviar' : 'Crear la petición'} (${marc.size} línea${marc.size === 1 ? '' : 's'} · ${elegidos.size} proveedor${elegidos.size === 1 ? '' : 'es'})`; };
+    /* Qué se le va a pedir de verdad: el proveedor vende barras y chapas, así que «818 ml» sale como «137 barras
+       de 6 ml». Se enseña aquí, antes de mandarlo, porque es también donde se ve que falta un dato para convertirlo. */
+    let tabla = null;
+    const celdasPedira = new Map();
+    const previo = async () => {
+      const ids = [...marc]; if (!ids.length) return;
+      const r = await api('POST', `/api/presupuestos/${p.id}/pedir-precio/previo`, { linea_ids: ids }).catch(() => null);
+      if (!r) return;
+      for (const l of candidatas) {
+        const x = r[l.id];
+        const c = !x ? el('small', { class: 'ayuda' }, '—')
+          : x.falta ? el('small', { class: 'pz-naranja', title: x.falta }, `⚠ se pedirá en ${ud(l.unidad)}: falta el largo`)
+            : x.texto ? el('span', {}, el('b', {}, x.texto), el('small', { class: 'ayuda', title: x.viene_de ? `Regla de: ${x.viene_de}` : '' }, x.nota || ''))
+              : el('small', { class: 'ayuda' }, `${pu(x.junto ?? l.cantidad_total)} ${ud(l.unidad)}`);
+        celdasPedira.set(l.id, c);
+        const td = tabla?.querySelector(`tr[data-l="${l.id}"] .pz-pedira`);
+        if (td) td.replaceChildren(c);
+      }
+    };
+    let temporizador = null;
+    const contar = () => {
+      boton.textContent = `✉ ${enviarYa.checked ? 'Crear y enviar' : 'Crear la petición'} (${marc.size} línea${marc.size === 1 ? '' : 's'} · ${elegidos.size} proveedor${elegidos.size === 1 ? '' : 'es'})`;
+      clearTimeout(temporizador); temporizador = setTimeout(previo, 350);
+    };
     enviarYa.addEventListener('change', contar);
     // peticiones de este presupuesto que aún no se han enviado a algún proveedor
     const pendEnvio = await api('GET', `/api/presupuestos/${p.id}/peticiones-sin-enviar`).catch(() => []);
@@ -1111,16 +1151,21 @@
           ev.currentTarget.disabled = true;
           try { const r = await api('POST', `/api/presupuestos/${p.id}/enviar-peticiones`); d.close(); resultadoEnvio(r.envio); } catch (e) { aviso(e.message); ev.currentTarget.disabled = false; }
         } }, '✉ Enviarlas ahora')) : null,
-      el('table', { class: 'pz-tabla' }, el('thead', {}, el('tr', {}, el('th', {}), el('th', {}, 'Línea'), el('th', { class: 'n' }, 'Cantidad'), el('th', {}, 'Ahora'))),
-        el('tbody', {}, candidatas.map((l) => el('tr', {},
+      tabla = el('table', { class: 'pz-tabla' }, el('thead', {}, el('tr', {}, el('th', {}), el('th', {}, 'Línea'), el('th', { class: 'n' }, 'Cantidad'), el('th', {}, 'Se le pedirá'), el('th', {}, 'Ahora'))),
+        el('tbody', {}, candidatas.map((l) => el('tr', { 'data-l': l.id },
           el('td', {}, el('input', { type: 'checkbox', checked: marc.has(l.id), disabled: l.estado_precio === 'solicitado', onchange: (ev) => { ev.target.checked ? marc.add(l.id) : marc.delete(l.id); contar(); } })),
-          el('td', {}, l.concepto, el('small', {}, `${l.pa.codigo || ''} ${l.pa.nombre}`)), el('td', { class: 'n' }, `${pu(l.cantidad_total)} ${ud(l.unidad)}`),
+          el('td', {}, l.concepto, el('small', {}, `${l.pa.codigo || ''} ${l.pa.nombre}`),
+            ...pegasPedir(l).avisos.map((x) => el('small', { class: 'pz-naranja' }, `⚠ ${x}`))),
+          el('td', { class: 'n' }, `${pu(l.cantidad_total)} ${ud(l.unidad)}`),
+          el('td', { class: 'pz-pedira' }, celdasPedira.get(l.id) || el('small', { class: 'ayuda' }, '…')),
           el('td', {}, el('span', { class: `pz-chip ${l.estado_precio}` }, l.estado_precio === 'real' && l.precio_info?.viejo ? 'viejo' : l.estado_precio), l.estado_precio === 'solicitado' ? el('small', {}, l.sol_codigo) : null))))),
       el('div', { class: 'pz-tag' }, 'Proveedores ', el('small', {}, '(primero los que ya nos han dado precio de estos materiales)')), fp, caja,
       el('div', { class: 'pz-campos' }, el('label', {}, el('span', {}, 'Responder antes del'), resp), el('label', { class: 'ancho' }, el('span', {}, 'Nota para el proveedor'), nota)),
       el('div', { class: 'acciones' }, el('label', { class: 'co-chk' }, enviarYa, ' Enviar ya por correo a cada proveedor'), el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'), boton));
     boton.addEventListener('click', async () => {
       if (!marc.size) { aviso('Marca alguna línea'); return; }
+      const malas = candidatas.filter((l) => marc.has(l.id) && pegasPedir(l).bloquea);
+      if (malas.length) { aviso(`Hay ${malas.length} línea(s) con cantidad 0: arréglalas en la partida o desmárcalas`); return; }
       boton.disabled = false;
       if (!elegidos.size) { aviso('Elige al menos un proveedor'); return; }
       try {

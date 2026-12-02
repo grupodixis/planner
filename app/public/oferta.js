@@ -85,7 +85,10 @@
       const tr = el('tr', { class: e.no ? 'sin' : null },
         el('td', { class: 'desc', 'data-t': null }, el('b', {}, l.descripcion), l.ref ? el('small', { class: 'ref' }, `Ref.: ${l.ref}`) : null,
           el('div', {}, abierta && alt.hidden ? el('button', { type: 'button', class: 'alt-btn', onclick: (ev) => { alt.hidden = false; ev.currentTarget.hidden = true; altIn.focus(); } }, 'Ofrecer una alternativa') : null, alt)),
-        el('td', { class: 'num', 'data-t': 'Cantidad' }, `${cant(l.cantidad)} ${l.unidad || ''}`),
+        // se pide en unidades enteras (barras, chapas) y debajo lo que se necesita, que es lo que la explica
+        el('td', { class: 'num', 'data-t': 'Cantidad' }, l.pedido_cantidad > 0 && l.pedido_unidad
+          ? el('span', {}, l.pedido_texto || `${cant(l.pedido_cantidad)} ${l.pedido_unidad}`, el('small', { class: 'nec' }, `${cant(l.cantidad)} ${l.unidad || ''} necesarios`))
+          : `${cant(l.cantidad)} ${l.unidad || ''}`),
         el('td', { class: 'num', 'data-t': `Precio / ${l.unidad || 'ud'}` }, celdaPrecio),
         el('td', { class: 'num', 'data-t': 'Importe' }, imp),
         el('td', { class: 'num acc' }, el('label', { class: 'chk' }, no, 'No lo tengo')));

@@ -414,7 +414,10 @@
       }), el('th', { class: 'cmp-col-no' }, el('b', {}, 'No pedir'), el('div', { class: 'sub' }, 'vuelve a «Por pedir»')));
     const filas = s.lineas.map((l) => el('tr', {},
       el('td', {}, l.descripcion, el('div', { class: 'sub' }, [l.proyecto_codigo, l.partida_codigo, l.necesaria ? `hace falta ${fecha(l.necesaria)}` : null].filter(Boolean).join(' · '))),
-      el('td', { class: 'num' }, `${String(l.cantidad).replace('.', ',')} ${l.unidad || ''}`),
+      // lo que se le pidió al proveedor (137 barras) y, debajo, lo que hace falta de verdad (818 ml)
+      el('td', { class: 'num' }, l.pedido_cantidad > 0 && l.pedido_unidad
+        ? el('span', {}, l.pedido_texto || `${String(l.pedido_cantidad).replace('.', ',')} ${l.pedido_unidad}`, el('div', { class: 'sub', title: l.pedido_nota || '' }, `${String(l.cantidad).replace('.', ',')} ${l.unidad || ''} necesarios`))
+        : `${String(l.cantidad).replace('.', ',')} ${l.unidad || ''}`),
       ...s.proveedores.map((p) => {
         const pr = p.precios[l.id];
         const inf = (p.lineas_info || {})[l.id] || {};
@@ -566,7 +569,9 @@
           sel.addEventListener('change', ver); i.addEventListener('input', ver); ver();
           celda = [el('div', { class: 'cmp-pu' }, i, sel), eq];
         }
-        return el('tr', {}, el('td', {}, l.descripcion, el('div', { class: 'sub' }, `${String(l.cantidad).replace('.', ',')} ${l.unidad || ''}`),
+        return el('tr', {}, el('td', {}, l.descripcion, el('div', { class: 'sub', title: l.pedido_nota || '' }, l.pedido_cantidad > 0 && l.pedido_unidad
+          ? `${l.pedido_texto || `${String(l.pedido_cantidad).replace('.', ',')} ${l.pedido_unidad}`} · ${String(l.cantidad).replace('.', ',')} ${l.unidad || ''} necesarios`
+          : `${String(l.cantidad).replace('.', ',')} ${l.unidad || ''}`),
           habitual(s.habituales?.[l.id], l.unidad),
           x?.no ? el('div', { class: 'cmp-ia-nota' }, '🤖 dice que no lo tiene') : null, x?.alt ? el('div', { class: 'cmp-ia-nota' }, `🤖 alternativa: ${x.alt}`) : null, x?.nota ? el('div', { class: 'cmp-ia-nota' }, `🤖 ${x.nota}`) : null),
           el('td', { class: 'num' }, ...celda));

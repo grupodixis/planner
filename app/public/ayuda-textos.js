@@ -1229,5 +1229,28 @@ Si el archivo que nombra la IA no está en el expediente, se queda <b>sin origen
 que un plano equivocado.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 124,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'compras'],
+      titulo: '📦 El precio se pide en barras y chapas, no en metros',
+      texto: `Un proveedor de acero no vende 818 ml de tubo: vende <b>137 barras de 6 ml</b>. Hasta ahora la petición salía
+con la medición tal cual y la traducción la hacía él, decidiendo de paso qué pasaba con los sobrantes. Ahora la hacemos
+nosotros: en el PDF de la petición, en la plataforma donde contesta y en Compras sale «<b>10 barras de 6 ml</b>
+(55,2 ml necesarios)», las dos cosas, porque la cantidad necesaria es la que la explica.
+<b>Y se ve antes de mandarla.</b> El cuadro de «✉ Pedir precio» tiene una columna «Se le pedirá» con lo que va a salir, y
+cuando el sistema <b>no sabe</b> el largo de las barras de ese material, lo dice ahí en vez de callarse y mandarlo en metros.
+<b>De dónde sale la regla.</b> De lo que ya sabía cada artículo: 1.253 materiales dicen que se venden en barra y 125 en
+chapa, y el formato de la chapa sale de su propio nombre («1250×2500» son 3,125 m²). Lo que hay que poner a mano es donde
+el sistema se equivocaba: calculaba <b>6 ml para todas las barras</b>, aluminio incluido, cuando el estándar de aluminio es
+6,5. Eso ya no es artículo a artículo: en <b>⚙ Categorías de los artículos › «Cómo se pide»</b> se define por familia —
+barras y su largo, formatos de chapa, mínimo, múltiplo, merma y qué pasa con el sobrante— y los artículos lo heredan.
+<b>Lo que ya no se puede mandar:</b> una petición con cantidad 0. Era el «Galvanizado en caliente · 0 kg» que salía cuatro
+veces en la misma petición, de partidas medidas en ud que no tienen kg calculados. También avisa, sin frenar, de una línea
+medida en ud que parece ir en ml o m², y de un material que no está en la lista.
+Todavía <b>no</b> hace dos cosas: el sobrante aún no cambia el coste del escandallo (el retal no entra en el almacén), y el
+pedido de verdad sigue saliendo como hasta ahora. Van después.`,
+      ir: '/presupuestos.html',
+    },
   ],
 };

@@ -31,6 +31,7 @@ async function solicitud(id, c = { query }) {
   const sec = async (qs) => { const out = []; for (const q of qs) out.push(await q()); return out; };
   const [{ rows: lineas }, { rows: provs }, { rows: precios }] = await sec([
     () => c.query(`SELECT l.id, l.escandallo_id, l.tarea_id, COALESCE(l.catalogo_id, e.catalogo_id) AS catalogo_id, l.descripcion, l.cantidad::float AS cantidad, l.unidad, l.orden, l.elegido,
+                    l.pedido_cantidad::float AS pedido_cantidad, l.pedido_unidad, l.pedido_nota, l.pedido_texto,
                     pr.codigo AS proyecto_codigo, pa.codigo AS partida_codigo, pa.nombre AS partida_nombre,
                     ${REF.SQL_OTS} AS ots, ${REF.SQL_PROY_TAREA} AS proyecto_tarea,
                     (SELECT min(x.fecha) FROM tarea_material m JOIN tramos x ON x.tarea_id = m.tarea_id WHERE m.escandallo_id = l.escandallo_id) AS necesaria
@@ -124,13 +125,19 @@ function pdfSolicitud(s, aj, prov, url) {
     doc.font('Helvetica').fontSize(10).fillColor('#111');
     for (const l of s.lineas) {
       const ref = REF.paraPdf(REF.enDocumento(l, s.lineas)); const desc = REF.paraPdf(l.descripcion);
+      // se pide en unidades enteras (137 barras) y debajo lo que se necesita (818 ml), que es lo que la explica
+      const uTxt = (u) => String(u || '').replace(/^m2$/, 'm²');
+      const entero = l.pedido_cantidad > 0 && l.pedido_unidad ? (l.pedido_texto || `${cantTxt(l.pedido_cantidad)} ${l.pedido_unidad}`) : null;
+      const cantPie = entero ? `(${cantTxt(l.cantidad)} ${uTxt(l.unidad)} necesarios)` : null;
       const h = Math.max(doc.heightOfString(desc, { width: W * 0.68 }), 12);
       const hr = ref ? doc.fontSize(8).heightOfString(`Ref.: ${ref}`, { width: W * 0.68 }) + 2 : 0; doc.fontSize(10);
-      if (y + h + hr > doc.page.height - 120) { doc.addPage(); y = 48; }
+      const hc = cantPie ? 11 : 0;
+      if (y + h + Math.max(hr, hc) > doc.page.height - 120) { doc.addPage(); y = 48; }
       doc.fillColor('#111').text(desc, 48, y, { width: W * 0.68 });
-      doc.text(`${cantTxt(l.cantidad)} ${l.unidad || ''}`, 48 + W * 0.7, y, { width: W * 0.3, align: 'right' });
+      doc.text(entero || `${cantTxt(l.cantidad)} ${l.unidad || ''}`, 48 + W * 0.7, y, { width: W * 0.3, align: 'right' });
+      if (cantPie) { doc.fontSize(8).fillColor(gris).text(cantPie, 48 + W * 0.55, y + 13, { width: W * 0.45, align: 'right' }); doc.fontSize(10).fillColor('#111'); }
       if (ref) { doc.fontSize(8).fillColor(gris).text(`Ref.: ${ref}`, 48, y + h + 1, { width: W * 0.68 }); doc.fontSize(10).fillColor('#111'); }
-      y += h + hr + 6;
+      y += h + Math.max(hr, hc) + 6;
       doc.moveTo(48, y - 3).lineTo(48 + W, y - 3).strokeColor('#e2e2e2').stroke();
     }
     y += 12;
