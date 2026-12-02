@@ -231,7 +231,9 @@
         ] : null)));
       for (const pa of c.partidas) {
         filas.push(el('tr', { class: 'pz-par', tabindex: 0, onclick: () => abrir(p.id, pa.id), onkeydown: (ev) => { if (ev.key === 'Enter') abrir(p.id, pa.id); } },
-          el('td', {}, el('span', { class: 'pz-cod' }, pa.codigo || ''), ' ', pa.nombre, pa.descripcion ? null : el('small', { class: 'pz-naranja' }, 'sin descripción comercial'),
+          el('td', {}, el('span', { class: 'pz-cod' }, pa.codigo || ''), ' ', pa.nombre,
+            pa.opcion ? el('small', { class: `pz-opc-chip${pa.opcion.suplemento ? ' sup' : ''}`, title: pa.opcion.suplemento ? 'Suplemento opcional: se suma a la opción que se elija' : 'Alternativa: solo cuenta si el cliente elige esta opción' }, `${pa.opcion.suplemento ? '＋' : '◆'} ${pa.opcion.nombre}`) : null,
+            pa.descripcion ? null : el('small', { class: 'pz-naranja' }, 'sin descripción comercial'),
             pa.kg ? el('small', { class: 'pz-kg', title: `${pu(pa.kg_ud)} kg y ${pu(pa.m2_ud)} m² de pintura por ${ud(pa.unidad)}` }, ` ${pu(pa.kg)} kg · ${pu(pa.m2)} m²${pa.desglose_kg ? ' · 📏 en el PDF' : ''}`) : null),
           el('td', { class: 'n' }, `${fmt(pa.medicion)} ${ud(pa.unidad)}`), el('td', { class: 'n' }, eur(pa.coste_ud)), el('td', { class: 'n' }, eur0(pa.coste)),
           el('td', { class: 'n' }, eur(pa.venta_ud)), el('td', { class: 'n' }, eur0(pa.venta), pa.dto_pct ? el('small', { class: 'pz-dto-chip' }, `dto. ${fmt(pa.dto_pct)} %`) : null), el('td', {}, chipsPartida(pa))));
@@ -241,7 +243,9 @@
       filas.push(el('tr', { class: 'pz-sub' }, el('td', {}, 'Suma de partidas'), el('td', {}), el('td', {}), el('td', {}), el('td', {}), el('td', { class: 'n' }, eur0(p.suma)), el('td', {})));
       filas.push(el('tr', { class: 'pz-sub' }, el('td', {}, `Descuento comercial (${fmt(p.dto_general_pct)} %)`), el('td', {}), el('td', {}), el('td', {}), el('td', {}), el('td', { class: 'n' }, `−${eur0(p.dto_general)}`), el('td', {})));
     }
-    filas.push(el('tr', { class: 'pz-tot' }, el('td', {}, p.dto_total ? 'Total (base imponible)' : 'Total'), el('td', {}), el('td', {}), el('td', { class: 'n' }, eur0(p.coste)), el('td', {}), el('td', { class: 'n' }, eur0(p.venta)), el('td', {})));
+    filas.push(el('tr', { class: 'pz-tot' },
+      el('td', {}, p.seleccion?.opcion ? `Total de ${[p.seleccion.opcion, ...(p.seleccion.suplementos || []).map((x) => `+ ${x.nombre}`)].join(' ')}` : (p.dto_total ? 'Total (base imponible)' : 'Total')),
+      el('td', {}), el('td', {}), el('td', { class: 'n' }, eur0(p.coste)), el('td', {}), el('td', { class: 'n' }, eur0(p.venta)), el('td', {})));
 
     $('#pz-det').replaceChildren(
       el('div', { class: 'pz-card' },
@@ -267,6 +271,7 @@
           el('thead', {}, el('tr', {}, el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Coste / ud'), el('th', { class: 'n' }, 'Coste'),
             el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Venta'), el('th', {}, 'Precios'))),
           el('tbody', {}, filas))),
+        bloqueOpciones(p),
         bloqueDescuento(p, put),
         el('div', { class: 'pz-acc' },
           abiertoP() ? el('button', { type: 'button', class: 'ghost', onclick: () => hacer('POST', `/api/presupuestos/${p.id}/capitulos`, {}, 'Capítulo añadido') }, '＋ Capítulo') : null,
@@ -427,6 +432,61 @@
   }
 
   // 🏷 Descuento: general (% o «dejarlo en X €») + los de las partidas; margen que queda y aprobación si pasa del límite
+  /* ---------- opciones: alternativas excluyentes y suplementos opcionales ----------
+     En vez de un precio, varios: «Aluminio RPT» o «PVC», y suplementos que se suman a la que se elija.
+     Las partidas sin opción son la BASE y van siempre. La tabla de abajo es la que ve el cliente. */
+  function bloqueOpciones(p) {
+    const ops = p.opciones || [];
+    const abierto = abiertoP();
+    const putO = (o, b, msg) => hacer('PUT', `/api/presupuesto-opciones/${o.id}`, b, msg);
+    const alta = (suplemento) => {
+      const n = prompt(suplemento ? 'Nombre del suplemento opcional (p. ej. «3 ventanas translúcidas»)' : 'Nombre de la alternativa (p. ej. «Aluminio RPT lacado marino»)');
+      if (n === null) return;
+      hacer('POST', `/api/presupuestos/${p.id}/opciones`, { nombre: n.trim() || undefined, suplemento }, suplemento ? 'Suplemento añadido' : 'Alternativa añadida');
+    };
+    const fichas = ops.map((o) => el('div', { class: `pz-opc${o.suplemento ? ' sup' : ''}${o.recomendada ? ' rec' : ''}` },
+      el('div', { class: 'pz-opc-cab' },
+        el('span', { class: 'pz-opc-tipo' }, o.suplemento ? '＋ Suplemento' : '◆ Alternativa'),
+        campo(o.nombre, (v) => putO(o, { nombre: v }, 'Nombre guardado'), { 'aria-label': 'Nombre de la opción', class: 'pz-opc-nom' }),
+        el('b', {}, eur0(o.venta))),
+      campo(o.descripcion || '', (v) => putO(o, { descripcion: v }, 'Guardado'), { multilinea: true, rows: 2, placeholder: o.suplemento ? 'Qué añade y por qué (sale bajo el bloque, en el PDF)' : 'Por qué esta solución (sale bajo el bloque, en el PDF)' }),
+      el('div', { class: 'pz-opc-pie' },
+        el('span', { class: 'ayuda' }, `${o.partidas.length} partida${o.partidas.length === 1 ? '' : 's'} · coste ${eur0(o.coste)}`),
+        !o.suplemento ? el('label', { class: 'co-chk' }, el('input', { type: 'checkbox', checked: !!o.recomendada, disabled: !abierto, onchange: (ev) => putO(o, { recomendada: ev.target.checked }, ev.target.checked ? 'Marcada como recomendada' : 'Ya no es la recomendada') }), ' Recomendada') : null,
+        abierto ? el('button', { type: 'button', class: 'ghost mini', onclick: () => nuevaPartida(p.capitulos.find((c) => c.id)?.id, o.id) }, '＋ Partida aquí') : null,
+        abierto ? el('button', { type: 'button', class: 'ghost mini', onclick: () => putO(o, { suplemento: !o.suplemento }, o.suplemento ? 'Pasa a ser una alternativa' : 'Pasa a ser un suplemento') }, o.suplemento ? '→ Alternativa' : '→ Suplemento') : null,
+        abierto ? el('button', { type: 'button', class: 'ghost mini peligro', onclick: () => { if (confirm(`¿Quitar «${o.nombre}»?`)) hacer('DELETE', `/api/presupuesto-opciones/${o.id}`, null, 'Opción quitada'); } }, '✕') : null)));
+
+    const combis = p.combinaciones || [];
+    const filaCombi = (cb) => el('tr', { class: cb.recomendada ? 'pz-combi-rec' : '' },
+      el('td', {}, [cb.opcion, ...cb.suplementos.map((x) => `+ ${x.nombre}`)].filter(Boolean).join(' ') || 'Presupuesto base',
+        cb.recomendada ? el('small', { class: 'pz-verde' }, ' recomendada') : null,
+        cb.es_la_elegida && p.seleccion?.del_cliente ? el('small', { class: 'pz-verde' }, ' · la que eligió el cliente') : null),
+      el('td', { class: 'n' }, eur0(cb.base)),
+      el('td', { class: 'n' }, eur0(cb.iva)),
+      el('td', { class: 'n' }, el('b', {}, eur0(cb.total))));
+    const cabCombi = el('thead', {}, el('tr', {},
+      el('th', {}, 'Configuración'),
+      el('th', { class: 'n' }, 'Base imponible'),
+      el('th', { class: 'n' }, p.iva_regimen === 'isp' ? 'IVA' : `IVA ${fmt(p.iva_pct)} %`),
+      el('th', { class: 'n' }, 'Total')));
+    const tabla = combis.length > 1
+      ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'pz-tabla pz-combis' }, cabCombi, el('tbody', {}, combis.map(filaCombi))))
+      : null;
+
+    return el('details', { class: 'pz-doc pz-opcs', open: ops.length > 0 },
+      el('summary', {}, `⚖ Opciones del presupuesto${ops.length ? ` (${ops.length})` : ''}`),
+      el('p', { class: 'ayuda' }, 'En vez de un precio, varios. Una ', el('b', {}, 'alternativa'), ' es excluyente (aluminio o PVC): el cliente elige una. Un ',
+        el('b', {}, 'suplemento'), ' se suma a la que elija (unas ventanas, un acabado mejor). Las partidas que no van en ninguna opción son la ',
+        el('b', {}, 'base'), ' y van siempre. En el PDF sale un bloque por opción y la tabla comparativa de abajo.'),
+      ops.length ? el('div', { class: 'pz-opc-lista' }, ...fichas) : null,
+      (p.suplementos_sueltos || []).length ? el('p', { class: 'ayuda' }, 'Hay demasiadas combinaciones para enseñarlas todas: en el PDF sale una fila por alternativa y los suplementos se listan aparte con su precio.') : null,
+      tabla,
+      abierto ? el('div', { class: 'pz-acc' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => alta(false) }, '＋ Alternativa'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => alta(true) }, '＋ Suplemento opcional')) : null);
+  }
+
   function bloqueDescuento(p, put) {
     const puedeAprobar = window.s360.tiene('aprobar_descuentos');
     const hay = p.dto_total > 0;
@@ -525,8 +585,8 @@
     d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
   }
 
-  async function nuevaPartida(capId) {
-    const r = await hacer('POST', `/api/presupuestos/${est.p.id}/partidas`, { capitulo_id: capId, nombre: 'Partida nueva', unidad: 'ud', medicion: 1 }, 'Partida creada');
+  async function nuevaPartida(capId, opcionId = null) {
+    const r = await hacer('POST', `/api/presupuestos/${est.p.id}/partidas`, { capitulo_id: capId, opcion_id: opcionId, nombre: 'Partida nueva', unidad: 'ud', medicion: 1 }, 'Partida creada');
     if (r?.partida_nueva) abrir(est.p.id, r.partida_nueva);
   }
 
@@ -617,7 +677,11 @@
           el('label', {}, el('span', {}, 'Medición'), campo(fmt(pa.medicion), (v) => putP({ medicion: leer(v) }), { class: 'pz-num', inputmode: 'decimal' })),
           el('label', { title: 'Descuento de esta partida: sale en el PDF del cliente (precio, «Dto. %» y subtotal ya rebajado)' }, el('span', {}, 'Dto. %'), campo(pa.dto_pct ? fmt(pa.dto_pct) : '', (v) => putP({ dto_pct: leer(v) || null }, 'Descuento de la partida guardado'), { class: 'pz-num', inputmode: 'decimal', placeholder: '0' })),
           el('label', { class: 'pz-chk-kg', title: 'Hierro de obra: en el PDF del cliente salen la medida y los kg de cada pieza y los kg totales' }, el('span', {}, 'PDF'), el('span', {}, el('input', { type: 'checkbox', checked: !!pa.desglose_kg, disabled: !abiertoP(), onchange: (ev) => putP({ desglose_kg: ev.target.checked }, ev.target.checked ? 'Medidas y kg en el PDF' : 'Sin medidas ni kg en el PDF') }), ' 📏 medidas y kg')),
-          el('label', {}, el('span', {}, 'Capítulo'), el('select', { disabled: !abiertoP(), onchange: (ev) => putP({ capitulo_id: ev.target.value }, 'Movida de capítulo') }, p.capitulos.filter((c) => c.id).map((c) => el('option', { value: c.id, selected: c.id === pa.capitulo_id }, `${c.codigo} · ${c.nombre}`))))),
+          el('label', {}, el('span', {}, 'Capítulo'), el('select', { disabled: !abiertoP(), onchange: (ev) => putP({ capitulo_id: ev.target.value }, 'Movida de capítulo') }, p.capitulos.filter((c) => c.id).map((c) => el('option', { value: c.id, selected: c.id === pa.capitulo_id }, `${c.codigo} · ${c.nombre}`)))),
+          p.opciones?.length ? el('label', {}, el('span', {}, 'Va en'),
+            el('select', { disabled: !abiertoP(), 'aria-label': 'Base u opción', onchange: (ev) => putP({ opcion_id: ev.target.value || null }, ev.target.value ? 'Pasada a la opción' : 'Pasada a la base') },
+              el('option', { value: '', selected: !pa.opcion_id }, 'La base (va siempre)'),
+              p.opciones.map((o) => el('option', { value: o.id, selected: o.id === pa.opcion_id }, `${o.suplemento ? 'Suplemento' : 'Opción'} · ${o.nombre}`)))) : null),
         el('label', { class: 'pz-cond' }, el('span', {}, 'Descripción comercial ', el('small', {}, '(la que ve el cliente en el presupuesto)')),
           campo(pa.descripcion || '', (v) => putP({ descripcion: v }, 'Descripción guardada'), { multilinea: true, rows: 3, placeholder: 'Barandilla de escalera de 1,10 m de altura formada por… Incluye transporte y montaje.' })),
         el('p', { class: 'ayuda' }, `Cada línea: cantidad por ${ud(pa.unidad)} de partida × ${fmt(pa.medicion)} ${ud(pa.unidad)} = total. El precio sale de la lista de precios o de la tarifa; si lo escribes a mano queda «estimado». La descomposición es interna: el cliente solo la ve en el PDF detallado (a precio de venta).`),
@@ -678,12 +742,12 @@
     const q = el('input', { type: 'search', placeholder: 'Buscar partida (barandilla, escalera…)', 'aria-label': 'Buscar partida' });
     const lista = el('div', { class: 'pz-copiar' });
     const d = el('dialog', { class: 'dlg-cos pz-dlg' }, el('h2', {}, '⧉ Copiar de otra partida'),
-      el('p', { class: 'ayuda' }, 'Se crea una partida nueva igual (descripción, medición y descomposición) en el mismo capítulo; después la cambias.'), q, lista,
+      el('p', { class: 'ayuda' }, `Se crea una partida nueva igual (descripción, medición y descomposición) en el mismo capítulo${pa.opcion ? ` y en «${pa.opcion.nombre}»` : ''}; después la cambias.`), q, lista,
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cerrar')));
     const buscar = async () => {
       const r = await api('GET', `/api/presupuestos-partidas-buscar?q=${encodeURIComponent(q.value)}`).catch(() => []);
       lista.replaceChildren(...r.filter((x) => x.id !== pa.id).map((x) => el('button', { type: 'button', class: 'pz-item', onclick: async () => {
-        d.close(); const res = await hacer('POST', `/api/presupuestos/${est.p.id}/partidas`, { capitulo_id: pa.capitulo_id, copiar_de: x.id }, 'Partida copiada');
+        d.close(); const res = await hacer('POST', `/api/presupuestos/${est.p.id}/partidas`, { capitulo_id: pa.capitulo_id, opcion_id: pa.opcion_id || null, copiar_de: x.id }, 'Partida copiada');
         if (res?.partida_nueva) abrir(est.p.id, res.partida_nueva);
       } }, el('b', {}, `${x.codigo || ''} ${x.nombre}`), el('small', {}, `${x.presupuesto} · ${x.titulo} · ${x.lineas} línea(s) · ${ud(x.unidad)}`))));
     };

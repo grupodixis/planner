@@ -21,3 +21,14 @@
 .ac-rechazar summary { cursor: pointer; }
 .ac-fin { text-align: center; padding: 28px 10px; }
 .ac-fin .gr { font-size: 44px; }
+
+/* Opciones: el cliente elige una solución y los suplementos que quiera */
+.ac-opciones { margin-top: 18px; }
+.ac-opciones h2 { margin: 14px 0 8px; }
+.ac-op { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--linea); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
+.ac-op:hover { border-color: #94a3b8; }
+.ac-op.ele { border-color: #16a34a; background: #f0fdf4; }
+.ac-op input { width: 20px; height: 20px; flex: none; margin-top: 2px; }
+.ac-op > div:first-of-type { flex: 1; min-width: 0; }
+.ac-op .num { white-space: nowrap; font-weight: 600; }
+.ac-rec { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 600; }

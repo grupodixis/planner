@@ -230,18 +230,10 @@ async function cliente(p, aj, { detallado = false } = {}) {
   };
   cabItems();
   const sitioItems = (h) => { if (y + h > fin()) { nueva(); cabItems(); } };
-  const caps = p.capitulos.filter((c) => c.partidas.length);
+  // Las opciones (alternativas y suplementos) no van en los capítulos: tienen su propio bloque más abajo
+  const caps = p.capitulos.map((c) => ({ ...c, partidas: c.partidas.filter((pa) => !pa.opcion_id) })).filter((c) => c.partidas.length);
   const variosCaps = caps.length > 1;
-  caps.forEach((c, ci) => {
-    if (variosCaps) {
-      sitioItems(34);
-      doc.rect(x0, y, W, 16).fill(C.lbl);
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.osc).text(latin(`${c.codigo || ci + 1}. ${String(c.nombre || '').toUpperCase()}`), x0 + 4, y + 4, { width: W * 0.8 });
-      doc.text(eur(c.venta), x0, y + 4, { width: W - 4, align: 'right' });
-      y += 16;
-    }
-    c.partidas.forEach((pa, pi) => {
-      const cod = pa.codigo || `${c.codigo || ci + 1}.${String(pi + 1).padStart(2, '0')}`;
+  const pintarPartida = (pa, cod) => {
       const wDesc = cols[1][1] * W - 8;
       const nom = pa.nombre || ''; const des = pa.descripcion && pa.descripcion !== pa.nombre ? pa.descripcion : '';
       let h = alto(doc, nom, wDesc, 8.5, 'Helvetica-Bold') + (des ? alto(doc, des, wDesc, 7.5) + 3 : 0) + 10;
@@ -293,18 +285,95 @@ async function cliente(p, aj, { detallado = false } = {}) {
         y += 3;
       }
       doc.moveTo(x0, y).lineTo(x0 + W, y).strokeColor(C.borde).stroke(); y += 1;
-    });
+  };
+
+  caps.forEach((c, ci) => {
+    if (variosCaps) {
+      sitioItems(34);
+      doc.rect(x0, y, W, 16).fill(C.lbl);
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.osc).text(latin(`${c.codigo || ci + 1}. ${String(c.nombre || '').toUpperCase()}`), x0 + 4, y + 4, { width: W * 0.8 });
+      doc.text(eur(c.venta_base ?? c.venta), x0, y + 4, { width: W - 4, align: 'right' });
+      y += 16;
+    }
+    c.partidas.forEach((pa, pi) => pintarPartida(pa, pa.codigo || `${c.codigo || ci + 1}.${String(pi + 1).padStart(2, '0')}`));
   });
+
+  /* Bloques de opciones: cada alternativa y cada suplemento, con sus partidas.
+     No se suman a la base de arriba: la tabla comparativa de más abajo hace las cuentas. */
+  const opciones = (p.opciones || []).filter((o) => o.partidas && o.partidas.length);
+  for (const o of opciones) {
+    const tit = `${o.suplemento ? 'SUPLEMENTO OPCIONAL' : 'OPCIÓN'} — ${String(o.nombre || '').toUpperCase()}${o.recomendada ? ' · RECOMENDADA' : ''}`;
+    const sub = o.descripcion || (o.suplemento ? 'Se suma a la opción que se elija.' : 'Alternativa: se elige una.');
+    const hSub = alto(doc, sub, W - 16, 7) + 4;
+    sitioItems(20 + hSub + 24);
+    doc.rect(x0, y, W, 17).fill(o.suplemento ? '#b45309' : C.osc);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#fff').text(latin(tit), x0 + 5, y + 5, { width: W * 0.72 });
+    doc.text(eur(o.venta), x0, y + 5, { width: W - 5, align: 'right' });
+    y += 17;
+    doc.rect(x0, y, W, hSub).fill(o.suplemento ? '#fffbeb' : C.azulBg);
+    doc.font('Helvetica').fontSize(7).fillColor(C.gris).text(latin(sub), x0 + 8, y + 2, { width: W - 16 });
+    y += hSub;
+    o.partidas.forEach((pa, pi) => pintarPartida(pa, pa.codigo || `${o.suplemento ? 'S' : 'OP'}.${String(pi + 1).padStart(2, '0')}`));
+  }
   y += 10;
 
+  /* Resumen comparativo de opciones: el cliente ve lo que cuesta cada combinación */
+  const combis = p.combinaciones || [];
+  if (combis.length > 1) {
+    const ccols = [['Configuración', 0.44, 'left'], ['Base Imponible', 0.19, 'right'], [p.iva_regimen === 'isp' ? 'IVA' : `IVA ${pct(p.iva_pct)} %`, 0.17, 'right'], ['TOTAL', 0.2, 'right']];
+    const cxs = []; let ca = x0; for (const c2 of ccols) { cxs.push(ca); ca += c2[1] * W; }
+    sitio(30 + combis.length * 17);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(C.osc).text('RESUMEN COMPARATIVO DE OPCIONES', x0, y, { width: W, characterSpacing: 0.3 }); y += 14;
+    doc.rect(x0, y, W, 16).fill(C.osc);
+    ccols.forEach(([t, w, a2], i) => doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#fff').text(t, cxs[i] + 4, y + 5, { width: w * W - 8, align: a2 }));
+    y += 16;
+    for (const cb of combis) {
+      const nom = [cb.opcion, ...cb.suplementos.map((x2) => `+ ${x2.nombre}`)].filter(Boolean).join(' ') || 'Presupuesto base';
+      const etq = cb.recomendada && !cb.suplementos.length ? ' (recomendada)' : cb.recomendada ? ' (recomendada)' : '';
+      const h2 = Math.max(alto(doc, nom + etq, ccols[0][1] * W - 8, 8, 'Helvetica-Bold'), 9) + 8;
+      if (y + h2 > fin()) { nueva(); }
+      if (cb.recomendada) doc.rect(x0, y, W, h2).fill(C.verdeBg);
+      doc.rect(x0, y, W, h2).strokeColor(C.borde).stroke();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text(latin(nom), cxs[0] + 4, y + 4, { width: ccols[0][1] * W - 8, continued: !!etq });
+      if (etq) doc.font('Helvetica-Oblique').fillColor(C.verdeTxt).text(latin(etq), { width: ccols[0][1] * W - 8 });
+      doc.font('Helvetica').fontSize(8).fillColor(C.texto).text(eur(cb.base), cxs[1], y + 4, { width: ccols[1][1] * W - 6, align: 'right' })
+        .text(eur(cb.iva), cxs[2], y + 4, { width: ccols[2][1] * W - 6, align: 'right' })
+        .font('Helvetica-Bold').text(eur(cb.total), cxs[3], y + 4, { width: ccols[3][1] * W - 6, align: 'right' });
+      y += h2;
+    }
+    if (p.dto_general) {
+      // los bloques de arriba van antes del descuento: hay que decirlo o no cuadran las sumas
+      y += 3;
+      doc.font('Helvetica-Oblique').fontSize(7).fillColor(C.gris2)
+        .text(latin(`Los importes de esta tabla ya llevan el descuento comercial del ${pct(p.dto_general_pct)} %; los de cada bloque de arriba son antes del descuento.`), x0 + 4, y, { width: W - 8 });
+      y += 11;
+    }
+    if ((p.suplementos_sueltos || []).length) {
+      y += 4;
+      for (const sp of p.suplementos_sueltos) {
+        doc.font('Helvetica').fontSize(7.5).fillColor(C.gris).text(latin(`Suplemento opcional «${sp.nombre}»: ${eur(sp.venta)} (sin IVA), se suma a la opción que se elija.`), x0 + 4, y, { width: W - 8 });
+        y += 11;
+      }
+    }
+    y += 12;
+  }
+
   // totales
-  const conKg = p.capitulos.flatMap((c) => c.partidas).filter((pa) => pa.desglose_kg && pa.kg);
+  const idsSel = new Set([p.seleccion?.opcion_id, ...(p.seleccion?.suplementos || []).map((x2) => x2.id)].filter(Boolean));
+  const partidasSel = [...caps.flatMap((c) => c.partidas), ...opciones.filter((o) => idsSel.has(o.id)).flatMap((o) => o.partidas)];
+  const conKg = partidasSel.filter((pa) => pa.desglose_kg && pa.kg);
   if (conKg.length) { sitio(16); doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text(`Peso total del suministro: ${num(conKg.reduce((s, pa) => s + pa.kg, 0), 2)} kg`, x0, y + 2, { width: W, align: 'right' }); y += 14; }
   const ivaPct = p.iva_pct == null ? 21 : Number(p.iva_pct);
   const iva = p.iva != null ? Number(p.iva) : r2(p.venta * ivaPct / 100);
   const ivaTxt = p.iva_txt || 'IVA Régimen General (21 %)';
   const tw = W * 0.44; const tx = x0 + W - tw;
-  sitio(p.dto_general ? 94 : 62);
+  sitio((p.dto_general ? 94 : 62) + (p.seleccion?.opcion ? 14 : 0));
+  // con opciones, los totales de abajo son los de UNA combinación: hay que decir cuál
+  if (p.seleccion?.opcion) {
+    const q2 = [p.seleccion.opcion, ...(p.seleccion.suplementos || []).map((x2) => `+ ${x2.nombre}`)].join(' ');
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.gris).text(latin(`Importes de: ${q2}`), tx, y, { width: tw, align: 'right' });
+    y += 12;
+  }
   [...(p.dto_general ? [['Suma de partidas', eur(p.suma), ''], [`Descuento comercial (${pct(p.dto_general_pct)} %)`, `-${eur(p.dto_general)}`, '']] : []),
     ['Base Imponible', eur(p.venta), 'b'], [p.iva_regimen === 'isp' ? 'IVA' : `IVA (${pct(ivaPct)} %)`, eur(iva), ''], ['TOTAL PRESUPUESTO', eur(r2(p.venta + iva)), 'g']].forEach(([t, v, k]) => {
     const h = k === 'g' ? 19 : 16;
@@ -424,12 +493,16 @@ async function interno(p, aj) {
   const sitio = (h) => { if (y + h > fin()) { nueva(); cab(); } };
   cab();
   const porTipo = {}; let horas = 0;
+  // con opciones, el reparto de costes es el de la combinación que cuenta; las otras salen marcadas
+  const dentro = new Set(p.ids_elegidas || []);
+  const conOpciones = (p.opciones || []).length > 0;
   for (const c of p.capitulos) {
     for (const pa of c.partidas) {
+      const cuenta = !conOpciones || dentro.has(pa.id);
       sitio(30);
-      doc.rect(x0, y, W, 15).fill(C.lbl);
-      doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc)
-        .text(latin(`${pa.codigo || ''} ${pa.nombre}`), x0 + 4, y + 4, { width: W * 0.55, lineBreak: false, height: 10 })
+      doc.rect(x0, y, W, 15).fill(cuenta ? C.lbl : '#fff7ed');
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(cuenta ? C.osc : C.ambar)
+        .text(latin(`${pa.codigo || ''} ${pa.nombre}${pa.opcion ? ` · ${pa.opcion.suplemento ? 'suplemento' : 'opción'}: ${pa.opcion.nombre}${cuenta ? '' : ' (fuera del precio)'}` : ''}`), x0 + 4, y + 4, { width: W * 0.55, lineBreak: false, height: 10 })
         .text(`${cant(pa.medicion)} ${ud(pa.unidad)} · coste ${eur(pa.coste_ud)}/${ud(pa.unidad)} · venta ${eur(pa.venta_ud)}/${ud(pa.unidad)}`, x0 + W * 0.55, y + 4, { width: W * 0.45 - 4, align: 'right', lineBreak: false });
       y += 15;
       for (const l of pa.lineas) {
@@ -443,8 +516,10 @@ async function interno(p, aj) {
           .text(latin(t), xs[i] + 3, y + 2.5, { width: cols[i][1] * W - 6, align: cols[i][2] }));
         y += h;
         doc.moveTo(x0, y).lineTo(x0 + W, y).strokeColor(C.linea).stroke();
-        porTipo[l.tipo] = r2((porTipo[l.tipo] || 0) + (l.importe || 0));
-        if (['mano_obra'].includes(l.tipo) && ud(l.unidad) === 'h') horas += l.cantidad_total || 0;
+        if (cuenta) {
+          porTipo[l.tipo] = r2((porTipo[l.tipo] || 0) + (l.importe || 0));
+          if (['mano_obra'].includes(l.tipo) && ud(l.unidad) === 'h') horas += l.cantidad_total || 0;
+        }
       }
     }
   }

@@ -26,11 +26,79 @@
   const fecha = (f) => (f ? new Date(String(f).length === 10 ? `${f}T12:00:00` : f).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   const rico = (s) => { const p = el('span'); String(s || '').split(/(\*\*[^*]+\*\*)/).forEach((x) => p.append(/^\*\*.*\*\*$/.test(x) ? el('b', {}, x.slice(2, -2)) : x)); return p; };
   let D = null;
+  // qué opción y qué suplementos ha elegido el cliente (de entrada, la que recomendamos)
+  let sel = { opcion_id: null, suplementos: [] };
+  const combis = () => D.combinaciones || [];
+  const esLaSel = (c) => (c.opcion_id || null) === sel.opcion_id
+    && c.suplementos.length === sel.suplementos.length && c.suplementos.every((x) => sel.suplementos.includes(x.id));
+  // ya decidido: manda lo que firmó, no lo que se toque ahora en la pantalla
+  const cerrado = () => !!(D.decision || ['aceptado', 'rechazado', 'anulado'].includes(D.estado) || D.vencido);
+  const importes = () => (D.decision?.importes && D.decision.estado === 'aceptado' ? D.decision.importes : null)
+    || combis().find(esLaSel) || { base: D.base, iva: D.iva, total: D.total };
 
   async function cargar() {
     try { D = await api('GET', ''); } catch (e) { $('#app').replaceChildren(el('div', { class: 'hoja' }, el('p', { class: 'vacio' }, e.message))); return; }
     document.title = `Presupuesto ${D.codigo} · ${D.empresa?.nombre || ''}`;
+    const rec = combis().find((c) => c.recomendada && !c.suplementos.length) || combis()[0];
+    sel = { opcion_id: rec?.opcion_id || null, suplementos: (rec?.suplementos || []).map((x) => x.id) };
     pintar();
+  }
+
+  // Al cambiar de opción solo se refrescan los importes: así no se pierde lo que ya haya escrito abajo
+  function refrescar() {
+    const i = importes();
+    for (const [sel2, v] of [['#ac-t-grande', eur(i.total)], ['#ac-t-sub', `${eur(i.base)} + IVA ${eur(i.iva)}`],
+      ['#ac-t-base', eur(i.base)], ['#ac-t-iva', eur(i.iva)], ['#ac-t-total', eur(i.total)]]) {
+      const n = document.querySelector(sel2); if (n) n.textContent = v;
+    }
+    const ac = document.querySelector('#ac-t-frase');
+    if (ac) ac.textContent = `He leído y acepto el presupuesto ${D.codigo} por ${eur(i.total)} (IVA incluido) y sus cláusulas.`;
+    for (const n of document.querySelectorAll('.ac-op')) n.classList.toggle('ele', n.dataset.id === String(sel.opcion_id || ''));
+  }
+
+  /* El cliente elige: una alternativa (excluyentes) y los suplementos que quiera.
+     Si ya ha firmado, no se elige nada: se enseña lo que eligió. */
+  function bloqueOpciones() {
+    const ops = D.opciones || [];
+    if (!ops.length || combis().length < 2) return null;
+    const alts = ops.filter((o) => !o.suplemento);
+    const sups = ops.filter((o) => o.suplemento);
+    if (cerrado()) {
+      const imp = D.decision?.importes;
+      const nombres = imp ? [imp.opcion, ...((imp.suplementos || []).map((x) => x.nombre))].filter(Boolean) : [];
+      return el('div', { class: 'ac-opciones' }, el('h2', {}, 'Opciones'),
+        ...ops.map((o) => el('div', { class: `ac-op${nombres.includes(o.nombre) ? ' ele' : ''}` },
+          el('div', {}, el('b', {}, o.nombre), nombres.includes(o.nombre) ? el('span', { class: 'ac-rec' }, 'Lo que eligió') : null,
+            o.descripcion ? el('div', { class: 'emp-datos' }, o.descripcion) : null),
+          el('div', { class: 'num' }, `${o.suplemento ? '+ ' : ''}${eur(o.importe)}`, el('small', {}, ' sin IVA')))));
+    }
+    const caja = (o, control, marcada) => el('label', { class: `ac-op${marcada ? ' ele' : ''}`, 'data-id': o.suplemento ? '' : String(o.id) },
+      control,
+      el('div', {}, el('b', {}, o.nombre), o.recomendada ? el('span', { class: 'ac-rec' }, 'La que recomendamos') : null,
+        o.descripcion ? el('div', { class: 'emp-datos' }, o.descripcion) : null),
+      el('div', { class: 'num' }, `${o.suplemento ? '+ ' : ''}${eur(o.importe)}`, el('small', {}, ' sin IVA')));
+    const bloques = [];
+    if (alts.length) {
+      bloques.push(el('h2', {}, 'Elija la solución'));
+      for (const o of alts) {
+        const r = el('input', { type: 'radio', name: 'ac-opcion', value: o.id, checked: sel.opcion_id === o.id });
+        r.addEventListener('change', () => { sel.opcion_id = o.id; refrescar(); });
+        bloques.push(caja(o, r, sel.opcion_id === o.id));
+      }
+    }
+    if (sups.length) {
+      bloques.push(el('h2', {}, alts.length ? 'Suplementos opcionales' : 'Opciones'));
+      for (const o of sups) {
+        const c = el('input', { type: 'checkbox', checked: sel.suplementos.includes(o.id) });
+        c.addEventListener('change', () => {
+          sel.suplementos = c.checked ? [...sel.suplementos, o.id] : sel.suplementos.filter((x) => x !== o.id);
+          refrescar();
+        });
+        bloques.push(caja(o, c, false));
+      }
+    }
+    bloques.push(el('p', { class: 'emp-datos' }, 'Lo que acepte es lo que aparece arriba como Importe. Puede cambiar de opción antes de firmar.'));
+    return el('div', { class: 'ac-opciones' }, ...bloques);
   }
 
   function cabecera() {
@@ -50,14 +118,16 @@
         D.obra ? el('div', {}, el('span', {}, 'Obra'), D.obra) : null,
         el('div', {}, el('span', {}, 'Fecha'), fecha(D.fecha)),
         el('div', {}, el('span', {}, 'Válido hasta'), fecha(D.vence)),
-        el('div', {}, el('span', {}, 'Importe'), el('div', { class: 'ac-total' }, eur(D.total)), el('small', {}, `${eur(D.base)} + IVA ${eur(D.iva)}`))),
+        el('div', {}, el('span', {}, 'Importe'), el('div', { class: 'ac-total', id: 'ac-t-grande' }, eur(importes().total)), el('small', { id: 'ac-t-sub' }, `${eur(importes().base)} + IVA ${eur(importes().iva)}`))),
       el('a', { class: 'ac-pdf', href: `/api/aceptar/${encodeURIComponent(t)}/pdf`, target: '_blank', rel: 'noopener' }, '📄 Ver el presupuesto completo (PDF)'),
       el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Partida'), el('th', { class: 'num' }, 'Importe'))),
-        el('tbody', {}, (D.partidas || []).map((p) => el('tr', {}, el('td', { class: 'desc' }, el('b', {}, `${p.codigo ? `${p.codigo} ` : ''}${p.nombre}`)), el('td', { class: 'num' }, eur(p.importe))))),
+        el('tbody', {}, (D.partidas || []).map((p) => el('tr', {}, el('td', { class: 'desc' },
+          el('b', {}, `${p.codigo ? `${p.codigo} ` : ''}${p.nombre}`), p.opcion ? el('div', { class: 'emp-datos' }, p.opcion) : null), el('td', { class: 'num' }, eur(p.importe))))),
         el('tfoot', {}, D.dto ? el('tr', {}, el('td', {}, 'Descuento comercial'), el('td', { class: 'num' }, `−${eur(D.dto)}`)) : null,
-          el('tr', {}, el('td', {}, 'Base imponible'), el('td', { class: 'num' }, eur(D.base))),
-          el('tr', {}, el('td', {}, 'IVA'), el('td', { class: 'num' }, eur(D.iva))),
-          el('tr', {}, el('td', {}, el('b', {}, 'Total')), el('td', { class: 'num' }, el('b', {}, eur(D.total)))))),
+          el('tr', {}, el('td', {}, 'Base imponible'), el('td', { class: 'num', id: 'ac-t-base' }, eur(importes().base))),
+          el('tr', {}, el('td', {}, 'IVA'), el('td', { class: 'num', id: 'ac-t-iva' }, eur(importes().iva))),
+          el('tr', {}, el('td', {}, el('b', {}, 'Total')), el('td', { class: 'num' }, el('b', { id: 'ac-t-total' }, eur(importes().total)))))),
+      bloqueOpciones(),
       (D.clausulas || []).length ? [el('h2', {}, 'Cláusulas'),
         el('ol', { class: 'ac-clausulas' }, D.clausulas.map((c) => el('li', { class: c.especial ? 'esp' : '' }, el('b', {}, `${c.n}. ${c.titulo}`), rico(c.texto))))] : null,
       parteFinal());
@@ -90,7 +160,7 @@
       el('p', {}, el('span', { class: 'emp-datos' }, 'Firme en el recuadro con el dedo o el ratón')), firma.caja,
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'sec', onclick: firma.borrar }, 'Borrar la firma'), el('span', { class: 'esp' }),
         el('button', { type: 'button', class: 'sec', onclick: () => pedir(true) }, 'Reenviar el código')),
-      el('label', { class: 'ac-acepto', for: 'ac-acepto' }, acepto, el('span', {}, `He leído y acepto el presupuesto ${D.codigo} por ${eur(D.total)} (IVA incluido) y sus cláusulas.`)),
+      el('label', { class: 'ac-acepto', for: 'ac-acepto' }, acepto, el('span', { id: 'ac-t-frase' }, `He leído y acepto el presupuesto ${D.codigo} por ${eur(importes().total)} (IVA incluido) y sus cláusulas.`)),
       err2,
       el('div', { class: 'acciones' }, el('span', { class: 'esp' }), el('button', { type: 'button', class: 'prim', onclick: aceptar }, '✍ Aceptar y firmar')));
     const btn1 = el('button', { type: 'button', class: 'prim', onclick: () => pedir(false) }, 'Enviarme el código');
@@ -117,7 +187,7 @@
       if (firma.vacia()) return fallo('Firme en el recuadro');
       if (!acepto.checked) return fallo('Marque que acepta el presupuesto y sus cláusulas');
       ev.target.disabled = true;
-      try { await api('POST', '/aceptar', { codigo: codigo.value.trim(), firma: firma.png(), acepto: true, cargo: cargo.value }); await cargar(); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
+      try { await api('POST', '/aceptar', { codigo: codigo.value.trim(), firma: firma.png(), acepto: true, cargo: cargo.value, opcion_id: sel.opcion_id, suplementos: sel.suplementos }); await cargar(); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
       catch (e) { fallo(e.message); ev.target.disabled = false; }
     }
     // rechazar

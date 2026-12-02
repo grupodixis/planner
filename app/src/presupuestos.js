@@ -79,6 +79,7 @@ async function cargar(id) {
             WHERE pp.presupuesto_id = $1 ORDER BY l.orden, l.id`, [id]),
     query('SELECT id, clase, texto, correo_id, creado FROM presupuesto_eventos WHERE presupuesto_id = $1 ORDER BY creado, id', [id]),
   ]);
+  const { rows: opcs } = await query('SELECT * FROM presupuesto_opciones WHERE presupuesto_id = $1 ORDER BY orden, id', [id]);
   p.eventos = eventos;
   if (p.captura_id) p.captura_autor = (await query('SELECT u.nombre FROM capturas c JOIN usuarios u ON u.id = c.usuario_id WHERE c.id = $1', [p.captura_id])).rows[0]?.nombre || null;
   // ofertas confirmadas de lo que se pidió: { sol_linea_id: [{precio, proveedor, sp_id}] }
@@ -98,9 +99,14 @@ async function cargar(id) {
   const eqLinea = async (l) => (l.catalogo_id ? mats.get(l.catalogo_id) : await U.equivalencias(null, l.concepto, l.unidad));
   const eqs = new Map();
   for (const l of lins) if (l.tipo === 'material' && !l.calculo) eqs.set(l.id, await eqLinea(l));
-  let coste = 0; let venta = 0; let costeReal = 0; let brutaTot = 0; let costeMat = 0; const pend = { estimado: 0, solicitado: 0, nuevos: 0 };
-  p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0 }));
-  const sinCap = { id: null, codigo: '', nombre: 'Sin capítulo', partidas: [], coste: 0, venta: 0 };
+  const pend = { estimado: 0, solicitado: 0, nuevos: 0 };
+  p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 }));
+  const sinCap = { id: null, codigo: '', nombre: 'Sin capítulo', partidas: [], coste: 0, venta: 0, coste_base: 0, venta_base: 0 };
+  // Opciones: alternativas excluyentes (suplemento = false) y suplementos que se suman (suplemento = true).
+  // Las partidas sin opcion_id son la BASE y van siempre.
+  p.opciones = opcs.map((o) => ({ ...o, coste: 0, venta: 0, partidas: [] }));
+  const porOp = new Map(p.opciones.map((o) => [o.id, o]));
+  p.base = { coste: 0, venta: 0, partidas: [] };
   for (const pa of parts) {
     const ls = lins.filter((l) => l.partida_id === pa.id);
     // kg y m² de pintura de los perfiles de la partida (por unidad de partida)
@@ -145,24 +151,59 @@ async function cargar(id) {
     pa.venta_bruta = r2(pa.venta_ud * pa.medicion);
     pa.dto = r2(pa.venta_bruta * pa.dto_pct / 100);   // descuento de la partida
     pa.venta = r2(pa.venta_bruta - pa.dto);
-    brutaTot += pa.venta_bruta;
     pa.kg_ud = +kg.toFixed(3); pa.m2_ud = +m2.toFixed(3);
     pa.estados = pa.lineas.reduce((o, l) => { o[l.estado_precio] = (o[l.estado_precio] || 0) + 1; return o; }, {});
     pa.sin_precio = pa.lineas.filter((l) => l.precio == null).length;
-    costeReal += pa.lineas.filter((l) => ['real', 'tarifa'].includes(l.estado_precio)).reduce((s, l) => s + l.importe, 0);
-    costeMat += pa.lineas.filter((l) => l.tipo === 'material').reduce((s2, l) => s2 + l.importe, 0);
-    coste += pa.coste; venta += pa.venta;
+    const grupo = pa.opcion_id ? porOp.get(pa.opcion_id) : null;
+    if (grupo) {
+      grupo.coste = r2(grupo.coste + pa.coste); grupo.venta = r2(grupo.venta + pa.venta); grupo.partidas.push(pa);
+      pa.opcion = { id: grupo.id, nombre: grupo.nombre, suplemento: grupo.suplemento, recomendada: grupo.recomendada };
+    } else {
+      pa.opcion_id = null; pa.opcion = null;
+      p.base.coste = r2(p.base.coste + pa.coste); p.base.venta = r2(p.base.venta + pa.venta); p.base.partidas.push(pa);
+    }
     const cap = p.capitulos.find((c) => c.id === pa.capitulo_id) || sinCap;
     cap.partidas.push(pa); cap.coste = r2(cap.coste + pa.coste); cap.venta = r2(cap.venta + pa.venta);
+    if (!pa.opcion_id) { cap.coste_base = r2(cap.coste_base + pa.coste); cap.venta_base = r2(cap.venta_base + pa.venta); }
   }
   if (sinCap.partidas.length) p.capitulos.push(sinCap);
+
+  /* Selección: la alternativa que eligió el cliente al aceptar; si no, la recomendada; si no, la primera.
+     Los importes del presupuesto (venta, coste, margen, IVA) son los de ESA combinación. */
+  const alts = p.opciones.filter((o) => !o.suplemento);
+  const sups = p.opciones.filter((o) => o.suplemento);
+  const elegida = alts.find((o) => o.id === p.opcion_elegida_id) || alts.find((o) => o.recomendada) || alts[0] || null;
+  const supsEleg = sups.filter((o) => (p.suplementos_elegidos || []).includes(o.id));
+  p.seleccion = {
+    opcion_id: elegida ? elegida.id : null, opcion: elegida ? elegida.nombre : null,
+    suplementos: supsEleg.map((o) => ({ id: o.id, nombre: o.nombre })),
+    del_cliente: !!(p.opcion_elegida_id && elegida && p.opcion_elegida_id === elegida.id),
+  };
+  const sel = [...p.base.partidas, ...(elegida ? elegida.partidas : []), ...supsEleg.flatMap((o) => o.partidas)];
+  // las partidas que de verdad entran en el precio: la base y las de la opción elegida.
+  // El compositor y el proyecto se quedan solo con estas (lo de las otras opciones no se fabrica).
+  p.ids_elegidas = sel.map((pa) => pa.id);
+  const suma = (f) => sel.reduce((x, pa) => x + f(pa), 0);
+  const coste = suma((pa) => pa.coste);
+  const venta = suma((pa) => pa.venta);
+  const brutaTot = suma((pa) => pa.venta_bruta);
+  const costeReal = suma((pa) => pa.lineas.filter((l) => ['real', 'tarifa'].includes(l.estado_precio)).reduce((x, l) => x + l.importe, 0));
+  const costeMat = suma((pa) => pa.lineas.filter((l) => l.tipo === 'material').reduce((x, l) => x + l.importe, 0));
   p.coste = r2(coste); p.k = k;
   // Descuentos: los de las partidas ya van en su venta; el general, sobre la suma (en % o importe fijo)
   p.suma = r2(venta); p.venta_bruta = r2(brutaTot);
   p.dto_pct = p.dto_pct == null ? null : Number(p.dto_pct); p.dto_objetivo = p.dto_objetivo == null ? null : Number(p.dto_objetivo);
-  p.dto_general = p.dto_objetivo != null ? Math.max(0, r2(p.suma - p.dto_objetivo)) : r2(p.suma * (p.dto_pct || 0) / 100);
+  /* «Dejarlo en X €» se pensó para UNA combinación: la recomendada sin suplementos. De ahí sale un
+     porcentaje que se aplica igual a todas, para que el total que firma el cliente sea el de la tabla
+     comparativa. Sin opciones, la referencia es el presupuesto entero y sale lo mismo que antes. */
+  const recomendada = alts.find((o) => o.recomendada) || alts[0] || null;
+  const sumaRef = r2(p.base.venta + (recomendada ? recomendada.venta : 0));
+  const pctDto = p.dto_objetivo != null
+    ? (sumaRef > 0 ? Math.max(0, Math.min(1, (sumaRef - p.dto_objetivo) / sumaRef)) : 0)
+    : (p.dto_pct || 0) / 100;
+  p.dto_general = r2(p.suma * pctDto);
   p.dto_general_pct = p.suma ? +((p.dto_general / p.suma) * 100).toFixed(2) : 0;
-  p.dto_partidas = r2(p.capitulos.flatMap((c) => c.partidas).reduce((s, x) => s + x.dto, 0));
+  p.dto_partidas = r2(sel.reduce((x, pa) => x + pa.dto, 0));
   p.venta = r2(p.suma - p.dto_general);   // base imponible
   p.dto_total = r2(p.venta_bruta - p.venta);
   p.dto_total_pct = p.venta_bruta ? +((p.dto_total / p.venta_bruta) * 100).toFixed(2) : 0;
@@ -190,6 +231,31 @@ async function cargar(id) {
   p.iva_aviso = p.iva_regimen === 'reducido' && p.material_pct != null && p.material_pct > 40
     ? `El material que aportamos es el ${String(p.material_pct).replace('.', ',')} % de la base imponible: pasa del 40 % que exige el art. 91.Uno.2.10.º LIVA, así que el tipo reducido del 10 % no se sostiene.`
     : null;
+
+  /* Resumen comparativo: una fila por combinación (alternativa × suplementos). El descuento general se
+     reparte con el MISMO porcentaje en todas, para que el cliente compare peras con peras. Si salen más
+     de 8 filas, se enseña una por alternativa y los suplementos van listados aparte con su precio. */
+  const fila = (alt, subset) => {
+    const sm = r2(p.base.venta + (alt ? alt.venta : 0) + subset.reduce((x, o) => x + o.venta, 0));
+    const bs = r2(sm - sm * pctDto);
+    const iv2 = r2(bs * p.iva_pct / 100);
+    return { opcion_id: alt ? alt.id : null, opcion: alt ? alt.nombre : null, recomendada: !!(alt && alt.recomendada),
+      suplementos: subset.map((o) => ({ id: o.id, nombre: o.nombre })), suma: sm, base: bs, iva: iv2, total: r2(bs + iv2),
+      es_la_elegida: (alt ? alt.id : null) === (elegida ? elegida.id : null)
+        && subset.length === supsEleg.length && subset.every((o) => supsEleg.some((x) => x.id === o.id)) };
+  };
+  p.combinaciones = [];
+  p.suplementos_sueltos = [];
+  if (p.opciones.length) {
+    const cuantas = Math.max(alts.length, 1) * (2 ** sups.length);
+    if (cuantas <= 8) {
+      const subconjuntos = sups.reduce((acc, o) => [...acc, ...acc.map((x) => [...x, o])], [[]]);
+      for (const a2 of (alts.length ? alts : [null])) for (const sub of subconjuntos) p.combinaciones.push(fila(a2, sub));
+    } else {
+      for (const a2 of (alts.length ? alts : [null])) p.combinaciones.push(fila(a2, []));
+      p.suplementos_sueltos = sups.map((o) => ({ id: o.id, nombre: o.nombre, venta: o.venta }));
+    }
+  }
   return p;
 }
 
@@ -396,6 +462,52 @@ function montar(app, asyncH) {
     await tocar(c.presupuesto_id); res.json(await cargar(c.presupuesto_id));
   }));
 
+  /* Opciones: alternativas excluyentes y suplementos opcionales.
+     { nombre, descripcion, suplemento, recomendada, orden } */
+  app.post('/api/presupuestos/:id/opciones', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const b = req.body || {};
+    const { rows: [p] } = await query('SELECT * FROM presupuestos WHERE id = $1', [id]); editable(p);
+    const sup = !!b.suplemento;
+    const { rows: [n] } = await query('SELECT count(*)::int AS n, COALESCE(max(orden), -1) AS o FROM presupuesto_opciones WHERE presupuesto_id = $1', [id]);
+    if (n.n >= 8) throw fallo(400, 'Como mucho ocho opciones en un presupuesto');
+    await tx(async (c) => {
+      const { rows: [o] } = await c.query(`INSERT INTO presupuesto_opciones (presupuesto_id, nombre, descripcion, suplemento, recomendada, orden)
+          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [id, texto(b.nombre, 200) || (sup ? `Suplemento ${n.n + 1}` : `Opción ${String.fromCharCode(65 + n.n)}`), texto(b.descripcion, 1000), sup, !sup && !!b.recomendada, n.o + 1]);
+      if (o.recomendada) await c.query('UPDATE presupuesto_opciones SET recomendada = FALSE WHERE presupuesto_id = $1 AND id <> $2', [id, o.id]);
+    });
+    await tocar(id); res.status(201).json(await cargar(id));
+  }));
+  app.put('/api/presupuesto-opciones/:id', ver, asyncH(async (req, res) => {
+    const { rows: [o] } = await query('SELECT o.*, p.estado FROM presupuesto_opciones o JOIN presupuestos p ON p.id = o.presupuesto_id WHERE o.id = $1', [req.params.id]);
+    if (!o) throw fallo(404, 'Opción no encontrada'); editable(o);
+    const b = req.body || {};
+    const sets = []; const vals = [o.id]; const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('nombre' in b) { const t = texto(b.nombre, 200); if (!t) throw fallo(400, 'La opción necesita un nombre'); poner('nombre', t); }
+    if ('descripcion' in b) poner('descripcion', texto(b.descripcion, 1000));
+    if ('orden' in b) poner('orden', Math.max(0, Math.min(99, Number(b.orden) || 0)));
+    if ('suplemento' in b) {
+      poner('suplemento', !!b.suplemento);
+      if (b.suplemento) poner('recomendada', false);   // un suplemento no se «recomienda»: se suma o no
+    }
+    if ('recomendada' in b && !b.suplemento) poner('recomendada', !!b.recomendada);
+    if (!sets.length) throw fallo(400, 'Nada que cambiar');
+    await tx(async (c) => {
+      await c.query(`UPDATE presupuesto_opciones SET ${sets.join(', ')} WHERE id = $1`, vals);
+      if (b.recomendada && !b.suplemento) await c.query('UPDATE presupuesto_opciones SET recomendada = FALSE WHERE presupuesto_id = $1 AND id <> $2', [o.presupuesto_id, o.id]);
+    });
+    await tocar(o.presupuesto_id); res.json(await cargar(o.presupuesto_id));
+  }));
+  app.delete('/api/presupuesto-opciones/:id', ver, asyncH(async (req, res) => {
+    const { rows: [o] } = await query('SELECT o.*, p.estado FROM presupuesto_opciones o JOIN presupuestos p ON p.id = o.presupuesto_id WHERE o.id = $1', [req.params.id]);
+    if (!o) throw fallo(404, 'Opción no encontrada'); editable(o);
+    const { rows: [n] } = await query('SELECT count(*)::int AS n FROM presupuesto_partidas WHERE opcion_id = $1', [o.id]);
+    // si se borrara con partidas dentro, esas partidas se irían calladas a la base y subirían el precio
+    if (n.n) throw fallo(400, `Esa opción tiene ${n.n} partida(s). Pásalas antes a la base o a otra opción.`);
+    await query('DELETE FROM presupuesto_opciones WHERE id = $1', [o.id]);
+    await tocar(o.presupuesto_id); res.json(await cargar(o.presupuesto_id));
+  }));
+
   // Partidas: { capitulo_id, nombre, unidad, medicion, descripcion, copiar_de }
   app.post('/api/presupuestos/:id/partidas', ver, asyncH(async (req, res) => {
     const id = Number(req.params.id); const b = req.body || {};
@@ -407,12 +519,19 @@ function montar(app, asyncH) {
       const { rows: [o] } = await query('SELECT * FROM presupuesto_partidas WHERE id = $1', [Number(b.copiar_de)]);
       if (!o) throw fallo(400, 'No se encuentra la partida a copiar'); origen = o;
     }
+    // la partida puede nacer dentro de una opción (alternativa o suplemento); si no, va a la base
+    let opcId = null;
+    if (b.opcion_id) {
+      const { rows: [o] } = await query('SELECT id FROM presupuesto_opciones WHERE id = $1 AND presupuesto_id = $2', [Number(b.opcion_id), id]);
+      if (!o) throw fallo(400, 'Esa opción no es de este presupuesto');
+      opcId = o.id;
+    }
     const nueva = await tx(async (c) => {
       const { rows: [n] } = await c.query('SELECT count(*)::int AS n, COALESCE(max(orden), -1) AS o FROM presupuesto_partidas WHERE presupuesto_id = $1 AND capitulo_id IS NOT DISTINCT FROM $2', [id, cap?.id || null]);
       const codigo = cap?.codigo ? `${cap.codigo}.${String(n.n + 1).padStart(2, '0')}` : String(n.n + 1);
-      const { rows: [r] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      const { rows: [r] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, descripcion, unidad, medicion, orden, opcion_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
         [id, cap?.id || null, codigo, texto(b.nombre, 200) || origen?.nombre || 'Partida nueva', texto(b.descripcion, 4000) ?? origen?.descripcion ?? null,
-          texto(b.unidad, 12) || origen?.unidad || 'ud', num(b.medicion) ?? (origen ? Number(origen.medicion) : 1), n.o + 1]);
+          texto(b.unidad, 12) || origen?.unidad || 'ud', num(b.medicion) ?? (origen ? Number(origen.medicion) : 1), n.o + 1, opcId]);
       if (origen) {
         await c.query(`INSERT INTO presupuesto_lineas (partida_id, tipo, concepto, catalogo_id, tarifa_id, unidad, por_ud, calculo, precio, estado_precio, fuente, precio_info, nota, orden)
           SELECT $2, tipo, concepto, catalogo_id, tarifa_id, unidad, por_ud, calculo, precio, CASE WHEN estado_precio = 'solicitado' THEN 'estimado' ELSE estado_precio END, fuente, precio_info, nota, orden
@@ -431,6 +550,15 @@ function montar(app, asyncH) {
     if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
     if ('medicion' in b) { const v = num(b.medicion); if (v == null || v < 0) throw fallo(400, 'Medición no válida'); poner('medicion', v); }
     if ('capitulo_id' in b) poner('capitulo_id', num(b.capitulo_id));
+    // a qué opción pertenece la partida (null = base: va siempre)
+    if ('opcion_id' in b) {
+      const oid = num(b.opcion_id);
+      if (oid) {
+        const { rows: [o] } = await query('SELECT id FROM presupuesto_opciones WHERE id = $1 AND presupuesto_id = $2', [oid, pa.presupuesto_id]);
+        if (!o) throw fallo(400, 'Esa opción no es de este presupuesto');
+      }
+      poner('opcion_id', oid || null);
+    }
     if ('dto_pct' in b) { const v = num(b.dto_pct); if (v != null && (v < 0 || v > 100)) throw fallo(400, 'El descuento va de 0 a 100 %'); poner('dto_pct', v || null); }
     if ('desglose_kg' in b) poner('desglose_kg', !!b.desglose_kg);   // piezas, medidas y kg en el PDF del cliente
     if (sets.length) await query(`UPDATE presupuesto_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);

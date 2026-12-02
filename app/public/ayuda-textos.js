@@ -521,6 +521,7 @@ window.S360_AYUDA = {
         { titulo: 'Estados del precio', texto: '<b>real</b>: confirmado por un proveedor hace menos de 3 meses. <b>tarifa</b>: de la tarifa de mano de obra o maquinaria. <b>estimado</b>: escrito a mano, viejo o sin precio. <b>solicitado</b>: hay una petición de precio en marcha. Escribir un precio a mano lo deja «estimado».' },
         { titulo: 'Pedir precio', texto: '<b>✉ Pedir precio de lo pendiente</b> crea una petición de precio en Compras «para presupuestar» (no crea pedidos). Se envía desde Compras como siempre (portal, correo, PDF, IA). Cuando se confirma una oferta, aquí sale <b>precio nuevo</b>: «Aplicar» o «Aplicar todos» y la línea pasa a real.' },
         { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
+        { titulo: 'Opciones: que el cliente elija', texto: '<b>⚖ Opciones del presupuesto</b>. Una <b>alternativa</b> es excluyente (acero o aluminio): el cliente elige una, y puedes marcar cuál recomendáis. Un <b>suplemento</b> se suma a la que elija. Las partidas que no van en ninguna opción son la <b>base</b> y van siempre; cada partida se mueve entre base y opciones desde su ficha («Va en»). En el PDF sale un bloque por opción y el <b>resumen comparativo</b> con el total de cada combinación. En el enlace de aceptación el cliente elige, ve el total y firma eso: queda guardado qué eligió y el <b>proyecto se crea solo con esas partidas</b>. Los importes del presupuesto (venta, coste, margen) son los de la combinación elegida, o los de la recomendada mientras el cliente no haya contestado.' },
         { titulo: 'Fotos y planos en el PDF', texto: 'En «📄 Lo que sale en el PDF del cliente» › <b>📎 Fotos y planos en el PDF…</b>: marca los adjuntos que quieres enseñar y ponles un <b>pie</b>. Salen debajo de la ficha, bajo «Imágenes de referencia» (una a lo ancho si es la única, o dos por fila; hasta seis). Valen <b>JPG, PNG y planos en PDF</b> (de un PDF se dibuja la página que elijas); un .webp, un .heic o un Excel no se pueden dibujar. No se marca nada solo.' },
         { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
       ],
@@ -1049,6 +1050,24 @@ debajo de la ficha, bajo «Imágenes de referencia»: una a lo ancho si es la ú
 Valen las fotos <b>JPG y PNG</b> y también los <b>planos en PDF</b>: de un PDF se dibuja la página que elijas, así que un
 alzado o un detalle se puede enseñar sin convertirlo a imagen. Un .webp, un .heic o un Excel no se pueden dibujar y salen
 en gris, sin casilla. <b>No se marca nada solo</b>: eres tú quien decide qué ve el cliente.`,
+      ir: '/presupuestos.html',
+    },
+    {
+      id: 114,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'costes'],
+      titulo: '⚖ Un presupuesto con opciones: que el cliente elija en vez de decir sí o no',
+      texto: `Un presupuesto ya no tiene por qué tener <b>un</b> precio. En la ficha, <b>⚖ Opciones del presupuesto</b>:
+<b>Alternativas</b> excluyentes (acero galvanizado <i>o</i> aluminio lacado): el cliente elige una, y se puede marcar cuál
+<b>recomendamos</b>. <b>Suplementos opcionales</b> (un pasamanos de madera, unas ventanas): se suman a la que elija.
+Las partidas que no van en ninguna opción son la <b>base</b> y van siempre.
+En el PDF sale un <b>bloque por opción</b> con sus partidas y su porqué, y el <b>resumen comparativo</b> con la base, el IVA
+y el total de cada combinación, como en los presupuestos que hacíais a mano.
+Y en el <b>enlace de aceptación</b>, el cliente <b>elige</b>: marca la solución y los suplementos, ve el total cambiar y firma
+eso. Queda guardado qué eligió, sale en el justificante, y el <b>proyecto se crea solo con esas partidas</b>: lo de la
+alternativa descartada no pasa al escandallo ni al taller.
+El descuento «dejarlo en X €» se calcula ahora sobre la opción recomendada y se aplica como <b>porcentaje</b> a todas, para
+que el total que firma el cliente sea exactamente el de la tabla.`,
       ir: '/presupuestos.html',
     },
   ],

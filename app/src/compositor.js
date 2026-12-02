@@ -104,7 +104,9 @@ async function datosPresupuesto(pid) {
   const P = require('./presupuestos');
   const p = await P.cargar(pid);
   if (!p) throw fallo(404, 'Presupuesto no encontrado');
-  const partidas = p.capitulos.flatMap((c) => c.partidas.map((pa) => ({ ...pa, capitulo: c.nombre })));
+  // solo lo que entra en el precio: la base y la opción elegida (lo de las alternativas descartadas no se fabrica)
+  const dentro = new Set(p.ids_elegidas || []);
+  const partidas = p.capitulos.flatMap((c) => c.partidas.filter((pa) => dentro.has(pa.id)).map((pa) => ({ ...pa, capitulo: c.nombre })));
   return { p, partidas };
 }
 

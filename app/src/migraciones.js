@@ -2088,6 +2088,24 @@ const MIGRACIONES = [
   `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS pie TEXT`,
   `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS pagina INT`,
   `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 0`,
+  /* Opciones del presupuesto: en vez de un precio, varios.
+       suplemento = false → ALTERNATIVA excluyente (aluminio o PVC): se elige una
+       suplemento = true  → SUPLEMENTO opcional (3 ventanas): se suma a la que se elija
+     Las partidas sin opcion_id son la BASE y van siempre. */
+  `CREATE TABLE IF NOT EXISTS presupuesto_opciones (
+     id SERIAL PRIMARY KEY,
+     presupuesto_id INT NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE,
+     nombre      TEXT NOT NULL,
+     descripcion TEXT,
+     suplemento  BOOLEAN NOT NULL DEFAULT FALSE,
+     recomendada BOOLEAN NOT NULL DEFAULT FALSE,
+     orden       INT NOT NULL DEFAULT 0
+   )`,
+  `CREATE INDEX IF NOT EXISTS presupuesto_opciones_pres_idx ON presupuesto_opciones (presupuesto_id, orden, id)`,
+  `ALTER TABLE presupuesto_partidas ADD COLUMN IF NOT EXISTS opcion_id INT REFERENCES presupuesto_opciones(id) ON DELETE SET NULL`,
+  // qué eligió el cliente al aceptar (si no eligió, manda la recomendada)
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS opcion_elegida_id INT REFERENCES presupuesto_opciones(id) ON DELETE SET NULL`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS suplementos_elegidos INT[] NOT NULL DEFAULT '{}'`,
 ];
 
 async function migrar() {

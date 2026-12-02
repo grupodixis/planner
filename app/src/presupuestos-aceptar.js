@@ -53,7 +53,11 @@ async function congelar(id, req, { nuevo = false } = {}) {
     codigo: p.codigo, titulo: p.titulo, cliente: p.cliente, cliente_cif: p.cliente_cif, obra: [p.obra, p.obra_direccion].filter(Boolean).join(', '), alcance: p.alcance,
     base: r2(p.venta), iva: r2(p.iva ?? p.venta * 0.21), total: r2(p.total ?? p.venta * 1.21), fecha: hoy.toISOString().slice(0, 10), validez_dias: p.validez_dias || 30,
     vence: new Date(hoy.getTime() + (p.validez_dias || 30) * 86400000).toISOString().slice(0, 10), plazo: p.plazo, forma_pago: p.forma_pago,
-    partidas: p.capitulos.flatMap((c) => c.partidas.map((pa) => ({ codigo: pa.codigo, nombre: pa.nombre, medicion: pa.medicion, unidad: pa.unidad, importe: r2(pa.venta) }))),
+    partidas: p.capitulos.flatMap((c) => c.partidas.map((pa) => ({ codigo: pa.codigo, nombre: pa.nombre, medicion: pa.medicion, unidad: pa.unidad, importe: r2(pa.venta), opcion: pa.opcion?.nombre || null }))),
+    // opciones: el cliente elige una alternativa y los suplementos que quiera, y eso es lo que acepta
+    opciones: (p.opciones || []).filter((o) => o.partidas?.length).map((o) => ({ id: o.id, nombre: o.nombre, descripcion: o.descripcion, suplemento: o.suplemento, recomendada: o.recomendada, importe: r2(o.venta) })),
+    combinaciones: (p.combinaciones || []).map((c) => ({ opcion_id: c.opcion_id, opcion: c.opcion, suplementos: c.suplementos, recomendada: c.recomendada, base: r2(c.base), iva: r2(c.iva), total: r2(c.total) })),
+    iva_pct: p.iva_pct, iva_txt: p.iva_txt, iva_regimen: p.iva_regimen,
     dto: p.dto_general ? r2(p.dto_general) : null,
     clausulas: await require('./presupuestos-clausulas').paraCliente(p, aj),
     empresa: { nombre: E.nombre_comercial || E.nombre, razon: E.razon_social, cif: E.cif, telefono: E.telefono || E.movil, email: E.email_comercial || E.email, web: E.web },
@@ -77,10 +81,29 @@ async function porToken(t) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw noVale;
   return p;
 }
+/* Qué combinación de opciones ha elegido el cliente. Tiene que ser UNA de las que se le enseñaron:
+   así no puede llegar un total que nunca estuvo en el documento que firmó. */
+function combinacionElegida(d, b) {
+  const combis = Array.isArray(d.combinaciones) ? d.combinaciones : [];
+  const base = { opcion_id: null, opcion: null, suplementos: [], base: r2(d.base), iva: r2(d.iva), total: r2(d.total) };
+  if (!combis.length) return base;
+  const oid = Number(b.opcion_id) || null;
+  const sups = (Array.isArray(b.suplementos) ? b.suplementos : []).map(Number).filter(Number.isInteger);
+  const igual = (c) => (c.opcion_id || null) === oid
+    && c.suplementos.length === sups.length && c.suplementos.every((x) => sups.includes(x.id));
+  const c2 = combis.find(igual);
+  if (!c2) {
+    if (b.opcion_id !== undefined || b.suplementos !== undefined) throw fallo(400, 'Esa combinación de opciones no es una de las del presupuesto. Vuelva a cargar la página y elija de nuevo.');
+    const rec = combis.find((x) => x.recomendada && !x.suplementos.length) || combis[0];
+    return { ...base, ...rec, suplementos: rec.suplementos || [] };
+  }
+  return { opcion_id: c2.opcion_id || null, opcion: c2.opcion || null, suplementos: c2.suplementos || [], base: r2(c2.base), iva: r2(c2.iva), total: r2(c2.total) };
+}
+
 const vencido = (p) => p.acept_datos?.vence && new Date().toISOString().slice(0, 10) > p.acept_datos.vence;
 // la respuesta del cliente a lo último que se le envió (si se le vuelve a enviar, puede volver a responder)
 async function decidida(pid, desde = null) {
-  const { rows: [a] } = await query(`SELECT id, estado, nombre, dni, cargo, email, motivo, decidido_en, pdf_sha FROM presupuesto_aceptaciones
+  const { rows: [a] } = await query(`SELECT id, estado, nombre, dni, cargo, email, motivo, decidido_en, pdf_sha, importes FROM presupuesto_aceptaciones
       WHERE presupuesto_id = $1 AND estado IN ('aceptado', 'rechazado') AND ($2::timestamptz IS NULL OR decidido_en >= $2) ORDER BY id DESC LIMIT 1`, [pid, desde]);
   return a || null;
 }
@@ -105,6 +128,8 @@ async function certificado(aid) {
   const fh = (x) => (x ? new Date(x).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' }) : '—');
   fila('Cliente', [d.cliente, d.cliente_cif && `CIF ${d.cliente_cif}`].filter(Boolean).join(' · ') || '—');
   if (d.obra) fila('Obra', d.obra);
+  const quePidio = [imp.opcion, ...((imp.suplementos || []).map((x) => `+ ${x.nombre}`))].filter(Boolean).join(' ');
+  if (quePidio) fila('Opción elegida', quePidio);
   fila('Importe', `${U.eur(imp.base ?? d.base)} + IVA ${U.eur(imp.iva ?? d.iva)} = ${U.eur(imp.total ?? d.total)}`);
   fila('Presupuesto enviado', `${U.fechaLarga(new Date(`${d.fecha}T12:00:00`))} · válido hasta el ${new Date(`${d.vence}T12:00:00`).toLocaleDateString('es-ES')}`);
   y += 6;
@@ -182,7 +207,8 @@ function montarPublico(app, asyncH, express) {
       await evento(p.id, '👁 El cliente ha abierto el enlace de aceptación');
     }
     const d = await decidida(p.id, p.acept_en);
-    res.json({ ...p.acept_datos, estado: p.estado, vencido: vencido(p), decision: d ? { estado: d.estado, nombre: d.nombre, fecha: d.decidido_en, motivo: d.motivo } : null, huella: p.acept_sha });
+    res.json({ ...p.acept_datos, estado: p.estado, vencido: vencido(p), huella: p.acept_sha,
+      decision: d ? { estado: d.estado, nombre: d.nombre, fecha: d.decidido_en, motivo: d.motivo, importes: d.importes || null } : null });
   }));
   app.get('/api/aceptar/:t/pdf', asyncH(async (req, res) => {
     const p = await porToken(req.params.t);
@@ -240,14 +266,22 @@ function montarPublico(app, asyncH, express) {
     fs.mkdirSync(path.join(DIR, path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(DIR, rel), png);
     const d = p.acept_datos;
+    const elegida = combinacionElegida(d, b);
     await query(`UPDATE presupuesto_aceptaciones SET estado = 'aceptado', verificado_en = now(), decidido_en = now(), firma_ruta = $2, pdf_sha = $3, pdf_ruta = $4,
         clausulas = $5, importes = $6, ip = $7, ua = $8, cargo = COALESCE($9, cargo) WHERE id = $1`,
-    [a.id, rel, p.acept_sha, p.acept_pdf, JSON.stringify(d.clausulas || []), JSON.stringify({ base: d.base, iva: d.iva, total: d.total }), ip(req), texto(req.headers['user-agent'], 300), texto(b.cargo, 80)]);
+    [a.id, rel, p.acept_sha, p.acept_pdf, JSON.stringify(d.clausulas || []),
+      JSON.stringify({ base: elegida.base, iva: elegida.iva, total: elegida.total, opcion: elegida.opcion, suplementos: elegida.suplementos }),
+      ip(req), texto(req.headers['user-agent'], 300), texto(b.cargo, 80)]);
+    if (elegida.opcion_id || elegida.suplementos.length) {
+      await query('UPDATE presupuestos SET opcion_elegida_id = $2, suplementos_elegidos = $3 WHERE id = $1',
+        [p.id, elegida.opcion_id, elegida.suplementos.map((x) => x.id)]);
+    }
     await query(`UPDATE presupuesto_aceptaciones SET estado = 'caducado' WHERE presupuesto_id = $1 AND estado = 'codigo'`, [p.id]);
     await query(`UPDATE presupuestos SET estado = 'aceptado', decidido_en = now(), decision_nota = $2, cambiado = now() WHERE id = $1`,
       [p.id, `Aceptado y firmado en línea por ${a.nombre} (${a.dni})`]);
-    await evento(p.id, `✍ Aceptado y firmado por el cliente: ${a.nombre} (${a.dni}${a.cargo ? `, ${a.cargo}` : ''}) · correo verificado ${a.email}`);
-    avisar(p, `✍ ${p.codigo} aceptado por el cliente`, `${a.nombre} lo ha aceptado y firmado (${new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(d.base)} + IVA)`);
+    const quePidio = [elegida.opcion, ...elegida.suplementos.map((x) => `+ ${x.nombre}`)].filter(Boolean).join(' ');
+    await evento(p.id, `✍ Aceptado y firmado por el cliente: ${a.nombre} (${a.dni}${a.cargo ? `, ${a.cargo}` : ''}) · correo verificado ${a.email}${quePidio ? ` · ha elegido: ${quePidio}` : ''}`);
+    avisar(p, `✍ ${p.codigo} aceptado por el cliente`, `${a.nombre} lo ha aceptado y firmado (${new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(elegida.base)} + IVA)${quePidio ? ` · ${quePidio}` : ''}`);
     // su copia: el certificado de aceptación
     certificado(a.id).then(({ buf, nombre }) => correo.enviarDesde({ buzon: null, para: a.email, asunto: `Presupuesto ${p.codigo} aceptado`,
       texto: `Hola, ${a.nombre}:\n\nGracias por aceptar el presupuesto ${p.codigo}. Le adjuntamos el justificante de la aceptación con las cláusulas aceptadas.\n\nEn breve nos pondremos en contacto con usted para organizar los trabajos.\n\n${d.empresa?.nombre || ''}`,

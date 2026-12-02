@@ -49,7 +49,9 @@ async function resumenPresupuesto(presId) {
   const pr = await require('./presupuestos').cargar(presId);
   if (!pr) throw fallo(404, 'Presupuesto no encontrado');
   const factorDto = pr.suma ? pr.venta / pr.suma : 1;
-  const partidas = pr.capitulos.flatMap((c) => c.partidas).map((pa) => {
+  // solo la base y la opción elegida: las alternativas descartadas no pasan al proyecto
+  const dentro = new Set(pr.ids_elegidas || []);
+  const partidas = pr.capitulos.flatMap((c) => c.partidas).filter((pa) => dentro.has(pa.id)).map((pa) => {
     const coste = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 };
     let horas = 0; const materiales = [];
     for (const l of pa.lineas) {
