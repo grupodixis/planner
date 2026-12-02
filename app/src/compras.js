@@ -23,7 +23,7 @@ const AJUSTES_DEF = {
   // datos de la empresa (los que salen en los presupuestos de HAM); lo que se rellene en Ajustes manda
   empresa: { nombre: 'HAM Menorca', cif: 'B57825432', direccion: 'Av. Circunval·lació, 11 · Pol. Ind. Sant Lluís, 07710 Sant Lluís (Menorca)', telefono: '+34 971 35 20 18',
     email: 'compras@hamenorca.com', razon_social: 'Dixis Recursos y Soluciones S.L.', nombre_comercial: 'HAM Estructuras Metálicas Menorca', movil: '+34 669 769 541',
-    email_comercial: 'info@hamenorca.com', web: 'www.hamenorca.com' },
+    email_comercial: 'info@hamenorca.com', web: 'www.hamenorca.com', lema: '', logo_id: null },
   entregar_en: 'Taller HAM Menorca',
   condiciones: 'Indicar el nº de pedido en el albarán y en la factura.\nEnviar el certificado de material (3.1 EN 10204) con la entrega cuando corresponda.\nFacturas a compras@hamenorca.com.',
 };
@@ -267,7 +267,13 @@ function montar(app, asyncH) {
       condiciones: b.condiciones != null ? String(b.condiciones).slice(0, 3000) : act.condiciones,
       empresa: { ...act.empresa },
     };
-    for (const k of ['nombre', 'cif', 'direccion', 'telefono', 'email', 'razon_social', 'nombre_comercial', 'movil', 'email_comercial', 'web']) if (b.empresa && k in b.empresa) v.empresa[k] = texto(b.empresa[k], 200) || '';
+    for (const k of ['nombre', 'cif', 'direccion', 'telefono', 'email', 'razon_social', 'nombre_comercial', 'movil', 'email_comercial', 'web', 'lema']) if (b.empresa && k in b.empresa) v.empresa[k] = texto(b.empresa[k], 200) || '';
+    // logo: se sube suelto a /api/archivos y aquí se enlaza (ref_tipo «empresa») para que no lo borre la limpieza
+    if (b.empresa && 'logo_id' in b.empresa) {
+      const lid = num(b.empresa.logo_id);
+      v.empresa.logo_id = lid || null;
+      if (lid) await query(`UPDATE archivos SET ref_tipo = 'empresa', ref_id = 0 WHERE id = $1`, [lid]);
+    }
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('compras', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));

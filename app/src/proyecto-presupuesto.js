@@ -249,6 +249,10 @@ function montar(app, asyncH) {
       await c.query(`UPDATE partidas SET pvp = NULL, presupuesto = '{}', extra = extra - 'presupuesto_de'
           WHERE proyecto_id = $1 AND extra ? 'presupuesto_de' AND id NOT IN (SELECT partida_id FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL)`, [proyectoId]);
       await c.query('UPDATE presupuestos SET proyecto_id = $2 WHERE id = $1 AND proyecto_id IS NULL', [presId, proyectoId]);
+      // el IVA del presupuesto baja al proyecto, para que las certificaciones no facturen a otro tipo
+      // (solo si nadie lo ha tocado en el proyecto: sigue en el 21 % de serie)
+      await c.query(`UPDATE proyectos SET cert_iva_pct = (SELECT CASE iva_regimen WHEN 'reducido' THEN 10 WHEN 'isp' THEN 0 ELSE 21 END FROM presupuestos WHERE id = $2)
+          WHERE id = $1 AND cert_iva_pct = 21`, [proyectoId, presId]);
       await aplicar(c, proyectoId);
     });
     require('./eventos').emitir?.({ ruta: 'proyectos', quien: req.usuario.nombre });

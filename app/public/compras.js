@@ -746,6 +746,31 @@
   }
 
   /* ================= Ajustes ================= */
+  // Logo de la empresa: sale arriba a la izquierda en el presupuesto del cliente y en el PDF interno.
+  // PNG o JPG (el PDF no dibuja SVG); se sube suelto y al guardarlo queda enlazado a la empresa.
+  function bloqueLogo(aj, poner) {
+    const vista = el('div', { class: 'cmp-logo-vista' });
+    const pintar = () => vista.replaceChildren(aj.empresa.logo_id
+      ? el('img', { src: `/api/archivos/${aj.empresa.logo_id}`, alt: 'Logo de la empresa' })
+      : el('span', { class: 'ayuda' }, 'Sin logo: en el PDF sale solo el nombre.'));
+    pintar();
+    const file = el('input', { type: 'file', accept: 'image/png,image/jpeg' });
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]; file.value = '';
+      if (!f) return;
+      if (f.size > 2 * 1024 * 1024) { toast('El logo no puede pasar de 2 MB', true); return; }
+      try {
+        const r = await fetch('/api/archivos', { method: 'POST', headers: { 'content-type': f.type }, body: f });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se ha podido subir');
+        const { id } = await r.json();
+        aj.empresa.logo_id = id; pintar(); poner(id);
+      } catch (e) { toast(e.message, true); }
+    });
+    return el('label', { class: 'cmp-campo ancho' }, el('span', {}, 'Logo (PNG o JPG, se ve a unos 78 × 38 pt)'),
+      el('div', { class: 'cmp-logo' }, vista, file,
+        aj.empresa.logo_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => { aj.empresa.logo_id = null; pintar(); poner(''); } }, 'Quitar') : null));
+  }
+
   async function pintarAjustes() {
     const aj = await api('GET', '/api/compras/ajustes');
     estado.ajustes = aj;
@@ -767,6 +792,8 @@
         campo('Dirección', aj.empresa.direccion, emp('direccion'), { ancho: 'ancho' }), campo('Teléfono', aj.empresa.telefono, emp('telefono')), campo('Email', aj.empresa.email, emp('email')),
         campo('Razón social', aj.empresa.razon_social, emp('razon_social')), campo('Nombre comercial (presupuestos)', aj.empresa.nombre_comercial, emp('nombre_comercial')),
         campo('Móvil / WhatsApp', aj.empresa.movil, emp('movil')), campo('Email para clientes', aj.empresa.email_comercial, emp('email_comercial')), campo('Web', aj.empresa.web, emp('web')),
+        campo('Lema (debajo del nombre, en los presupuestos)', aj.empresa.lema, emp('lema'), { maxlength: 200, ancho: 'ancho', placeholder: 'Carpintería metálica y cerramientos · Menorca' }),
+        bloqueLogo(aj, emp('logo_id')),
         campo('Condiciones (al pie del pedido)', aj.condiciones, (v) => guardar({ condiciones: v }), { tag: 'textarea', rows: 5, ancho: 'ancho' })),
       tiene('usuarios') ? await panelCorreo() : null));
   }

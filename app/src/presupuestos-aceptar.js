@@ -51,7 +51,7 @@ async function congelar(id, req, { nuevo = false } = {}) {
   const hoy = new Date();
   const datos = {
     codigo: p.codigo, titulo: p.titulo, cliente: p.cliente, cliente_cif: p.cliente_cif, obra: [p.obra, p.obra_direccion].filter(Boolean).join(', '), alcance: p.alcance,
-    base: r2(p.venta), iva: r2(p.venta * 0.21), total: r2(p.venta * 1.21), fecha: hoy.toISOString().slice(0, 10), validez_dias: p.validez_dias || 30,
+    base: r2(p.venta), iva: r2(p.iva ?? p.venta * 0.21), total: r2(p.total ?? p.venta * 1.21), fecha: hoy.toISOString().slice(0, 10), validez_dias: p.validez_dias || 30,
     vence: new Date(hoy.getTime() + (p.validez_dias || 30) * 86400000).toISOString().slice(0, 10), plazo: p.plazo, forma_pago: p.forma_pago,
     partidas: p.capitulos.flatMap((c) => c.partidas.map((pa) => ({ codigo: pa.codigo, nombre: pa.nombre, medicion: pa.medicion, unidad: pa.unidad, importe: r2(pa.venta) }))),
     dto: p.dto_general ? r2(p.dto_general) : null,

@@ -65,7 +65,7 @@ async function ajustesP() {
 /* ---------- el presupuesto entero, con sus cálculos ---------- */
 async function cargar(id) {
   const { rows: [p] } = await query(`
-    SELECT p.*, p.gg_pct::float AS gg_pct, p.bi_pct::float AS bi_pct, c.nombre AS cliente, c.cif AS cliente_cif, c.direccion_fiscal AS cliente_direccion,
+    SELECT p.*, p.gg_pct::float AS gg_pct, p.bi_pct::float AS bi_pct, c.nombre AS cliente, c.cif AS cliente_cif, c.direccion_fiscal AS cliente_direccion, c.telefono AS cliente_telefono, c.email AS cliente_email,
            (SELECT cc.nombre FROM cliente_contactos cc WHERE cc.cliente_id = c.id ORDER BY cc.id LIMIT 1) AS cliente_contacto, o.nombre AS obra, o.direccion AS obra_direccion, u.nombre AS creado_por_nombre, (SELECT px.codigo FROM proyectos px WHERE px.id = p.proyecto_id) AS proyecto_codigo
       FROM presupuestos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN obras o ON o.id = p.obra_id LEFT JOIN usuarios u ON u.id = p.creado_por
      WHERE p.id = $1`, [id]);
@@ -98,7 +98,7 @@ async function cargar(id) {
   const eqLinea = async (l) => (l.catalogo_id ? mats.get(l.catalogo_id) : await U.equivalencias(null, l.concepto, l.unidad));
   const eqs = new Map();
   for (const l of lins) if (l.tipo === 'material' && !l.calculo) eqs.set(l.id, await eqLinea(l));
-  let coste = 0; let venta = 0; let costeReal = 0; let brutaTot = 0; const pend = { estimado: 0, solicitado: 0, nuevos: 0 };
+  let coste = 0; let venta = 0; let costeReal = 0; let brutaTot = 0; let costeMat = 0; const pend = { estimado: 0, solicitado: 0, nuevos: 0 };
   p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0 }));
   const sinCap = { id: null, codigo: '', nombre: 'Sin capítulo', partidas: [], coste: 0, venta: 0 };
   for (const pa of parts) {
@@ -150,6 +150,7 @@ async function cargar(id) {
     pa.estados = pa.lineas.reduce((o, l) => { o[l.estado_precio] = (o[l.estado_precio] || 0) + 1; return o; }, {});
     pa.sin_precio = pa.lineas.filter((l) => l.precio == null).length;
     costeReal += pa.lineas.filter((l) => ['real', 'tarifa'].includes(l.estado_precio)).reduce((s, l) => s + l.importe, 0);
+    costeMat += pa.lineas.filter((l) => l.tipo === 'material').reduce((s2, l) => s2 + l.importe, 0);
     coste += pa.coste; venta += pa.venta;
     const cap = p.capitulos.find((c) => c.id === pa.capitulo_id) || sinCap;
     cap.partidas.push(pa); cap.coste = r2(cap.coste + pa.coste); cap.venta = r2(cap.venta + pa.venta);
@@ -179,8 +180,27 @@ async function cargar(id) {
   p.real_pct = coste ? Math.round((costeReal / coste) * 100) : null;
   p.pendientes = pend;
   p.n_partidas = parts.length;
+  // IVA: régimen, importe y el aviso del 40 % de material cuando se ha elegido el tipo reducido
+  const iv = ivaDe(p);
+  p.iva_pct = iv.pct; p.iva_txt = iv.txt; p.iva_corto = iv.corto;
+  p.iva = r2(p.venta * iv.pct / 100);
+  p.total = r2(p.venta + p.iva);
+  p.coste_material = r2(costeMat);
+  p.material_pct = p.venta ? +((costeMat / p.venta) * 100).toFixed(1) : null;
+  p.iva_aviso = p.iva_regimen === 'reducido' && p.material_pct != null && p.material_pct > 40
+    ? `El material que aportamos es el ${String(p.material_pct).replace('.', ',')} % de la base imponible: pasa del 40 % que exige el art. 91.Uno.2.10.º LIVA, así que el tipo reducido del 10 % no se sostiene.`
+    : null;
   return p;
 }
+
+/* IVA del presupuesto. El 10 % solo se sostiene si el material que aportamos no pasa del 40 % de la base
+   (art. 91.Uno.2.10.º LIVA); el sistema lo calcula de las líneas de tipo «material» y avisa si se pasa. */
+const IVA = {
+  general: { pct: 21, txt: 'IVA Régimen General (21 %)', corto: 'IVA 21 %' },
+  reducido: { pct: 10, txt: 'IVA Tipo Reducido (10 %) · obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA)', corto: 'IVA 10 % (vivienda)' },
+  isp: { pct: 0, txt: 'IVA · Inversión del sujeto pasivo (art. 84.Uno.2.º f LIVA): lo declara el destinatario', corto: 'Inversión del sujeto pasivo' },
+};
+const ivaDe = (p) => IVA[p?.iva_regimen] || IVA.general;
 
 const eurTxt = (v) => `${Number(v || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const fmtPct = (v) => String(+Number(v || 0).toFixed(2)).replace('.', ',');
@@ -325,7 +345,8 @@ function montar(app, asyncH) {
     for (const k of ['cliente_id', 'obra_id']) if (k in b) poner(k, num(b[k]));
     for (const k of ['gg_pct', 'bi_pct']) if (k in b) { const v = num(b[k]); if (v == null || v < -50 || v > 300) throw fallo(400, 'Porcentaje no válido'); poner(k, v); }
     if ('validez_dias' in b) poner('validez_dias', Math.max(1, Math.min(365, Number(b.validez_dias) || 30)));
-    for (const k of ['condiciones', 'notas', 'exclusiones', 'alcance']) if (k in b) poner(k, texto(b[k], 4000));
+    for (const k of ['condiciones', 'notas', 'exclusiones', 'alcance', 'recomendacion']) if (k in b) poner(k, texto(b[k], 4000));
+    if ('iva_regimen' in b) { if (!IVA[b.iva_regimen]) throw fallo(400, 'Régimen de IVA no válido'); poner('iva_regimen', b.iva_regimen); }
     for (const k of ['plazo', 'forma_pago', 'atencion', 'calidad']) if (k in b) poner(k, texto(b[k], 400));
     // descuento general: { dto_pct } o { dto_objetivo } = «dejarlo en X €» sin IVA (el otro se borra) · { dto_motivo }
     if ('dto_pct' in b) { const v = num(b.dto_pct); if (v != null && (v < 0 || v > 100)) throw fallo(400, 'El descuento va de 0 a 100 %'); poner('dto_pct', v || null); poner('dto_objetivo', null); }
@@ -724,4 +745,4 @@ async function preciosAntiguosALista() {
   if (rows.length) console.log(`Presupuestos: ${rows.length} precio(s) corregido(s) a mano pasados a la Lista de precios`);
 }
 
-module.exports = { lineaNueva, insertarLinea, siguienteCodigo, normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };
+module.exports = { IVA, ivaDe, lineaNueva, insertarLinea, siguienteCodigo, normalizarUnidades, montar, cargar, precioMaterial, precioTarifa, pdfDe: (p, det) => pdf(p, det, false) };

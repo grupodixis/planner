@@ -520,7 +520,8 @@ window.S360_AYUDA = {
         { titulo: 'Skills de presupuestación', texto: 'Botón <b>🧠 Skills</b>: documentos .md con vuestra forma de presupuestar (descomposiciones tipo, rendimientos h/ml, reglas, cómo redactar la descripción comercial). Con <b>⬆ Importar .zip / .md</b> se suben varias de golpe (p. ej. las del presupuestador de Antigravity). Unas se usan <b>siempre</b> (reglas generales, criterios aprendidos de presupuestos reales, tratamientos, complejidad, revisión) y las de producto (barandillas, escaleras, pérgolas…) <b>solo cuando la petición o los adjuntos las nombran</b>: cada una tiene sus palabras clave, que se cambian aquí. Al crear un presupuesto puedes marcar las que quieras; en el recuadro de la IA se ve cuáles usó. Se editan con versiones, se descargan y se cargan .md. Arriba salen las <b>💡 Propuestas aprendidas</b> de presupuestos corregidos (al marcarlos enviados o con «🧠 Aprender de este presupuesto»): <b>Aceptar</b> la añade a la Skill elegida (queda la versión anterior), <b>Editar</b> cambia el texto antes y <b>Descartar</b> la quita.' },
         { titulo: 'Estados del precio', texto: '<b>real</b>: confirmado por un proveedor hace menos de 3 meses. <b>tarifa</b>: de la tarifa de mano de obra o maquinaria. <b>estimado</b>: escrito a mano, viejo o sin precio. <b>solicitado</b>: hay una petición de precio en marcha. Escribir un precio a mano lo deja «estimado».' },
         { titulo: 'Pedir precio', texto: '<b>✉ Pedir precio de lo pendiente</b> crea una petición de precio en Compras «para presupuestar» (no crea pedidos). Se envía desde Compras como siempre (portal, correo, PDF, IA). Cuando se confirma una oferta, aquí sale <b>precio nuevo</b>: «Aplicar» o «Aplicar todos» y la línea pasa a real.' },
-        { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes).' },
+        { titulo: 'Margen y PDF', texto: 'Venta = coste × (1 + gastos generales % + beneficio %), por partida y redondeado al céntimo. El <b>PDF resumido</b> lleva partidas con su descripción comercial, medición, precio e importe, IVA y condiciones. El <b>detallado</b> añade la descomposición de cada partida a precio de venta (nunca costes ni márgenes). Arriba sale el <b>logo</b> y el lema de la empresa (Compras › Ajustes › Datos de la empresa).' },
+        { titulo: 'IVA', texto: 'El desplegable <b>IVA</b> de la ficha: <b>21 %</b> general; <b>10 %</b> en obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA: vivienda de más de dos años, quien encarga no es empresario y el <b>material que aportamos no pasa del 40 %</b> de la base imponible); <b>0 %</b> con inversión del sujeto pasivo (art. 84.Uno.2.º f: ejecución de obra para promotor o contratista principal). El sistema suma las líneas de material y <b>avisa</b> si con el 10 % se pasa del 40 %. Al vincular el presupuesto a un proyecto, ese IVA pasa a sus certificaciones (si nadie lo ha tocado allí).' },
       ],
     },
 
@@ -1017,6 +1018,24 @@ cambias y la envías. <b>Nunca se envía sola.</b> Sale de la misma cuenta por l
 del cliente vuelve aquí.
 Debajo de cada correo sale ahora la <b>💬 Conversación</b>: lo recibido y lo enviado del mismo hilo, en orden. En el presupuesto
 también, con aviso de si estamos esperando la respuesta del cliente y desde cuándo.`,
+    },
+    {
+      id: 112,
+      fecha: '2026-12-02',
+      si: ['presupuestos', 'costes'],
+      titulo: '🧾 El IVA del presupuesto ya no es siempre el 21 %, y el PDF del cliente se parece más a lo que vende',
+      texto: `<b>Lo importante: el IVA.</b> Hasta hoy el PDF del cliente ponía <b>siempre 21 %</b>, aunque el proyecto certificara a otro
+tipo. En la ficha del presupuesto hay ahora un desplegable <b>IVA</b> con los tres casos de la casa: <b>21 %</b> general,
+<b>10 %</b> de obras de renovación y reparación en vivienda (art. 91.Uno.2.10.º LIVA) y <b>0 %</b> con inversión del sujeto pasivo
+(art. 84.Uno.2.º f, ejecución de obra para promotor o contratista). El 10 % solo se sostiene si el material que aportamos
+<b>no pasa del 40 %</b> de la base imponible: el sistema lo calcula de las líneas de material y <b>avisa en naranja</b> cuando se pasa.
+Al vincular el presupuesto a un proyecto, ese IVA baja a sus certificaciones.
+<b>Y el PDF.</b> Arriba sale el <b>logo</b> de la empresa y su lema (se suben en Compras › Ajustes › Datos de la empresa). La ficha
+del cliente lleva ahora también <b>contacto, plazo estimado, forma de pago e impuestos</b>, y lo que esté vacío no sale. Hay un
+bloque nuevo <b>«Por qué recomendamos esta solución»</b> que escribe la IA (material y acabado elegidos por el ambiente, qué
+problema evita, qué hay que coordinar con la obra) y que puedes editar en «📄 Lo que sale en el PDF del cliente». Las
+<b>cláusulas empiezan en su propia página</b>, así la primera queda entera para lo comercial.`,
+      ir: '/presupuestos.html',
     },
   ],
 };

@@ -25,6 +25,14 @@
   const UDS = { m2: 'm²', m3: 'm³' };
   const ud = (u) => UDS[u] || u || 'ud';
   const fecha = (f) => (f ? new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '');
+  // Régimen de IVA del presupuesto. El 10 % solo se sostiene si el material que aportamos no pasa
+  // del 40 % de la base (art. 91.Uno.2.10.º LIVA); el sistema lo calcula y avisa si se pasa.
+  const IVA_OPC = {
+    general: '21 % · general',
+    reducido: '10 % · renovación en vivienda',
+    isp: '0 % · inversión del sujeto pasivo',
+  };
+
   const ESTADO = { lead: 'lead', preparacion: 'en preparación', enviado: 'enviado', aceptado: 'aceptado', rechazado: 'rechazado' };
   const TIPOS = [['material', '🧱 Materiales'], ['mano_obra', '👷 Mano de obra'], ['maquinaria', '🏗 Maquinaria'], ['auxiliar', '🧰 Auxiliares (coste aparte)'], ['subcontrata', '🏭 Subcontratas']];
   const CHIP = { real: 'real', tarifa: 'tarifa', estimado: 'estimado', solicitado: 'solicitado' };
@@ -245,7 +253,11 @@
           el('label', {}, el('span', {}, 'Cliente'), cli, dlc), el('label', {}, el('span', {}, 'Obra'), obr, dlo),
           el('label', {}, el('span', {}, 'Gastos generales %'), campo(fmt(p.gg_pct), (v) => put({ gg_pct: leer(v) }, 'Margen cambiado'), { class: 'pz-num', inputmode: 'decimal' })),
           el('label', {}, el('span', {}, 'Beneficio %'), campo(fmt(p.bi_pct), (v) => put({ bi_pct: leer(v) }, 'Margen cambiado'), { class: 'pz-num', inputmode: 'decimal' })),
-          el('label', {}, el('span', {}, 'Validez (días)'), campo(p.validez_dias, (v) => put({ validez_dias: v }), { class: 'pz-num', inputmode: 'numeric' }))),
+          el('label', {}, el('span', {}, 'Validez (días)'), campo(p.validez_dias, (v) => put({ validez_dias: v }), { class: 'pz-num', inputmode: 'numeric' })),
+          el('label', {}, el('span', {}, 'IVA'),
+            el('select', { disabled: !abiertoP(), 'aria-label': 'Régimen de IVA', onchange: (ev) => put({ iva_regimen: ev.target.value }, 'IVA cambiado') },
+              Object.entries(IVA_OPC).map(([k, t]) => el('option', { value: k, selected: (p.iva_regimen || 'general') === k }, t))))),
+        p.iva_aviso ? el('div', { class: 'pz-aviso-iva' }, '⚠ ', p.iva_aviso) : null,
         bloqueIA(p),
         bloqueConversacion(p),
         p.pendientes.nuevos ? el('div', { class: 'pz-nuevos' }, `🔔 ${p.pendientes.nuevos} precio(s) nuevo(s) de proveedores. `,
@@ -278,13 +290,15 @@
             el('label', {}, el('span', {}, 'Plazo de ejecución'), campo(p.plazo || '', (v) => put({ plazo: v }, 'Guardado'), { placeholder: '3 a 4 semanas desde la confirmación' })),
             el('label', {}, el('span', {}, 'Forma de pago'), campo(p.forma_pago || '', (v) => put({ forma_pago: v }, 'Guardado'), { placeholder: '100% a la aceptación del presupuesto' })),
             el('label', {}, el('span', {}, 'Condiciones comerciales y logística (una por línea)'), campo(p.condiciones || '', (v) => put({ condiciones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'Entrega: transporte y descarga en obra…' })),
-            el('label', {}, el('span', {}, 'Exclusiones y aclaraciones técnicas (una por línea)'), campo(p.exclusiones || '', (v) => put({ exclusiones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'No incluye albañilería ni ayudas de obra…' })))),
+            el('label', {}, el('span', {}, 'Exclusiones y aclaraciones técnicas (una por línea)'), campo(p.exclusiones || '', (v) => put({ exclusiones: v }, 'Guardado'), { multilinea: true, rows: 4, placeholder: 'No incluye albañilería ni ayudas de obra…' })),
+            el('label', { class: 'ancho' }, el('span', {}, 'Por qué recomendamos esta solución (una por línea)'),
+              campo(p.recomendacion || '', (v) => put({ recomendacion: v }, 'Guardado'), { multilinea: true, rows: 3, placeholder: '**Ambiente marino:** galvanizado en caliente y tornillería inoxidable A4…' })))),
         bloqueClausulas(p),
         bloqueAceptacion(p)),
       el('div', { class: 'pz-kpis' },
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Coste técnico'), el('b', {}, eur0(p.coste)), el('small', {}, p.real_pct == null ? '—' : `${p.real_pct} % del coste con precio real o de tarifa`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Margen'), el('b', { class: p.perdidas || p.no_cubre_gg ? 'pz-rojo' : '' }, `+ ${fmt(p.dto_total ? p.margen_real_pct : p.margen_pct)} %`), el('small', {}, p.dto_total ? `tras el descuento (sin él, +${fmt(p.margen_pct)} %)` : `GG ${fmt(p.gg_pct)} % + beneficio ${fmt(p.bi_pct)} %`)),
-        el('div', { class: 'pz-kpi' }, el('small', {}, 'Precio de venta (sin IVA)'), el('b', { class: 'pz-verde' }, eur0(p.venta)), el('small', {}, `con IVA ${eur0(p.venta * 1.21)}${p.dto_total ? ` · dto. ${fmt(p.dto_total_pct)} %` : ''}`)),
+        el('div', { class: 'pz-kpi' }, el('small', {}, 'Precio de venta (sin IVA)'), el('b', { class: 'pz-verde' }, eur0(p.venta)), el('small', {}, `${p.iva_regimen === 'isp' ? 'sin IVA (inversión del sujeto pasivo)' : `con IVA ${eur0(p.total ?? p.venta * 1.21)}`}${p.dto_total ? ` · dto. ${fmt(p.dto_total_pct)} %` : ''}`)),
         el('div', { class: 'pz-kpi' }, el('small', {}, 'Pendiente'), el('b', { class: pendientes ? 'pz-naranja' : 'pz-verde' }, pendientes ? `${pendientes} precio${pendientes === 1 ? '' : 's'}` : 'nada'),
           el('small', {}, `${p.pendientes.estimado} estimados · ${p.pendientes.solicitado} solicitados${p.pendientes.nuevos ? ` · ${p.pendientes.nuevos} nuevos` : ''}`))));
   }

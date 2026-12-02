@@ -17,7 +17,7 @@ const cant = (n) => Number(n || 0).toLocaleString('es-ES', { maximumFractionDigi
 const UD = { m2: 'm²', m3: 'm³', ml: 'ml', ud: 'ud', h: 'h', kg: 'kg', pa: 'p.a.' };
 const ud = (u) => UD[u] || u || 'ud';
 const latin = (t) => String(t ?? '').replace(/[→⇒]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€–—•…]/g, '');
-const lineas = (t) => String(t || '').split('\n').map((l) => l.replace(/^\s*[-•*·]\s*/, '').trim()).filter(Boolean);
+const lineas = (t) => String(t || '').split('\n').map((l) => l.replace(/^\s*(?:[-•·]|\*(?!\*))\s*/, '').trim()).filter(Boolean);
 const TIPO_TXT = { material: 'Materiales', mano_obra: 'Mano de obra', maquinaria: 'Maquinaria y medios', auxiliar: 'Medios auxiliares', subcontrata: 'Subcontratas' };
 const ESTADO_TXT = { real: 'precio real', tarifa: 'tarifa', estimado: 'estimado', solicitado: 'pedido precio' };
 const fechaLarga = (d = new Date()) => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Madrid' });
@@ -27,7 +27,17 @@ function empresa(aj) {
   return {
     marca: e.nombre_comercial || e.nombre || 'Empresa', razon: e.razon_social || '', cif: e.cif || '',
     direccion: e.direccion || '', telefono: e.telefono || '', movil: e.movil || '', email: e.email_comercial || e.email || '', web: e.web || '',
+    lema: e.lema || '', logo_id: e.logo_id || null,
   };
+}
+
+// El logo, si está puesto en Ajustes (solo imágenes: el PDF no sabe dibujar un SVG)
+async function logoDe(E) {
+  if (!E.logo_id) return null;
+  try {
+    const a = await require('./archivos').leer(Number(E.logo_id));
+    return a && a.datos && /^image\/(png|jpeg)$/.test(a.tipo) ? a.datos : null;
+  } catch { return null; }
 }
 
 // Texto con **negritas** (lo escribe la IA): se pinta por trozos
@@ -48,12 +58,19 @@ function rico(doc, texto, x, y, w, { size = 8, color = C.texto, base = 'Helvetic
 const alto = (doc, t, w, size, font = 'Helvetica', lineGap = 1) => { doc.font(font).fontSize(size); return doc.heightOfString(latin(String(t ?? '')).replace(/\*\*/g, ''), { width: w, lineGap }) + 1; };
 
 /* ---------- cabecera y pie (comunes) ---------- */
-function cabecera(doc, E, x0, W, { derecha = null, size = 13.5 } = {}) {
+function cabecera(doc, E, x0, W, { derecha = null, size = 13.5, logo = null } = {}) {
   let y = 26;
+  // logo de la empresa (Ajustes › Empresa): a la izquierda, y el nombre se corre a su derecha
+  let xt = x0; let anchoLogo = 0;
+  if (logo) {
+    try { doc.image(logo, x0, 24, { fit: [78, 38] }); anchoLogo = 78 + 10; xt = x0 + anchoLogo; } catch { anchoLogo = 0; xt = x0; }
+  }
+  const wIzq = (derecha ? W * 0.74 : W * 0.64) - anchoLogo;
   const sub = [E.razon, E.cif && `CIF ${E.cif}`].filter(Boolean).join(' · ');
-  if (sub) { doc.font('Helvetica-Bold').fontSize(7).fillColor(C.ambar).text(latin(sub.toUpperCase()), x0, y, { width: W * 0.6, characterSpacing: 0.3 }); y += 10; }
-  doc.font('Helvetica-Bold').fontSize(size).fillColor(C.osc).text(latin(E.marca.toUpperCase()), x0, y, { width: derecha ? W * 0.72 : W * 0.6 });
-  const yMarca = y + alto(doc, E.marca.toUpperCase(), derecha ? W * 0.72 : W * 0.6, size, 'Helvetica-Bold');
+  if (sub) { doc.font('Helvetica-Bold').fontSize(7).fillColor(C.ambar).text(latin(sub.toUpperCase()), xt, y, { width: wIzq, characterSpacing: 0.3 }); y += 10; }
+  doc.font('Helvetica-Bold').fontSize(size).fillColor(C.osc).text(latin(E.marca.toUpperCase()), xt, y, { width: wIzq });
+  let yMarca = y + alto(doc, E.marca.toUpperCase(), wIzq, size, 'Helvetica-Bold');
+  if (E.lema) { doc.font('Helvetica').fontSize(7.5).fillColor(C.gris2).text(latin(E.lema), xt, yMarca + 1, { width: wIzq }); yMarca += alto(doc, E.lema, wIzq, 7.5) + 1; }
   if (derecha) derecha(26);
   else {
     const info = [E.direccion, [E.telefono && `Tel: ${E.telefono}`, E.movil && `WhatsApp: ${E.movil}`].filter(Boolean).join(' · '), [E.email, E.web].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
@@ -81,8 +98,9 @@ async function cliente(p, aj, { detallado = false } = {}) {
   const E = empresa(aj);
   const doc = new PDFDocument({ size: 'A4', margins: { top: 28, bottom: 34, left: 34, right: 34 }, bufferPages: true, info: { Title: `Presupuesto ${p.codigo}`, Author: E.marca } });
   const x0 = 34; const W = doc.page.width - 68; const fin = () => doc.page.height - 40;
-  let y = cabecera(doc, E, x0, W);
-  const nueva = () => { doc.addPage(); y = cabecera(doc, E, x0, W); };
+  const logo = await logoDe(E);
+  let y = cabecera(doc, E, x0, W, { logo });
+  const nueva = () => { doc.addPage(); y = cabecera(doc, E, x0, W, { logo }); };
   const sitio = (h) => { if (y + h > fin()) { nueva(); return true; } return false; };
 
   // título
@@ -99,14 +117,29 @@ async function cliente(p, aj, { detallado = false } = {}) {
     rico(doc, txt, x0 + 10, y + 5, W - 18, { size: 8, color: C.verdeTxt }); y += h + 8;
   }
 
-  // ficha
+  // ficha: dos columnas de pares etiqueta/valor; lo que está vacío no sale
   const atencion = [p.atencion, [p.obra, p.obra_direccion].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
-  const filas = [
-    ['Cliente', `**${p.cliente || '—'}**${p.cliente_cif ? ` (CIF: ${p.cliente_cif})` : ''}`, 'Presupuesto Nº', `**${p.codigo}**`],
-    ['Domicilio', p.cliente_direccion || '—', 'Fecha', fechaLarga(p.enviado_en ? new Date(p.enviado_en) : new Date())],
-    ['Atención / Obra', atencion || '—', 'Validez', `${p.validez_dias || 30} días naturales`],
-  ];
-  if (p.calidad) filas.push(['Calidad / Normativa', p.calidad]);
+  const contacto = [p.cliente_telefono && `Tel: ${p.cliente_telefono}`, p.cliente_email].filter(Boolean).join(' · ');
+  const izq = [
+    ['Cliente', `**${p.cliente || '—'}**${p.cliente_cif ? ` (CIF: ${p.cliente_cif})` : ''}`],
+    p.cliente_direccion ? ['Domicilio', p.cliente_direccion] : null,
+    atencion ? ['Atención / Obra', atencion] : null,
+    contacto ? ['Contacto', contacto] : null,
+    p.calidad ? ['Calidad / Normativa', p.calidad] : null,
+  ].filter(Boolean);
+  const pago = p.forma_pago || aj.presupuestos?.forma_pago || '100% a la aceptación del presupuesto';
+  const der = [
+    ['Presupuesto Nº', `**${p.codigo}**`],
+    ['Fecha / Validez', `${fechaLarga(p.enviado_en ? new Date(p.enviado_en) : new Date())} · ${p.validez_dias || 30} días`],
+    p.plazo ? ['Plazo estimado', p.plazo] : null,
+    ['Forma de pago', pago],
+    ['Impuestos', p.iva_corto || 'IVA 21 %'],
+  ].filter(Boolean);
+  const filas = [];
+  for (let i = 0; i < Math.max(izq.length, der.length); i++) {
+    const a = izq[i]; const b2 = der[i];
+    filas.push(a && b2 ? [a[0], a[1], b2[0], b2[1]] : a ? [a[0], a[1]] : ['', '', b2[0], b2[1]]);
+  }
   const wl = W * 0.17; const wv = W * 0.36; const wl2 = W * 0.15; const wv2 = W - wl - wv - wl2;
   for (const f of filas) {
     const ancho = f.length === 2 ? W - wl : wv;
@@ -118,7 +151,7 @@ async function cliente(p, aj, { detallado = false } = {}) {
       if (lbl) doc.font('Helvetica-Bold').fontSize(8).fillColor('#334155').text(latin(t), x + 4, y + 4, { width: w - 8 });
       else rico(doc, t, x + 4, y + 4, w - 8, { size: 8 });
     };
-    celda(x0, wl, f[0], true); celda(x0 + wl, ancho, f[1]);
+    if (f[0]) { celda(x0, wl, f[0], true); celda(x0 + wl, ancho, f[1]); } else celda(x0, wl + wv, '', false);
     if (f.length === 4) { celda(x0 + wl + wv, wl2, f[2], true); celda(x0 + wl + wv + wl2, wv2, f[3]); }
     y += h;
   }
@@ -204,11 +237,13 @@ async function cliente(p, aj, { detallado = false } = {}) {
   // totales
   const conKg = p.capitulos.flatMap((c) => c.partidas).filter((pa) => pa.desglose_kg && pa.kg);
   if (conKg.length) { sitio(16); doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text(`Peso total del suministro: ${num(conKg.reduce((s, pa) => s + pa.kg, 0), 2)} kg`, x0, y + 2, { width: W, align: 'right' }); y += 14; }
-  const iva = r2(p.venta * 0.21);
+  const ivaPct = p.iva_pct == null ? 21 : Number(p.iva_pct);
+  const iva = p.iva != null ? Number(p.iva) : r2(p.venta * ivaPct / 100);
+  const ivaTxt = p.iva_txt || 'IVA Régimen General (21 %)';
   const tw = W * 0.44; const tx = x0 + W - tw;
   sitio(p.dto_general ? 94 : 62);
   [...(p.dto_general ? [['Suma de partidas', eur(p.suma), ''], [`Descuento comercial (${pct(p.dto_general_pct)} %)`, `-${eur(p.dto_general)}`, '']] : []),
-    ['Base Imponible', eur(p.venta), 'b'], ['IVA Régimen General (21%)', eur(iva), ''], ['TOTAL PRESUPUESTO', eur(r2(p.venta + iva)), 'g']].forEach(([t, v, k]) => {
+    ['Base Imponible', eur(p.venta), 'b'], [p.iva_regimen === 'isp' ? 'IVA' : `IVA (${pct(ivaPct)} %)`, eur(iva), ''], ['TOTAL PRESUPUESTO', eur(r2(p.venta + iva)), 'g']].forEach(([t, v, k]) => {
     const h = k === 'g' ? 19 : 16;
     if (k === 'g') doc.rect(tx, y, tw, h).fill(C.total);
     doc.rect(tx, y, tw, h).strokeColor(C.borde).stroke();
@@ -216,35 +251,51 @@ async function cliente(p, aj, { detallado = false } = {}) {
       .text(t, tx + 6, y + (k === 'g' ? 5 : 4), { width: tw * 0.6 }).text(v, tx, y + (k === 'g' ? 5 : 4), { width: tw - 6, align: 'right' });
     y += h;
   });
+  if (p.iva_regimen && p.iva_regimen !== 'general') {
+    const h = alto(doc, ivaTxt, tw - 8, 7) + 4;
+    doc.font('Helvetica').fontSize(7).fillColor(C.gris2).text(latin(ivaTxt), tx + 4, y + 3, { width: tw - 8 });
+    y += h;
+  }
   y += 12;
 
-  // condiciones y exclusiones
-  const conds = [
-    `**Forma de pago:** ${p.forma_pago || aj.presupuestos?.forma_pago || '100% a la aceptación del presupuesto (o según acuerdo habitual).'}`,
-    p.plazo ? `**Plazo de ejecución:** ${p.plazo}` : null,
-    ...lineas(p.condiciones),
-    `**Validez de la oferta:** ${p.validez_dias || 30} días naturales.`,
-  ].filter(Boolean);
-  const excl = lineas(p.exclusiones);
-  const dos = excl.length > 0;
-  const cw = dos ? (W - 30) / 2 : W - 20;
-  const hLista = (ls) => ls.reduce((s, l) => s + alto(doc, l, cw - 10, 7.5) + 2, 0);
-  const hc = Math.max(hLista(conds), dos ? hLista(excl) : 0) + 26;
-  sitio(Math.min(hc, fin() - 100));
-  doc.roundedRect(x0, y, W, hc, 3).fillAndStroke(C.conds, C.borde);
-  const lista = (titulo, ls, x) => {
+  // por qué recomendamos esta solución (lo escribe la IA; va antes de las condiciones)
+  const rec = lineas(p.recomendacion);
+  if (rec.length) {
+    const rw = W - 20;
+    const hr = rec.reduce((s2, l) => s2 + alto(doc, l, rw - 10, 7.5) + 2, 0) + 26;
+    sitio(Math.min(hr, fin() - 100));
+    doc.roundedRect(x0, y, W, hr, 3).fillAndStroke(C.azulBg, C.borde);
     let yy = y + 8;
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text(titulo.toUpperCase(), x, yy, { width: cw, characterSpacing: 0.3 }); yy += 13;
-    for (const l of ls) { doc.font('Helvetica').fontSize(7.5).fillColor(C.texto).text('•', x, yy); yy += rico(doc, l, x + 9, yy, cw - 10, { size: 7.5 }) + 2; }
-  };
-  lista('Condiciones comerciales y logística', conds, x0 + 10);
-  if (dos) lista('Exclusiones y aclaraciones técnicas', excl, x0 + 20 + cw);
-  y += hc + 6;
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text('POR QUÉ RECOMENDAMOS ESTA SOLUCIÓN', x0 + 10, yy, { width: rw, characterSpacing: 0.3 }); yy += 13;
+    for (const l of rec) { doc.font('Helvetica').fontSize(7.5).fillColor(C.texto).text('•', x0 + 10, yy); yy += rico(doc, l, x0 + 19, yy, rw - 10, { size: 7.5 }) + 2; }
+    y += hr + 6;
+  }
+
+  // condiciones y exclusiones (la forma de pago, el plazo y la validez ya van en la ficha de arriba)
+  const conds = lineas(p.condiciones);
+  const excl = lineas(p.exclusiones);
+  if (conds.length || excl.length) {
+    const dos = conds.length > 0 && excl.length > 0;
+    const cw = dos ? (W - 30) / 2 : W - 20;
+    const hLista = (ls) => ls.reduce((s2, l) => s2 + alto(doc, l, cw - 10, 7.5) + 2, 0);
+    const hc = Math.max(hLista(conds), hLista(excl)) + 26;
+    sitio(Math.min(hc, fin() - 100));
+    doc.roundedRect(x0, y, W, hc, 3).fillAndStroke(C.conds, C.borde);
+    const lista = (titulo, ls, x) => {
+      if (!ls.length) return;
+      let yy = y + 8;
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(C.osc).text(titulo.toUpperCase(), x, yy, { width: cw, characterSpacing: 0.3 }); yy += 13;
+      for (const l of ls) { doc.font('Helvetica').fontSize(7.5).fillColor(C.texto).text('•', x, yy); yy += rico(doc, l, x + 9, yy, cw - 10, { size: 7.5 }) + 2; }
+    };
+    lista('Condiciones comerciales y logística', conds, x0 + 10);
+    lista('Exclusiones y aclaraciones técnicas', excl, dos ? x0 + 20 + cw : x0 + 10);
+    y += hc + 6;
+  }
 
   // cláusulas (las del presupuesto, con sus variables rellenas)
   const cls = Array.isArray(p.clausulas) ? p.clausulas : [];
   if (cls.length) {
-    sitio(60);
+    nueva();   // las cláusulas empiezan en su propia página: la primera es la comercial
     y += 4;
     doc.font('Helvetica-Bold').fontSize(9).fillColor(C.osc).text('CLÁUSULAS', x0, y, { width: W, characterSpacing: 0.3 }); y += 14;
     for (const c of cls) {
@@ -281,6 +332,7 @@ async function interno(p, aj) {
   const E = empresa(aj);
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margins: { top: 28, bottom: 34, left: 34, right: 34 }, bufferPages: true, info: { Title: `Costes ${p.codigo} (interno)`, Author: E.marca } });
   const x0 = 34; const W = doc.page.width - 68; const fin = () => doc.page.height - 40;
+  const logo = await logoDe(E);
   const chips = (yy) => {
     const t1 = 'USO INTERNO EXCLUSIVO'; const t2 = p.codigo;
     doc.font('Helvetica-Bold').fontSize(7.5);
@@ -289,8 +341,8 @@ async function interno(p, aj) {
     doc.roundedRect(x0 + W - w2 - w1 - 6, yy, w1, 15, 2).fill(C.osc); doc.fillColor('#fff').text(t1, x0 + W - w2 - w1 - 6, yy + 4, { width: w1, align: 'center' });
   };
   const E2 = { ...E, marca: `${E.marca} · Documento interno de costes y producción` };
-  let y = cabecera(doc, E2, x0, W, { derecha: chips, size: 11.5 });
-  const nueva = () => { doc.addPage(); y = cabecera(doc, E2, x0, W, { derecha: chips, size: 11.5 }); };
+  let y = cabecera(doc, E2, x0, W, { derecha: chips, size: 11.5, logo });
+  const nueva = () => { doc.addPage(); y = cabecera(doc, E2, x0, W, { derecha: chips, size: 11.5, logo }); };
 
   const tit = `ESTUDIO ECONÓMICO Y TÉCNICO: ${String(p.titulo || '').toUpperCase()}`;
   doc.font('Helvetica-Bold').fontSize(11).fillColor(C.osc).text(latin(tit), x0, y, { width: W }); y += alto(doc, tit, W, 11, 'Helvetica-Bold') + 4;
@@ -343,14 +395,14 @@ async function interno(p, aj) {
   if (y + 150 > fin()) nueva();
   doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.osc).text('2. RENTABILIDAD COMERCIAL Y MÁRGENES', x0, y).text('3. REPARTO DEL COSTE', x0 + W * 0.53, y);
   y += 14;
-  const ben = r2(p.venta - p.coste); const iva = r2(p.venta * 0.21);
+  const ben = r2(p.venta - p.coste); const iva = p.iva != null ? Number(p.iva) : r2(p.venta * (p.iva_pct == null ? 21 : Number(p.iva_pct)) / 100);
   const rent = [
     ['Coste directo', eur(p.coste), p.venta ? `${num((p.coste / p.venta) * 100, 1)} %` : '—'],
     ...(p.dto_total ? [['Venta antes de descuentos', eur(p.venta_bruta), ''], [`Descuentos (${num(p.dto_total_pct, 1)} %${p.dto_motivo ? `: ${p.dto_motivo}` : ''})`, `-${eur(p.dto_total)}`, '']] : []),
     ['Precio de venta (base)', eur(p.venta), '100 %', 'b'],
     ['Beneficio bruto', `+${eur(ben)}`, p.venta ? `${num((ben / p.venta) * 100, 1)} %` : '—', 'v'],
     ['Margen sobre coste', `+${num(p.coste ? (ben / p.coste) * 100 : 0, 1)} %`, `GG ${num(p.gg_pct, 0)} % + benef. ${num(p.bi_pct, 0)} %`],
-    ['IVA repercutido (21 %)', eur(iva), ''],
+    [p.iva_regimen === 'isp' ? 'IVA repercutido (inversión del sujeto pasivo)' : `IVA repercutido (${pct(p.iva_pct == null ? 21 : p.iva_pct)} %)`, eur(iva), ''],
     ['TOTAL PRESUPUESTO CLIENTE', eur(r2(p.venta + iva)), '', 'g'],
   ];
   const tabla = (filas, x, w, anchos, cabs) => {

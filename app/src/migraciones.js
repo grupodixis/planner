@@ -2073,6 +2073,16 @@ const MIGRACIONES = [
   // foto de cada artículo (archivos, ref_tipo = 'articulo'): de la tarifa del proveedor o subida a mano
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS foto_id INT REFERENCES archivos(id) ON DELETE SET NULL`,
   `ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS foto_quitada BOOLEAN NOT NULL DEFAULT FALSE`,
+  // IVA del presupuesto. Hasta ahora el PDF ponia siempre 21 %, aunque el proyecto certificara a otro tipo:
+  //   general   21 %
+  //   reducido  10 % · obras de renovacion y reparacion en vivienda (art. 91.Uno.2.10.o LIVA): vivienda de mas de
+  //             dos anos, quien encarga no es empresario y el material que aportamos no pasa del 40 % de la base
+  //   isp        0 % · inversion del sujeto pasivo (art. 84.Uno.2.o f): ejecucion de obra para promotor o contratista
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS iva_regimen TEXT NOT NULL DEFAULT 'general'`,
+  `ALTER TABLE presupuestos DROP CONSTRAINT IF EXISTS presupuestos_iva_regimen_chk`,
+  `ALTER TABLE presupuestos ADD CONSTRAINT presupuestos_iva_regimen_chk CHECK (iva_regimen IN ('general', 'reducido', 'isp'))`,
+  // «por que recomendamos esta solucion»: lo escribe la IA y sale en el PDF del cliente
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS recomendacion TEXT`,
 ];
 
 async function migrar() {
