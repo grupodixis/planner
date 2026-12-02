@@ -59,8 +59,11 @@ async function precioTarifa(tarifaId, td) {
   const d = td || await tarifa.datos();
   const t = [...d.mano_obra, ...d.maquinaria].find((x) => x.id === Number(tarifaId));
   if (!t) return null;
+  /* Un oficio que está en la tarifa pero sin €/h deja la línea sin precio, y esas horas suman 0 €. Pasaba con
+     «Oficial 1ª soldador»: estaba dado de alta, activo y vacío. Se dice dónde se arregla, que no es aquí. */
   return { t, precio: t.coste_efectivo, estado_precio: t.coste_efectivo == null ? 'estimado' : 'tarifa', fuente: 'tarifa',
-    precio_info: { coste_ficha: t.coste_ficha ?? t.coste_efectivo, rendimiento_pct: t.rendimiento_pct ?? null, venta: t.precio_venta, unidad: t.unidad } };
+    precio_info: { coste_ficha: t.coste_ficha ?? t.coste_efectivo, rendimiento_pct: t.rendimiento_pct ?? null, venta: t.precio_venta, unidad: t.unidad,
+      ...(t.coste_efectivo == null ? { aviso: `«${t.nombre}» está en la tarifa sin coste por ${t.unidad || 'h'}: ponlo en Recursos › Tarifa y estas horas dejarán de contar 0 €` } : {}) } };
 }
 
 /* ---------- ajustes de presupuestos (límite de descuento sin aprobación) ---------- */

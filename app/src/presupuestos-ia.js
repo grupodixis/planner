@@ -355,6 +355,7 @@ Reglas:
 - Galvanizado en caliente como subcontrata con "calculo" kg_perfiles y "por_ud" 1. La pintura la hacemos nosotros (nunca al horno): elige el sistema por la categoría de corrosividad (C2…C5) y pon UNA línea auxiliar por componente (imprimación, intermedia, acabado, diluyente), unidad «l», "calculo" l_pintura, "por_ud" = consumo práctico en l/m² (espesor seco µm ÷ (10 × sólidos en volumen %) ÷ (1 − pérdidas)) y en "nota" el cálculo; en el concepto, lo que necesita el proveedor para cotizar (tipo, función, espesor seco, color RAL y brillo del acabado, categoría). precio_estimado en €/l. Además sus horas de mano de obra. Si la pinta un taller de fuera, una subcontrata con "calculo" m2_perfiles y el sistema completo en el concepto.
 - Nada de líneas de riesgo, imprevistos, margen o reserva: ese coste va dentro de la línea que lo causa.
 - No pongas precios a los materiales (el sistema usa su lista de precios). No apliques margen.
+- NOMBRA EL MATERIAL COMPLETO, con sus medidas y su calidad, porque con el nombre se busca en la lista de precios: «Chapa lisa negra 4 mm 1250×2500», no «chapa 4mm»; «Tubo cuadrado 40×40×2 S235», no «tubo 40». En chapa, el formato (1250×2500, 1000×2000, 1500×3000) hace falta siempre: sin él no se sabe cuál es ni cuánto cuesta.
 
 OPCIONES (en vez de un precio, varios). **Por defecto NO hay opciones**: devuelve "opciones": [] y todas las partidas con "opcion": null.
 Solo las pones si **se piden explícitamente**, y nada más que eso:

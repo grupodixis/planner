@@ -1272,7 +1272,10 @@ en la lista desde hacía semanas.
 (UPN con UPN, inox con inox) que sí tienen precio, por €/kg, que es como se compra el metal. Queda marcado como estimado y
 dice con cuántos se ha estimado y entre qué precios. Se compara por forma y no por familia a propósito: por familia, un
 UPN 200 salía a 2,70 €/kg (mediana de 573 artículos, de un tornillo a una viga) cuando el acero estructural ronda 1,2.
-Si no hay ni eso, la línea se queda en rojo. Mejor un agujero que se ve que un número inventado.`,
+Si no hay ni eso, la línea se queda en rojo. Mejor un agujero que se ve que un número inventado.
+<b>Y ahora la línea dice dónde se arregla.</b> El caso real: «Oficial 1ª soldador» estaba dado de alta en la tarifa, activo,
+y <b>sin €/h</b>; sus horas sumaban 0 € en todos los presupuestos. Ahora la propia línea lo dice: «está en la tarifa sin coste
+por h: ponlo en Recursos › Tarifa». Lo mismo con un material sin precio en la lista.`,
       ir: '/presupuestos.html',
     },
   ],
