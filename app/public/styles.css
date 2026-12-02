@@ -4148,3 +4148,11 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .cos-motivo { display: block; margin: .6rem 0 0; }
 .cos-motivo > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
 .cos-motivo textarea { width: 100%; }
+
+/* 💶 Precios: pestañas por clase y precio a mano */
+.pr-clases { margin-bottom: .6rem; }
+.pr-dlg-manual { max-width: 34rem; width: 92vw; }
+.pr-dlg-manual label { display: block; margin: .5rem 0; }
+.pr-dlg-manual label > span { display: block; margin-bottom: .2rem; color: var(--suave); font-size: 12px; }
+.pr-dlg-manual input, .pr-dlg-manual select, .pr-dlg-manual textarea { width: 100%; }
+.pr-dos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }

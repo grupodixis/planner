@@ -357,10 +357,10 @@ Tres reglas: **cada grupo es un oficio** (lo que hace la misma persona va junto)
 
 | Grupo | Pantallas |
 |---|---|
-| **Comercial** | Leads · Presupuestos · Clientes · ✉ Correo entrante · Tarifas · ⏱ Rendimientos reales |
+| **Comercial** | Leads · Presupuestos · Clientes · ✉ Correo entrante · ⏱ Rendimientos reales |
 | **Proyectos** | Proyectos y OTs · Compositor · Obras · Certificaciones (con su factura y su cobro en la pestaña «cobros») |
 | **Planificación** | Cuadrante · Gantt · Supervisión de partes · Bandeja · Incidencias |
-| **Materiales** | Material de las partidas · 📦 Inventario · 🗂 Artículos y categorías · Lista de precios · 📒 Tarifas de proveedor |
+| **Materiales** | Material de las partidas · 📦 Inventario · 🗂 Artículos y categorías · 💶 Precios · 📒 Tarifas de proveedor |
 | **Compras** | Pedidos de compra · Compras locales · Proveedores · 🚚 Transportes |
 | **Administración** | Facturas y gastos · Control de costes · Centros de coste · Informes de horas |
 | **Recursos** | Operarios, máquinas y subcontratas · Áreas de trabajo · Capacidades · Vacaciones y festivos |
@@ -1655,6 +1655,23 @@ disponible, url, `catalogo_id`, precio anterior y fecha del cambio) y `tarifa_pr
 - **Aprendizaje por proveedor**: al confirmar una oferta leída por la IA, lo corregido (precios, portes, entrega, referencia) va a `ia_correcciones`; de ahí `proveedores.notas_ia_auto` (≥ 2 veces: precios con IVA, unidad N veces mayor/menor). Notas escritas por Compras en `proveedores.notas_ia`. La IA devuelve también cómo llama el proveedor a cada línea (`su_texto` → `proveedor_alias`). Todo esto («memoria_de_este_proveedor»: notas, últimas 8 correcciones y equivalencias) se le pasa a la IA cada vez que lee a ese proveedor, con prioridad sobre su interpretación. En la ficha del proveedor: «🤖 Lo que la IA sabe». `GET·PUT /api/proveedores/:id/ia`.
 - **Precios estimados** (`src/precios-estimar.js`): un precio `origen = 'estimado'` (sin proveedor, `via = 'estimacion'`, `precios.nota` con el cálculo y la fiabilidad) para cada material activo del catálogo sin precio real. Metales: €/kg por material (acero por familia, galvanizado ×1,25 / ×1,45 en caliente, inox 304/316, aluminio, lagrimado, perforado) × kg/ml o kg/m² de las equivalencias, con recargo en secciones pequeñas de acero; tornillería y anclajes por métrica, largo y acabado; el resto por reglas de tipo de artículo. Lo «a medida / según plano» no se estima. `habitual`, `habitualesDeSolicitud` y la lista ponen siempre los estimados detrás de cualquier precio real; las medias, el mejor y el nº de precios no los cuentan; no hay aviso de «precio distinto del habitual» contra un estimado. En Presupuestos la línea queda «estimado» con el aviso. Se rehacen al arrancar si cambia `VERSION` y con `POST /api/precios/estimar` (botón «🧮 Recalcular estimados»). Las equivalencias suman correas C/Z, perfiles T, UPN 50/65, pletinas de aluminio y chapas inox/lagrimadas; los accesorios (tapones, pinzas, tramex) ya no heredan el peso del perfil que nombran.
 - **Para Presupuestos**: `GET /api/precios/estimado?catalogo_id=` (precio sugerido y aviso si está viejo o no hay); `solicitudes_precio.motivo` (`compra` | `presupuesto`) y `solicitud_lineas.catalogo_id` para pedir precio de materiales del catálogo sin escandallo.
+
+## 💶 Precios (Materiales › 💶 Precios)
+
+`src/precios.js`, `src/tarifa.js`, `public/precios.html` + `precios-pantalla.js` + `tarifa-pantalla.js` (embebida). Diseño: `claude/diseno-precios-unificados.md`.
+
+Una sola pantalla con **cinco pestañas: los cinco tipos de línea de un presupuesto** (`presupuesto_lineas.tipo`), así que lo que se ve en una pestaña es exactamente lo que el presupuestador puede poner en una línea de ese tipo.
+
+| Pestaña | De dónde sale |
+|---|---|
+| 📦 Materiales · 🪜 Auxiliares · 🛡 Subcontratas | La lista de precios (`catalogo` + `precios`), filtrada por la **clase** de la categoría del artículo |
+| 👷 Mano de obra · 🏗 Maquinaria | La tarifa (`tarifa`): precio de venta estipulado + coste por rendimiento real |
+
+- **Un solo árbol de categorías**: `articulo_categorias.clase` (`material`, `mano_obra`, `maquinaria`, `auxiliar`, `subcontrata`) decide en qué pestaña cae cada categoría y, con ella, sus artículos. Una **subcategoría hereda la clase de su padre** (al crearla y al moverla): no puede caer en otra pestaña. `tarifa.categoria_id` cuelga las filas de tarifa del mismo árbol.
+- **＋ Precio a mano** (`POST /api/precios/manual`): crea el artículo si hace falta y le pone precio con `origen = 'manual'`. Es lo que faltaba para lo que **no se compra con factura** (galvanizado, lacado, portes), que hasta ahora acababa escrito dentro de una Skill, donde nadie lo ve caducar. Un precio real posterior lo sustituye, que es lo correcto.
+- Categoría nueva **🛡 Tratamientos y acabados** (clase `subcontrata`) para galvanizado, lacado y pintura industrial.
+- `/tarifa.html` redirige a `/precios.html?clase=mano_obra`: ninguna dirección guardada se rompe.
+- La pestaña abierta va en la URL (`?clase=`), así que se puede enlazar.
 
 ## Presupuestos (menú Presupuestos, fase 1)
 

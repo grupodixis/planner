@@ -113,7 +113,7 @@
       ['/presupuestos.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos, partidas con su descomposición, precios de la lista y la tarifa, margen, cláusulas y PDF'],
       ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
-      ['/tarifa.html', 'Tarifas', 'costes', 'Precio de venta y coste real por rendimiento de la mano de obra y la maquinaria (base de los presupuestos)'],
+
       ['/rendimientos.html', '⏱ Rendimientos reales', ['componer', 'presupuestos', 'costes', 'proyectos'], 'Lo que cuesta de verdad cada concepto, medido en los partes: lo usan el compositor y el presupuestador']]],
     ['Proyectos', [['/proyectos.html', 'Proyectos y OTs', null, 'Partidas, OTs, tareas, escandallo e importación'],
       ['/compositor.html', '🏗 Compositor', 'componer', 'Presupuesto → borrador de proyecto (partidas, OTs, tareas con tiempos y recursos) que revisas y creas'],
@@ -128,7 +128,7 @@
     ['Materiales', [['/logistica.html', 'Material de las partidas', ['logistica', 'compras', 'escandallo'], 'Stock, por pedir, pedido y recepción'],
       ['/inventario.html', '📦 Inventario', ['logistica', 'compras', 'escandallo', 'planificar'], 'Stock por lote y ubicación, colada y certificado, etiquetas QR y qué vale el almacén'],
       ['/precios.html?vista=articulos', '🗂 Artículos y categorías', ['compras', 'logistica', 'usuarios'], 'Todos los artículos de la lista de materiales con su categoría'],
-      ['/precios.html', 'Lista de precios', ['compras', 'aprobar_compras', 'costes'], 'El último precio de cada material (sin IVA), su historial y sus proveedores'],
+      ['/precios.html', '💶 Precios', ['compras', 'aprobar_compras', 'costes'], 'Todo lo que se presupuesta y lo que cuesta: materiales, mano de obra, maquinaria, auxiliares y subcontratas'],
       ['/tarifas.html', '📒 Tarifas de proveedor', ['compras', 'logistica', 'escandallo', 'presupuestos', 'costes'], 'Todos los artículos y precios de un proveedor (leídos de su web): buscar, vincular con los nuestros y pasar el precio a la lista']]],
     // A quién le compramos y qué le pedimos (lo lleva Compras)
     ['Compras', [['/compras.html', 'Pedidos de compra', ['compras', 'aprobar_compras', 'logistica'], 'Preparar, aprobar y enviar pedidos a proveedores'],

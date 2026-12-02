@@ -2007,6 +2007,18 @@ const MIGRACIONES = [
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS razon_social TEXT, ADD COLUMN IF NOT EXISTS direccion_fiscal TEXT`,
   // datos de identificacion que trae «Buscar datos» y que antes no se podian guardar en ninguna de las dos fichas
+  /* Precios unificados (fase 1): un solo árbol de categorías para TODO lo que se presupuesta, no solo materiales.
+     «clase» son los cinco tipos de línea de un presupuesto, así que cada categoría cae en la pestaña donde se usará. */
+  `ALTER TABLE articulo_categorias ADD COLUMN IF NOT EXISTS clase TEXT NOT NULL DEFAULT 'material'`,
+  `ALTER TABLE articulo_categorias DROP CONSTRAINT IF EXISTS articulo_categorias_clase_chk`,
+  `ALTER TABLE articulo_categorias ADD CONSTRAINT articulo_categorias_clase_chk
+     CHECK (clase IN ('material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata'))`,
+  // las filas de la tarifa (mano de obra y maquinaria) cuelgan del mismo árbol
+  `ALTER TABLE tarifa ADD COLUMN IF NOT EXISTS categoria_id INT REFERENCES articulo_categorias(id) ON DELETE SET NULL`,
+  // los servicios que se subcontratan (galvanizado, lacado, corte láser) no tenían dónde vivir
+  `INSERT INTO articulo_categorias (clave, nombre, icono, descripcion, clase, imputar, orden)
+     VALUES ('tratamientos', 'Tratamientos y acabados', '🛡', 'Galvanizado, lacado, pintura industrial y demás tratamientos que se mandan fuera', 'subcontrata', 'proyecto', 20)
+     ON CONFLICT (nombre) DO NOTHING`,
   // Cierre de proyecto: las cifras quedan congeladas (src/costes.js)
   `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS cerrado_en TIMESTAMPTZ,
      ADD COLUMN IF NOT EXISTS cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,

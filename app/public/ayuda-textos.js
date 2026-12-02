@@ -989,5 +989,19 @@ de oficina. Ninguna dirección ha cambiado: los enlaces que tengas guardados sig
 Y se han separado los iconos que se confundían: el carro 🛒 es solo «Pedidos de compra»; lo que hace falta pedir es 📝,
 lo pedido y a la espera ⏳, la compra en la ferretería 🛍 y el catálogo de artículos 🗂.`,
     },
+    {
+      id: 110,
+      fecha: '2026-12-02',
+      titulo: '💶 Precios: todo lo que se presupuesta, en una sola pantalla',
+      texto: `La lista de precios y la tarifa de mano de obra y maquinaria eran dos pantallas distintas, y lo que no se compra
+con factura (galvanizado, lacado, portes) no estaba en ninguna de las dos: vivía escrito dentro de una Skill, donde nadie lo ve
+caducar. Ahora hay <b>una sola pantalla con cinco pestañas</b>: 📦 Materiales · 👷 Mano de obra · 🏗 Maquinaria · 🪜 Auxiliares ·
+🛡 Subcontratas. No son cinco cualesquiera: son <b>los cinco tipos de línea de un presupuesto</b>, así que lo que ves en una
+pestaña es justo lo que se puede presupuestar de ese tipo.
+Cada categoría tiene ahora su <b>clase</b>, que decide en qué pestaña cae; las subcategorías heredan la del padre.
+Y hay un botón <b>＋ Precio a mano</b> para lo que no llega con factura: queda con su fecha, su categoría y su nota, y cualquier
+precio real que llegue después lo sustituye.
+La dirección antigua de la tarifa sigue funcionando: lleva a la pestaña de mano de obra.`,
+    },
   ],
 };

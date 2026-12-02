@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
   <title>Planéalo · Lista de precios</title>
-  <link rel="stylesheet" href="styles.css?v=202612012221">
+  <link rel="stylesheet" href="styles.css?v=202612020756">
 </head>
 <body class="pr-pant">
   <header class="top">
@@ -26,6 +26,24 @@
     </nav>
     <section id="ar-vista" hidden></section>
     <div id="pr-vista">
+    <!-- Las cinco pestañas son los cinco tipos de línea de un presupuesto: lo que ves aquí es lo que se puede
+         presupuestar de ese tipo. Materiales, auxiliares y subcontratas salen de la lista de precios; mano de obra
+         y maquinaria, de la tarifa (precio de venta estipulado + coste por rendimiento real). -->
+    <div class="llv-tabs pr-clases" role="tablist" aria-label="Qué precios">
+      <button type="button" role="tab" class="llv-tab" data-clase="material">📦 Materiales</button>
+      <button type="button" role="tab" class="llv-tab" data-clase="mano_obra">👷 Mano de obra</button>
+      <button type="button" role="tab" class="llv-tab" data-clase="maquinaria">🏗 Maquinaria</button>
+      <button type="button" role="tab" class="llv-tab" data-clase="auxiliar">🪜 Auxiliares</button>
+      <button type="button" role="tab" class="llv-tab" data-clase="subcontrata">🛡 Subcontratas</button>
+    </div>
+    <!-- Mano de obra y maquinaria: la tarifa, embebida aquí en vez de en su propia pantalla -->
+    <div id="pr-tarifa" hidden>
+      <p class="ayuda">El coste sale de la ficha (coste empresa €/h de cada operario o máquina) corregido por el <b>rendimiento real</b> de los partes: horas previstas ÷ horas reales en las tareas terminadas de los últimos 6 meses. Precios sin IVA.</p>
+      <section class="ta-card" id="pr-ta-mo-card" data-ayuda="ta-mo"><div class="ta-cab"><h3>👷 Mano de obra</h3><div class="ta-acc"><input id="ta-nueva" maxlength="60" placeholder="Nueva categoría (p. ej. Oficial 1ª soldador)" aria-label="Nueva categoría"><button type="button" class="ghost" id="ta-nueva-btn">＋ Categoría</button><label class="co-chk"><input type="checkbox" id="ta-ocultas"> Ver también las ocultas</label></div></div><div class="tabla-scroll"><table class="ta-tabla" id="ta-mo"></table></div>
+        <h4 class="ta-sub">Por persona <span class="ayuda">(para ver quién rinde y planificar)</span></h4><div class="tabla-scroll"><table class="ta-tabla" id="ta-per"></table></div></section>
+      <section class="ta-card" id="pr-ta-maq-card" data-ayuda="ta-maq"><div class="ta-cab"><h3>🏗 Maquinaria propia</h3></div><div class="tabla-scroll"><table class="ta-tabla" id="ta-maq"></table></div></section>
+    </div>
+    <div id="pr-lista-vista">
     <div class="pr-barra" data-ayuda="pr-barra">
       <input type="search" id="pr-q" placeholder="Buscar material…" aria-label="Buscar material">
       <select id="pr-prov" aria-label="Proveedor"></select>
@@ -35,6 +53,7 @@
       <span class="ayuda" id="pr-n"></span>
       <button type="button" class="ghost" id="pr-csv">⬇ Excel (CSV)</button>
       <button type="button" class="ghost" id="pr-estimar" title="Vuelve a calcular los precios estimados con las reglas actuales. Nunca toca los precios reales.">🧮 Recalcular estimados</button>
+      <button type="button" class="ghost" id="pr-manual" title="Para lo que no se compra con factura: galvanizado, lacado, portes…">＋ Precio a mano</button>
       <span id="pr-repetidos"></span>
     </div>
     <p class="ayuda">Cada precio confirmado (ofertas por formulario, correo o PDF ya revisadas, y pedidos enviados), siempre <b>sin IVA</b>. El precio del sistema es el <b>último</b>; en naranja si tiene más de 3 meses. Es el que usará Presupuestos. Los materiales sin precio real llevan un precio <b>≈ estimado</b> (por €/kg y peso, o por tipo de artículo) hasta que llegue uno de verdad.</p>
@@ -43,14 +62,16 @@
       <section class="pr-det" id="pr-det" aria-live="polite"></section>
     </div>
     </div>
+    </div>
   </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="pwa.js?v=202612011940"></script>
-  <script src="comun.js?v=202612012251"></script>
-  <script src="ayuda-textos.js?v=202612012251"></script>
+  <script src="comun.js?v=202612020756"></script>
+  <script src="ayuda-textos.js?v=202612020756"></script>
   <script src="ayuda.js?v=202612012152"></script>
   <script src="repetidos.js?v=202612011940"></script>
   <script src="articulos-pantalla.js?v=202612011940"></script>
-  <script src="precios-pantalla.js?v=202612011940"></script>
+  <script src="tarifa-pantalla.js?v=202612020756"></script>
+  <script src="precios-pantalla.js?v=202612020756"></script>
 </body>
 </html>

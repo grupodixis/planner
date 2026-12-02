@@ -96,9 +96,14 @@
       })));
   }
 
+  // Esta pantalla vive embebida en «💶 Precios» (pestañas Mano de obra y Maquinaria); de ahí la guarda:
+  // si no están sus tablas, no hay nada que pintar, y si manda otra pantalla, no vuelve a montar el menú.
+  const embebido = !!document.querySelector('.pr-clases');
+
   async function iniciar() {
+    if (!document.querySelector('#ta-mo')) return;
     try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
-    window.s360.iniciar(yo);
+    if (!embebido) window.s360.iniciar(yo);
     $('#ta-ocultas').onchange = (ev) => { ocultas = ev.target.checked; pintar(); };
     const nueva = async () => {
       const i = $('#ta-nueva'); if (!i.value.trim()) { i.focus(); return; }
@@ -107,5 +112,6 @@
     $('#ta-nueva-btn').onclick = nueva; $('#ta-nueva').onkeydown = (ev) => { if (ev.key === 'Enter') nueva(); };
     try { await cargar(); } catch (e) { $('#ta-mo').replaceChildren(el('tbody', {}, el('tr', {}, el('td', {}, e.message)))); }
   }
-  iniciar();
+  // la pantalla de precios decide cuándo pintarla (al abrir su pestaña)
+  if (embebido) window.s360.tarifa = { iniciar, pintar: () => pintar() }; else iniciar();
 })();

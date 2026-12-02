@@ -20,7 +20,10 @@
   const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
   const ORIGEN = { oferta: 'Oferta', pedido: 'Pedido', albaran: 'Albarán', factura: 'Factura', manual: 'A mano', estimado: '≈ estimado' };
   const VIA = { portal: '🌐 formulario', correo: '📧 correo (IA)', pdf_portal: '🌐 PDF (IA)', manual: '✎ apuntada', pedido: '🛒 pedido' };
-  const est = { q: '', prov: '', viejos: false, tipo: '', cat: '', datos: null, sel: null };
+  const est = { q: '', prov: '', viejos: false, tipo: '', cat: '', datos: null, sel: null, clase: 'material' };
+  // las cinco pestañas son los cinco tipos de línea de un presupuesto
+  const DE_TARIFA = ['mano_obra', 'maquinaria'];
+  const claseDe = (catId) => { const c = catId && (est.datos?.categorias || []).find((x) => x.id === catId); return c ? (c.clase || 'material') : 'material'; };
   // «cotizó 1,15 €/kg» cuando el proveedor dio el precio en otra unidad que la base del material
   const cotizo = (pr, u, ub) => (pr != null && u && u !== ub ? el('small', { class: 'pr-cot' }, `cotizó ${eur(pr)}/${u}`) : null);
   const num = (v) => (v == null ? '' : String(v).replace('.', ','));
@@ -28,14 +31,37 @@
   async function cargar() {
     const q = new URLSearchParams({ ...(est.q ? { q: est.q } : {}), ...(est.prov ? { proveedor: est.prov } : {}) });
     est.datos = await api('GET', `/api/precios?${q}`);
-    if ($('#pr-cat').options.length <= 1) $('#pr-cat').append(...(est.datos.categorias || []).filter((c) => c.activo).map((c) => el('option', { value: c.id }, c.padre_id ? `\u00a0\u00a0\u00a0↳ ${c.nombre}` : `${c.icono || ''} ${c.nombre}`)), el('option', { value: 'sin' }, 'Sin categoría'));
+    pintarCategorias();
     if ($('#pr-prov').options.length <= 1) $('#pr-prov').replaceChildren(el('option', { value: '' }, 'Todos los proveedores'), ...est.datos.proveedores.map((p) => el('option', { value: p.id, selected: String(p.id) === est.prov }, p.nombre)));
     pintar();
   }
+  // El selector solo enseña las categorías de la pestaña abierta: en «Subcontratas» no pintan las de ferretería
+  function pintarCategorias() {
+    const cs = (est.datos?.categorias || []).filter((c) => c.activo && (c.clase || 'material') === est.clase);
+    $('#pr-cat').replaceChildren(el('option', { value: '' }, 'Todas las categorías'),
+      ...cs.map((c) => el('option', { value: c.id, selected: String(c.id) === est.cat }, c.padre_id ? `\u00a0\u00a0\u00a0↳ ${c.nombre}` : `${c.icono || ''} ${c.nombre}`)),
+      est.clase === 'material' ? el('option', { value: 'sin', selected: est.cat === 'sin' }, 'Sin categoría') : null);
+  }
+
+  // Cambiar de pestaña: materiales, auxiliares y subcontratas salen de la lista; mano de obra y maquinaria, de la tarifa
+  function irA(clase) {
+    est.clase = clase; est.cat = ''; est.sel = null;
+    for (const b of document.querySelectorAll('.pr-clases .llv-tab')) b.setAttribute('aria-selected', String(b.dataset.clase === clase));
+    const enTarifa = DE_TARIFA.includes(clase);
+    $('#pr-tarifa').hidden = !enTarifa;
+    $('#pr-lista-vista').hidden = enTarifa;
+    if (enTarifa) {
+      $('#pr-ta-mo-card').hidden = clase !== 'mano_obra';
+      $('#pr-ta-maq-card').hidden = clase !== 'maquinaria';
+      window.s360.tarifa?.iniciar();
+    } else if (est.datos) { pintarCategorias(); pintar(); }
+    const u = new URL(location.href); u.searchParams.set('clase', clase); history.replaceState(null, '', u);
+  }
+
   const esEst = (p) => p.ultimo_origen === 'estimado';
   const catTxt = (id) => { const c = id && (est.datos.categorias || []).find((x) => x.id === id); return c ? `${c.icono || ''} ${c.nombre}`.trim() : null; };
   function lista() {
-    return est.datos.precios.filter((p) => (!est.cat || (est.cat === 'sin' ? !p.categoria_id : String(p.categoria_id) === est.cat || String((est.datos.categorias || []).find((c) => c.id === p.categoria_id)?.padre_id) === est.cat)) && (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
+    return est.datos.precios.filter((p) => claseDe(p.categoria_id) === est.clase && (!est.cat || (est.cat === 'sin' ? !p.categoria_id : String(p.categoria_id) === est.cat || String((est.datos.categorias || []).find((c) => c.id === p.categoria_id)?.padre_id) === est.cat)) && (!est.viejos || (p.dias > est.datos.dias_viejo && !esEst(p))) && (!est.tipo || (est.tipo === 'estimados') === esEst(p)));
   }
   function pintar() {
     const ps = lista();
@@ -131,6 +157,39 @@
     document.body.append(a); a.click(); a.remove();
   }
 
+  /* ＋ Precio a mano: para lo que no llega con factura (galvanizado, lacado, portes). Hasta ahora estos precios
+     acababan escritos dentro de una Skill, donde nadie los ve caducar. Aquí quedan con fecha y con su categoría. */
+  async function precioAMano() {
+    const cs = (est.datos?.categorias || []).filter((c) => c.activo && (c.clase || 'material') === est.clase);
+    const nombre = el('input', { maxlength: 200, placeholder: 'Galvanizado en caliente', required: true });
+    const precio = el('input', { type: 'number', step: '0.0001', min: '0', required: true });
+    const unidad = el('input', { maxlength: 20, value: est.clase === 'subcontrata' ? 'kg' : 'ud', placeholder: 'kg, ml, m², ud, h…' });
+    const cat = el('select', {}, el('option', { value: '' }, '— sin categoría —'),
+      ...cs.map((c) => el('option', { value: c.id, selected: String(c.id) === est.cat }, c.padre_id ? `   ↳ ${c.nombre}` : `${c.icono || ''} ${c.nombre}`)));
+    const prov = el('select', {}, el('option', { value: '' }, '— sin proveedor —'),
+      ...(est.datos?.proveedores || []).map((x) => el('option', { value: x.id }, x.nombre)));
+    const nota = el('textarea', { rows: 2, maxlength: 500, placeholder: 'De dónde sale y qué conviene saber (p. ej. baja por cantidad)' });
+    const dlg = el('dialog', { class: 'dlg pr-dlg-manual' }, el('h3', {}, '＋ Precio a mano'),
+      el('p', { class: 'ayuda' }, 'Para lo que no se compra con factura: tratamientos, portes, servicios. Queda con la fecha de hoy y lo sustituirá cualquier precio real que llegue después.'),
+      el('label', {}, el('span', {}, 'Qué es'), nombre),
+      el('div', { class: 'pr-dos' }, el('label', {}, el('span', {}, 'Precio (sin IVA)'), precio), el('label', {}, el('span', {}, 'Por unidad de'), unidad)),
+      el('label', {}, el('span', {}, 'Categoría'), cat),
+      el('label', {}, el('span', {}, 'Proveedor (si se sabe)'), prov),
+      el('label', {}, el('span', {}, 'Nota'), nota),
+      el('div', { class: 'ctb-barra' },
+        el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
+          if (!nombre.value.trim() || !precio.value) { window.s360.aviso('Pon al menos qué es y cuánto cuesta'); return; }
+          ev.target.disabled = true;
+          try {
+            const r = await api('POST', '/api/precios/manual', { nombre: nombre.value, precio: precio.value, unidad: unidad.value, categoria_id: cat.value || null, proveedor_id: prov.value || null, nota: nota.value });
+            window.s360.aviso(`«${r.nombre}» a ${eur(r.precio)}/${r.unidad}`); dlg.close(); await cargar();
+          } catch (e) { window.s360.aviso(e.message); ev.target.disabled = false; }
+        } }, '✔ Guardar'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); nombre.focus();
+  }
+
   async function iniciar() {
     let yo;
     try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
@@ -148,6 +207,8 @@
       return;
     }
     $('#pr-pest-precios').classList.add('activa');
+    for (const b of document.querySelectorAll('.pr-clases .llv-tab')) b.onclick = () => irA(b.dataset.clase);
+    $('#pr-manual').onclick = () => precioAMano();
     $('#pr-cat').onchange = (ev) => { est.cat = ev.target.value; pintar(); };
     est.prov = q.get('proveedor') || '';
     let t; $('#pr-q').oninput = (ev) => { clearTimeout(t); t = setTimeout(() => { est.q = ev.target.value.trim(); cargar(); }, 250); };
@@ -162,6 +223,7 @@
       catch (e) { window.s360.aviso(e.message); }
       ev.target.disabled = false;
     };
+    irA(['material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata'].includes(q.get('clase')) ? q.get('clase') : 'material');
     try { await cargar(); } catch (e) { $('#pr-tabla').replaceChildren(el('tbody', {}, el('tr', {}, el('td', {}, e.message)))); }
     window.s360.alCambiar?.(() => cargar());
   }

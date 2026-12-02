@@ -11,6 +11,8 @@
 const { query } = require('./db');
 const auth = require('./auth');
 
+// En qué pestaña de 💶 Precios cae cada categoría: son los cinco tipos de línea de un presupuesto
+const CLASES = ['material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata'];
 const fallo = (s, m) => Object.assign(new Error(m), { status: s });
 const texto = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
 const plano = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -174,9 +176,11 @@ function montar(app, asyncH) {
     const padre = Number(req.body?.padre_id) ? (await categorias()).find((x) => x.id === Number(req.body.padre_id) && !x.padre_id) : null;
     if (req.body?.padre_id && !padre) throw fallo(400, 'Categoría principal no válida');
     const imputar = ['proyecto', 'general', 'maquinaria'].includes(req.body?.imputar) ? req.body.imputar : padre?.imputar || 'proyecto';
+    // la clase decide en qué pestaña de 💶 Precios cae; una subcategoría tiene la de su padre
+    const clase = padre ? padre.clase : (CLASES.includes(req.body?.clase) ? req.body.clase : 'material');
     const { rows: [c] } = await query(
-      `INSERT INTO articulo_categorias (nombre, icono, descripcion, imputar, orden, padre_id) VALUES ($1,$2,$3,$4,COALESCE($6, (SELECT COALESCE(max(orden), 0) + 10 FROM articulo_categorias)),$5) RETURNING *`,
-      [nombre, texto(req.body?.icono, 8) || padre?.icono || null, texto(req.body?.descripcion, 300), imputar, padre?.id || null, padre?.orden ?? null]).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
+      `INSERT INTO articulo_categorias (nombre, icono, descripcion, imputar, orden, padre_id, clase) VALUES ($1,$2,$3,$4,COALESCE($6, (SELECT COALESCE(max(orden), 0) + 10 FROM articulo_categorias)),$5,$7) RETURNING *`,
+      [nombre, texto(req.body?.icono, 8) || padre?.icono || null, texto(req.body?.descripcion, 300), imputar, padre?.id || null, padre?.orden ?? null, clase]).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay una categoría con ese nombre') : e; });
     olvidar();
     res.status(201).json((await categorias()).find((x) => x.id === c.id) || c);
   }));
@@ -188,6 +192,7 @@ function montar(app, asyncH) {
     if (b.descripcion !== undefined) poner('descripcion', texto(b.descripcion, 300));
     if (b.imputar !== undefined) { if (!['proyecto', 'general', 'maquinaria'].includes(b.imputar)) throw fallo(400, 'No válido'); poner('imputar', b.imputar); }
     if (b.activo !== undefined) poner('activo', !!b.activo);
+    if (b.clase !== undefined) { if (!CLASES.includes(b.clase)) throw fallo(400, 'Clase no válida'); poner('clase', b.clase); }
     if (b.orden !== undefined) poner('orden', Number(b.orden) || 0);
     if (b.cuenta_id !== undefined) poner('cuenta_id', Number(b.cuenta_id) || null);
     if (b.centro_id !== undefined) poner('centro_id', Number(b.centro_id) || null);
@@ -195,6 +200,8 @@ function montar(app, asyncH) {
       const pid = Number(b.padre_id) || null; const cs = await categorias();
       if (pid && (pid === id || !cs.some((x) => x.id === pid && !x.padre_id))) throw fallo(400, 'Categoría principal no válida');
       if (pid && cs.some((x) => x.padre_id === id)) throw fallo(400, 'Esta categoría tiene subcategorías: no puede ir dentro de otra');
+      // al meterla dentro de otra hereda su clase: una subcategoría no puede caer en otra pestaña que su padre
+      if (pid) poner('clase', cs.find((x) => x.id === pid)?.clase || 'material');
       poner('padre_id', pid);
       if (pid) { v.push(pid); set.push(`orden = (SELECT orden FROM articulo_categorias WHERE id = $${v.length})`); }
     }

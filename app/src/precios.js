@@ -213,6 +213,41 @@ function montar(app, asyncH, auth) {
     const { rows: provs } = await query(`SELECT DISTINCT pr.id, pr.nombre FROM precios p JOIN proveedores pr ON pr.id = p.proveedor_id ORDER BY pr.nombre`);
     res.json({ precios: rows, proveedores: provs, dias_viejo: DIAS_VIEJO, categorias: await require('./articulo-categorias').categorias() });
   }));
+  /* Poner un precio A MANO. Hasta ahora un precio solo podía entrar por una oferta, un pedido, una factura o el
+     inventario, así que lo que no se compra (galvanizado, lacado, portes) no tenía dónde vivir y acababa escrito
+     dentro de una Skill, donde nadie lo ve caducar. Con esto tiene sitio.
+     Crea el artículo si hace falta. El precio queda con origen «manual», así que manda sobre los estimados pero
+     cualquier precio real posterior (una factura) lo sustituye, que es lo correcto. */
+  app.post('/api/precios/manual', auth.permiso('compras', 'costes', 'usuarios'), asyncH(async (req, res) => {
+    const b = req.body || {};
+    const precio = Number(String(b.precio ?? '').replace(',', '.'));
+    if (!Number.isFinite(precio) || precio < 0) throw fallo(400, 'Pon un precio');
+    const U = require('./unidades');
+    const unidad = U.unidad(b.unidad) || 'ud';
+    let id = Number(b.catalogo_id) || null;
+    if (!id) {
+      const nombre = String(b.nombre || '').trim().slice(0, 200);
+      if (!nombre) throw fallo(400, 'Falta el nombre');
+      const c = await require('./catalogo').crearMaterial({ nombre, unidad, usuarioId: req.usuario.id, sinEstimado: true });
+      id = c.id;
+    }
+    const { rows: [cat] } = await query('SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE id = $1', [id]);
+    if (!cat) throw fallo(404, 'Ese artículo no existe');
+    if (b.categoria_id !== undefined) {
+      const cid = Number(b.categoria_id) || null;
+      await query('UPDATE catalogo SET categoria_id = $2, categoria_manual = $3 WHERE id = $1', [id, cid, !!cid]);
+    }
+    const prov = Number(b.proveedor_id) || null;
+    const nota = String(b.nota || '').trim().slice(0, 500) || 'Precio puesto a mano';
+    await query(
+      `INSERT INTO precios (catalogo_id, descripcion, desc_norm, proveedor_id, precio, unidad, fecha, origen, via, usuario_id, nota, unidad_base, precio_base)
+       VALUES ($1,$2,$3,$4,$5,$6,CURRENT_DATE,'manual','mano',$7,$8,$6,$5)`,
+      [id, cat.nombre, norm(cat.nombre), prov, precio, unidad, req.usuario.id, nota]);
+    // si el artículo no tenía unidad propia, la del precio pasa a serlo
+    if (!cat.unidad_base) await query('UPDATE catalogo SET unidad_base = $2 WHERE id = $1 AND unidad_base IS NULL', [id, unidad]).catch(() => {});
+    res.json({ ok: true, catalogo_id: id, nombre: cat.nombre, precio, unidad });
+  }));
+
   // Rehacer los precios estimados (nunca toca los reales)
   app.post('/api/precios/estimar', auth.permiso('compras', 'usuarios'), asyncH(async (req, res) => {
     const r = await require('./precios-estimar').estimarTodo();
