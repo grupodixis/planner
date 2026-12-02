@@ -170,13 +170,19 @@ function elegirSkills(todas, elegidas, texto) {
 
 /* ---------- adjuntos ---------- */
 const extension = (nombre) => (String(nombre).match(/\.([a-z0-9]{1,6})$/i)?.[1] || '').toLowerCase();
+/* Qué tipo de archivo es. La extensión manda sobre lo que diga quien lo sube, porque los navegadores
+   mienten y los archivos que salen de un zip no traen tipo: sin esto, una foto de dentro de un zip
+   llegaba como «application/octet-stream» y ni la IA la leía ni se podía enseñar en el PDF. */
+const POR_EXTENSION = {
+  xlsx: EXCEL[0], xls: 'application/vnd.ms-excel', csv: 'text/csv', txt: 'text/plain',
+  pdf: 'application/pdf', zip: 'application/zip',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heic',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
 const tipoDe = (tipo, nombre) => {
   const t = String(tipo || '').split(';')[0].trim().toLowerCase();
   const e = extension(nombre);
-  if (e === 'xlsx') return EXCEL[0];
-  if (e === 'csv') return 'text/csv';
-  if (e === 'pdf') return 'application/pdf';
-  return t || 'application/octet-stream';
+  return POR_EXTENSION[e] || t || 'application/octet-stream';
 };
 async function guardarAdjunto({ datos, nombre, tipo, presupuestoId = null, origen = 'pantalla', usuarioId = null, composicionId = null }) {
   const mes = new Date().toISOString().slice(0, 7);
@@ -205,7 +211,13 @@ async function sacarDelZip({ datos, presupuestoId, usuarioId }) {
     if (buf.length > MAX_ADJ) { saltados.push(`${f.name} (${(buf.length / 1048576).toFixed(0)} MB, pasa del límite)`); continue; }
     if (total + buf.length > ZIP_MAX_TOTAL) { saltados.push(`${f.name} (no cabe: el zip trae más de 150 MB)`); continue; }
     total += buf.length;
-    const nombre = f.name.split('/').pop().slice(0, 200);
+    /* El nombre lleva la carpeta de la que sale («PLANOS · 01-Alzados.pdf»): en un juego de 40 planos,
+       el archivo suelto no dice nada, y además dos carpetas distintas suelen traer un «01.pdf» cada una. */
+    const partes = f.name.split('/').filter(Boolean);
+    const hoja = partes.pop();
+    const carpeta = partes.length ? partes[partes.length - 1] : '';
+    let nombre = (carpeta ? `${carpeta} · ${hoja}` : hoja).slice(0, 200);
+    if (sacados.some((x) => x.nombre === nombre)) nombre = `${sacados.filter((x) => x.nombre === nombre).length + 1} · ${nombre}`.slice(0, 200);
     const id = await guardarAdjunto({ datos: buf, nombre, tipo: null, presupuestoId, origen: 'zip', usuarioId });
     sacados.push({ id, nombre, bytes: buf.length });
   }
@@ -236,17 +248,30 @@ async function excelATexto(datos) {
 async function leerAdjuntos(ids) {
   if (!ids.length) return { archivos: [], textos: [], otros: [] };
   const { rows } = await query('SELECT * FROM presupuesto_adjuntos WHERE id = ANY($1) ORDER BY id', [ids]);
+  /* De un enlace de planos salen 40 archivos y a la IA solo le caben 8: hay que elegir, y por orden de
+     entrada el primero es un detalle cualquiera. Primero lo que resume la obra (mediciones, partidas,
+     memoria), luego los planos de conjunto, y al final los detalles. */
+  const pesoNombre = (n) => {
+    const t = String(n || '').toLowerCase();
+    if (/medicion|mediciones|partida|presupuesto|oferta|resumen|listado|memoria|pliego/.test(t)) return 0;
+    if (/alzado|planta|seccion|sección|conjunto|general|emplazamiento|situacion|situación/.test(t)) return 1;
+    if (/detalle|despiece|nudo/.test(t)) return 3;
+    return 2;
+  };
+  rows.sort((a, b) => pesoNombre(a.nombre) - pesoNombre(b.nombre) || a.id - b.id);
   const archivos = []; const textos = []; const otros = []; let bytes = 0;
   for (const a of rows) {
     let datos;
     try { datos = await fs.promises.readFile(path.join(DIR, a.ruta)); } catch { otros.push(`${a.nombre} (no está)`); continue; }
-    if (LEIBLES.includes(a.tipo)) {
+    const tipo = tipoDe(a.tipo, a.nombre); // lo que diga la extensión manda: hay adjuntos viejos sin tipo
+    if (LEIBLES.includes(tipo)) {
       if (archivos.length >= MAX_IA_ARCHIVOS || bytes + a.bytes > MAX_IA_BYTES) { otros.push(`${a.nombre} (no cabe: demasiados o muy grandes)`); continue; }
-      archivos.push({ tipo: a.tipo, nombre: a.nombre, datos }); bytes += a.bytes;
-    } else if (EXCEL.includes(a.tipo)) {
+      archivos.push({ tipo, nombre: a.nombre, datos }); bytes += a.bytes;
+    } else if (EXCEL.includes(tipo)) {
       try { textos.push({ nombre: a.nombre, texto: await excelATexto(datos) }); } catch (e) { otros.push(`${a.nombre} (Excel ilegible: ${e.message})`); }
-    } else if (TEXTO.includes(a.tipo)) textos.push({ nombre: a.nombre, texto: datos.toString('utf8').slice(0, 40000) });
-    else otros.push(`${a.nombre} (${a.tipo}: no lo puedo leer)`);
+    } else if (TEXTO.includes(tipo)) textos.push({ nombre: a.nombre, texto: datos.toString('utf8').slice(0, 40000) });
+    else if (/zip|compressed/i.test(tipo)) otros.push(`${a.nombre} (zip: lee los archivos que se sacaron de dentro, no el zip)`);
+    else otros.push(`${a.nombre} (${tipo}: no lo puedo leer)`);
   }
   return { archivos, textos, otros };
 }

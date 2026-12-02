@@ -2108,6 +2108,19 @@ const MIGRACIONES = [
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS suplementos_elegidos INT[] NOT NULL DEFAULT '{}'`,
   // con que marca de la casa sale el presupuesto (HAM, ALUFAC...); null = la de serie de Ajustes
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS marca TEXT`,
+  // los archivos que salieron de un zip se guardaron sin tipo (bug): se deduce del nombre
+  `UPDATE presupuesto_adjuntos SET tipo = CASE
+     WHEN nombre ILIKE '%.png'  THEN 'image/png'
+     WHEN nombre ILIKE '%.jpg'  THEN 'image/jpeg'
+     WHEN nombre ILIKE '%.jpeg' THEN 'image/jpeg'
+     WHEN nombre ILIKE '%.webp' THEN 'image/webp'
+     WHEN nombre ILIKE '%.pdf'  THEN 'application/pdf'
+     WHEN nombre ILIKE '%.csv'  THEN 'text/csv'
+     WHEN nombre ILIKE '%.txt'  THEN 'text/plain'
+     WHEN nombre ILIKE '%.xlsx' THEN 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+     WHEN nombre ILIKE '%.zip'  THEN 'application/zip'
+     ELSE tipo END
+   WHERE tipo IS NULL OR tipo = '' OR tipo = 'application/octet-stream'`,
 ];
 
 async function migrar() {

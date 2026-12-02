@@ -1185,7 +1185,9 @@ Dropbox, Drive o OneDrive</b> porque no caben en el correo, el enlace sale en un
 vez de quedar enterrado entre veinte líneas de texto legal.
 <b>Y el zip se abre solo.</b> Bajas el zip, lo sueltas en los adjuntos del expediente y el sistema <b>saca los archivos de
 dentro</b> y los deja uno a uno (hasta 40 archivos y 150 MB), saltándose la basura de Mac. El zip se queda también, por si algo
-se ha saltado. Después, «🤖 Rehacer con IA…» y ya lee los planos.
+se ha saltado. Cada archivo se queda con <b>su carpeta en el nombre</b> —«CERRAJERIA · 01.pdf», «ESTRUCTURA · 01.pdf»—, así un
+zip de 40 planos sigue siendo navegable y dos «01.pdf» de carpetas distintas no se pisan. Después, «🤖 Rehacer con IA…» y ya lee
+los planos: si no caben los 40, lee primero <b>las mediciones y los planos de conjunto</b>, no el primer detalle que salga.
 Lo que <b>no</b> hace es bajarlos solo: SwissTransfer y WeTransfer rechazan a quien no es un navegador de verdad, y no vamos a
 hacerles creer que lo somos. Hay un paso tuyo: abrir y soltar.`,
       ir: '/presupuestos.html',
