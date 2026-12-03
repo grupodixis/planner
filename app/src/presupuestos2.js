@@ -1,0 +1,468 @@
+/* Presupuestos v2 — de cero (diseño: claude/diseno-presupuestos-v2.md).
+   Va AL LADO del módulo actual, que sigue intacto; se migrará cuando convenza.
+
+   Modelo de Presto / Arquímedes / BC3, cuatro piezas y nada más:
+     · BANCO     compuestos reutilizables (p2_compuestos). Los materiales son `catalogo` y la mano de obra y la
+                 maquinaria son `tarifa`: ya existen y no se duplican.
+     · ÁRBOL     capítulos → partidas.
+     · MEDICIÓN  uds × largo × ancho × alto (o kg). La medición es la suma: nunca se teclea.
+     · DESCOMP.  concepto · rendimiento · precio. La suma es el precio unitario: tampoco se teclea.
+
+   Un compuesto entra en una partida CERRADO (una línea ligada al banco, que se actualiza si el banco cambia) o
+   ABIERTO (sus líneas se copian dentro y se editan; a partir de ahí el presupuesto es dueño de su copia).
+   Sin IA: todo se compone a mano. La IA vendrá después, y su trabajo será elegir compuesto, parámetros y medida. */
+const { query, tx } = require('./db');
+const auth = require('./auth');
+const precios = require('./precios');
+const tarifa = require('./tarifa');
+const U = require('./unidades');
+
+const fallo = (s, m) => Object.assign(new Error(m), { status: s });
+const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+const texto = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
+const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+const r4 = (x) => Math.round((x + Number.EPSILON) * 10000) / 10000;
+const TIPOS = ['material', 'mano_obra', 'maquinaria', 'otro', 'compuesto'];
+
+/* ---------- precios ---------- */
+
+async function contexto() {
+  const t = await tarifa.datos();
+  const tar = new Map();
+  for (const x of [...t.mano_obra, ...t.maquinaria]) tar.set(x.id, x);
+  return { tar, mat: new Map(), cmp: new Map() };
+}
+
+// Precio de un material de la lista, en la unidad en que se usa la línea
+async function precioMaterial(catalogoId, unidad, ctx) {
+  const k = `${catalogoId}|${unidad}`;
+  if (ctx.mat.has(k)) return ctx.mat.get(k);
+  let out = null;
+  const h = await precios.habitual({ catalogo_id: catalogoId }).catch(() => null);
+  if (h?.precio != null) {
+    const p = U.unidad(h.unidad) === U.unidad(unidad) ? h.precio : await U.precioEn(catalogoId, h.precio, h.unidad, unidad).catch(() => null);
+    if (p != null) out = { precio: r4(p), fuente: h.origen === 'estimado' ? 'lista (estimado)' : 'lista' };
+  }
+  ctx.mat.set(k, out); return out;
+}
+
+/* Precio de un compuesto del banco: la suma de su propia descomposición, recursiva.
+   `pila` corta los bucles (un compuesto que acabe llevándose a sí mismo dentro). */
+async function precioCompuesto(id, ctx, pila = []) {
+  if (pila.includes(id)) return { precio: null, bucle: true };
+  if (ctx.cmp.has(id)) return ctx.cmp.get(id);
+  const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [id]);
+  const ls = await resolver(rows, ctx, [...pila, id]);
+  const precio = ls.length ? r4(ls.reduce((s, l) => s + l.importe, 0)) : null;
+  const out = { precio, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
+  ctx.cmp.set(id, out); return out;
+}
+
+/* Resuelve una lista de líneas (de una partida o de un compuesto) en árbol, con su precio e importe.
+   El precio escrito a mano manda siempre; si no, sale de la lista, de la tarifa o del banco. */
+async function resolver(lineas, ctx, pila = []) {
+  const porPadre = new Map();
+  for (const l of lineas) { const k = l.padre_id || 0; if (!porPadre.has(k)) porPadre.set(k, []); porPadre.get(k).push(l); }
+  const arma = async (lista) => {
+    const out = [];
+    for (const l of lista) {
+      const hijos = l.abierto ? await arma(porPadre.get(l.id) || []) : [];
+      let precio = l.precio != null ? Number(l.precio) : null;
+      let fuente = l.precio != null ? 'a mano' : null;
+      if (precio == null) {
+        if (l.tipo === 'compuesto' && l.abierto) { precio = hijos.length ? r4(hijos.reduce((s, h) => s + h.importe, 0)) : null; fuente = 'sus líneas'; }
+        else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila); precio = c.precio; fuente = c.bucle ? 'bucle' : 'banco'; }
+        else if (l.tipo === 'material' && l.catalogo_id) { const p = await precioMaterial(l.catalogo_id, l.unidad, ctx); precio = p?.precio ?? null; fuente = p?.fuente || null; }
+        else if (l.tarifa_id) { const t = ctx.tar.get(l.tarifa_id); precio = t?.coste_efectivo ?? null; fuente = precio == null ? null : 'tarifa'; }
+      }
+      const rend = Number(l.rendimiento);
+      out.push({
+        ...l, rendimiento: rend, precio: l.precio == null ? null : Number(l.precio),
+        precio_ef: precio == null ? null : r4(precio), fuente,
+        importe: precio == null ? 0 : r2(rend * precio), sin_precio: precio == null, hijos,
+      });
+    }
+    return out;
+  };
+  return arma(porPadre.get(0) || []);
+}
+
+/* ---------- el presupuesto entero ---------- */
+
+// uds × largo × ancho × alto, saltándose lo que esté vacío. Con kg puesto, manda el kg (partidas de estructura).
+const parcial = (m) => {
+  const uds = m.uds == null ? 1 : Number(m.uds);
+  if (m.kg != null) return r4(uds * Number(m.kg));
+  const dims = [m.largo, m.ancho, m.alto].filter((x) => x != null).map(Number);
+  return r4(dims.reduce((a, b) => a * b, uds));
+};
+
+async function cargar(id) {
+  const { rows: [p] } = await query(`SELECT pp.*, pp.gg_pct::float AS gg_pct, pp.bi_pct::float AS bi_pct, pp.iva_pct::float AS iva_pct,
+                                            c.nombre AS cliente
+                                       FROM p2_presupuestos pp LEFT JOIN clientes c ON c.id = pp.cliente_id WHERE pp.id = $1`, [id]);
+  if (!p) return null;
+  const [{ rows: caps }, { rows: parts }, { rows: meds }, { rows: lins }] = await Promise.all([
+    query('SELECT * FROM p2_capitulos WHERE presupuesto_id = $1 ORDER BY orden, id', [id]),
+    query(`SELECT pa.*, pa.dto_pct::float AS dto_pct, pa.margen_pct::float AS margen_pct FROM p2_partidas pa
+             JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE c.presupuesto_id = $1 ORDER BY pa.orden, pa.id`, [id]),
+    query(`SELECT m.*, m.uds::float AS uds, m.largo::float AS largo, m.ancho::float AS ancho, m.alto::float AS alto, m.kg::float AS kg
+             FROM p2_mediciones m JOIN p2_partidas pa ON pa.id = m.partida_id JOIN p2_capitulos c ON c.id = pa.capitulo_id
+            WHERE c.presupuesto_id = $1 ORDER BY m.orden, m.id`, [id]),
+    query(`SELECT l.* FROM p2_lineas l JOIN p2_partidas pa ON pa.id = l.partida_id JOIN p2_capitulos c ON c.id = pa.capitulo_id
+            WHERE c.presupuesto_id = $1 ORDER BY l.orden, l.id`, [id]),
+  ]);
+  const ctx = await contexto();
+  const k = 1 + (Number(p.gg_pct) + Number(p.bi_pct)) / 100;
+  p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0 }));
+  const porCap = new Map(p.capitulos.map((c) => [c.id, c]));
+  p.coste = 0; p.venta = 0; p.sin_precio = 0; p.partidas = 0;
+
+  for (const pa of parts) {
+    pa.mediciones = meds.filter((m) => m.partida_id === pa.id).map((m) => ({ ...m, parcial: parcial(m) }));
+    pa.medicion = r4(pa.mediciones.reduce((s, m) => s + m.parcial, 0));
+    pa.lineas = await resolver(lins.filter((l) => l.partida_id === pa.id), ctx);
+    pa.precio_ud = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
+    pa.sin_precio = pa.lineas.filter((l) => l.sin_precio).length + pa.lineas.reduce((s, l) => s + l.hijos.filter((h) => h.sin_precio).length, 0);
+    pa.coste = r2(pa.precio_ud * pa.medicion);
+    const kPa = pa.margen_pct != null ? 1 + Number(pa.margen_pct) / 100 : k;
+    pa.venta_ud = r2(pa.precio_ud * kPa * (1 - (Number(pa.dto_pct) || 0) / 100));
+    pa.venta = r2(pa.venta_ud * pa.medicion);
+    const c = porCap.get(pa.capitulo_id); if (!c) continue;
+    c.partidas.push(pa); c.coste = r2(c.coste + pa.coste); c.venta = r2(c.venta + pa.venta);
+    p.coste = r2(p.coste + pa.coste); p.venta = r2(p.venta + pa.venta); p.sin_precio += pa.sin_precio; p.partidas++;
+  }
+  p.iva = r2(p.venta * Number(p.iva_pct) / 100);
+  p.total = r2(p.venta + p.iva);
+  return p;
+}
+
+async function cargarCompuesto(id, ctx) {
+  const { rows: [c] } = await query('SELECT * FROM p2_compuestos WHERE id = $1', [id]);
+  if (!c) return null;
+  const x = await precioCompuesto(id, ctx || await contexto());
+  return { ...c, lineas: x.lineas, precio: x.precio, sin_precio: x.sin_precio };
+}
+
+/* ---------- API ---------- */
+
+function montar(app, asyncH) {
+  const ver = auth.permiso('presupuestos', 'costes');
+
+  const editable = (p) => { if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
+  const tocar = (id) => query('UPDATE p2_presupuestos SET actualizado = now() WHERE id = $1', [id]);
+  async function dePartida(partidaId) {
+    const { rows: [r] } = await query(`SELECT pa.*, c.presupuesto_id, p.estado FROM p2_partidas pa
+                                         JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id
+                                        WHERE pa.id = $1`, [partidaId]);
+    if (!r) throw fallo(404, 'Partida no encontrada'); editable(r); return r;
+  }
+  const siguiente = async (tabla, campo, valor) => {
+    const { rows: [{ n }] } = await query(`SELECT COALESCE(max(orden), -1) + 1 AS n FROM ${tabla} WHERE ${campo} = $1`, [valor]);
+    return n;
+  };
+
+  /* --- presupuestos --- */
+  app.get('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, p.obra, p.estado, p.actualizado, c.nombre AS cliente,
+                                         (SELECT count(*) FROM p2_capitulos x WHERE x.presupuesto_id = p.id)::int AS capitulos
+                                    FROM p2_presupuestos p LEFT JOIN clientes c ON c.id = p.cliente_id
+                                   ORDER BY p.actualizado DESC LIMIT 200`);
+    res.json(rows);
+  }));
+  app.post('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const titulo = texto(b.titulo, 200); if (!titulo) throw fallo(400, 'Ponle un título');
+    const { rows: [{ n }] } = await query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${new Date().getFullYear()}-%`]);
+    const codigo = `P2-${new Date().getFullYear()}-${String(n).padStart(4, '0')}`;
+    const { rows: [p] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, obra, cliente_id) VALUES ($1,$2,$3,$4) RETURNING id`,
+      [codigo, titulo, texto(b.obra, 200), num(b.cliente_id)]);
+    res.status(201).json(await cargar(p.id));
+  }));
+  app.get('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
+    const p = await cargar(Number(req.params.id));
+    if (!p) throw fallo(404, 'No encontrado');
+    res.json(p);
+  }));
+  app.put('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
+    const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
+    const poner = (c, v) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
+    if ('titulo' in b) poner('titulo', texto(b.titulo, 200) || 'Sin título');
+    if ('obra' in b) poner('obra', texto(b.obra, 200));
+    if ('cliente_id' in b) poner('cliente_id', num(b.cliente_id));
+    if ('notas' in b) poner('notas', texto(b.notas, 4000));
+    for (const c of ['gg_pct', 'bi_pct', 'iva_pct']) if (c in b) poner(c, Math.max(0, Math.min(100, num(b[c]) ?? 0)));
+    if ('estado' in b && ['preparacion', 'enviado', 'aceptado', 'perdido'].includes(b.estado)) poner('estado', b.estado);
+    if (sets.length) await query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
+    res.json(await cargar(Number(req.params.id)));
+  }));
+  app.delete('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
+    await query('DELETE FROM p2_presupuestos WHERE id = $1', [req.params.id]); res.json({ ok: true });
+  }));
+
+  /* --- capítulos --- */
+  app.post('/api/p2/presupuestos/:id/capitulos', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [p] } = await query('SELECT * FROM p2_presupuestos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'No encontrado'); editable(p);
+    const n = await siguiente('p2_capitulos', 'presupuesto_id', id);
+    await query('INSERT INTO p2_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1,$2,$3,$4)',
+      [id, texto(req.body?.codigo, 20) || String(n + 1).padStart(2, '0'), texto(req.body?.nombre, 200) || 'Capítulo', n]);
+    await tocar(id); res.status(201).json(await cargar(id));
+  }));
+  app.put('/api/p2/capitulos/:id', ver, asyncH(async (req, res) => {
+    const { rows: [c] } = await query(`SELECT c.*, p.estado FROM p2_capitulos c JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1`, [req.params.id]);
+    if (!c) throw fallo(404, 'No encontrado'); editable(c);
+    const b = req.body || {}; const sets = []; const vals = [c.id];
+    const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('nombre' in b) poner('nombre', texto(b.nombre, 200) || 'Capítulo');
+    if ('codigo' in b) poner('codigo', texto(b.codigo, 20));
+    if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    if (sets.length) await query(`UPDATE p2_capitulos SET ${sets.join(', ')} WHERE id = $1`, vals);
+    await tocar(c.presupuesto_id); res.json(await cargar(c.presupuesto_id));
+  }));
+  app.delete('/api/p2/capitulos/:id', ver, asyncH(async (req, res) => {
+    const { rows: [c] } = await query(`SELECT c.*, p.estado FROM p2_capitulos c JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1`, [req.params.id]);
+    if (!c) throw fallo(404, 'No encontrado'); editable(c);
+    await query('DELETE FROM p2_capitulos WHERE id = $1', [c.id]);
+    await tocar(c.presupuesto_id); res.json(await cargar(c.presupuesto_id));
+  }));
+
+  /* --- partidas --- */
+  app.post('/api/p2/capitulos/:id/partidas', ver, asyncH(async (req, res) => {
+    const { rows: [c] } = await query(`SELECT c.*, p.estado FROM p2_capitulos c JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1`, [req.params.id]);
+    if (!c) throw fallo(404, 'Capítulo no encontrado'); editable(c);
+    const b = req.body || {};
+    const n = await siguiente('p2_partidas', 'capitulo_id', c.id);
+    const { rows: [pa] } = await query(`INSERT INTO p2_partidas (capitulo_id, codigo, resumen, texto, unidad, orden) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [c.id, texto(b.codigo, 30) || `${c.codigo || ''}.${String(n + 1).padStart(2, '0')}`, texto(b.resumen, 300) || 'Partida nueva', texto(b.texto, 8000), texto(b.unidad, 12) || 'ud', n]);
+    // nace de un compuesto del banco: se copian sus líneas y su texto
+    if (num(b.compuesto_id)) await copiarLineas(num(b.compuesto_id), { partidaId: pa.id });
+    await tocar(c.presupuesto_id);
+    res.status(201).json({ ...(await cargar(c.presupuesto_id)), partida_nueva: pa.id });
+  }));
+  app.put('/api/p2/partidas/:id', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const b = req.body || {}; const sets = []; const vals = [pa.id];
+    const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || 'Partida');
+    if ('texto' in b) poner('texto', texto(b.texto, 8000));
+    if ('codigo' in b) poner('codigo', texto(b.codigo, 30));
+    if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
+    if ('dto_pct' in b) poner('dto_pct', num(b.dto_pct));
+    if ('margen_pct' in b) poner('margen_pct', num(b.margen_pct));
+    if ('capitulo_id' in b && num(b.capitulo_id)) poner('capitulo_id', num(b.capitulo_id));
+    if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    if (sets.length) await query(`UPDATE p2_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);
+    await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
+  }));
+  app.delete('/api/p2/partidas/:id', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    await query('DELETE FROM p2_partidas WHERE id = $1', [pa.id]);
+    await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
+  }));
+
+  /* --- mediciones --- */
+  const campoMed = (b) => {
+    const out = {};
+    if ('comentario' in b) out.comentario = texto(b.comentario, 300);
+    for (const c of ['uds', 'largo', 'ancho', 'alto', 'kg']) if (c in b) out[c] = num(b[c]);
+    if ('orden' in b) out.orden = Math.max(0, Math.round(num(b.orden) ?? 0));
+    return out;
+  };
+  app.post('/api/p2/partidas/:id/mediciones', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const c = campoMed(req.body || {});
+    const n = await siguiente('p2_mediciones', 'partida_id', pa.id);
+    await query('INSERT INTO p2_mediciones (partida_id, comentario, uds, largo, ancho, alto, kg, orden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [pa.id, c.comentario ?? null, c.uds ?? 1, c.largo ?? null, c.ancho ?? null, c.alto ?? null, c.kg ?? null, n]);
+    await tocar(pa.presupuesto_id); res.status(201).json(await cargar(pa.presupuesto_id));
+  }));
+  app.put('/api/p2/mediciones/:id', ver, asyncH(async (req, res) => {
+    const { rows: [m] } = await query(`SELECT m.*, c.presupuesto_id, p.estado FROM p2_mediciones m JOIN p2_partidas pa ON pa.id = m.partida_id
+                                         JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE m.id = $1`, [req.params.id]);
+    if (!m) throw fallo(404, 'No encontrado'); editable(m);
+    const c = campoMed(req.body || {}); const ks = Object.keys(c);
+    if (ks.length) await query(`UPDATE p2_mediciones SET ${ks.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [m.id, ...ks.map((k) => c[k])]);
+    await tocar(m.presupuesto_id); res.json(await cargar(m.presupuesto_id));
+  }));
+  app.delete('/api/p2/mediciones/:id', ver, asyncH(async (req, res) => {
+    const { rows: [m] } = await query(`SELECT m.*, c.presupuesto_id, p.estado FROM p2_mediciones m JOIN p2_partidas pa ON pa.id = m.partida_id
+                                         JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE m.id = $1`, [req.params.id]);
+    if (!m) throw fallo(404, 'No encontrado'); editable(m);
+    await query('DELETE FROM p2_mediciones WHERE id = $1', [m.id]);
+    await tocar(m.presupuesto_id); res.json(await cargar(m.presupuesto_id));
+  }));
+
+  /* --- líneas de descomposición (de una partida o de un compuesto del banco) --- */
+  // Copia las líneas de un compuesto dentro de una partida (o colgando de una línea abierta)
+  async function copiarLineas(compuestoId, { partidaId = null, padreId = null }) {
+    const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [compuestoId]);
+    for (const l of rows) {
+      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden]);
+      if (l.abierto) await copiarHijos(l.id, nueva.id, partidaId);
+    }
+  }
+  async function copiarHijos(origenId, destinoId, partidaId) {
+    const { rows } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 ORDER BY orden, id', [origenId]);
+    for (const h of rows) {
+      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden]);
+    }
+  }
+
+  // { tipo, catalogo_id | tarifa_id | compuesto_ref_id | resumen, unidad, rendimiento, precio, abierto, padre_id }
+  async function nuevaLinea(b, { partidaId = null, compuestoId = null }) {
+    const tipo = TIPOS.includes(b.tipo) ? b.tipo : 'otro';
+    let resumen = texto(b.resumen, 300); let unidad = texto(b.unidad, 12); let precio = num(b.precio);
+    let catalogoId = null; let tarifaId = null; let refId = null;
+    if (tipo === 'material' && num(b.catalogo_id)) {
+      const { rows: [c] } = await query('SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
+      if (!c) throw fallo(400, 'Ese material no está en la lista');
+      catalogoId = c.id; resumen = resumen || c.nombre; unidad = unidad || U.unidad(c.unidad_base || c.unidad) || 'ud';
+    } else if ((tipo === 'mano_obra' || tipo === 'maquinaria') && num(b.tarifa_id)) {
+      const { rows: [t] } = await query('SELECT id, nombre, unidad FROM tarifa WHERE id = $1', [num(b.tarifa_id)]);
+      if (!t) throw fallo(400, 'Ese oficio no está en la tarifa');
+      tarifaId = t.id; resumen = resumen || t.nombre; unidad = unidad || t.unidad || 'h';
+    } else if (tipo === 'compuesto' && num(b.compuesto_ref_id)) {
+      const { rows: [c] } = await query('SELECT id, resumen, unidad FROM p2_compuestos WHERE id = $1', [num(b.compuesto_ref_id)]);
+      if (!c) throw fallo(400, 'Ese compuesto no está en el banco');
+      refId = c.id; resumen = resumen || c.resumen; unidad = unidad || c.unidad;
+    }
+    if (!resumen) throw fallo(400, 'Falta el concepto');
+    const n = partidaId ? await siguiente('p2_lineas', 'partida_id', partidaId) : await siguiente('p2_lineas', 'compuesto_id', compuestoId);
+    const abierto = tipo === 'compuesto' && b.abierto === true;
+    const { rows: [l] } = await query(`INSERT INTO p2_lineas (partida_id, compuesto_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [partidaId, compuestoId, num(b.padre_id), tipo, catalogoId, tarifaId, abierto ? null : refId, resumen, unidad || 'ud',
+      Math.max(0, num(b.rendimiento) ?? 1), precio, abierto, n]);
+    // abierto: se copian las líneas del compuesto dentro, y deja de estar ligado al banco
+    if (abierto && refId) await copiarLineas(refId, { partidaId, padreId: l.id });
+    return l.id;
+  }
+
+  app.post('/api/p2/partidas/:id/lineas', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const id = await nuevaLinea(req.body || {}, { partidaId: pa.id });
+    await tocar(pa.presupuesto_id); res.status(201).json({ ...(await cargar(pa.presupuesto_id)), linea_nueva: id });
+  }));
+  app.put('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {
+    const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
+    if (!l) throw fallo(404, 'No encontrada');
+    const b = req.body || {}; const sets = []; const vals = [l.id];
+    const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
+    if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
+    if ('rendimiento' in b) poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1));
+    if ('precio' in b) poner('precio', num(b.precio));
+    if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    if ('catalogo_id' in b && num(b.catalogo_id)) {
+      const { rows: [c] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
+      if (!c) throw fallo(400, 'Ese material no está en la lista');
+      poner('catalogo_id', c.id); if (!('resumen' in b)) poner('resumen', c.nombre);
+    }
+    // abrir un compuesto cerrado: se copian sus líneas dentro y deja de estar ligado al banco
+    if (b.abierto === true && !l.abierto && l.compuesto_ref_id) {
+      await copiarLineas(l.compuesto_ref_id, { partidaId: l.partida_id, padreId: l.id });
+      poner('abierto', true); poner('compuesto_ref_id', null);
+    }
+    if (sets.length) await query(`UPDATE p2_lineas SET ${sets.join(', ')} WHERE id = $1`, vals);
+    res.json(await dondeVive(l));
+  }));
+  app.delete('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {
+    const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
+    if (!l) throw fallo(404, 'No encontrada');
+    await query('DELETE FROM p2_lineas WHERE id = $1', [l.id]);
+    res.json(await dondeVive(l));
+  }));
+  // devuelve el presupuesto o el compuesto al que pertenece la línea, ya recalculado
+  async function dondeVive(l) {
+    if (l.partida_id) {
+      const { rows: [r] } = await query('SELECT c.presupuesto_id FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE pa.id = $1', [l.partida_id]);
+      if (r) { await tocar(r.presupuesto_id); return cargar(r.presupuesto_id); }
+    }
+    if (l.compuesto_id) return cargarCompuesto(l.compuesto_id);
+    return { ok: true };
+  }
+
+  /* --- banco de compuestos --- */
+  app.get('/api/p2/banco', ver, asyncH(async (req, res) => {
+    const { rows } = await query('SELECT * FROM p2_compuestos ORDER BY codigo NULLS LAST, resumen');
+    const ctx = await contexto();
+    const out = [];
+    for (const c of rows) { const x = await precioCompuesto(c.id, ctx); out.push({ ...c, precio: x.precio, lineas: x.lineas.length, sin_precio: x.sin_precio }); }
+    res.json(out);
+  }));
+  app.get('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
+    const c = await cargarCompuesto(Number(req.params.id));
+    if (!c) throw fallo(404, 'No encontrado'); res.json(c);
+  }));
+  app.post('/api/p2/banco', ver, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const resumen = texto(b.resumen, 300); if (!resumen) throw fallo(400, 'Ponle un nombre');
+    const { rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [texto(b.codigo, 30), resumen, texto(b.texto, 8000), texto(b.unidad, 12) || 'ud', texto(b.notas, 2000)]);
+    // nace de una partida ya compuesta: se copia su descomposición
+    if (num(b.desde_partida_id)) {
+      const { rows } = await query('SELECT * FROM p2_lineas WHERE partida_id = $1 AND padre_id IS NULL ORDER BY orden, id', [num(b.desde_partida_id)]);
+      for (const l of rows) {
+        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden]);
+        if (l.abierto) await copiarHijos(l.id, n.id, null);
+      }
+    }
+    res.status(201).json(await cargarCompuesto(c.id));
+  }));
+  app.put('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
+    const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
+    const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
+    if ('codigo' in b) poner('codigo', texto(b.codigo, 30));
+    if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || 'Compuesto');
+    if ('texto' in b) poner('texto', texto(b.texto, 8000));
+    if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
+    if ('notas' in b) poner('notas', texto(b.notas, 2000));
+    if ('activo' in b) poner('activo', !!b.activo);
+    if (sets.length) await query(`UPDATE p2_compuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
+    res.json(await cargarCompuesto(Number(req.params.id)));
+  }));
+  app.post('/api/p2/banco/:id/lineas', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [c] } = await query('SELECT id FROM p2_compuestos WHERE id = $1', [id]);
+    if (!c) throw fallo(404, 'No encontrado');
+    await nuevaLinea(req.body || {}, { compuestoId: id });
+    res.status(201).json(await cargarCompuesto(id));
+  }));
+  app.delete('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
+    const { rows: [u] } = await query('SELECT count(*)::int AS n FROM p2_lineas WHERE compuesto_ref_id = $1', [req.params.id]);
+    if (u.n) throw fallo(409, `Este compuesto se está usando en ${u.n} línea(s): quítalo de ahí primero`);
+    await query('DELETE FROM p2_compuestos WHERE id = $1', [req.params.id]); res.json({ ok: true });
+  }));
+
+  /* --- buscar conceptos (lo que alimenta el «＋ Concepto» de la descomposición) --- */
+  app.get('/api/p2/conceptos', ver, asyncH(async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) return res.json([]);
+    const like = `%${q.replace(/[%_]/g, '')}%`;
+    const [{ rows: mats }, { rows: tars }, { rows: cmps }] = await Promise.all([
+      query(`SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE activo IS NOT FALSE AND nombre ILIKE $1 ORDER BY length(nombre) LIMIT 12`, [like]),
+      query(`SELECT id, nombre, clase, unidad FROM tarifa WHERE activo AND nombre ILIKE $1 ORDER BY length(nombre) LIMIT 8`, [like]),
+      query(`SELECT id, codigo, resumen, unidad FROM p2_compuestos WHERE activo AND (resumen ILIKE $1 OR codigo ILIKE $1) ORDER BY length(resumen) LIMIT 8`, [like]),
+    ]);
+    const ctx = await contexto();
+    const out = [];
+    for (const c of cmps) { const x = await precioCompuesto(c.id, ctx); out.push({ tipo: 'compuesto', compuesto_ref_id: c.id, codigo: c.codigo, resumen: c.resumen, unidad: c.unidad, precio: x.precio }); }
+    for (const t of tars) out.push({ tipo: t.clase === 'maquinaria' ? 'maquinaria' : 'mano_obra', tarifa_id: t.id, resumen: t.nombre, unidad: t.unidad || 'h', precio: ctx.tar.get(t.id)?.coste_efectivo ?? null });
+    for (const m of mats) {
+      const un = U.unidad(m.unidad_base || m.unidad) || 'ud';
+      const p = await precioMaterial(m.id, un, ctx);
+      out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null });
+    }
+    res.json(out);
+  }));
+}
+
+module.exports = { montar, cargar, cargarCompuesto };

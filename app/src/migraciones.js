@@ -2170,6 +2170,78 @@ const MIGRACIONES = [
      se puede escribir a mano; mientras no se escriba, sale del perfil como siempre. */
   `ALTER TABLE presupuesto_despiece ADD COLUMN IF NOT EXISTS kg_pieza NUMERIC(12,4)`,
   `ALTER TABLE presupuesto_despiece ADD COLUMN IF NOT EXISTS m2_pieza NUMERIC(12,4)`,
+  /* ---------- Presupuestos v2 (diseño: claude/diseno-presupuestos-v2.md) ----------
+     Modelo de Presto/Arquímedes: banco de conceptos → capítulos → partidas → mediciones + descomposición.
+     Va AL LADO del módulo actual, que sigue intacto; se migrará cuando convenza.
+     Del banco solo son filas nuevas los COMPUESTOS: los materiales son `catalogo` y la mano de obra y la
+     maquinaria son `tarifa`, que ya existen y no se duplican. */
+  `CREATE TABLE IF NOT EXISTS p2_compuestos (
+     id SERIAL PRIMARY KEY,
+     codigo TEXT UNIQUE,
+     resumen TEXT NOT NULL,
+     texto TEXT,
+     unidad TEXT NOT NULL DEFAULT 'ud',
+     notas TEXT,
+     activo BOOLEAN NOT NULL DEFAULT TRUE,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS p2_presupuestos (
+     id SERIAL PRIMARY KEY,
+     codigo TEXT UNIQUE NOT NULL,
+     cliente_id INT REFERENCES clientes(id) ON DELETE SET NULL,
+     titulo TEXT NOT NULL,
+     obra TEXT,
+     estado TEXT NOT NULL DEFAULT 'preparacion' CHECK (estado IN ('preparacion', 'enviado', 'aceptado', 'perdido')),
+     gg_pct NUMERIC(6,2) NOT NULL DEFAULT 13,
+     bi_pct NUMERIC(6,2) NOT NULL DEFAULT 6,
+     iva_pct NUMERIC(6,2) NOT NULL DEFAULT 21,
+     notas TEXT,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS p2_capitulos (
+     id SERIAL PRIMARY KEY,
+     presupuesto_id INT NOT NULL REFERENCES p2_presupuestos(id) ON DELETE CASCADE,
+     codigo TEXT, nombre TEXT NOT NULL, orden INT NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS p2_partidas (
+     id SERIAL PRIMARY KEY,
+     capitulo_id INT NOT NULL REFERENCES p2_capitulos(id) ON DELETE CASCADE,
+     codigo TEXT, resumen TEXT NOT NULL, texto TEXT,
+     unidad TEXT NOT NULL DEFAULT 'ud',
+     dto_pct NUMERIC(6,2),
+     margen_pct NUMERIC(6,2),                                  -- excepción al GG+BI del presupuesto
+     compuesto_origen_id INT REFERENCES p2_compuestos(id) ON DELETE SET NULL,
+     orden INT NOT NULL DEFAULT 0)`,
+  // de dónde sale la cantidad: uds × largo × ancho × alto, o kg cuando la partida se mide en kg
+  `CREATE TABLE IF NOT EXISTS p2_mediciones (
+     id SERIAL PRIMARY KEY,
+     partida_id INT NOT NULL REFERENCES p2_partidas(id) ON DELETE CASCADE,
+     comentario TEXT,
+     uds NUMERIC(14,4), largo NUMERIC(14,4), ancho NUMERIC(14,4), alto NUMERIC(14,4), kg NUMERIC(14,4),
+     orden INT NOT NULL DEFAULT 0)`,
+  /* De dónde sale el precio. La misma tabla sirve para la descomposición de una partida y para la de un
+     compuesto del banco, porque el cálculo es idéntico; cada línea cuelga de una de las dos.
+     Un compuesto insertado va CERRADO (una línea ligada al banco) o ABIERTO (sus hijos cuelgan de padre_id). */
+  `CREATE TABLE IF NOT EXISTS p2_lineas (
+     id SERIAL PRIMARY KEY,
+     compuesto_id INT REFERENCES p2_compuestos(id) ON DELETE CASCADE,
+     partida_id INT REFERENCES p2_partidas(id) ON DELETE CASCADE,
+     padre_id INT REFERENCES p2_lineas(id) ON DELETE CASCADE,
+     tipo TEXT NOT NULL CHECK (tipo IN ('material', 'mano_obra', 'maquinaria', 'otro', 'compuesto')),
+     catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL,
+     tarifa_id INT REFERENCES tarifa(id) ON DELETE SET NULL,
+     compuesto_ref_id INT REFERENCES p2_compuestos(id) ON DELETE SET NULL,
+     resumen TEXT NOT NULL,
+     unidad TEXT NOT NULL DEFAULT 'ud',
+     rendimiento NUMERIC(14,4) NOT NULL DEFAULT 1,
+     precio NUMERIC(14,4),
+     abierto BOOLEAN NOT NULL DEFAULT FALSE,
+     orden INT NOT NULL DEFAULT 0,
+     CHECK (compuesto_id IS NOT NULL OR partida_id IS NOT NULL))`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_cap ON p2_capitulos(presupuesto_id, orden, id)`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_par ON p2_partidas(capitulo_id, orden, id)`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_med ON p2_mediciones(partida_id, orden, id)`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_lin_par ON p2_lineas(partida_id, orden, id)`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_lin_cmp ON p2_lineas(compuesto_id, orden, id)`,
 ];
 
 async function migrar() {

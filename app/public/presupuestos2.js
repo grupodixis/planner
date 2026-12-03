@@ -1,0 +1,291 @@
+/* Planéalo · Presupuestos v2 (diseño: claude/diseno-presupuestos-v2.md).
+   Cuatro piezas: banco de conceptos → capítulos y partidas → mediciones → descomposición. Sin IA: se compone a
+   mano, línea a línea. Tres números no se teclean nunca y salen en verde: la medición (suma de las mediciones),
+   el precio unitario (suma de la descomposición) y el importe. */
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, attrs = {}, ...hijos) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'value') n.value = v ?? '';
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') n[k] = !!v;
+      else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const h of hijos.flat(Infinity)) if (h != null && h !== false) n.append(h);
+    return n;
+  };
+  const api = (...a) => window.s360.api(...a);
+  const aviso = (m, e) => window.s360.aviso(m, e);
+  const nf = (n, d = 2) => (n == null ? '' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const num = (n, d = 3) => (n == null ? '' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+  const eur = (n) => (n == null ? '—' : `${nf(n)} €`);
+  const leer = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : (Number.isFinite(Number(t)) ? Number(t) : null); };
+  const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
+
+  const abierto = () => est.p?.estado === 'preparacion';
+
+  /* campo editable que guarda al salir o con Enter */
+  function campo(valor, guardar, opc = {}) {
+    const n = el(opc.multilinea ? 'textarea' : 'input', { value: valor ?? '', class: opc.class || '', placeholder: opc.placeholder || '', inputmode: opc.inputmode || null, rows: opc.rows || null, 'aria-label': opc['aria-label'] || null, disabled: opc.disabled || false });
+    let ant = String(valor ?? '');
+    const salvar = async () => { if (n.value === ant) return; ant = n.value; try { await guardar(n.value); } catch (e) { aviso(e.message, true); } };
+    n.addEventListener('blur', salvar);
+    if (!opc.multilinea) n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); n.blur(); } });
+    return n;
+  }
+  const guardar = async (metodo, url, cuerpo, msg) => {
+    const r = await api(metodo, url, cuerpo);
+    if (msg) aviso(msg);
+    return r;
+  };
+
+  /* ---------- lista de presupuestos ---------- */
+  async function verLista() {
+    est.vista = 'lista'; est.p = null; est.partida = null;
+    const ps = await api('GET', '/api/p2/presupuestos');
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('h2', {}, 'Presupuestos v2'),
+        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco de conceptos'),
+        el('button', { class: 'primario', onclick: nuevo }, '+ Nuevo presupuesto')),
+      el('p', { class: 'ayuda' }, 'Módulo nuevo, al lado del actual: capítulos y partidas, mediciones con uds × largo × ancho × alto, y descomposición con los conceptos del banco. Los presupuestos de siempre siguen en su pantalla.'),
+      ps.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Título'), el('th', {}, 'Cliente'), el('th', {}, 'Obra'), el('th', {}, 'Estado'), el('th', {}))),
+        el('tbody', {}, ps.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
+          el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || '—'), el('td', {}, p.obra || '—'),
+          el('td', {}, el('span', { class: `p2-chip ${p.estado}` }, p.estado)),
+          el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); abrir(p.id); } }, 'Abrir →')))))))
+        : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
+  }
+
+  async function nuevo() {
+    const t = prompt('Título del presupuesto'); if (!t) return;
+    const p = await guardar('POST', '/api/p2/presupuestos', { titulo: t }, 'Presupuesto creado');
+    est.p = p; verPresupuesto();
+  }
+
+  async function abrir(id) {
+    est.p = await api('GET', `/api/p2/presupuestos/${id}`); est.partida = null; verPresupuesto();
+  }
+  const recargar = async () => { est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`); };
+
+  /* ---------- el presupuesto: árbol de capítulos y partidas ---------- */
+  function verPresupuesto() {
+    est.vista = 'presupuesto'; const p = est.p;
+    const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
+    const filas = [];
+    for (const c of p.capitulos) {
+      filas.push(el('tr', { class: 'p2-cap' },
+        el('td', {}, campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
+        el('td', { colspan: 3 }, campo(c.nombre, (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { nombre: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-nom', disabled: !abierto() })),
+        el('td', { class: 'n' }, el('b', {}, eur(c.venta))),
+        el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
+          abierto() ? el('button', { class: 'ghost mini peligro', onclick: () => borrarCap(c) }, '✕') : null)));
+      for (const pa of c.partidas) {
+        filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
+          el('td', {}, pa.codigo || ''),
+          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null),
+          el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
+          el('td', { class: 'n' }, eur(pa.venta_ud)),
+          el('td', { class: 'n' }, eur(pa.venta)),
+          el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); verPartida(pa.id); } }, '→'))));
+      }
+    }
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
+        el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
+        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco')),
+      el('div', { class: 'p2-cab' },
+        el('label', {}, el('span', {}, 'Obra'), campo(p.obra || '', (v) => put({ obra: v }), { disabled: !abierto() })),
+        el('label', {}, el('span', {}, 'Gastos generales %'), campo(nf(p.gg_pct), (v) => put({ gg_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+        el('label', {}, el('span', {}, 'Beneficio %'), campo(nf(p.bi_pct), (v) => put({ bi_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+        el('label', {}, el('span', {}, 'IVA %'), campo(nf(p.iva_pct), (v) => put({ iva_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+        el('label', {}, el('span', {}, 'Estado'),
+          el('select', { disabled: false, onchange: (ev) => put({ estado: ev.target.value }, 'Estado guardado') },
+            ['preparacion', 'enviado', 'aceptado', 'perdido'].map((e) => el('option', { value: e, selected: e === p.estado }, e))))),
+      el('div', { class: 'p2-kpis' },
+        kpi('Coste', eur(p.coste), 'lo que cuesta hacerlo'),
+        kpi('Venta', eur(p.venta), `con ${nf(p.gg_pct + p.bi_pct, 1)} % de GG + beneficio`),
+        kpi('IVA', eur(p.iva), `${nf(p.iva_pct, 0)} %`),
+        kpi('Total', eur(p.total), `${p.partidas} partida(s)`),
+        p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}))),
+        el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Empieza por un capítulo.')))),
+      ),
+      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo')) : null);
+  }
+  const kpi = (t, v, s, clase) => el('div', { class: 'p2-kpi' }, el('small', {}, t), el('b', { class: clase || '' }, v), el('small', {}, s));
+  const nuevoCap = async () => { const n = prompt('Nombre del capítulo', 'Cerrajería'); if (!n) return; est.p = await guardar('POST', `/api/p2/presupuestos/${est.p.id}/capitulos`, { nombre: n }, 'Capítulo añadido'); verPresupuesto(); };
+  const borrarCap = async (c) => { if (!confirm(`¿Borrar el capítulo «${c.nombre}» y sus partidas?`)) return; est.p = await guardar('DELETE', `/api/p2/capitulos/${c.id}`, null, 'Capítulo borrado'); verPresupuesto(); };
+  async function nuevaPartida(capId) {
+    const r = prompt('Resumen de la partida'); if (!r) return;
+    const res = await guardar('POST', `/api/p2/capitulos/${capId}/partidas`, { resumen: r }, 'Partida añadida');
+    est.p = res; verPartida(res.partida_nueva);
+  }
+
+  /* ---------- la partida: mediciones y descomposición ---------- */
+  function partidaDe(id) { for (const c of est.p.capitulos) { const pa = c.partidas.find((x) => x.id === id); if (pa) return pa; } return null; }
+  function verPartida(id) {
+    est.vista = 'partida'; est.partida = id;
+    const pa = partidaDe(id); if (!pa) return verPresupuesto();
+    const put = (b, msg) => guardar('PUT', `/api/p2/partidas/${pa.id}`, b, msg).then((r) => { est.p = r; verPartida(id); });
+    const tras = (r) => { est.p = r; verPartida(id); };
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: verPresupuesto }, '← Volver al presupuesto'),
+        el('h2', {}, `${pa.codigo || ''} · ${pa.resumen}`)),
+      el('div', { class: 'p2-cab' },
+        el('label', {}, el('span', {}, 'Código'), campo(pa.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod', disabled: !abierto() })),
+        el('label', { class: 'ancho' }, el('span', {}, 'Resumen'), campo(pa.resumen, (v) => put({ resumen: v }), { disabled: !abierto() })),
+        el('label', {}, el('span', {}, 'Unidad'), campo(pa.unidad, (v) => put({ unidad: v }), { class: 'p2-cod', disabled: !abierto() })),
+        calc('Medición', `${num(pa.medicion)} ${pa.unidad}`, 'suma de las mediciones'),
+        calc('Precio unitario', eur(pa.precio_ud), 'suma de la descomposición'),
+        calc('Importe', eur(pa.coste), 'precio × medición')),
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
+        campo(pa.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Barandilla de escalera formada por… Incluye transporte y montaje.' })),
+      bloqueMediciones(pa, tras),
+      bloqueDescomposicion(pa, tras),
+      abierto() ? el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
+        el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null);
+  }
+  const calc = (t, v, s) => el('label', {}, el('span', {}, t), el('span', { class: 'p2-calc' }, v, el('small', {}, s)));
+
+  function bloqueMediciones(pa, tras) {
+    const med = (m, b, msg) => guardar('PUT', `/api/p2/mediciones/${m.id}`, b, msg).then(tras);
+    const col = (m, k, ph) => el('td', { class: 'n' }, campo(m[k] == null ? '' : num(m[k], 4), (v) => med(m, { [k]: leer(v) }), { class: 'p2-num', inputmode: 'decimal', placeholder: ph, disabled: !abierto() }));
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '📏 Mediciones', el('small', {}, ' · de dónde sale la cantidad')),
+      el('p', { class: 'ayuda' }, 'Uds × largo × ancho × alto, como el estado de mediciones de siempre. Deja vacío lo que no aplique. Si pones kg, manda el kg (partidas de estructura).'),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Comentario'), el('th', { class: 'n' }, 'Uds'), el('th', { class: 'n' }, 'Largo'), el('th', { class: 'n' }, 'Ancho'), el('th', { class: 'n' }, 'Alto'), el('th', { class: 'n' }, 'Kg'), el('th', { class: 'n' }, 'Parcial'), el('th', {}))),
+        el('tbody', {}, pa.mediciones.map((m) => el('tr', {},
+          el('td', {}, campo(m.comentario || '', (v) => med(m, { comentario: v }), { placeholder: 'dónde va', disabled: !abierto() })),
+          col(m, 'uds', '1'), col(m, 'largo', '—'), col(m, 'ancho', '—'), col(m, 'alto', '—'), col(m, 'kg', '—'),
+          el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, num(m.parcial, 4))),
+          el('td', {}, abierto() ? el('button', { class: 'p2-x', onclick: () => guardar('DELETE', `/api/p2/mediciones/${m.id}`, null, 'Línea quitada').then(tras) }, '✕') : null)))),
+        el('tfoot', {}, el('tr', {}, el('td', { colspan: 6, class: 'n' }, 'Medición de la partida'),
+          el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, `${num(pa.medicion)} ${pa.unidad}`)), el('td', {}))))),
+      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost mini', onclick: () => guardar('POST', `/api/p2/partidas/${pa.id}/mediciones`, { uds: 1 }, 'Línea añadida').then(tras) }, '+ Línea de medición')) : null);
+  }
+
+  function bloqueDescomposicion(pa, tras) {
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '🧱 Descomposición', el('small', {}, ' · de dónde sale el precio')),
+      el('p', { class: 'ayuda' }, 'Rendimiento = cantidad por cada unidad de partida. El precio sale de la lista de materiales, de la tarifa o del banco; si lo escribes a mano, manda el tuyo. Un compuesto entra cerrado (ligado al banco) o abierto (se copia dentro y lo editas).'),
+      tablaLineas(pa.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: pa.unidad, total: pa.precio_ud }),
+      abierto() ? buscador((c) => guardar('POST', `/api/p2/partidas/${pa.id}/lineas`, { ...c, rendimiento: 1 }, 'Línea añadida').then(tras)) : null);
+  }
+
+  /* tabla de líneas, la misma para una partida y para un compuesto del banco */
+  function tablaLineas(lineas, { tras, borrar, unidad, total, enBanco = false }) {
+    const put = (l, b, msg) => guardar('PUT', `/api/p2/lineas/${l.id}`, b, msg).then(tras);
+    const fila = (l, hijo = false) => el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
+      el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', compuesto: 'compuesto', otro: 'otro' }[l.tipo]),
+        hijo || !abiertoEdit(enBanco) ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
+        l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
+        l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null),
+      el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: 'p2-num', inputmode: 'decimal' })),
+      el('td', {}, l.unidad),
+      el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
+        : campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: `p2-num${l.precio_ef == null ? ' falta' : ''}`, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) })),
+      el('td', { class: 'n' }, eur(l.importe)),
+      el('td', {}, el('small', { class: 'ayuda' }, l.fuente || '')),
+      el('td', {}, !hijo && abiertoEdit(enBanco) ? el('button', { class: 'p2-x', onclick: () => borrar(l) }, '✕') : null));
+    const filas = [];
+    for (const l of lineas) { filas.push(fila(l)); for (const h of l.hijos || []) filas.push(fila(h, true)); }
+    return el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-desc' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Concepto'), el('th', { class: 'n' }, 'Rendim.'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Importe'), el('th', {}, 'De dónde'), el('th', {}))),
+      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 7, class: 'ayuda' }, 'Sin líneas todavía: búscalas abajo.'))),
+      el('tfoot', {}, el('tr', {}, el('td', { colspan: 4, class: 'n' }, 'Precio unitario'),
+        el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, `${eur(total)}${unidad ? `/${unidad}` : ''}`)), el('td', { colspan: 2 })))));
+  }
+  const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
+
+  /* buscador de conceptos: materiales, tarifa y compuestos del banco */
+  function buscador(elegir) {
+    const inp = el('input', { placeholder: '＋ Concepto: escribe para buscar (tubo 40×40, oficial, barandilla…)', class: 'p2-busca', 'aria-label': 'Buscar concepto' });
+    const lista = el('div', { class: 'p2-sug' });
+    let t = null;
+    inp.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const q = inp.value.trim();
+        if (q.length < 2) { lista.replaceChildren(); return; }
+        const r = await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}`).catch(() => []);
+        lista.replaceChildren(...r.map((c) => el('button', { class: 'p2-sug-it', type: 'button', onclick: async () => { inp.value = ''; lista.replaceChildren(); await elegir(c); } },
+          el('span', { class: `p2-tip t-${c.tipo}` }, { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', compuesto: 'compuesto' }[c.tipo] || c.tipo),
+          el('span', {}, c.resumen),
+          el('small', {}, ` ${c.unidad} · ${c.precio == null ? 'sin precio' : nf(c.precio, 4) + ' €'}`))));
+        if (!r.length) lista.replaceChildren(el('p', { class: 'ayuda' }, 'Nada en el banco con ese nombre.'));
+      }, 250);
+    });
+    return el('div', { class: 'p2-buscador' }, inp, lista);
+  }
+
+  /* ---------- banco de conceptos ---------- */
+  async function verBanco() {
+    est.vista = 'banco'; est.compuesto = null;
+    const cs = await api('GET', '/api/p2/banco');
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: () => (est.p ? verPresupuesto() : verLista()) }, '← Volver'),
+        el('h2', {}, '📚 Banco de conceptos'),
+        el('button', { class: 'primario', onclick: nuevoCompuesto }, '+ Nuevo compuesto')),
+      el('p', { class: 'ayuda' }, 'Los productos compuestos de la casa: se componen una vez y se usan en todos los presupuestos. Los materiales son la lista de precios y la mano de obra y la maquinaria son la tarifa, que ya existen y no se duplican aquí.'),
+      cs.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Resumen'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Líneas'), el('th', {}))),
+        el('tbody', {}, cs.map((c) => el('tr', { class: 'p2-fila', onclick: () => verCompuesto(c.id) },
+          el('td', {}, c.codigo || '—'), el('td', {}, el('b', {}, c.resumen)), el('td', {}, c.unidad),
+          el('td', { class: 'n' }, c.precio == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : el('b', { class: 'p2-verde' }, eur(c.precio))),
+          el('td', { class: 'n' }, c.lineas, c.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${c.sin_precio}`) : null),
+          el('td', { class: 'n' }, el('button', { class: 'ghost mini' }, '→')))))))
+        : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'));
+  }
+  async function nuevoCompuesto() {
+    const r = prompt('Nombre del compuesto (p. ej. Módulo barandilla tipo A)'); if (!r) return;
+    const u = prompt('Unidad (ml, m2, ud…)', 'ml'); if (!u) return;
+    const c = await guardar('POST', '/api/p2/banco', { resumen: r, unidad: u }, 'Compuesto creado');
+    verCompuesto(c.id);
+  }
+  async function alBanco(pa) {
+    const r = prompt('Nombre en el banco', pa.resumen); if (!r) return;
+    const cod = prompt('Código (opcional)', '') || null;
+    await guardar('POST', '/api/p2/banco', { resumen: r, codigo: cod, unidad: pa.unidad, texto: pa.texto, desde_partida_id: pa.id }, 'Guardado en el banco');
+  }
+  async function verCompuesto(id) {
+    est.vista = 'compuesto';
+    const c = await api('GET', `/api/p2/banco/${id}`);
+    est.compuesto = c;
+    const tras = async () => { verCompuesto(id); };
+    const put = (b, msg) => guardar('PUT', `/api/p2/banco/${id}`, b, msg).then(() => verCompuesto(id));
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' }, el('button', { class: 'ghost', onclick: verBanco }, '← Banco'), el('h2', {}, c.resumen)),
+      el('div', { class: 'p2-cab' },
+        el('label', {}, el('span', {}, 'Código'), campo(c.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod' })),
+        el('label', { class: 'ancho' }, el('span', {}, 'Resumen'), campo(c.resumen, (v) => put({ resumen: v }))),
+        el('label', {}, el('span', {}, 'Unidad'), campo(c.unidad, (v) => put({ unidad: v }), { class: 'p2-cod' })),
+        calc('Precio', c.precio == null ? 'sin precio' : `${eur(c.precio)}/${c.unidad}`, 'suma de su descomposición')),
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
+        campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
+      el('section', { class: 'p2-bloque' },
+        el('h3', {}, '🧱 Descomposición', el('small', {}, ` · por ${c.unidad}`)),
+        tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, enBanco: true }),
+        buscador((x) => guardar('POST', `/api/p2/banco/${id}/lineas`, { ...x, rendimiento: 1 }, 'Línea añadida').then(tras))));
+  }
+
+  async function init() {
+    let yo;
+    try { yo = await api('GET', '/api/me'); } catch { return; }
+    window.s360.iniciar(yo);
+    const t = window.s360.tiene;
+    if (!t('presupuestos') && !t('costes')) { $('#p2-panel').replaceChildren(el('p', { class: 'ayuda' }, 'No tienes permiso para ver los presupuestos.')); return; }
+    await verLista().catch((e) => aviso(e.message, true));
+  }
+  init();
+})();

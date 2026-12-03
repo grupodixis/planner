@@ -1301,5 +1301,27 @@ Lo que todavía no hace: la IA aún no lee el estado de mediciones del PDF para 
 pegarlo), y el pedido todavía no tira de las longitudes del despiece. Van a continuación.`,
       ir: '/presupuestos.html',
     },
+    {
+      id: 127,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '🆕 Presupuestos v2: el módulo nuevo, de cero',
+      texto: `Está en <b>Comercial › Presupuestos v2</b>, <b>al lado del de siempre</b>: los presupuestos de ahora siguen donde
+estaban y no se toca ninguno. Es el módulo empezado de cero, con el modelo de Presto y Arquímedes y <b>cuatro piezas, nada
+más</b>:
+<b>1 · Banco de conceptos.</b> Los productos compuestos de la casa (módulo de barandilla, galvanizado, puerta tipo…): se
+componen una vez y se usan en todos los presupuestos. Un compuesto puede llevar otro dentro. Los materiales siguen siendo tu
+lista de precios y la mano de obra tu tarifa: no se duplica nada.
+<b>2 · Capítulos y partidas.</b> <b>3 · Mediciones</b>: comentario · uds × largo × ancho × alto (y kg para estructura). <b>4 ·
+Descomposición</b>: concepto · rendimiento · precio.
+<b>Tres números ya no se teclean nunca</b>, y salen en verde: la <b>medición</b> (suma de las mediciones), el <b>precio
+unitario</b> (suma de la descomposición) y el <b>importe</b>. Era por donde se escapaban los descuadres.
+<b>Un compuesto entra como tú quieras:</b> <b>▸ cerrado</b>, una línea ligada al banco que se actualiza si el banco cambia; o
+<b>▾ abierto</b>, desplegado dentro de la partida para editarlo línea a línea — y entonces se copia, así que ese presupuesto
+ya es dueño de su versión. Y cualquier partida que compongas se guarda en el banco con un botón.
+<b>Sin IA, a propósito.</b> Primero se compone a mano y se llena el banco; la IA vendrá después, y su trabajo será elegir el
+compuesto y medir, no recomponer cada vez.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

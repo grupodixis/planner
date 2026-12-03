@@ -111,6 +111,7 @@
     // persona va junto. Una pantalla sale una sola vez; sus vistas se ven en su propia barra de pestañas.
     ['Comercial', [['/presupuestos.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes capturados desde el móvil (fotos, documentos, notas)'],
       ['/presupuestos.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos, partidas con su descomposición, precios de la lista y la tarifa, margen, cláusulas y PDF'],
+      ['/presupuestos2.html', 'Presupuestos v2 ·  nuevo', ['presupuestos', 'costes'], 'El módulo nuevo, de cero: banco de conceptos, capítulos y partidas, mediciones (uds × largo × ancho × alto) y descomposición. Sin IA, se compone a mano'],
       ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
 
