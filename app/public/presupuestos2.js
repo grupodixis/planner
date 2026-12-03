@@ -24,6 +24,7 @@
   const eur = (n) => (n == null ? '—' : `${nf(n)} €`);
   const leer = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : (Number.isFinite(Number(t)) ? Number(t) : null); };
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
+  const ETIQ = { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', auxiliar: 'aux', subcontrata: 'subc', compuesto: 'compuesto', otro: 'otro' };
 
   const abierto = () => est.p?.estado === 'preparacion';
 
@@ -186,7 +187,7 @@
   function tablaLineas(lineas, { tras, borrar, unidad, total, enBanco = false }) {
     const put = (l, b, msg) => guardar('PUT', `/api/p2/lineas/${l.id}`, b, msg).then(tras);
     const fila = (l, hijo = false) => el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
-      el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', compuesto: 'compuesto', otro: 'otro' }[l.tipo]),
+      el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, ETIQ[l.tipo] || l.tipo),
         hijo || !abiertoEdit(enBanco) ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
         l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
         l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null),
@@ -219,10 +220,22 @@
         if (q.length < 2) { lista.replaceChildren(); return; }
         const r = await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}`).catch(() => []);
         lista.replaceChildren(...r.map((c) => el('button', { class: 'p2-sug-it', type: 'button', onclick: async () => { inp.value = ''; lista.replaceChildren(); await elegir(c); } },
-          el('span', { class: `p2-tip t-${c.tipo}` }, { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', compuesto: 'compuesto' }[c.tipo] || c.tipo),
+          el('span', { class: `p2-tip t-${c.tipo}` }, ETIQ[c.tipo] || c.tipo),
           el('span', {}, c.resumen),
           el('small', {}, ` ${c.unidad} · ${c.precio == null ? 'sin precio' : nf(c.precio, 4) + ' €'}`))));
-        if (!r.length) lista.replaceChildren(el('p', { class: 'ayuda' }, 'Nada en el banco con ese nombre.'));
+        /* Lo que no está ni en la lista, ni en la tarifa, ni en el banco: una grúa, una plataforma, una
+           herramienta especial, un galvanizado que subcontratas. Se escribe tal cual y se le pone el precio. */
+        lista.append(
+          !r.length ? el('p', { class: 'ayuda' }, `Nada con ese nombre en la lista, la tarifa ni el banco. Añádelo a mano:`) : null,
+          el('div', { class: 'p2-mano' },
+            el('button', { type: 'button', class: 'ghost mini', title: 'Grúa, plataforma, andamio, herramienta especial, consumibles…', onclick: () => aMano('auxiliar') }, `➕ «${q}» como auxiliar`),
+            el('button', { type: 'button', class: 'ghost mini', title: 'Galvanizado, lacado, transporte, montaje de terceros…', onclick: () => aMano('subcontrata') }, `➕ como subcontrata`)));
+        function aMano(tipo) {
+          const u = prompt('Unidad (ud, h, kg, m2, ml…)', tipo === 'subcontrata' ? 'kg' : 'h'); if (u == null) return;
+          const pr = leer(prompt('Precio por esa unidad (déjalo vacío si todavía no lo sabes)', '') || '');
+          inp.value = ''; lista.replaceChildren();
+          elegir({ tipo, resumen: q, unidad: u || 'ud', precio: pr });
+        }
       }, 250);
     });
     return el('div', { class: 'p2-buscador' }, inp, lista);
@@ -236,6 +249,7 @@
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: () => (est.p ? verPresupuesto() : verLista()) }, '← Volver'),
         el('h2', {}, '📚 Banco de conceptos'),
+        el('button', { class: 'ghost', title: 'Importar un archivo de plantillas (.json) con borradores de producto para adaptarlos', onclick: traerPlantillas }, '📥 Importar plantillas'),
         el('button', { class: 'primario', onclick: nuevoCompuesto }, '+ Nuevo compuesto')),
       el('p', { class: 'ayuda' }, 'Los productos compuestos de la casa: se componen una vez y se usan en todos los presupuestos. Los materiales son la lista de precios y la mano de obra y la maquinaria son la tarifa, que ya existen y no se duplican aquí.'),
       cs.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
@@ -247,6 +261,30 @@
           el('td', { class: 'n' }, el('button', { class: 'ghost mini' }, '→')))))))
         : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'));
   }
+  /* Borradores de producto para empezar: se traen, se adaptan y se aprueban. No pisan nada: lo que ya está en
+     el banco con ese código se salta, y lo que no se encuentra en la lista o en la tarifa se dice. */
+  async function traerPlantillas() {
+    const f = el('input', { type: 'file', accept: '.json,application/json' });
+    f.addEventListener('change', async () => {
+      const file = f.files?.[0]; if (!file) return;
+      let datos;
+      try { datos = JSON.parse(await file.text()); } catch { aviso('Ese archivo no es un .json válido', true); return; }
+      if (!Array.isArray(datos?.plantillas)) { aviso('El archivo no tiene «plantillas» dentro', true); return; }
+      if (!confirm(`${datos.plantillas.length} plantilla(s) en el archivo.\n\nSon un PUNTO DE PARTIDA para adaptar: revisa rendimientos y precios antes de usarlas. No se toca nada de lo que ya tengas en el banco.`)) return;
+      await importar(datos);
+    });
+    f.click();
+  }
+  async function importar(datos) {
+    const r = await guardar('POST', '/api/p2/banco/plantillas', datos);
+    const partes = [];
+    if (r.creados.length) partes.push(`${r.creados.length} plantilla(s) traída(s)`);
+    if (r.saltados.length) partes.push(`${r.saltados.length} ya estaban`);
+    aviso(partes.join(' · ') || 'No había nada que traer');
+    if (r.huecos.length) alert(`Traídas, pero ojo con esto:\n\n· ${r.huecos.join('\n· ')}\n\nEsas líneas están en el compuesto con su nombre y SIN precio: se ven en rojo.`);
+    verBanco();
+  }
+
   async function nuevoCompuesto() {
     const r = prompt('Nombre del compuesto (p. ej. Módulo barandilla tipo A)'); if (!r) return;
     const u = prompt('Unidad (ml, m2, ud…)', 'ml'); if (!u) return;

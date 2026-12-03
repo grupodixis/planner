@@ -1323,5 +1323,25 @@ ya es dueño de su versión. Y cualquier partida que compongas se guarda en el b
 compuesto y medir, no recomponer cada vez.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 128,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '📥 Plantillas de producto en el banco, y auxiliares y subcontratas en la descomposición',
+      texto: `En <b>Presupuestos v2 › Banco de conceptos</b> hay un botón <b>«📥 Importar plantillas»</b> que carga un archivo con
+borradores de producto. El primero trae ocho: barandilla de escalera y de terraza, reja de ventana, puerta de paso, escalera
+recta, galvanizado, pintura y estructura de perfiles laminados. Se importan, <b>se adaptan y se aprueban</b>: cada uno dice en
+sus notas de dónde salen sus números. La barandilla no es inventada: sale de <b>las 15 ya compuestas</b> en los presupuestos,
+consolidadas en una. No pisa nada de lo que ya haya en el banco, y lo que no encuentra en la lista o en la tarifa lo deja
+marcado. <b>El contenido de las plantillas va en el archivo, no en el programa</b>: es la forma de componer de la casa y sus
+costes, igual que las Skills.
+<b>Y en la descomposición ya se pueden meter auxiliares y subcontratas.</b> Escribe lo que sea en el buscador y, si no está en
+la lista ni en la tarifa ni en el banco, te ofrece añadirlo a mano: <b>➕ como auxiliar</b> (grúa, plataforma, andamio,
+herramienta especial) o <b>➕ como subcontrata</b> (galvanizado, lacado, transporte). Con su unidad y su precio.
+<b>Un apunte de lo que verás al traerlas:</b> casi todas salen con dos líneas en rojo, «sin precio». No es un fallo de la
+plantilla, es que faltan dos datos tuyos: <b>«Oficial 1ª soldador» está en la tarifa sin €/h</b> y <b>el electrodo no tiene
+precio en la lista</b>. Rellena esos dos y ocho plantillas se arreglan de golpe.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

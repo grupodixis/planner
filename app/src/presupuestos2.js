@@ -22,7 +22,7 @@ const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null 
 const texto = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
 const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const r4 = (x) => Math.round((x + Number.EPSILON) * 10000) / 10000;
-const TIPOS = ['material', 'mano_obra', 'maquinaria', 'otro', 'compuesto'];
+const TIPOS = ['material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata', 'otro', 'compuesto'];
 
 /* ---------- precios ---------- */
 
@@ -440,6 +440,46 @@ function montar(app, asyncH) {
     const { rows: [u] } = await query('SELECT count(*)::int AS n FROM p2_lineas WHERE compuesto_ref_id = $1', [req.params.id]);
     if (u.n) throw fallo(409, `Este compuesto se está usando en ${u.n} línea(s): quítalo de ahí primero`);
     await query('DELETE FROM p2_compuestos WHERE id = $1', [req.params.id]); res.json({ ok: true });
+  }));
+
+  /* --- plantillas: borradores de producto que se importan de un archivo --- */
+  /* El contenido de las plantillas NO vive en el código: es la forma de componer de la casa y sus costes, y este
+     repositorio es público. Se importa un .json que se guarda aparte, igual que se hace con las Skills.
+     Aquí solo está el importador: resuelve cada material contra la lista y cada oficio contra la tarifa (por
+     nombre, no por id, porque los ids no son los mismos en cada instalación) y deja marcado lo que no encuentra. */
+  app.post('/api/p2/banco/plantillas', ver, asyncH(async (req, res) => {
+    const PLANTILLAS = Array.isArray(req.body?.plantillas) ? req.body.plantillas : null;
+    if (!PLANTILLAS) throw fallo(400, 'Falta el archivo de plantillas (.json con { "plantillas": [...] })');
+    if (PLANTILLAS.length > 100) throw fallo(400, 'Demasiadas plantillas en un archivo');
+    const catalogo = require('./catalogo');
+    const t = await tarifa.datos();
+    const oficios = [...t.mano_obra, ...t.maquinaria].filter((x) => x.activo !== false);
+    const creados = []; const saltados = []; const huecos = [];
+    for (const pl of PLANTILLAS) {
+      if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
+      const { rows: [ya] } = await query('SELECT id FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
+      if (ya) { saltados.push(texto(pl.codigo, 30)); continue; }
+      const { rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [texto(pl.codigo, 30), texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000)]);
+      let orden = 0;
+      for (const l of pl.lineas.slice(0, 60)) {
+        if (!TIPOS.includes(l.tipo)) { huecos.push(`${pl.codigo}: línea con tipo desconocido «${l.tipo}»`); continue; }
+        let catalogoId = null; let tarifaId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
+        if (l.tipo === 'material' && l.buscar) {
+          const r = await catalogo.buscarCatalogo(l.buscar, 'material', 1).catch(() => []);
+          if (r[0]) { catalogoId = r[0].id; resumen = r[0].nombre; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la lista de materiales`);
+        } else if ((l.tipo === 'mano_obra' || l.tipo === 'maquinaria') && l.buscar) {
+          const o = oficios.find((x) => x.nombre.toLowerCase() === l.buscar.toLowerCase())
+            || oficios.find((x) => x.nombre.toLowerCase().includes(l.buscar.toLowerCase()));
+          if (o) { tarifaId = o.id; resumen = o.nombre; unidad = o.unidad || unidad; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la tarifa`);
+        }
+        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++]);
+      }
+      creados.push(texto(pl.codigo, 30));
+    }
+    res.json({ creados, saltados, huecos });
   }));
 
   /* --- buscar conceptos (lo que alimenta el «＋ Concepto» de la descomposición) --- */

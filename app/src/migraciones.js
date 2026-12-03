@@ -2242,6 +2242,11 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS ix_p2_med ON p2_mediciones(partida_id, orden, id)`,
   `CREATE INDEX IF NOT EXISTS ix_p2_lin_par ON p2_lineas(partida_id, orden, id)`,
   `CREATE INDEX IF NOT EXISTS ix_p2_lin_cmp ON p2_lineas(compuesto_id, orden, id)`,
+  /* En una partida también entran auxiliares (grúa, plataforma, andamio, herramienta especial, consumibles) y
+     subcontratas (galvanizado, lacado, transporte), que no están ni en la lista de materiales ni en la tarifa:
+     se escriben a mano con su precio. */
+  `ALTER TABLE p2_lineas DROP CONSTRAINT IF EXISTS p2_lineas_tipo_check`,
+  `ALTER TABLE p2_lineas ADD CONSTRAINT p2_lineas_tipo_check CHECK (tipo IN ('material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata', 'otro', 'compuesto'))`,
 ];
 
 async function migrar() {

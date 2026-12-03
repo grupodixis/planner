@@ -4375,3 +4375,6 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .p2-chip.enviado { color: #9cd1ff; border-color: #9cd1ff66; }
 .p2-chip.aceptado { color: var(--verde, #6fcf97); border-color: #6fcf9766; }
 .p2-chip.perdido { color: var(--suave, #98a1ab); }
+.p2-tip.t-auxiliar { color: #f0b060; border-color: #f0b06088; }
+.p2-tip.t-subcontrata { color: #c0a0f0; border-color: #c0a0f088; }
+.p2-mano { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
