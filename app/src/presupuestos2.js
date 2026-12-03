@@ -447,8 +447,13 @@ function montar(app, asyncH) {
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.json([]);
     const like = `%${q.replace(/[%_]/g, '')}%`;
-    const [{ rows: mats }, { rows: tars }, { rows: cmps }] = await Promise.all([
-      query(`SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE activo IS NOT FALSE AND nombre ILIKE $1 ORDER BY length(nombre) LIMIT 12`, [like]),
+    /* Los materiales se buscan con el buscador del catálogo, no con un LIKE: en la lista están como «Tubo
+       rectangular 80×40×2 S235» y la gente escribe «tubo 80x40», con la x del teclado y sin la palabra de en
+       medio. Un LIKE no encuentra eso; el del catálogo sí, porque normaliza y busca por palabras sueltas. */
+    // «3mm» y «3 mm» son lo mismo para quien escribe, así que se separan el número y la unidad antes de buscar
+    const q2 = q.replace(/(\d)\s*(mm|cm|m)\b/gi, '$1 $2');
+    const [mats, { rows: tars }, { rows: cmps }] = await Promise.all([
+      require('./catalogo').buscarCatalogo(q2, 'material', 12),
       query(`SELECT id, nombre, clase, unidad FROM tarifa WHERE activo AND nombre ILIKE $1 ORDER BY length(nombre) LIMIT 8`, [like]),
       query(`SELECT id, codigo, resumen, unidad FROM p2_compuestos WHERE activo AND (resumen ILIKE $1 OR codigo ILIKE $1) ORDER BY length(resumen) LIMIT 8`, [like]),
     ]);
@@ -456,10 +461,18 @@ function montar(app, asyncH) {
     const out = [];
     for (const c of cmps) { const x = await precioCompuesto(c.id, ctx); out.push({ tipo: 'compuesto', compuesto_ref_id: c.id, codigo: c.codigo, resumen: c.resumen, unidad: c.unidad, precio: x.precio }); }
     for (const t of tars) out.push({ tipo: t.clase === 'maquinaria' ? 'maquinaria' : 'mano_obra', tarifa_id: t.id, resumen: t.nombre, unidad: t.unidad || 'h', precio: ctx.tar.get(t.id)?.coste_efectivo ?? null });
+    /* La unidad de una línea de descomposición es la de MEDIDA (ml, m², kg), no la de compra: se pone «2,30 ml
+       de tubo por ml de barandilla», no «2,30 barras». El buscador del catálogo devuelve la de compra, así que
+       la de medida se trae aparte. */
+    const bases = new Map();
+    if (mats.length) {
+      const { rows } = await query('SELECT id, unidad, unidad_base FROM catalogo WHERE id = ANY($1)', [mats.map((m) => m.id)]);
+      for (const r of rows) bases.set(r.id, U.unidad(r.unidad_base || r.unidad) || 'ud');
+    }
     for (const m of mats) {
-      const un = U.unidad(m.unidad_base || m.unidad) || 'ud';
+      const un = bases.get(m.id) || U.unidad(m.unidad) || 'ud';
       const p = await precioMaterial(m.id, un, ctx);
-      out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null });
+      out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null, detalle: m.detalle || null });
     }
     res.json(out);
   }));
