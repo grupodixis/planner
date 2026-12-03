@@ -1343,5 +1343,23 @@ plantilla, es que faltan dos datos tuyos: <b>«Oficial 1ª soldador» está en l
 precio en la lista</b>. Rellena esos dos y ocho plantillas se arreglan de golpe.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 129,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '⚖️ El peso en kg, en toda la descomposición',
+      texto: `En cerrajería el peso no es un dato más: <b>es lo que se galvaniza, lo que se transporta y con lo que se
+contrasta el precio</b>, porque el acero se compra por kilo aunque se mida en metros. Ahora sale en todas partes y <b>no se
+teclea nunca</b>: lo calcula el sistema con la geometría del propio material (2,36 kg/ml de un tubo 40×40×2, 78,5 kg/m² de
+una chapa de 10).
+Lo verás en una <b>columna «Kg»</b> en la descomposición, en el total de la partida y del compuesto, en la ficha
+(«Peso · 104,08 kg · 9,09 kg por ml»), en la lista del banco y hasta en el buscador de conceptos, al lado del precio.
+<b>Para qué sirve de verdad:</b> una barandilla de escalera pesa <b>9,09 kg por metro</b>. Si la línea de galvanizado dice
+1 kg/ml, ahora se ve al lado que no cuadra. Eso es exactamente lo que llevaba años pasando: el galvanizado se cobraba por una
+novena parte del peso.
+Y en el banco ya se puede <b>duplicar</b> un compuesto (⧉) para hacer una variante sin tocar el original, y <b>borrarlo</b>
+(✕) si no se está usando en ninguna línea.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

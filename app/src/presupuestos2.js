@@ -30,7 +30,25 @@ async function contexto() {
   const t = await tarifa.datos();
   const tar = new Map();
   for (const x of [...t.mano_obra, ...t.maquinaria]) tar.set(x.id, x);
-  return { tar, mat: new Map(), cmp: new Map() };
+  return { tar, mat: new Map(), cmp: new Map(), kg: new Map() };
+}
+
+/* Los kilos que lleva una línea de perfil. En cerrajería el peso no es un dato más: es lo que se galvaniza, lo
+   que se transporta y con lo que se contrasta el precio (el acero se compra por kilo aunque se mida en metros).
+   Sale de la geometría del propio material —kg/ml de un tubo, kg/m² de una chapa—, nunca se teclea. */
+async function kgPorUnidad(catalogoId, unidad, ctx) {
+  const k = `${catalogoId}|${unidad}`;
+  if (ctx.kg.has(k)) return ctx.kg.get(k);
+  let out = null;
+  const eq = await U.deCatalogo(catalogoId).catch(() => null);
+  const u = U.unidad(unidad);
+  if (eq) {
+    if (u === 'kg') out = 1;
+    else if (u === 'ml' && eq.kg_ml) out = Number(eq.kg_ml);
+    else if (u === 'm2' && eq.kg_m2) out = Number(eq.kg_m2);
+    else if (eq.factores?.kg) { const c = U.convertirCantidad(1, unidad, 'kg', eq.factores); if (c > 0) out = c; }
+  }
+  ctx.kg.set(k, out); return out;
 }
 
 // Precio de un material de la lista, en la unidad en que se usa la línea
@@ -54,7 +72,8 @@ async function precioCompuesto(id, ctx, pila = []) {
   const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [id]);
   const ls = await resolver(rows, ctx, [...pila, id]);
   const precio = ls.length ? r4(ls.reduce((s, l) => s + l.importe, 0)) : null;
-  const out = { precio, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
+  const kg = r2(ls.reduce((s, l) => s + (l.kg || 0), 0));
+  const out = { precio, kg: kg || null, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
   ctx.cmp.set(id, out); return out;
 }
 
@@ -76,10 +95,16 @@ async function resolver(lineas, ctx, pila = []) {
         else if (l.tarifa_id) { const t = ctx.tar.get(l.tarifa_id); precio = t?.coste_efectivo ?? null; fuente = precio == null ? null : 'tarifa'; }
       }
       const rend = Number(l.rendimiento);
+      // el peso: de la geometría del material, o la suma de los hijos cuando es un compuesto abierto
+      let kgUd = null;
+      if (l.tipo === 'material' && l.catalogo_id) kgUd = await kgPorUnidad(l.catalogo_id, l.unidad, ctx);
+      else if (l.tipo === 'compuesto' && l.abierto) { const sk = hijos.reduce((t, h) => t + (h.kg || 0), 0); if (sk > 0) kgUd = sk; }
+      else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila); kgUd = c.kg || null; }
       out.push({
         ...l, rendimiento: rend, precio: l.precio == null ? null : Number(l.precio),
         precio_ef: precio == null ? null : r4(precio), fuente,
         importe: precio == null ? 0 : r2(rend * precio), sin_precio: precio == null, hijos,
+        kg_unidad: kgUd == null ? null : r4(kgUd), kg: kgUd == null ? null : r2(rend * kgUd),
       });
     }
     return out;
@@ -123,6 +148,8 @@ async function cargar(id) {
     pa.medicion = r4(pa.mediciones.reduce((s, m) => s + m.parcial, 0));
     pa.lineas = await resolver(lins.filter((l) => l.partida_id === pa.id), ctx);
     pa.precio_ud = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
+    pa.kg_ud = r2(pa.lineas.reduce((s, l) => s + (l.kg || 0), 0)) || null;   // kilos de metal por unidad de partida
+    pa.kg = pa.kg_ud == null ? null : r2(pa.kg_ud * pa.medicion);
     pa.sin_precio = pa.lineas.filter((l) => l.sin_precio).length + pa.lineas.reduce((s, l) => s + l.hijos.filter((h) => h.sin_precio).length, 0);
     pa.coste = r2(pa.precio_ud * pa.medicion);
     const kPa = pa.margen_pct != null ? 1 + Number(pa.margen_pct) / 100 : k;
@@ -141,7 +168,7 @@ async function cargarCompuesto(id, ctx) {
   const { rows: [c] } = await query('SELECT * FROM p2_compuestos WHERE id = $1', [id]);
   if (!c) return null;
   const x = await precioCompuesto(id, ctx || await contexto());
-  return { ...c, lineas: x.lineas, precio: x.precio, sin_precio: x.sin_precio };
+  return { ...c, lineas: x.lineas, precio: x.precio, kg: x.kg, sin_precio: x.sin_precio };
 }
 
 /* ---------- API ---------- */
@@ -393,7 +420,7 @@ function montar(app, asyncH) {
     const { rows } = await query('SELECT * FROM p2_compuestos ORDER BY codigo NULLS LAST, resumen');
     const ctx = await contexto();
     const out = [];
-    for (const c of rows) { const x = await precioCompuesto(c.id, ctx); out.push({ ...c, precio: x.precio, lineas: x.lineas.length, sin_precio: x.sin_precio }); }
+    for (const c of rows) { const x = await precioCompuesto(c.id, ctx); out.push({ ...c, precio: x.precio, kg: x.kg, lineas: x.lineas.length, sin_precio: x.sin_precio }); }
     res.json(out);
   }));
   app.get('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
@@ -435,6 +462,21 @@ function montar(app, asyncH) {
     if (!c) throw fallo(404, 'No encontrado');
     await nuevaLinea(req.body || {}, { compuestoId: id });
     res.status(201).json(await cargarCompuesto(id));
+  }));
+  app.post('/api/p2/banco/:id/duplicar', ver, asyncH(async (req, res) => {
+    const { rows: [c] } = await query('SELECT * FROM p2_compuestos WHERE id = $1', [req.params.id]);
+    if (!c) throw fallo(404, 'No encontrado');
+    const cod = c.codigo ? `${c.codigo}-2`.slice(0, 30) : null;
+    const { rows: [n] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas]);
+    const { rows: ls } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [c.id]);
+    for (const l of ls) {
+      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden]);
+      if (l.abierto) await copiarHijos(l.id, nl.id, null);
+    }
+    res.status(201).json(await cargarCompuesto(n.id));
   }));
   app.delete('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
     const { rows: [u] } = await query('SELECT count(*)::int AS n FROM p2_lineas WHERE compuesto_ref_id = $1', [req.params.id]);
@@ -499,7 +541,7 @@ function montar(app, asyncH) {
     ]);
     const ctx = await contexto();
     const out = [];
-    for (const c of cmps) { const x = await precioCompuesto(c.id, ctx); out.push({ tipo: 'compuesto', compuesto_ref_id: c.id, codigo: c.codigo, resumen: c.resumen, unidad: c.unidad, precio: x.precio }); }
+    for (const c of cmps) { const x = await precioCompuesto(c.id, ctx); out.push({ tipo: 'compuesto', compuesto_ref_id: c.id, codigo: c.codigo, resumen: c.resumen, unidad: c.unidad, precio: x.precio, kg_unidad: x.kg }); }
     for (const t of tars) out.push({ tipo: t.clase === 'maquinaria' ? 'maquinaria' : 'mano_obra', tarifa_id: t.id, resumen: t.nombre, unidad: t.unidad || 'h', precio: ctx.tar.get(t.id)?.coste_efectivo ?? null });
     /* La unidad de una línea de descomposición es la de MEDIDA (ml, m², kg), no la de compra: se pone «2,30 ml
        de tubo por ml de barandilla», no «2,30 barras». El buscador del catálogo devuelve la de compra, así que
@@ -512,7 +554,8 @@ function montar(app, asyncH) {
     for (const m of mats) {
       const un = bases.get(m.id) || U.unidad(m.unidad) || 'ud';
       const p = await precioMaterial(m.id, un, ctx);
-      out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null, detalle: m.detalle || null });
+      out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null,
+        kg_unidad: await kgPorUnidad(m.id, un, ctx), detalle: m.detalle || null });
     }
     res.json(out);
   }));

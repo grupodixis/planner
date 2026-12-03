@@ -146,7 +146,8 @@
         el('label', {}, el('span', {}, 'Unidad'), campo(pa.unidad, (v) => put({ unidad: v }), { class: 'p2-cod', disabled: !abierto() })),
         calc('Medición', `${num(pa.medicion)} ${pa.unidad}`, 'suma de las mediciones'),
         calc('Precio unitario', eur(pa.precio_ud), 'suma de la descomposición'),
-        calc('Importe', eur(pa.coste), 'precio × medición')),
+        calc('Importe', eur(pa.coste), 'precio × medición'),
+        pa.kg_ud ? calc('Peso', `${num(pa.kg, 2)} kg`, `${num(pa.kg_ud, 3)} kg por ${pa.unidad}`) : null),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(pa.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Barandilla de escalera formada por… Incluye transporte y montaje.' })),
       bloqueMediciones(pa, tras),
@@ -179,12 +180,12 @@
     return el('section', { class: 'p2-bloque' },
       el('h3', {}, '🧱 Descomposición', el('small', {}, ' · de dónde sale el precio')),
       el('p', { class: 'ayuda' }, 'Rendimiento = cantidad por cada unidad de partida. El precio sale de la lista de materiales, de la tarifa o del banco; si lo escribes a mano, manda el tuyo. Un compuesto entra cerrado (ligado al banco) o abierto (se copia dentro y lo editas).'),
-      tablaLineas(pa.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: pa.unidad, total: pa.precio_ud }),
+      tablaLineas(pa.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: pa.unidad, total: pa.precio_ud, kg: pa.kg_ud }),
       abierto() ? buscador((c) => guardar('POST', `/api/p2/partidas/${pa.id}/lineas`, { ...c, rendimiento: 1 }, 'Línea añadida').then(tras)) : null);
   }
 
   /* tabla de líneas, la misma para una partida y para un compuesto del banco */
-  function tablaLineas(lineas, { tras, borrar, unidad, total, enBanco = false }) {
+  function tablaLineas(lineas, { tras, borrar, unidad, total, kg = null, enBanco = false }) {
     const put = (l, b, msg) => guardar('PUT', `/api/p2/lineas/${l.id}`, b, msg).then(tras);
     const fila = (l, hijo = false) => el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
       el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, ETIQ[l.tipo] || l.tipo),
@@ -196,15 +197,19 @@
       el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
         : campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: `p2-num${l.precio_ef == null ? ' falta' : ''}`, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) })),
       el('td', { class: 'n' }, eur(l.importe)),
+      el('td', { class: 'n' }, l.kg == null ? el('small', { class: 'ayuda' }, '—')
+        : el('span', { title: `${nf(l.kg_unidad, 3)} kg por ${l.unidad}` }, `${num(l.kg, 2)} kg`)),
       el('td', {}, el('small', { class: 'ayuda' }, l.fuente || '')),
       el('td', {}, !hijo && abiertoEdit(enBanco) ? el('button', { class: 'p2-x', onclick: () => borrar(l) }, '✕') : null));
     const filas = [];
     for (const l of lineas) { filas.push(fila(l)); for (const h of l.hijos || []) filas.push(fila(h, true)); }
     return el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-desc' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Concepto'), el('th', { class: 'n' }, 'Rendim.'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Importe'), el('th', {}, 'De dónde'), el('th', {}))),
-      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 7, class: 'ayuda' }, 'Sin líneas todavía: búscalas abajo.'))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'Concepto'), el('th', { class: 'n' }, 'Rendim.'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Importe'), el('th', { class: 'n', title: 'Los kilos de metal que lleva, de la geometría del propio material' }, 'Kg'), el('th', {}, 'De dónde'), el('th', {}))),
+      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 8, class: 'ayuda' }, 'Sin líneas todavía: búscalas abajo.'))),
       el('tfoot', {}, el('tr', {}, el('td', { colspan: 4, class: 'n' }, 'Precio unitario'),
-        el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, `${eur(total)}${unidad ? `/${unidad}` : ''}`)), el('td', { colspan: 2 })))));
+        el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, `${eur(total)}${unidad ? `/${unidad}` : ''}`)),
+        el('td', { class: 'n' }, kg ? el('b', { class: 'p2-verde', title: 'Peso de metal por unidad: es lo que se galvaniza y lo que se transporta' }, `${num(kg, 2)} kg`) : null),
+        el('td', { colspan: 2 })))));
   }
   const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
 
@@ -222,7 +227,7 @@
         lista.replaceChildren(...r.map((c) => el('button', { class: 'p2-sug-it', type: 'button', onclick: async () => { inp.value = ''; lista.replaceChildren(); await elegir(c); } },
           el('span', { class: `p2-tip t-${c.tipo}` }, ETIQ[c.tipo] || c.tipo),
           el('span', {}, c.resumen),
-          el('small', {}, ` ${c.unidad} · ${c.precio == null ? 'sin precio' : nf(c.precio, 4) + ' €'}`))));
+          el('small', {}, ` ${c.unidad} · ${c.precio == null ? 'sin precio' : nf(c.precio, 4) + ' €'}${c.kg_unidad ? ` · ${nf(c.kg_unidad, 3)} kg/${c.unidad}` : ''}`))));
         /* Lo que no está ni en la lista, ni en la tarifa, ni en el banco: una grúa, una plataforma, una
            herramienta especial, un galvanizado que subcontratas. Se escribe tal cual y se le pone el precio. */
         lista.append(
@@ -253,12 +258,16 @@
         el('button', { class: 'primario', onclick: nuevoCompuesto }, '+ Nuevo compuesto')),
       el('p', { class: 'ayuda' }, 'Los productos compuestos de la casa: se componen una vez y se usan en todos los presupuestos. Los materiales son la lista de precios y la mano de obra y la maquinaria son la tarifa, que ya existen y no se duplican aquí.'),
       cs.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Resumen'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Líneas'), el('th', {}))),
+        el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Resumen'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Peso'), el('th', { class: 'n' }, 'Líneas'), el('th', {}))),
         el('tbody', {}, cs.map((c) => el('tr', { class: 'p2-fila', onclick: () => verCompuesto(c.id) },
           el('td', {}, c.codigo || '—'), el('td', {}, el('b', {}, c.resumen)), el('td', {}, c.unidad),
           el('td', { class: 'n' }, c.precio == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : el('b', { class: 'p2-verde' }, eur(c.precio))),
+          el('td', { class: 'n' }, c.kg ? `${num(c.kg, 2)} kg` : '—'),
           el('td', { class: 'n' }, c.lineas, c.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${c.sin_precio}`) : null),
-          el('td', { class: 'n' }, el('button', { class: 'ghost mini' }, '→')))))))
+          el('td', { class: 'n' },
+            el('button', { class: 'ghost mini', title: 'Duplicarlo para hacer una variante sin tocar el original', onclick: async (ev) => { ev.stopPropagation(); const n = await guardar('POST', `/api/p2/banco/${c.id}/duplicar`, {}, 'Duplicado'); verCompuesto(n.id); } }, '⧉'),
+            el('button', { class: 'ghost mini peligro', title: 'Borrarlo del banco', onclick: async (ev) => { ev.stopPropagation(); if (!confirm(`¿Borrar «${c.resumen}» del banco?`)) return; try { await guardar('DELETE', `/api/p2/banco/${c.id}`, null, 'Borrado'); verBanco(); } catch (e) { aviso(e.message, true); } } }, '✕'),
+            el('button', { class: 'ghost mini' }, '→')))))))
         : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'));
   }
   /* Borradores de producto para empezar: se traen, se adaptan y se aprueban. No pisan nada: lo que ya está en
@@ -308,12 +317,13 @@
         el('label', {}, el('span', {}, 'Código'), campo(c.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod' })),
         el('label', { class: 'ancho' }, el('span', {}, 'Resumen'), campo(c.resumen, (v) => put({ resumen: v }))),
         el('label', {}, el('span', {}, 'Unidad'), campo(c.unidad, (v) => put({ unidad: v }), { class: 'p2-cod' })),
-        calc('Precio', c.precio == null ? 'sin precio' : `${eur(c.precio)}/${c.unidad}`, 'suma de su descomposición')),
+        calc('Precio', c.precio == null ? 'sin precio' : `${eur(c.precio)}/${c.unidad}`, 'suma de su descomposición'),
+        c.kg ? calc('Peso', `${num(c.kg, 2)} kg`, `de metal, por ${c.unidad}`) : null),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
       el('section', { class: 'p2-bloque' },
         el('h3', {}, '🧱 Descomposición', el('small', {}, ` · por ${c.unidad}`)),
-        tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, enBanco: true }),
+        tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, kg: c.kg, enBanco: true }),
         buscador((x) => guardar('POST', `/api/p2/banco/${id}/lineas`, { ...x, rendimiento: 1 }, 'Línea añadida').then(tras))));
   }
 
