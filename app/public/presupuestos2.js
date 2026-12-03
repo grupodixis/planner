@@ -25,6 +25,8 @@
   const leer = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : (Number.isFinite(Number(t)) ? Number(t) : null); };
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
   const ETIQ = { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', auxiliar: 'aux', subcontrata: 'subc', compuesto: 'compuesto', otro: 'otro' };
+  // familias del banco: sugeridas, pero el campo es libre (se puede escribir otra)
+  const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Acabados y tratamientos', 'Varios'];
 
   const abierto = () => est.p?.estado === 'preparacion';
 
@@ -43,6 +45,37 @@
     return r;
   };
 
+  /* ---------- selector de ficha (cliente / obra): las del sistema, no una copia ----------
+     Busca entre las fichas que ya existen y deja crear la que falte sin salir del presupuesto. La ficha
+     completa (CIF, dirección fiscal, contactos) se termina en su pantalla, con el enlace de al lado. */
+  function fichaCampo(o) {
+    if (o.id) {
+      return el('label', { class: 'p2-ficha' }, el('span', {}, o.etiqueta),
+        el('div', { class: 'p2-ficha-v' },
+          o.href ? el('a', { href: o.href, title: `${o.nombre}${o.sub ? ` · ${o.sub}` : ''} — abrir su ficha` }, o.nombre) : el('b', { title: o.nombre }, o.nombre),
+          o.sub ? el('small', { title: o.sub }, o.sub) : null,
+          o.abierto ? el('button', { class: 'ghost mini', title: `Cambiar de ${o.etiqueta.toLowerCase()}`, onclick: o.quitar }, '✕') : null));
+    }
+    if (!o.abierto) return el('label', { class: 'p2-ficha' }, el('span', {}, o.etiqueta), el('div', { class: 'p2-ficha-v' }, el('small', {}, '—')));
+    const inp = el('input', { placeholder: o.placeholder, class: 'p2-busca', 'aria-label': `Buscar ${o.etiqueta.toLowerCase()}` });
+    const lista = el('div', { class: 'p2-sug' });
+    let t = null;
+    const pintar = (r, q) => lista.replaceChildren(
+      ...r.map((x) => { const [a, b] = o.fila(x); return el('button', { type: 'button', class: 'p2-sug-it', onclick: () => o.poner(x) }, el('span', {}, a), b ? el('small', {}, ` ${b}`) : null); }),
+      el('div', { class: 'p2-mano' },
+        !r.length ? el('small', { class: 'ayuda' }, 'No hay ninguna con ese nombre. ') : null,
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => o.crear(q) }, `➕ Nueva ${o.etiqueta.toLowerCase()}${q ? `: «${q}»` : ''}`)));
+    inp.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const q = inp.value.trim();
+        if (!q) { lista.replaceChildren(); return; }
+        pintar(await api('GET', `${o.url}?q=${encodeURIComponent(q)}`).catch(() => []), q);
+      }, 250);
+    });
+    return el('label', { class: 'p2-ficha' }, el('span', {}, o.etiqueta), el('div', { class: 'p2-buscador' }, inp, lista));
+  }
+
   /* ---------- lista de presupuestos ---------- */
   async function verLista() {
     est.vista = 'lista'; est.p = null; est.partida = null;
@@ -56,7 +89,8 @@
       ps.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Título'), el('th', {}, 'Cliente'), el('th', {}, 'Obra'), el('th', {}, 'Estado'), el('th', {}))),
         el('tbody', {}, ps.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
-          el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || '—'), el('td', {}, p.obra || '—'),
+          el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || el('small', { class: 'ayuda' }, 'sin cliente')),
+          el('td', {}, p.obra ? el('span', {}, p.obra, p.obra_localidad ? el('small', {}, ` · ${p.obra_localidad}`) : null) : el('small', { class: 'ayuda' }, 'sin obra')),
           el('td', {}, el('span', { class: `p2-chip ${p.estado}` }, p.estado)),
           el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); abrir(p.id); } }, 'Abrir →')))))))
         : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
@@ -67,6 +101,28 @@
     const p = await guardar('POST', '/api/p2/presupuestos', { titulo: t }, 'Presupuesto creado');
     est.p = p; verPresupuesto();
   }
+
+  /* Alta rápida: lo mínimo para no parar el presupuesto. El resto de la ficha se termina en su pantalla. */
+  async function nuevoCliente(q) {
+    const nombre = prompt('Nombre o razón social del cliente', q || ''); if (!nombre) return;
+    const cif = prompt('CIF / NIF (puedes dejarlo vacío y completarlo luego)', '') || null;
+    try {
+      const c = await guardar('POST', '/api/p2/clientes', { nombre, cif }, `Cliente «${c0(nombre)}» creado`);
+      est.p = await guardar('PUT', `/api/p2/presupuestos/${est.p.id}`, { cliente_id: c.id });
+      verPresupuesto();
+    } catch (e) { aviso(e.message, true); }
+  }
+  async function nuevaObra(q) {
+    const direccion = prompt('Dirección de la obra (es lo que la identifica)', q || ''); if (!direccion) return;
+    const nombre = prompt('Nombre con el que la llamáis', q && q !== direccion ? q : direccion.split(',')[0].trim()) || null;
+    const localidad = prompt('Localidad', '') || null;
+    try {
+      const o = await guardar('POST', '/api/p2/obras', { nombre, direccion, localidad }, 'Obra creada');
+      est.p = await guardar('PUT', `/api/p2/presupuestos/${est.p.id}`, { obra_id: o.id, obra: o.nombre });
+      verPresupuesto();
+    } catch (e) { aviso(e.message, true); }
+  }
+  const c0 = (x) => String(x).slice(0, 60);
 
   async function abrir(id) {
     est.p = await api('GET', `/api/p2/presupuestos/${id}`); est.partida = null; verPresupuesto();
@@ -100,8 +156,31 @@
         el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
         el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco')),
-      el('div', { class: 'p2-cab' },
-        el('label', {}, el('span', {}, 'Obra'), campo(p.obra || '', (v) => put({ obra: v }), { disabled: !abierto() })),
+      el('div', { class: 'p2-cab p2-cab-ficha' },
+        fichaCampo({
+          etiqueta: 'Cliente', abierto: abierto(), id: p.cliente_id, nombre: p.cliente,
+          sub: [p.cliente_cif, p.cliente_localidad].filter(Boolean).join(' · '),
+          href: p.cliente_id ? `/clientes.html?id=${p.cliente_id}` : null,
+          url: '/api/p2/clientes', placeholder: 'Buscar cliente por nombre o CIF…',
+          fila: (c) => [c.nombre, [c.cif, c.localidad].filter(Boolean).join(' · ') + (c.activo === false ? ' · de baja' : '')],
+          poner: (c) => put({ cliente_id: c.id }, `Cliente: ${c.nombre}`),
+          quitar: () => put({ cliente_id: null }, 'Cliente quitado'),
+          crear: nuevoCliente,
+        }),
+        fichaCampo({
+          etiqueta: 'Obra', abierto: abierto(), id: p.obra_id, nombre: p.obra_nombre || p.obra,
+          sub: [p.obra_direccion, p.obra_localidad].filter(Boolean).join(' · '),
+          href: p.obra_id ? `/obras.html?id=${p.obra_id}` : null,
+          url: '/api/p2/obras', placeholder: 'Buscar obra por nombre o dirección…',
+          fila: (o) => [o.nombre, [o.direccion, o.localidad].filter(Boolean).join(' · ')],
+          poner: (o) => put({ obra_id: o.id, obra: o.nombre }, `Obra: ${o.nombre}`),
+          quitar: () => put({ obra_id: null }, 'Obra quitada'),
+          crear: nuevaObra,
+        }),
+        p.cliente_id ? el('label', {}, el('span', {}, 'Contacto'),
+          el('select', { disabled: !abierto(), onchange: (ev) => put({ contacto_id: ev.target.value || null }, 'Contacto guardado') },
+            el('option', { value: '', selected: !p.contacto_id }, p.contactos.length ? '— sin contacto —' : 'sin contactos en la ficha'),
+            (p.contactos || []).map((k) => el('option', { value: k.id, selected: k.id === p.contacto_id }, `${k.nombre}${k.papel ? ` · ${k.papel}` : ''}`)))) : null,
         el('label', {}, el('span', {}, 'Gastos generales %'), campo(nf(p.gg_pct), (v) => put({ gg_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
         el('label', {}, el('span', {}, 'Beneficio %'), campo(nf(p.bi_pct), (v) => put({ bi_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
         el('label', {}, el('span', {}, 'IVA %'), campo(nf(p.iva_pct), (v) => put({ iva_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
@@ -179,7 +258,7 @@
   function bloqueDescomposicion(pa, tras) {
     return el('section', { class: 'p2-bloque' },
       el('h3', {}, '🧱 Descomposición', el('small', {}, ' · de dónde sale el precio')),
-      el('p', { class: 'ayuda' }, 'Rendimiento = cantidad por cada unidad de partida. El precio sale de la lista de materiales, de la tarifa o del banco; si lo escribes a mano, manda el tuyo. Un compuesto entra cerrado (ligado al banco) o abierto (se copia dentro y lo editas).'),
+      el('p', { class: 'ayuda' }, 'Rendimiento = cantidad por cada unidad de partida. El precio sale de la lista de materiales, de la tarifa o del banco; si lo escribes a mano, manda el tuyo y además sube a la lista de precios, para todos los presupuestos. Un compuesto entra cerrado (ligado al banco) o abierto (se copia dentro y lo editas).'),
       tablaLineas(pa.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: pa.unidad, total: pa.precio_ud, kg: pa.kg_ud }),
       abierto() ? buscador((c) => guardar('POST', `/api/p2/partidas/${pa.id}/lineas`, { ...c, rendimiento: 1 }, 'Línea añadida').then(tras)) : null);
   }
@@ -259,7 +338,7 @@
       el('p', { class: 'ayuda' }, 'Los productos compuestos de la casa: se componen una vez y se usan en todos los presupuestos. Los materiales son la lista de precios y la mano de obra y la maquinaria son la tarifa, que ya existen y no se duplican aquí.'),
       cs.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Resumen'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Peso'), el('th', { class: 'n' }, 'Líneas'), el('th', {}))),
-        el('tbody', {}, cs.map((c) => el('tr', { class: 'p2-fila', onclick: () => verCompuesto(c.id) },
+        el('tbody', {}, conFamilias(cs).map((c) => c.cabecera ? el('tr', { class: 'p2-cap' }, el('td', { colspan: 7 }, c.familia)) : el('tr', { class: 'p2-fila', onclick: () => verCompuesto(c.id) },
           el('td', {}, c.codigo || '—'), el('td', {}, el('b', {}, c.resumen)), el('td', {}, c.unidad),
           el('td', { class: 'n' }, c.precio == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : el('b', { class: 'p2-verde' }, eur(c.precio))),
           el('td', { class: 'n' }, c.kg ? `${num(c.kg, 2)} kg` : '—'),
@@ -294,16 +373,29 @@
     verBanco();
   }
 
+  // mete una fila de cabecera por familia, para que el banco se lea de un vistazo
+  function conFamilias(cs) {
+    const out = []; let f = null;
+    for (const c of cs) {
+      const fam = c.familia || 'Sin familia';
+      if (fam !== f) { f = fam; out.push({ cabecera: true, familia: fam }); }
+      out.push(c);
+    }
+    return out;
+  }
+
   async function nuevoCompuesto() {
     const r = prompt('Nombre del compuesto (p. ej. Módulo barandilla tipo A)'); if (!r) return;
     const u = prompt('Unidad (ml, m2, ud…)', 'ml'); if (!u) return;
-    const c = await guardar('POST', '/api/p2/banco', { resumen: r, unidad: u }, 'Compuesto creado');
+    const f = prompt(`Familia (${FAMILIAS.join(', ')})`, 'Barandillas');
+    const c = await guardar('POST', '/api/p2/banco', { resumen: r, unidad: u, familia: f || null }, 'Compuesto creado');
     verCompuesto(c.id);
   }
   async function alBanco(pa) {
     const r = prompt('Nombre en el banco', pa.resumen); if (!r) return;
     const cod = prompt('Código (opcional)', '') || null;
-    await guardar('POST', '/api/p2/banco', { resumen: r, codigo: cod, unidad: pa.unidad, texto: pa.texto, desde_partida_id: pa.id }, 'Guardado en el banco');
+    const fam = prompt(`Familia (${FAMILIAS.join(', ')})`, 'Barandillas');
+    await guardar('POST', '/api/p2/banco', { resumen: r, codigo: cod, unidad: pa.unidad, texto: pa.texto, familia: fam || null, desde_partida_id: pa.id }, 'Guardado en el banco');
   }
   async function verCompuesto(id) {
     est.vista = 'compuesto';
@@ -317,6 +409,10 @@
         el('label', {}, el('span', {}, 'Código'), campo(c.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod' })),
         el('label', { class: 'ancho' }, el('span', {}, 'Resumen'), campo(c.resumen, (v) => put({ resumen: v }))),
         el('label', {}, el('span', {}, 'Unidad'), campo(c.unidad, (v) => put({ unidad: v }), { class: 'p2-cod' })),
+        el('label', {}, el('span', {}, 'Familia'),
+          el('input', { value: c.familia || '', list: 'p2-familias', placeholder: 'Barandillas, Escaleras…', 'aria-label': 'Familia',
+            onchange: (ev) => put({ familia: ev.target.value }, 'Familia guardada') }),
+          el('datalist', { id: 'p2-familias' }, FAMILIAS.map((f) => el('option', { value: f })))),
         calc('Precio', c.precio == null ? 'sin precio' : `${eur(c.precio)}/${c.unidad}`, 'suma de su descomposición'),
         c.kg ? calc('Peso', `${num(c.kg, 2)} kg`, `de metal, por ${c.unidad}`) : null),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),

@@ -2247,6 +2247,18 @@ const MIGRACIONES = [
      se escriben a mano con su precio. */
   `ALTER TABLE p2_lineas DROP CONSTRAINT IF EXISTS p2_lineas_tipo_check`,
   `ALTER TABLE p2_lineas ADD CONSTRAINT p2_lineas_tipo_check CHECK (tipo IN ('material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata', 'otro', 'compuesto'))`,
+  // los compuestos del banco se agrupan por familia: barandillas, escaleras, puertas, estructura…
+  `ALTER TABLE p2_compuestos ADD COLUMN IF NOT EXISTS familia TEXT`,
+  // un precio corregido a mano en el banco o en un presupuesto v2 sube a la lista de precios, como en el v1
+  `ALTER TABLE precios ADD COLUMN IF NOT EXISTS p2_linea_id INT`,
+  `CREATE INDEX IF NOT EXISTS ix_precios_p2 ON precios(p2_linea_id) WHERE p2_linea_id IS NOT NULL`,
+
+  // Presupuestos v2: la obra deja de ser un texto suelto y pasa a ser la ficha de obra de verdad
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS obra_id integer REFERENCES obras(id) ON DELETE SET NULL`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS contacto_id integer REFERENCES cliente_contactos(id) ON DELETE SET NULL`,
+  // los que ya tenían el nombre de una obra escrito a mano se enganchan a la ficha si el nombre coincide
+  `UPDATE p2_presupuestos p SET obra_id = o.id FROM obras o
+     WHERE p.obra_id IS NULL AND p.obra IS NOT NULL AND lower(trim(o.nombre)) = lower(trim(p.obra))`,
 ];
 
 async function migrar() {

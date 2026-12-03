@@ -4325,6 +4325,16 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .p2-cab label { display: flex; flex-direction: column; gap: 3px; }
 .p2-cab label.ancho { flex: 1; min-width: 260px; }
 .p2-cab span { font-size: 10.5px; color: var(--suave, #98a1ab); text-transform: uppercase; letter-spacing: .04em; }
+/* cliente y obra: fichas del sistema, no texto suelto */
+.p2-cab-ficha { align-items: flex-start; }
+.p2-ficha { display: flex; flex-direction: column; gap: 3px; min-width: 240px; flex: 1; max-width: 360px; }
+.p2-ficha .p2-buscador { margin-top: 0; }
+.p2-ficha-v { display: flex; align-items: baseline; gap: 7px; min-height: 30px; padding: 4px 8px; background: #ffffff08; border: 1px solid var(--borde, #ffffff1f); border-radius: 6px; }
+.p2-ficha-v > a, .p2-ficha-v > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.p2-ficha-v a { color: var(--acento, #6cb6ff); font-weight: 600; text-decoration: none; }
+.p2-ficha-v a:hover { text-decoration: underline; }
+.p2-ficha-v small { color: var(--suave, #98a1ab); font-size: 11.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p2-ficha-v button { margin-left: auto; }
 .p2-calc { display: inline-flex; flex-direction: column; border: 1px dashed var(--borde, #ffffff1f); border-radius: 6px; padding: 4px 10px; color: var(--verde, #6fcf97); background: #ffffff0a; font-weight: 600; }
 .p2-calc small { color: var(--suave, #98a1ab); font-size: 10px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .p2-kpis { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }

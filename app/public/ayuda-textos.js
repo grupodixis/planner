@@ -1361,5 +1361,38 @@ Y en el banco ya se puede <b>duplicar</b> un compuesto (⧉) para hacer una vari
 (✕) si no se está usando en ninguna línea.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 130,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '📚 El banco por familias, y el precio que pones a mano sube a la lista',
+      texto: `Dos cosas en el <b>banco de conceptos</b>. La primera: ya se <b>agrupa por familias</b> —Barandillas,
+Escaleras, Puertas y portones, Rejas y cerramientos, Estructura de obra, Acabados y tratamientos, Varios—, así que
+se encuentra lo que buscas sin leer la lista entera. Al crear un compuesto o al guardarlo en el banco te pregunta
+en cuál va, y en su ficha se puede cambiar.
+La segunda es más de fondo: <b>si corriges a mano el precio de un material, ese precio sube a la lista de precios</b>
+y vale para todos los presupuestos, no solo para el que estabas tocando. Antes lo arreglabas en una plantilla y al
+día siguiente el presupuesto nuevo volvía a salir con el precio viejo. Queda anotado como <b>«manual»</b> con la nota
+de dónde salió, y manda sobre la estimación automática.`,
+      ir: '/presupuestos2.html',
+    },
+    {
+      id: 131,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '🏗️ El presupuesto ya sabe de qué cliente y de qué obra es',
+      texto: `Hasta ahora la obra era <b>un texto suelto</b> que no apuntaba a ninguna parte y el cliente no se podía
+elegir. Ahora en la cabecera del presupuesto hay <b>Cliente</b> y <b>Obra</b>, y son <b>las fichas de verdad del
+sistema</b>, las mismas de Proyectos › Clientes y Proyectos › Obras: se buscan escribiendo (el cliente por nombre o
+CIF, la obra por nombre o dirección) y debajo del nombre se ve el CIF, la dirección y la localidad. El nombre es un
+enlace a su ficha.
+Si el cliente o la obra <b>todavía no existen</b>, se dan de alta ahí mismo con «➕ Nueva» sin salir del presupuesto:
+pide lo imprescindible (nombre y CIF; dirección y localidad) y el resto de la ficha se termina luego en su pantalla.
+También se puede elegir <b>a qué contacto del cliente</b> va dirigido, de los que ya tiene su ficha.
+<b>Para qué sirve:</b> es el enganche que faltaba. De aquí salen los datos del PDF para el cliente, el correo de
+envío y, cuando se acepte, el paso a proyecto. Los presupuestos que ya tenían escrito el nombre de una obra se han
+enganchado solos a su ficha cuando el nombre coincidía.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
