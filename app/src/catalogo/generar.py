@@ -608,6 +608,16 @@ for fam, hs in HERR.items():
         if h not in NO_DE_MANO:
             H(fam, h)
 
+# --- Acero Corten y sueltos que piden las plantillas de producto del banco ---
+# El Corten se usa en vallado y fachada arquitectónica; no es un acero más de la serie, va aparte.
+for e in [6, 10]:
+    M('Chapas', f'Chapa acero Corten {e} mm 1500×3000', 'chapa', 'Corten S355J0WP · chapa 1500×3000')
+M('Tubos acero', 'Tubo rectangular 80×40×3 acero Corten', 'barra', 'Corten S355J0WP · barra 6 m')
+M('Soldadura', 'Hilo de soldadura Corten (SG Cu/Ni) Ø1 bobina 15 kg', 'bobina', 'para acero Corten, cordón de tono similar')
+M('Pletinas y macizos', 'Pletina 100×4 S275', 'barra', B6)
+M('Chapas', 'Chapa INOX 316L 2B 8 mm 1500×3000', 'chapa')
+M('Herrajes', 'Tirador escamoteable enrasado INOX 304', 'ud', 'para puerta/tapa registro')
+
 out = os.path.join(os.path.dirname(__file__), 'catalogo-base.json')
 json.dump(items, open(out, 'w'), ensure_ascii=False, indent=0)
 from collections import Counter

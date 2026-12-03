@@ -26,7 +26,7 @@
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
   const ETIQ = { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', auxiliar: 'aux', subcontrata: 'subc', compuesto: 'compuesto', otro: 'otro' };
   // familias del banco: sugeridas, pero el campo es libre (se puede escribir otra)
-  const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Acabados y tratamientos', 'Varios'];
+  const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Pérgolas y cubiertas', 'Acabados y tratamientos', 'Varios'];
 
   const abierto = () => est.p?.estado === 'preparacion';
 
@@ -358,8 +358,17 @@
       let datos;
       try { datos = JSON.parse(await file.text()); } catch { aviso('Ese archivo no es un .json válido', true); return; }
       if (!Array.isArray(datos?.plantillas)) { aviso('El archivo no tiene «plantillas» dentro', true); return; }
-      if (!confirm(`${datos.plantillas.length} plantilla(s) en el archivo.\n\nSon un PUNTO DE PARTIDA para adaptar: revisa rendimientos y precios antes de usarlas. No se toca nada de lo que ya tengas en el banco.`)) return;
-      await importar(datos);
+      if (!confirm(`${datos.plantillas.length} plantilla(s) en el archivo.\n\nSon un PUNTO DE PARTIDA para adaptar: revisa rendimientos y precios antes de usarlas.`)) return;
+      /* Si el archivo trae códigos que ya están en el banco, hay que decidir: por defecto no se toca nada
+         de lo que ya tengas; si dices que sí, se actualiza la versión del banco conservando su ficha, así
+         que los presupuestos que ya la usan recogen la nueva. */
+      const cods = datos.plantillas.map((p) => p.codigo);
+      const ya = (await api('GET', '/api/p2/banco').catch(() => [])).filter((c) => cods.includes(c.codigo));
+      let reemplazar = false;
+      if (ya.length) {
+        reemplazar = confirm(`${ya.length} de esas plantillas YA están en el banco:\n\n${ya.map((c) => `· ${c.codigo} — ${c.resumen}`).join('\n')}\n\n¿Reemplazarlas por las del archivo?\n\nAceptar = se actualizan (los presupuestos que las usan recogen la versión nueva).\nCancelar = se dejan como están y solo entran las nuevas.`);
+      }
+      await importar({ ...datos, reemplazar });
     });
     f.click();
   }
@@ -367,7 +376,8 @@
     const r = await guardar('POST', '/api/p2/banco/plantillas', datos);
     const partes = [];
     if (r.creados.length) partes.push(`${r.creados.length} plantilla(s) traída(s)`);
-    if (r.saltados.length) partes.push(`${r.saltados.length} ya estaban`);
+    if (r.actualizados?.length) partes.push(`${r.actualizados.length} actualizada(s)`);
+    if (r.saltados.length) partes.push(`${r.saltados.length} ya estaban y se dejan como estaban`);
     aviso(partes.join(' · ') || 'No había nada que traer');
     if (r.huecos.length) alert(`Traídas, pero ojo con esto:\n\n· ${r.huecos.join('\n· ')}\n\nEsas líneas están en el compuesto con su nombre y SIN precio: se ven en rojo.`);
     verBanco();

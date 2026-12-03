@@ -41,8 +41,9 @@ const ALAS = { IPE: 0.5, HEA: 1.0, HEB: 1.0, HEM: 1.0, IPN: 0.45, UPN: 0.4 };   
 const n = (t) => Number(String(t).replace(',', '.'));
 function densidad(nombre) {
   if (/alumin/i.test(nombre)) return { d: DENS.aluminio, mat: 'aluminio' };
-  if (/inox\s*316/i.test(nombre)) return { d: DENS.inox316, mat: 'inox 316' };
-  if (/inox/i.test(nombre)) return { d: DENS.inox, mat: 'inox' };
+  // el inox se nombra tanto «inox 316» como «AISI 316L»: las dos formas valen
+  if (/\b(?:inox|aisi)\s*31[67]/i.test(nombre)) return { d: DENS.inox316, mat: 'inox 316' };
+  if (/\b(?:inox|aisi\s*\d{3})/i.test(nombre)) return { d: DENS.inox, mat: 'inox' };
   return { d: DENS.acero, mat: 'acero' };
 }
 const NUM = '(\\d+(?:[.,]\\d+)?)';
@@ -109,6 +110,15 @@ function geometria(nombre, unidadCat, detalle) {
     const m2 = +(w * l / 1e6).toFixed(3); const kgm2 = +(e * d).toFixed(2);
     return { base: 'm2', forma: 'chapa', m2_ud: m2, kg_m2: kgm2, calculo: `chapa ${e} mm ${w}×${l}: ${m2} m²/chapa · ${kgm2} kg/m² · ${mat} ${d} kg/dm³` };
   }
+  /* Envases que dicen lo que llevan dentro en su propio nombre: «bobina 15 kg», «bote 5 l», «saco 25 kg».
+     Sin esto, una línea que pide 0,14 kg de hilo sobre un artículo que se compra por bobinas se queda sin
+     precio, aunque el nombre diga perfectamente cuántos kilos trae la bobina. */
+  if ((m = nm.match(new RegExp(`\\b(bobina|bote|saco|garrafa|lata|caja|rollo|cubo|bid[oó]n)\\s+${NUM}\\s*(kg|l|litros?|m|ml|ud)\\b`, 'i')))) {
+    const envase = unidad(m[1]) || m[1].toLowerCase(); const cont = n(m[2]); const uc = unidad(m[3]);
+    if (cont > 0 && uc && unidad(unidadCat) === envase) {
+      return { base: uc, forma: 'envase', contenido: cont, envase, calculo: `${m[1].toLowerCase()} de ${cont} ${uc}` };
+    }
+  }
   if (unidad(unidadCat) === 'barra') return { base: 'ml', forma: 'barra', ml_barra, calculo: ml_barra ? `barra de ${ml_barra} m` : 'barra (largo desconocido)' };
   return { base: unidad(unidadCat) || 'ud', forma: null, calculo: null };
 }
@@ -126,6 +136,7 @@ function factores(g) {
     if (g.kg_m2) { f.kg = 1 / g.kg_m2; f.t = 1000 / g.kg_m2; }
   }
   if (g.base === 'kg') f.t = 1000;
+  if (g.envase && g.contenido) f[g.envase] = g.contenido;   // 1 bobina = 15 kg, 1 bote = 5 l…
   return f;
 }
 
@@ -150,7 +161,7 @@ function convertirCantidad(cant, de, a, fact) {
 // equiv guardado en catalogo: { kg_ml, pint_m2_ml, ml_barra, m2_ud, kg_m2, forma, calculo, factores }
 function armar(cat) {
   const e = cat.equiv || {};
-  const g = { base: cat.unidad_base || unidad(cat.unidad) || 'ud', kg_ml: e.kg_ml, pint_m2_ml: e.pint_m2_ml, ml_barra: e.ml_barra, m2_ud: e.m2_ud, kg_m2: e.kg_m2 };
+  const g = { base: cat.unidad_base || unidad(cat.unidad) || 'ud', kg_ml: e.kg_ml, pint_m2_ml: e.pint_m2_ml, ml_barra: e.ml_barra, m2_ud: e.m2_ud, kg_m2: e.kg_m2, envase: e.envase, contenido: e.contenido };
   return { base: g.base, unidad: unidad(cat.unidad), factores: factores(g), ...e, origen: cat.equiv_origen || null };
 }
 // Al arrancar: calcula las de todo el catálogo (sin tocar las corregidas a mano)
@@ -160,7 +171,7 @@ async function calcularCatalogo() {
   let n = 0;
   for (const r of rows) {
     const g = geometria(r.nombre, r.unidad, r.detalle);
-    const equiv = g.forma || g.ml_barra ? { kg_ml: g.kg_ml ?? null, pint_m2_ml: g.pint_m2_ml ?? null, ml_barra: g.ml_barra ?? null, m2_ud: g.m2_ud ?? null, kg_m2: g.kg_m2 ?? null, forma: g.forma, calculo: g.calculo } : null;
+    const equiv = g.forma || g.ml_barra ? { kg_ml: g.kg_ml ?? null, pint_m2_ml: g.pint_m2_ml ?? null, ml_barra: g.ml_barra ?? null, m2_ud: g.m2_ud ?? null, kg_m2: g.kg_m2 ?? null, envase: g.envase ?? null, contenido: g.contenido ?? null, forma: g.forma, calculo: g.calculo } : null;
     const canon = (o) => (o ? JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]])) : 'null');   // jsonb reordena las claves
     if (g.base === r.unidad_base && canon(equiv) === canon(r.equiv)) continue;
     await query(`UPDATE catalogo SET unidad_base = $2, equiv = $3, equiv_origen = $4 WHERE id = $1`, [r.id, g.base, equiv ? JSON.stringify(equiv) : null, equiv ? 'calculado' : null]);

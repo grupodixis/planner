@@ -588,13 +588,24 @@ function montar(app, asyncH) {
     const catalogo = require('./catalogo');
     const t = await tarifa.datos();
     const oficios = [...t.mano_obra, ...t.maquinaria].filter((x) => x.activo !== false);
-    const creados = []; const saltados = []; const huecos = [];
+    /* `reemplazar`: un código que ya está en el banco se actualiza en vez de saltarse. Se conserva su id,
+       así que los presupuestos que ya lo usan siguen apuntando al mismo compuesto y recogen la versión nueva. */
+    const reemplazar = !!req.body?.reemplazar;
+    const creados = []; const actualizados = []; const saltados = []; const huecos = [];
     for (const pl of PLANTILLAS) {
       if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
       const { rows: [ya] } = await query('SELECT id FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
-      if (ya) { saltados.push(texto(pl.codigo, 30)); continue; }
-      const { rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-        [texto(pl.codigo, 30), texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60)]);
+      if (ya && !reemplazar) { saltados.push(texto(pl.codigo, 30)); continue; }
+      const campos = [texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60)];
+      let c;
+      if (ya) {
+        await query('UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6 WHERE id = $1', [ya.id, ...campos]);
+        await query('DELETE FROM p2_lineas WHERE compuesto_id = $1', [ya.id]);
+        c = ya; actualizados.push(texto(pl.codigo, 30));
+      } else {
+        ({ rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+          [texto(pl.codigo, 30), ...campos]));
+      }
       let orden = 0;
       for (const l of pl.lineas.slice(0, 60)) {
         if (!TIPOS.includes(l.tipo)) { huecos.push(`${pl.codigo}: línea con tipo desconocido «${l.tipo}»`); continue; }
@@ -611,9 +622,9 @@ function montar(app, asyncH) {
                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++]);
       }
-      creados.push(texto(pl.codigo, 30));
+      if (!ya) creados.push(texto(pl.codigo, 30));
     }
-    res.json({ creados, saltados, huecos });
+    res.json({ creados, actualizados, saltados, huecos });
   }));
 
   /* --- buscar conceptos (lo que alimenta el «＋ Concepto» de la descomposición) --- */

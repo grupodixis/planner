@@ -1394,5 +1394,25 @@ envío y, cuando se acepte, el paso a proyecto. Los presupuestos que ya tenían 
 enganchado solos a su ficha cuando el nombre coincidía.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 132,
+      fecha: '2026-12-03',
+      si: ['presupuestos'],
+      titulo: '🧱 El sistema ya entiende «AISI 316» y sabe cuántos kilos trae una bobina',
+      texto: `Tres arreglos de fontanería que quitan de en medio muchos precios en rojo.
+<b>El inox se nombra de dos maneras y ahora las dos valen.</b> En la lista está como «INOX 316L» y en los
+proyectos y los PDF se escribe «AISI 316». Hasta hoy el sistema solo reconocía la primera y calculaba el peso
+del inox con la densidad del acero normal; ahora entiende las dos y usa 8,0 kg/dm³ para el 316.
+<b>Los envases dicen lo que llevan dentro y antes nadie los leía.</b> El hilo de soldadura se compra por
+bobinas de 15 kg y las composiciones lo gastan en kilos: esa línea se quedaba siempre sin precio aunque el
+nombre del artículo dijera «bobina 15 kg». Ahora lo lee solo y convierte (45 €/bobina → 3 €/kg). Vale igual
+para botes, sacos, garrafas, latas, cajas y rollos que digan su contenido.
+<b>Al importar plantillas, las que ya estaban se pueden reemplazar.</b> Antes se saltaban y te quedabas con la
+versión vieja. Ahora te pregunta, te enseña cuáles chocan y, si dices que sí, las actualiza <b>conservando su
+ficha</b>: los presupuestos que ya las usaban recogen la versión nueva.
+Y se han dado de alta en la lista el <b>acero Corten</b> (chapa de 6 y 10 mm, tubo 80×40×3 y su hilo de
+soldadura), la pletina 100×4, la chapa inox 316L de 8 mm y el tirador escamoteable.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

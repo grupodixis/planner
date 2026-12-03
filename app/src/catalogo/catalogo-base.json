@@ -20767,5 +20767,54 @@
 "nombre": "Aspirador",
 "unidad": "ud",
 "detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa acero Corten 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": "Corten S355J0WP · chapa 1500×3000"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa acero Corten 10 mm 1500×3000",
+"unidad": "chapa",
+"detalle": "Corten S355J0WP · chapa 1500×3000"
+},
+{
+"tipo": "material",
+"familia": "Tubos acero",
+"nombre": "Tubo rectangular 80×40×3 acero Corten",
+"unidad": "barra",
+"detalle": "Corten S355J0WP · barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Soldadura",
+"nombre": "Hilo de soldadura Corten (SG Cu/Ni) Ø1 bobina 15 kg",
+"unidad": "bobina",
+"detalle": "para acero Corten, cordón de tono similar"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×4 S275",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Herrajes",
+"nombre": "Tirador escamoteable enrasado INOX 304",
+"unidad": "ud",
+"detalle": "para puerta/tapa registro"
 }
 ]
