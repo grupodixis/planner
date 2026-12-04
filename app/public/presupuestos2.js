@@ -211,7 +211,7 @@
   /* ---------- la partida: mediciones y descomposición ---------- */
   function partidaDe(id) { for (const c of est.p.capitulos) { const pa = c.partidas.find((x) => x.id === id); if (pa) return pa; } return null; }
   function verPartida(id) {
-    if (!manoObra) { cargarManoObra().then(() => verPartida(id)); return; }
+    if (!manoObra || !bancoCache) { Promise.all([cargarManoObra(), cargarBanco()]).then(() => verPartida(id)); return; }
     est.vista = 'partida'; est.partida = id;
     const pa = partidaDe(id); if (!pa) return verPresupuesto();
     const put = (b, msg) => guardar('PUT', `/api/p2/partidas/${pa.id}`, b, msg).then((r) => { est.p = r; verPartida(id); });
@@ -273,6 +273,19 @@
     return manoObra;
   };
   const fecha = (x) => (x ? new Date(x).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
+  let bancoCache = null;
+  const cargarBanco = async (forzar) => { if (!bancoCache || forzar) bancoCache = await api('GET', '/api/p2/banco').catch(() => []); return bancoCache; };
+
+  /* Una plantilla dentro de otra (la pintura dentro de la barandilla) se cambia por otra de su misma familia
+     sin tocar la cantidad: de C3 a C5, de galvanizado a pintado… */
+  function cambiarDentro(l, put) {
+    const actual = (bancoCache || []).find((c) => c.id === l.compuesto_ref_id);
+    if (!actual) return null;
+    const hermanos = (bancoCache || []).filter((c) => (c.familia || '') === (actual.familia || '') && c.unidad === actual.unidad);
+    if (hermanos.length < 2) return null;
+    return el('select', { class: 'p2-cat-sel', title: `Cambiar por otro de «${actual.familia || 'sin familia'}» manteniendo la cantidad`, onchange: (ev) => put(l, { compuesto_ref_id: Number(ev.target.value) }, 'Cambiado') },
+      hermanos.map((c) => el('option', { value: String(c.id), selected: c.id === l.compuesto_ref_id }, `${c.codigo || ''} · ${c.resumen}`.slice(0, 90))));
+  }
 
   function selectCapacidad(actual, onchange, { auto = false } = {}) {
     const sel = el('select', { class: 'p2-cap-sel', onchange });
@@ -316,7 +329,8 @@
         hijo || !abiertoEdit(enBanco) ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
         l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
         l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null,
-        l.tipo === 'mano_obra' ? detalleManoObra(l, put, !hijo && abiertoEdit(enBanco)) : null),
+        l.tipo === 'mano_obra' ? detalleManoObra(l, put, !hijo && abiertoEdit(enBanco)) : null,
+        l.tipo === 'compuesto' && !l.abierto && !hijo && abiertoEdit(enBanco) ? (() => { const x = cambiarDentro(l, put); return x ? el('div', { class: 'p2-mo' }, el('span', { class: 'p2-mo-l' }, 'cambiar por'), x) : null; })() : null),
       el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: 'p2-num', inputmode: 'decimal' })),
       el('td', {}, l.unidad),
       el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
@@ -493,6 +507,7 @@
       previo.ya.length ? el('div', { class: 'p2-imp-ya' },
         el('label', {}, chkReemplazar, ` Reemplazar las ${previo.ya.length} que ya están en el banco`),
         el('small', {}, `${previo.ya.map((c) => c.codigo).join(', ')}. Si lo marcas se actualizan conservando su ficha, así que los presupuestos que ya las usan recogen la versión nueva. Si no, se dejan como están y solo entran las nuevas.`)) : null,
+      previo.faltan_dentro?.length ? el('p', { class: 'p2-mo-aviso' }, `⚠ Hay plantillas que llevan dentro otras que no están ni en el archivo ni en el banco: ${previo.faltan_dentro.join(', ')}. Esas líneas no entrarán.`) : null,
       revisar.length
         ? el('div', {},
           el('h4', {}, `Conceptos a revisar (${revisar.length})`),
@@ -516,6 +531,7 @@
     if (r.actualizados?.length) partes.push(`${r.actualizados.length} actualizada(s)`);
     if (r.saltados.length) partes.push(`${r.saltados.length} ya estaban y se dejan como estaban`);
     aviso(partes.join(' · ') || 'No había nada que traer');
+    bancoCache = null;
     if (r.nuevos?.length) alert(`Dado de alta por el camino:\n\n· ${r.nuevos.join('\n· ')}\n\nEstán creados pero SIN precio: ponles el precio para que dejen de salir en rojo.`);
     if (r.huecos.length) alert(`Traídas, pero ojo con esto:\n\n· ${r.huecos.join('\n· ')}\n\nEsas líneas están en el compuesto con su nombre y SIN precio: se ven en rojo.`);
     verBanco();
@@ -547,7 +563,7 @@
   }
   async function verCompuesto(id) {
     est.vista = 'compuesto';
-    const [c] = await Promise.all([api('GET', `/api/p2/banco/${id}`), cargarManoObra()]);
+    const [c] = await Promise.all([api('GET', `/api/p2/banco/${id}`), cargarManoObra(), cargarBanco()]);
     est.compuesto = c;
     const tras = async () => { verCompuesto(id); };
     const put = (b, msg) => guardar('PUT', `/api/p2/banco/${id}`, b, msg).then(() => verCompuesto(id));

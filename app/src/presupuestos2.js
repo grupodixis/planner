@@ -494,6 +494,15 @@ function montar(app, asyncH) {
     if ('rendimiento' in b) poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1));
     if ('precio' in b) poner('precio', num(b.precio));
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    if ('compuesto_ref_id' in b && l.tipo === 'compuesto' && !l.abierto && num(b.compuesto_ref_id)) {
+      const { rows: [x] } = await query('SELECT id, resumen, unidad FROM p2_compuestos WHERE id = $1', [num(b.compuesto_ref_id)]);
+      if (!x) throw fallo(400, 'Ese compuesto no está en el banco');
+      if (l.compuesto_id && x.id === l.compuesto_id) throw fallo(400, 'Un compuesto no puede llevarse dentro a sí mismo');
+      poner('compuesto_ref_id', x.id);
+      // lo que se calculó al importar («· 0,78 m² por ml…») se conserva; el nombre pasa a ser el del nuevo
+      const cola = String(l.resumen || '').includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
+      if (!('resumen' in b)) poner('resumen', `${x.resumen}${cola}`);
+    }
     if ('capacidad_id' in b) {
       const k = num(b.capacidad_id);
       if (k) { const { rows: [x] } = await query('SELECT id FROM capacidades WHERE id = $1', [k]); if (!x) throw fallo(400, 'Esa capacidad no existe'); }
@@ -654,6 +663,30 @@ function montar(app, asyncH) {
     return null;
   }
 
+  // la capacidad de una línea del archivo: la que nombre el propio archivo, y si no, la deducida
+  function capacidadDe(caps, l, pl) {
+    if (l?.capacidad) {
+      const n = String(l.capacidad).toLowerCase().trim();
+      const k = caps.find((c) => c.nombre.toLowerCase() === n) || caps.find((c) => c.nombre.toLowerCase().includes(n));
+      if (k) return k.id;
+    }
+    return capacidadAuto(caps, l?.buscar, l?.nota, pl);
+  }
+
+  /* Superficie a pintar y peso a galvanizar que aporta una línea de material, NETOS: si el archivo dice la
+     merma de la línea («merma»: 0.07) se descuenta, porque se pinta y se galvaniza la pieza, no los recortes.
+     Solo cuentan los perfiles y las chapas (lo que tiene kg/ml o kg/m²): el hilo de soldadura también se
+     compra por kilos, pero no se galvaniza. */
+  async function superficiePeso(catalogoId, unidad, cantidad) {
+    const eq = await U.deCatalogo(catalogoId).catch(() => null);
+    if (!eq || !(eq.kg_ml || eq.kg_m2)) return { m2: 0, kg: 0 };
+    const u = U.unidad(unidad); const q = Number(cantidad) || 0;
+    if (u === 'kg') return { kg: q, m2: eq.kg_ml && eq.pint_m2_ml ? (q / eq.kg_ml) * eq.pint_m2_ml : eq.kg_m2 ? (q / eq.kg_m2) * 2 : 0 };
+    if (u === 'ml' || u === 'm') return { kg: q * (eq.kg_ml || 0), m2: q * (eq.pint_m2_ml || 0) };
+    if (u === 'm2') return { kg: q * (eq.kg_m2 || 0), m2: q * 2 };     // una chapa se pinta por las dos caras
+    return { m2: 0, kg: 0 };
+  }
+
   // Lee el archivo y devuelve, por cada concepto distinto, a qué se engancharía y qué alternativas hay.
   app.post('/api/p2/banco/plantillas/previo', ver, asyncH(async (req, res) => {
     const PLANTILLAS = Array.isArray(req.body?.plantillas) ? req.body.plantillas : null;
@@ -674,7 +707,7 @@ function montar(app, asyncH) {
         const c = mapa.get(k); c.usos++;
         if (c.donde.length < 4 && !c.donde.includes(pl.codigo)) c.donde.push(pl.codigo);
         if (l.tipo === 'mano_obra') {
-          const id = capacidadAuto(caps, l.buscar, l.nota, pl);
+          const id = capacidadDe(caps, l, pl);
           const n = id ? nomCap.get(id) : 'sin capacidad';
           c.auto[n] = (c.auto[n] || 0) + 1;
         }
@@ -707,7 +740,12 @@ function montar(app, asyncH) {
       c.auto = Object.entries(c.auto).sort((a, b) => b[1] - a[1]).map(([nombre, n]) => ({ nombre, n }));
     }
     conceptos.sort((a, b) => (a.exacto === b.exacto ? (a.tipo === 'mano_obra') === (b.tipo === 'mano_obra') ? b.usos - a.usos : (a.tipo === 'mano_obra' ? -1 : 1) : (a.exacto ? 1 : -1)) || a.buscar.localeCompare(b.buscar, 'es'));
-    res.json({ conceptos, ya, total: PLANTILLAS.length, capacidades: caps });
+    // plantillas que se nombran dentro de otras y no están ni en el archivo ni en el banco
+    const enArchivo = new Set(codigos);
+    const refs = [...new Set(PLANTILLAS.flatMap((p) => (p?.lineas || []).filter((l) => l?.tipo === 'compuesto').map((l) => texto(l.buscar, 30))))].filter(Boolean);
+    const { rows: enBanco } = refs.length ? await query('SELECT codigo FROM p2_compuestos WHERE codigo = ANY($1)', [refs]) : { rows: [] };
+    const faltan = refs.filter((r) => !enArchivo.has(r) && !enBanco.some((b) => b.codigo === r));
+    res.json({ conceptos, ya, total: PLANTILLAS.length, capacidades: caps, faltan_dentro: faltan });
   }));
 
   app.post('/api/p2/banco/plantillas', ver, asyncH(async (req, res) => {
@@ -727,7 +765,9 @@ function montar(app, asyncH) {
     const { rows: caps } = await query('SELECT id, nombre FROM capacidades');
     const capIds = new Set(caps.map((c) => c.id));
     const creados = []; const actualizados = []; const saltados = []; const huecos = [];
-    for (const pl of PLANTILLAS) {
+    const llevaOtras = (pl) => (pl?.lineas || []).some((l) => l?.tipo === 'compuesto');
+    const orden2 = [...PLANTILLAS.filter((p) => !llevaOtras(p)), ...PLANTILLAS.filter(llevaOtras)];
+    for (const pl of orden2) {
       if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
       const { rows: [ya] } = await query('SELECT id FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
       if (ya && !reemplazar) { saltados.push(texto(pl.codigo, 30)); continue; }
@@ -742,8 +782,24 @@ function montar(app, asyncH) {
           [texto(pl.codigo, 30), ...campos]));
       }
       let orden = 0;
+      const neto = { m2: 0, kg: 0 };     // lo que se pinta y lo que se galvaniza, de sus propios perfiles
       for (const l of pl.lineas.slice(0, 60)) {
         if (!TIPOS.includes(l.tipo)) { huecos.push(`${pl.codigo}: línea con tipo desconocido «${l.tipo}»`); continue; }
+        /* Una plantilla dentro de otra (el acabado dentro de la barandilla). Si su rendimiento es
+           «superficie» o «peso», se calcula de los perfiles de ESTA plantilla que van antes en el archivo. */
+        if (l.tipo === 'compuesto') {
+          const cod = texto(l.buscar, 30);
+          const { rows: [ref] } = await query('SELECT id, resumen, unidad FROM p2_compuestos WHERE codigo = $1', [cod]);
+          if (!ref) { huecos.push(`${pl.codigo}: lleva dentro «${cod}», que no está en el banco ni en el archivo`); continue; }
+          let rend = num(l.rendimiento); let como = '';
+          if (l.rendimiento === 'superficie') { rend = Math.round(neto.m2 * 1000) / 1000; como = ` · ${String(rend).replace('.', ',')} m² por ${pl.unidad || 'ud'}, de sus perfiles`; }
+          if (l.rendimiento === 'peso') { rend = Math.round(neto.kg * 100) / 100; como = ` · ${String(rend).replace('.', ',')} kg por ${pl.unidad || 'ud'}, de sus perfiles`; }
+          if (!(rend > 0)) { huecos.push(`${pl.codigo}: no se pudo calcular la ${l.rendimiento} para «${cod}» (¿no tiene perfiles antes?)`); rend = 1; }
+          await query(`INSERT INTO p2_lineas (compuesto_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden)
+                       VALUES ($1,'compuesto',$2,$3,$4,$5,$6)`,
+          [c.id, ref.id, `${ref.resumen}${como}${l.nota ? ` · ${texto(l.nota, 200)}` : ''}`, ref.unidad, rend, orden++]);
+          continue;
+        }
         let catalogoId = null; let tarifaId = null; let capacidadId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
         const d = l.buscar ? MAPA[clavePl(l.tipo, l.buscar)] : null;
         if (d?.texto) {
@@ -760,7 +816,14 @@ function montar(app, asyncH) {
             const r = await catalogo.buscarCatalogo(l.buscar, 'material', 1).catch(() => []);
             art = r[0] || null;
           }
-          if (art) { catalogoId = art.id; resumen = art.nombre; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la lista de materiales`);
+          if (art) {
+            catalogoId = art.id; resumen = art.nombre;
+            const q = (num(l.rendimiento) ?? 0) / (1 + (num(l.merma) || 0));
+            const sp = await superficiePeso(art.id, unidad, q);
+            // lo que el catálogo no sabe medir (una malla, un panel) lo puede declarar el archivo por unidad
+            neto.m2 += num(l.superficie_m2) != null ? q * num(l.superficie_m2) : sp.m2;
+            neto.kg += num(l.peso_kg) != null ? q * num(l.peso_kg) : sp.kg;
+          } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la lista de materiales`);
         } else if ((l.tipo === 'mano_obra' || l.tipo === 'maquinaria') && l.buscar) {
           let o = null;
           if (d?.tarifa_id) o = oficios.find((x) => x.id === num(d.tarifa_id)) || null;
@@ -776,7 +839,7 @@ function montar(app, asyncH) {
             const elegida = d?.capacidad;
             if (elegida === null || elegida === 'ninguna') capacidadId = null;
             else if (num(elegida) && capIds.has(num(elegida))) capacidadId = num(elegida);
-            else capacidadId = capacidadAuto(caps, l.buscar, l.nota, pl);
+            else capacidadId = capacidadDe(caps, l, pl);
           }
         }
         /* Si la persona ha sustituido el concepto a mano, se deja escrito en la línea qué decía el archivo:

@@ -1437,5 +1437,18 @@ es TIG, la de una de acero MIG/MAG; el montaje según sea barandilla, estructura
 a salir antes de importar.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 134,
+      fecha: '2026-12-04',
+      si: ['presupuestos'],
+      titulo: '🎨 El acabado va dentro del producto, y se cambia de C3 a C5 sin tocar nada más',
+      texto: `En el banco un compuesto ya puede <b>llevar dentro otro compuesto</b>: la barandilla lleva dentro su
+imprimación y su sistema de pintura, o su galvanizado. Así no hace falta una barandilla por cada acabado.
+<b>La cantidad del acabado sale sola.</b> Al importar, los m² a pintar y los kg a galvanizar se calculan de los
+propios perfiles de la barandilla, <b>sin la merma</b>, porque se pinta y se galvaniza la pieza y no los recortes.
+<b>Y se cambia con un desplegable.</b> Debajo de cada compuesto que va dentro aparece «cambiar por», con los de su
+misma familia: pasas la pintura de C3 a C5 (o a galvanizado) y la cantidad se queda como estaba.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
