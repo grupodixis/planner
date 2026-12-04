@@ -4388,3 +4388,37 @@ dialog.foto-grande img { display: block; max-width: 90vw; max-height: 85vh; min-
 .p2-tip.t-auxiliar { color: #f0b060; border-color: #f0b06088; }
 .p2-tip.t-subcontrata { color: #c0a0f0; border-color: #c0a0f088; }
 .p2-mano { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Pantalla de revisión antes de importar plantillas al banco */
+dialog.p2-dlg { width: min(560px, calc(100vw - 32px)); }
+dialog.p2-dlg-ancho { width: min(900px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; }
+.p2-dlg h3 { margin: 0 0 4px; font-size: 17px; }
+.p2-dlg h4 { margin: 16px 0 2px; font-size: 14px; }
+.p2-dlg .ayuda { margin: 0 0 10px; }
+.p2-imp-ya { margin: 10px 0 2px; padding: 9px 11px; background: #ffffff08; border: 1px solid var(--borde, #ffffff1f); border-radius: 7px; }
+.p2-imp-ya label { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.p2-imp-ya small { display: block; margin-top: 4px; color: var(--suave, #98a1ab); line-height: 1.45; }
+.p2-imp { display: flex; flex-direction: column; gap: 2px; }
+.p2-imp-fila { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); align-items: start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--borde, #ffffff14); }
+.p2-imp-que b { display: block; line-height: 1.3; }
+.p2-imp-que small { color: var(--suave, #98a1ab); font-size: 11.5px; }
+.p2-imp-com { color: var(--suave, #98a1ab); text-align: center; padding-top: 3px; }
+.p2-imp-sel { width: 100%; }
+.p2-imp-extra { margin-top: 5px; }
+.p2-imp-extra .p2-busca { width: 100%; }
+.p2-dlg-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+@media (max-width: 640px) {
+  .p2-imp-fila { grid-template-columns: 1fr; }
+  .p2-imp-com { display: none; }
+}
+
+/* Mano de obra en la descomposición: categoría (precio de la tarifa) + capacidad (lo que hay que saber hacer) */
+.p2-mo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 11.5px; }
+.p2-mo-l { color: var(--suave, #98a1ab); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; }
+.p2-mo select { font-size: 12px; padding: 2px 4px; max-width: 280px; }
+.p2-mo-tar { color: var(--suave, #98a1ab); }
+.p2-mo-cap { color: #9ec9ff; }
+.p2-mo-aviso { color: #ffb86b; display: inline-flex; align-items: center; gap: 6px; }
+.p2-imp-capa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
+.p2-imp-capa select { flex: 1; min-width: 200px; }
+.p2-imp-auto { flex-basis: 100%; color: var(--suave, #98a1ab); font-size: 11.5px; line-height: 1.4; }

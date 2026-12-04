@@ -1414,5 +1414,28 @@ Y se han dado de alta en la lista el <b>acero Corten</b> (chapa de 6 y 10 mm, tu
 soldadura), la pletina 100×4, la chapa inox 316L de 8 mm y el tirador escamoteable.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 133,
+      fecha: '2026-12-04',
+      si: ['presupuestos'],
+      titulo: '🛠 La mano de obra es categoría + capacidad, y sigue a la tarifa',
+      texto: `En los presupuestos nuevos, una línea de mano de obra ya no es un nombre suelto como «Oficial 1ª
+soldador», que aquí no existe. Es <b>una categoría de la tarifa</b> —Oficial, Ayudante, Encargado, Jefe— más
+<b>la capacidad que pide el trabajo</b>, la misma de Recursos › Capacidades: «Soldadura TIG», «Montaje de
+barandillas y escaleras», «Pintura con pistola»…
+<b>El €/h sale de la categoría y va en vivo.</b> Si cambias la tarifa del Oficial, cambian el banco y todos los
+presupuestos que no tengan ese precio puesto a mano. Debajo de cada línea se ve de qué tarifa sale y cuándo se
+tocó por última vez; y si alguien le puso un precio a mano que ya no coincide con la tarifa de hoy, lo avisa con
+un botón para volver a seguirla.
+<b>La capacidad dice quién puede hacerlo.</b> Si nadie de la plantilla la tiene validada, la línea lo avisa: o
+se forma a alguien o ese trabajo hay que subcontratarlo. Y es lo que pasará a las tareas cuando el presupuesto se
+convierta en proyecto, para que el cuadrante sepa que ahí hace falta un soldador de TIG.
+<b>Al importar plantillas</b> ahora se ve antes cada concepto del archivo y a qué se va a enganchar, y se puede
+<b>cambiar por uno que ya exista, dar de alta uno nuevo o dejarlo sin precio</b>. Para la mano de obra se elige la
+categoría y la capacidad; por defecto la capacidad se deduce línea a línea (la soldadura de una barandilla de inox
+es TIG, la de una de acero MIG/MAG; el montaje según sea barandilla, estructura o cerramiento) y se enseña qué va
+a salir antes de importar.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

@@ -211,6 +211,7 @@
   /* ---------- la partida: mediciones y descomposición ---------- */
   function partidaDe(id) { for (const c of est.p.capitulos) { const pa = c.partidas.find((x) => x.id === id); if (pa) return pa; } return null; }
   function verPartida(id) {
+    if (!manoObra) { cargarManoObra().then(() => verPartida(id)); return; }
     est.vista = 'partida'; est.partida = id;
     const pa = partidaDe(id); if (!pa) return verPresupuesto();
     const put = (b, msg) => guardar('PUT', `/api/p2/partidas/${pa.id}`, b, msg).then((r) => { est.p = r; verPartida(id); });
@@ -264,13 +265,58 @@
   }
 
   /* tabla de líneas, la misma para una partida y para un compuesto del banco */
+  /* Mano de obra: la categoría da el precio (de la tarifa, en vivo) y la capacidad dice qué tiene que saber
+     hacer quien vaya. Se cargan una vez por pantalla. */
+  let manoObra = null;
+  const cargarManoObra = async (forzar) => {
+    if (!manoObra || forzar) manoObra = await api('GET', '/api/p2/mano-obra').catch(() => ({ categorias: [], capacidades: [] }));
+    return manoObra;
+  };
+  const fecha = (x) => (x ? new Date(x).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
+
+  function selectCapacidad(actual, onchange, { auto = false } = {}) {
+    const sel = el('select', { class: 'p2-cap-sel', onchange });
+    if (auto) sel.append(el('option', { value: 'auto', selected: actual === 'auto' }, '✨ Según cada línea (automática)'));
+    sel.append(el('option', { value: '', selected: actual == null || actual === '' }, '— sin capacidad —'));
+    const fams = new Map();
+    for (const k of manoObra?.capacidades || []) { if (!fams.has(k.familia)) fams.set(k.familia, []); fams.get(k.familia).push(k); }
+    for (const [f, ks] of fams) {
+      sel.append(el('optgroup', { label: f || 'Otras' },
+        ks.map((k) => el('option', { value: String(k.id), selected: Number(actual) === k.id }, `${k.nombre}${k.personas ? ` · ${k.personas} pers.` : ' · nadie'}`))));
+    }
+    return sel;
+  }
+
+  // lo que se ve debajo de una línea de mano de obra: categoría, capacidad, de dónde sale el precio
+  function detalleManoObra(l, put, editable) {
+    const t = l.tarifa; const k = l.capacidad;
+    const info = [];
+    if (t) {
+      info.push(el('span', { class: 'p2-mo-tar', title: t.cambiado_en ? `Última vez que se tocó la tarifa de ${t.nombre}: ${fecha(t.cambiado_en)}${t.cambiado_por ? ` por ${t.cambiado_por}` : ''}` : 'Coste de la tarifa' },
+        `tarifa ${t.nombre} · ${t.coste == null ? 'sin coste' : `${nf(t.coste)} €/h`}${t.fijo ? ' (fijado)' : ''}${t.cambiado_en ? ` · cambiada ${fecha(t.cambiado_en)}` : ''}`));
+      if (t.desfase) {
+        info.push(el('span', { class: 'p2-mo-aviso' }, `precio a mano ${nf(l.precio)} € ≠ tarifa de hoy ${nf(t.coste)} €`,
+          editable ? el('button', { class: 'ghost mini', title: 'Quitar el precio a mano y seguir a la tarifa: si la tarifa cambia, cambia aquí', onclick: () => put(l, { precio: null }, 'Sigue a la tarifa') }, 'usar el de la tarifa') : null));
+      }
+    }
+    if (k && !k.personas) info.push(el('span', { class: 'p2-mo-aviso', title: 'En Recursos › Capacidades nadie la tiene validada: o se forma a alguien o este trabajo hay que subcontratarlo' }, `⚠ nadie de la plantilla tiene «${k.nombre}»`));
+    if (!editable) {
+      return el('div', { class: 'p2-mo' }, k ? el('span', { class: 'p2-mo-cap' }, `🛠 ${k.nombre}`) : null, ...info);
+    }
+    const cat = el('select', { class: 'p2-cat-sel', title: 'Categoría: de ella sale el €/h, de la tarifa', onchange: (ev) => put(l, { tarifa_id: Number(ev.target.value) }, 'Categoría cambiada') },
+      (manoObra?.categorias || []).map((c) => el('option', { value: String(c.id), selected: c.id === l.tarifa_id }, `${c.nombre}${c.coste != null ? ` · ${nf(c.coste)} €/h` : ' · sin coste'}`)));
+    const cap = selectCapacidad(k?.id ?? null, (ev) => put(l, { capacidad_id: ev.target.value ? Number(ev.target.value) : null }, 'Capacidad guardada'));
+    return el('div', { class: 'p2-mo' }, el('span', { class: 'p2-mo-l' }, 'categoría'), cat, el('span', { class: 'p2-mo-l' }, 'sabe'), cap, ...info);
+  }
+
   function tablaLineas(lineas, { tras, borrar, unidad, total, kg = null, enBanco = false }) {
     const put = (l, b, msg) => guardar('PUT', `/api/p2/lineas/${l.id}`, b, msg).then(tras);
     const fila = (l, hijo = false) => el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
       el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, ETIQ[l.tipo] || l.tipo),
         hijo || !abiertoEdit(enBanco) ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
         l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
-        l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null),
+        l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null,
+        l.tipo === 'mano_obra' ? detalleManoObra(l, put, !hijo && abiertoEdit(enBanco)) : null),
       el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: 'p2-num', inputmode: 'decimal' })),
       el('td', {}, l.unidad),
       el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
@@ -358,19 +404,110 @@
       let datos;
       try { datos = JSON.parse(await file.text()); } catch { aviso('Ese archivo no es un .json válido', true); return; }
       if (!Array.isArray(datos?.plantillas)) { aviso('El archivo no tiene «plantillas» dentro', true); return; }
-      if (!confirm(`${datos.plantillas.length} plantilla(s) en el archivo.\n\nSon un PUNTO DE PARTIDA para adaptar: revisa rendimientos y precios antes de usarlas.`)) return;
-      /* Si el archivo trae códigos que ya están en el banco, hay que decidir: por defecto no se toca nada
-         de lo que ya tengas; si dices que sí, se actualiza la versión del banco conservando su ficha, así
-         que los presupuestos que ya la usan recogen la nueva. */
-      const cods = datos.plantillas.map((p) => p.codigo);
-      const ya = (await api('GET', '/api/p2/banco').catch(() => [])).filter((c) => cods.includes(c.codigo));
-      let reemplazar = false;
-      if (ya.length) {
-        reemplazar = confirm(`${ya.length} de esas plantillas YA están en el banco:\n\n${ya.map((c) => `· ${c.codigo} — ${c.resumen}`).join('\n')}\n\n¿Reemplazarlas por las del archivo?\n\nAceptar = se actualizan (los presupuestos que las usan recogen la versión nueva).\nCancelar = se dejan como están y solo entran las nuevas.`);
-      }
-      await importar({ ...datos, reemplazar });
+      const [previo] = await Promise.all([guardar('POST', '/api/p2/banco/plantillas/previo', { plantillas: datos.plantillas }), cargarManoObra(true)]);
+      revisarImport(datos, previo);
     });
     f.click();
+  }
+
+  /* Pantalla de antes de importar: cada concepto del archivo, a qué se va a enganchar aquí, y la
+     posibilidad de cambiarlo por el de la casa, dar de alta el que falte o dejarlo sin precio.
+     Los que coinciden tal cual no se enseñan: solo estorban. */
+  function revisarImport(datos, previo) {
+    const decision = {};                       // clave -> { tarifa_id } | { catalogo_id } | { crear } | { texto }
+    const revisar = previo.conceptos.filter((c) => !c.exacto);
+    const solos = previo.conceptos.length - revisar.length;
+    const dlg = el('dialog', { class: 'p2-dlg p2-dlg-ancho' });
+    const chkReemplazar = el('input', { type: 'checkbox', checked: true });
+
+    const fila = (c) => {
+      const sel = el('select', { class: 'p2-imp-sel' });
+      const pon = (v, t, sl) => sel.append(el('option', { value: v, selected: sl }, t));
+      for (const o of c.opciones) pon(String(o.id), `${o.nombre}${o.coste != null ? ` · ${nf(o.coste)} €/${o.unidad || 'h'}` : ''}`, !!c.match && o.id === c.match.id);
+      if (!c.match) pon('', '— no engancha con nada —', true);
+      pon('buscar', '🔍 Buscar otro…');
+      pon('crear', `➕ Dar de alta «${c.buscar}»`);
+      pon('texto', '— dejarlo sin precio (sale en rojo) —');
+      const extra = el('div', { class: 'p2-imp-extra' });
+      const guardarSel = () => {
+        const v = sel.value;
+        const cap = decision[c.clave]?.capacidad;     // la capacidad elegida no se pierde al cambiar la categoría
+        if (v === 'crear') decision[c.clave] = { crear: true, unidad: c.unidad };
+        else if (v === 'texto') decision[c.clave] = { texto: true };
+        else if (v === 'buscar') decision[c.clave] = { texto: true };     // hasta que elija uno
+        else if (v) decision[c.clave] = c.tipo === 'material' ? { catalogo_id: Number(v) } : { tarifa_id: Number(v) };
+        else decision[c.clave] = {};
+        if (cap !== undefined) decision[c.clave].capacidad = cap;
+      };
+      sel.addEventListener('change', () => {
+        extra.replaceChildren();
+        if (sel.value === 'buscar' && c.tipo === 'material') {
+          const inp = el('input', { placeholder: 'Escribe parte del nombre…', class: 'p2-busca' });
+          const lis = el('div', { class: 'p2-sug' }); let t = null;
+          inp.addEventListener('input', () => {
+            clearTimeout(t);
+            t = setTimeout(async () => {
+              const q = inp.value.trim(); if (q.length < 2) { lis.replaceChildren(); return; }
+              const r = await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}&tipo=material`).catch(() => []);
+              lis.replaceChildren(...r.filter((x) => x.catalogo_id).slice(0, 8).map((x) => el('button', {
+                type: 'button', class: 'p2-sug-it',
+                onclick: () => {
+                  sel.append(el('option', { value: String(x.catalogo_id), selected: true }, x.resumen));
+                  sel.value = String(x.catalogo_id); guardarSel(); extra.replaceChildren();
+                },
+              }, el('span', {}, x.resumen), x.precio != null ? el('small', {}, ` ${nf(x.precio, 3)} €/${x.unidad}`) : null)));
+            }, 250);
+          });
+          extra.append(inp, lis);
+        }
+        guardarSel();
+      });
+      guardarSel();
+      /* Mano de obra: además de la categoría (el precio), qué tiene que saber hacer. Por defecto se deduce
+         línea a línea —la soldadura de una barandilla de inox es TIG, la de una de acero MIG/MAG— y aquí se
+         enseña qué va a salir para que se pueda cambiar. */
+      let capBloque = null;
+      if (c.tipo === 'mano_obra') {
+        const resumenAuto = el('small', { class: 'p2-imp-auto' },
+          c.auto?.length ? c.auto.map((a) => `${a.nombre} ×${a.n}`).join(' · ') : 'ninguna línea dice qué hace');
+        const capSel = selectCapacidad('auto', () => {
+          const v = capSel.value;
+          const dd = decision[c.clave] || {};
+          if (v === 'auto') delete dd.capacidad; else dd.capacidad = v ? Number(v) : 'ninguna';
+          decision[c.clave] = dd;
+          resumenAuto.hidden = v !== 'auto';
+        }, { auto: true });
+        capBloque = el('div', { class: 'p2-imp-capa' }, el('span', { class: 'p2-mo-l' }, 'sabe'), capSel, resumenAuto);
+      }
+      return el('div', { class: 'p2-imp-fila' },
+        el('div', { class: 'p2-imp-que' },
+          el('b', {}, c.buscar),
+          el('small', {}, `${ETIQ[c.tipo] || c.tipo} · ${c.usos} línea${c.usos === 1 ? '' : 's'} · ${c.donde.join(', ')}${c.usos > c.donde.length ? '…' : ''}`)),
+        el('div', { class: 'p2-imp-com' }, '→'),
+        el('div', {}, sel, extra, capBloque));
+    };
+
+    dlg.append(
+      el('h3', {}, '📥 Importar plantillas al banco'),
+      el('p', { class: 'ayuda' }, `${previo.total} plantilla(s) en el archivo. Son un punto de partida para adaptar: mira los rendimientos y los precios antes de usarlas en un presupuesto de verdad.`),
+      previo.ya.length ? el('div', { class: 'p2-imp-ya' },
+        el('label', {}, chkReemplazar, ` Reemplazar las ${previo.ya.length} que ya están en el banco`),
+        el('small', {}, `${previo.ya.map((c) => c.codigo).join(', ')}. Si lo marcas se actualizan conservando su ficha, así que los presupuestos que ya las usan recogen la versión nueva. Si no, se dejan como están y solo entran las nuevas.`)) : null,
+      revisar.length
+        ? el('div', {},
+          el('h4', {}, `Conceptos a revisar (${revisar.length})`),
+          el('p', { class: 'ayuda' }, `El archivo los llama de una manera y aquí se llaman de otra. Esto es lo que se va a usar; cámbialo si no es lo que quieres. La mano de obra es siempre una categoría de la tarifa (de ahí sale el €/h, y si la tarifa cambia, cambia en el banco) más la capacidad que pide el trabajo.${solos ? ` Los otros ${solos} coinciden tal cual y no hace falta tocarlos.` : ''}`),
+          el('div', { class: 'p2-imp' }, revisar.map(fila)))
+        : el('p', { class: 'ayuda' }, `Los ${previo.conceptos.length} conceptos del archivo enganchan tal cual con los de la casa.`),
+      el('div', { class: 'p2-dlg-pie' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          dlg.close();
+          await importar({ plantillas: datos.plantillas, reemplazar: previo.ya.length ? chkReemplazar.checked : false, mapa: decision });
+        } }, 'Importar')));
+    document.body.append(dlg);
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.showModal();
   }
   async function importar(datos) {
     const r = await guardar('POST', '/api/p2/banco/plantillas', datos);
@@ -379,6 +516,7 @@
     if (r.actualizados?.length) partes.push(`${r.actualizados.length} actualizada(s)`);
     if (r.saltados.length) partes.push(`${r.saltados.length} ya estaban y se dejan como estaban`);
     aviso(partes.join(' · ') || 'No había nada que traer');
+    if (r.nuevos?.length) alert(`Dado de alta por el camino:\n\n· ${r.nuevos.join('\n· ')}\n\nEstán creados pero SIN precio: ponles el precio para que dejen de salir en rojo.`);
     if (r.huecos.length) alert(`Traídas, pero ojo con esto:\n\n· ${r.huecos.join('\n· ')}\n\nEsas líneas están en el compuesto con su nombre y SIN precio: se ven en rojo.`);
     verBanco();
   }
@@ -409,7 +547,7 @@
   }
   async function verCompuesto(id) {
     est.vista = 'compuesto';
-    const c = await api('GET', `/api/p2/banco/${id}`);
+    const [c] = await Promise.all([api('GET', `/api/p2/banco/${id}`), cargarManoObra()]);
     est.compuesto = c;
     const tras = async () => { verCompuesto(id); };
     const put = (b, msg) => guardar('PUT', `/api/p2/banco/${id}`, b, msg).then(() => verCompuesto(id));

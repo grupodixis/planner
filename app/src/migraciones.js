@@ -2259,6 +2259,10 @@ const MIGRACIONES = [
   // los que ya tenían el nombre de una obra escrito a mano se enganchan a la ficha si el nombre coincide
   `UPDATE p2_presupuestos p SET obra_id = o.id FROM obras o
      WHERE p.obra_id IS NULL AND p.obra IS NOT NULL AND lower(trim(o.nombre)) = lower(trim(p.obra))`,
+
+  // Presupuestos v2: una línea de mano de obra es categoría (lo que cuesta, de la tarifa) + capacidad (lo que
+  // tiene que saber hacer). «Oficial 1ª soldador» no existe: existe un Oficial que sabe soldar TIG.
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS capacidad_id integer REFERENCES capacidades(id) ON DELETE SET NULL`,
 ];
 
 async function migrar() {

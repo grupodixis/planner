@@ -30,7 +30,13 @@ async function contexto() {
   const t = await tarifa.datos();
   const tar = new Map();
   for (const x of [...t.mano_obra, ...t.maquinaria]) tar.set(x.id, x);
-  return { tar, mat: new Map(), cmp: new Map(), kg: new Map() };
+  // capacidades: quién de la plantilla las tiene validadas (si nadie, ese trabajo no se puede hacer en casa)
+  const { rows: caps } = await query(`SELECT k.id, k.nombre, k.familia,
+           (SELECT count(*)::int FROM recurso_capacidades rc JOIN recursos r ON r.id = rc.recurso_id AND r.activo
+             WHERE rc.capacidad_id = k.id AND rc.estado = 'validada') AS personas
+      FROM capacidades k`).catch(() => ({ rows: [] }));
+  const cap = new Map(caps.map((k) => [k.id, k]));
+  return { tar, cap, mat: new Map(), cmp: new Map(), kg: new Map() };
 }
 
 /* Los kilos que lleva una línea de perfil. En cerrajería el peso no es un dato más: es lo que se galvaniza, lo
@@ -100,9 +106,22 @@ async function resolver(lineas, ctx, pila = []) {
       if (l.tipo === 'material' && l.catalogo_id) kgUd = await kgPorUnidad(l.catalogo_id, l.unidad, ctx);
       else if (l.tipo === 'compuesto' && l.abierto) { const sk = hijos.reduce((t, h) => t + (h.kg || 0), 0); if (sk > 0) kgUd = sk; }
       else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila); kgUd = c.kg || null; }
+      /* Mano de obra: el precio es el de la tarifa de su categoría, en vivo. Si la tarifa cambia, cambia
+         aquí y en todos los presupuestos que no tengan el precio puesto a mano; por eso se dice de dónde
+         sale y cuándo se tocó por última vez. */
+      let tarifaInfo = null;
+      if (l.tarifa_id) {
+        const t = ctx.tar.get(l.tarifa_id);
+        if (t) tarifaInfo = { nombre: t.nombre, coste: t.coste_efectivo ?? null, fijo: !!t.fijo, venta: t.precio_venta ?? null,
+          cambiado_en: t.cambiado_en || null, cambiado_por: t.cambiado_por_nombre || null,
+          // precio puesto a mano en la línea que ya no coincide con la tarifa de hoy
+          desfase: l.precio != null && t.coste_efectivo != null && Math.abs(Number(l.precio) - t.coste_efectivo) > 0.005 };
+      }
+      const k = l.capacidad_id ? ctx.cap?.get(l.capacidad_id) : null;
+      const capacidad = k ? { id: k.id, nombre: k.nombre, familia: k.familia, personas: k.personas } : null;
       out.push({
         ...l, rendimiento: rend, precio: l.precio == null ? null : Number(l.precio),
-        precio_ef: precio == null ? null : r4(precio), fuente,
+        precio_ef: precio == null ? null : r4(precio), fuente, tarifa: tarifaInfo, capacidad,
         importe: precio == null ? 0 : r2(rend * precio), sin_precio: precio == null, hijos,
         kg_unidad: kgUd == null ? null : r4(kgUd), kg: kgUd == null ? null : r2(rend * kgUd),
       });
@@ -414,18 +433,18 @@ function montar(app, asyncH) {
   async function copiarLineas(compuestoId, { partidaId = null, padreId = null }) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [compuestoId]);
     for (const l of rows) {
-      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden]);
+      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id]);
       if (l.abierto) await copiarHijos(l.id, nueva.id, partidaId);
     }
   }
   async function copiarHijos(origenId, destinoId, partidaId) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 ORDER BY orden, id', [origenId]);
     for (const h of rows) {
-      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden]);
+      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id]);
     }
   }
 
@@ -450,10 +469,10 @@ function montar(app, asyncH) {
     if (!resumen) throw fallo(400, 'Falta el concepto');
     const n = partidaId ? await siguiente('p2_lineas', 'partida_id', partidaId) : await siguiente('p2_lineas', 'compuesto_id', compuestoId);
     const abierto = tipo === 'compuesto' && b.abierto === true;
-    const { rows: [l] } = await query(`INSERT INTO p2_lineas (partida_id, compuesto_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    const { rows: [l] } = await query(`INSERT INTO p2_lineas (partida_id, compuesto_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
     [partidaId, compuestoId, num(b.padre_id), tipo, catalogoId, tarifaId, abierto ? null : refId, resumen, unidad || 'ud',
-      Math.max(0, num(b.rendimiento) ?? 1), precio, abierto, n]);
+      Math.max(0, num(b.rendimiento) ?? 1), precio, abierto, n, (tipo === 'mano_obra' && num(b.capacidad_id)) || null]);
     // abierto: se copian las líneas del compuesto dentro, y deja de estar ligado al banco
     if (abierto && refId) await copiarLineas(refId, { partidaId, padreId: l.id });
     if (precio != null && catalogoId) await precioALista(l.id).catch((e) => console.warn('precio a la lista:', e.message));
@@ -475,6 +494,16 @@ function montar(app, asyncH) {
     if ('rendimiento' in b) poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1));
     if ('precio' in b) poner('precio', num(b.precio));
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    if ('capacidad_id' in b) {
+      const k = num(b.capacidad_id);
+      if (k) { const { rows: [x] } = await query('SELECT id FROM capacidades WHERE id = $1', [k]); if (!x) throw fallo(400, 'Esa capacidad no existe'); }
+      poner('capacidad_id', k || null);
+    }
+    if ('tarifa_id' in b && num(b.tarifa_id) && (l.tipo === 'mano_obra' || l.tipo === 'maquinaria')) {
+      const { rows: [t] } = await query('SELECT id, nombre, unidad FROM tarifa WHERE id = $1', [num(b.tarifa_id)]);
+      if (!t) throw fallo(400, 'Esa categoría no está en la tarifa');
+      poner('tarifa_id', t.id); if (!('resumen' in b)) poner('resumen', t.nombre);
+    }
     if ('catalogo_id' in b && num(b.catalogo_id)) {
       const { rows: [c] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
       if (!c) throw fallo(400, 'Ese material no está en la lista');
@@ -527,9 +556,9 @@ function montar(app, asyncH) {
     if (num(b.desde_partida_id)) {
       const { rows } = await query('SELECT * FROM p2_lineas WHERE partida_id = $1 AND padre_id IS NULL ORDER BY orden, id', [num(b.desde_partida_id)]);
       for (const l of rows) {
-        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden]);
+        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id]);
         if (l.abierto) await copiarHijos(l.id, n.id, null);
       }
     }
@@ -563,9 +592,9 @@ function montar(app, asyncH) {
       [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas, c.familia]);
     const { rows: ls } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [c.id]);
     for (const l of ls) {
-      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden]);
+      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id]);
       if (l.abierto) await copiarHijos(l.id, nl.id, null);
     }
     res.status(201).json(await cargarCompuesto(n.id));
@@ -581,6 +610,106 @@ function montar(app, asyncH) {
      repositorio es público. Se importa un .json que se guarda aparte, igual que se hace con las Skills.
      Aquí solo está el importador: resuelve cada material contra la lista y cada oficio contra la tarifa (por
      nombre, no por id, porque los ids no son los mismos en cada instalación) y deja marcado lo que no encuentra. */
+  /* --- importar plantillas: primero se mira qué hay, luego se decide, luego se trae ---
+     Un archivo de plantillas viene escrito con los nombres de quien lo hizo («Oficial 1ª soldador»,
+     «AISI 316») y aquí las cosas se llaman de otra manera. En vez de tragárselo y dejar media
+     descomposición en rojo, se enseña antes concepto por concepto a qué se va a enganchar cada uno, y se
+     deja cambiarlo por el de la casa o dar de alta el que falte. */
+  const clavePl = (tipo, buscar) => `${tipo}|${String(buscar).trim()}`;
+
+  function buscarOficio(oficios, q) {
+    const n = String(q || '').toLowerCase().trim();
+    if (!n) return null;
+    return oficios.find((x) => x.nombre.toLowerCase() === n)
+      || oficios.find((x) => x.nombre.toLowerCase().includes(n))
+      || oficios.find((x) => n.includes(x.nombre.toLowerCase())) || null;
+  }
+
+  /* Qué capacidad pide una línea de mano de obra de una plantilla. Sale de cómo la llama el archivo, de lo
+     que dice su nota y del producto, con reglas que se pueden leer y discutir:
+       · soldar  → TIG si el producto es de inox o aluminio o la nota lo dice; si no, MIG/MAG
+       · montar  → según la familia del compuesto (barandillas y escaleras / estructura / cerramientos)
+       · pintar  → pistola aerográfica; preparación de superficie si solo habla de lijar o desengrasar
+     Es una propuesta: en la pantalla de importar se ve qué sale y se puede cambiar. */
+  function capacidadAuto(caps, buscar, nota, pl) {
+    const k = (re) => caps.find((c) => re.test(c.nombre))?.id || null;
+    const quien = String(buscar || '').toLowerCase();
+    const dice = `${quien} ${String(nota || '').toLowerCase()}`;
+    const producto = `${pl?.resumen || ''} ${pl?.codigo || ''}`.toLowerCase();
+    const soldar = () => (/\btig\b|inox|aisi|alumin/.test(`${dice} ${producto}`) ? k(/soldadura tig/i) : k(/soldadura mig/i));
+    // en taller, quien suelda es soldador aunque también corte y arme
+    if (/taller/.test(dice) && /sold/.test(dice)) return soldar();
+    if (/pint|imprim|esmalte|lacad|pistola/.test(dice)) return k(/pistola aerogr/i) || k(/pintura/i);
+    if (/lij|matiz|desengras|chorre|prepara/.test(dice)) return k(/preparaci[oó]n de superficie/i);
+    // en obra manda el montaje, aunque se remate soldando
+    if (/mont|obra|replant|anclaj|coloca|nivela|atornill|elevaci/.test(dice)) {
+      const f = String(pl?.familia || '').toLowerCase();
+      if (/cubierta|fachada|panel|chapa grecada/.test(producto)) return k(/montaje de cerramientos/i);
+      if (/barandill|escaler/.test(f)) return k(/montaje de barandillas/i);
+      if (/estructura|p[eé]rgola|cubierta/.test(f)) return k(/montaje de estructura/i);
+      if (/puerta|port[oó]n|reja|cerramiento/.test(f)) return k(/montaje de cerramientos/i);
+      return k(/montaje de estructura/i);
+    }
+    if (/sold/.test(dice)) return soldar();
+    return null;
+  }
+
+  // Lee el archivo y devuelve, por cada concepto distinto, a qué se engancharía y qué alternativas hay.
+  app.post('/api/p2/banco/plantillas/previo', ver, asyncH(async (req, res) => {
+    const PLANTILLAS = Array.isArray(req.body?.plantillas) ? req.body.plantillas : null;
+    if (!PLANTILLAS) throw fallo(400, 'Falta el archivo de plantillas (.json con { "plantillas": [...] })');
+    if (PLANTILLAS.length > 100) throw fallo(400, 'Demasiadas plantillas en un archivo');
+    const catalogo = require('./catalogo');
+    const t = await tarifa.datos();
+    const oficios = [...t.mano_obra, ...t.maquinaria].filter((x) => x.activo !== false);
+    const { rows: caps } = await query('SELECT id, nombre, familia FROM capacidades ORDER BY familia, orden, lower(nombre)');
+    const nomCap = new Map(caps.map((c) => [c.id, c.nombre]));
+    const mapa = new Map();
+    for (const pl of PLANTILLAS) {
+      if (!Array.isArray(pl?.lineas)) continue;
+      for (const l of pl.lineas) {
+        if (!l?.buscar || !['material', 'mano_obra', 'maquinaria'].includes(l.tipo)) continue;
+        const k = clavePl(l.tipo, l.buscar);
+        if (!mapa.has(k)) mapa.set(k, { clave: k, tipo: l.tipo, buscar: String(l.buscar).trim(), unidad: texto(l.unidad, 12), usos: 0, donde: [], auto: {} });
+        const c = mapa.get(k); c.usos++;
+        if (c.donde.length < 4 && !c.donde.includes(pl.codigo)) c.donde.push(pl.codigo);
+        if (l.tipo === 'mano_obra') {
+          const id = capacidadAuto(caps, l.buscar, l.nota, pl);
+          const n = id ? nomCap.get(id) : 'sin capacidad';
+          c.auto[n] = (c.auto[n] || 0) + 1;
+        }
+      }
+    }
+    const conceptos = [];
+    for (const c of mapa.values()) {
+      if (c.tipo === 'material') {
+        const r = await catalogo.buscarCatalogo(c.buscar, 'material', 5).catch(() => []);
+        c.match = r[0] ? { id: r[0].id, nombre: r[0].nombre, unidad: r[0].unidad } : null;
+        c.opciones = r.slice(0, 5).map((x) => ({ id: x.id, nombre: x.nombre, unidad: x.unidad }));
+      } else {
+        const o = buscarOficio(oficios, c.buscar);
+        c.match = o ? { id: o.id, nombre: o.nombre, unidad: o.unidad || 'h' } : null;
+        c.opciones = oficios.filter((x) => x.clase === c.tipo).map((x) => ({ id: x.id, nombre: x.nombre, unidad: x.unidad || 'h', coste: x.coste_efectivo ?? null }));
+      }
+      /* exacto = es el mismo concepto escrito igual salvo manías de teclado (la × y la x, los acentos,
+         la Ø). Eso no hace falta mirarlo; lo demás sí. */
+      const igual = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[×x]/g, 'x').replace(/[ø]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      c.exacto = !!c.match && igual(c.match.nombre) === igual(c.buscar);
+      conceptos.push(c);
+    }
+    const codigos = PLANTILLAS.map((p) => texto(p?.codigo, 30)).filter(Boolean);
+    const { rows: ya } = await query('SELECT codigo, resumen FROM p2_compuestos WHERE codigo = ANY($1)', [codigos]);
+    for (const c of conceptos) {
+      if (c.tipo !== 'mano_obra') { delete c.auto; continue; }
+      // la mano de obra siempre se enseña: aunque la categoría coincida, falta decir qué tiene que saber hacer
+      c.exacto = false;
+      c.auto = Object.entries(c.auto).sort((a, b) => b[1] - a[1]).map(([nombre, n]) => ({ nombre, n }));
+    }
+    conceptos.sort((a, b) => (a.exacto === b.exacto ? (a.tipo === 'mano_obra') === (b.tipo === 'mano_obra') ? b.usos - a.usos : (a.tipo === 'mano_obra' ? -1 : 1) : (a.exacto ? 1 : -1)) || a.buscar.localeCompare(b.buscar, 'es'));
+    res.json({ conceptos, ya, total: PLANTILLAS.length, capacidades: caps });
+  }));
+
   app.post('/api/p2/banco/plantillas', ver, asyncH(async (req, res) => {
     const PLANTILLAS = Array.isArray(req.body?.plantillas) ? req.body.plantillas : null;
     if (!PLANTILLAS) throw fallo(400, 'Falta el archivo de plantillas (.json con { "plantillas": [...] })');
@@ -591,6 +720,12 @@ function montar(app, asyncH) {
     /* `reemplazar`: un código que ya está en el banco se actualiza en vez de saltarse. Se conserva su id,
        así que los presupuestos que ya lo usan siguen apuntando al mismo compuesto y recogen la versión nueva. */
     const reemplazar = !!req.body?.reemplazar;
+    /* `mapa`: lo que decidió la persona en la pantalla de antes, por concepto del archivo.
+       { "mano_obra|Oficial 1ª soldador": { tarifa_id } | { catalogo_id } | { crear: true } | { texto: true } } */
+    const MAPA = (req.body?.mapa && typeof req.body.mapa === 'object') ? req.body.mapa : {};
+    const nuevos = [];   // lo que se ha dado de alta por el camino
+    const { rows: caps } = await query('SELECT id, nombre FROM capacidades');
+    const capIds = new Set(caps.map((c) => c.id));
     const creados = []; const actualizados = []; const saltados = []; const huecos = [];
     for (const pl of PLANTILLAS) {
       if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
@@ -609,22 +744,67 @@ function montar(app, asyncH) {
       let orden = 0;
       for (const l of pl.lineas.slice(0, 60)) {
         if (!TIPOS.includes(l.tipo)) { huecos.push(`${pl.codigo}: línea con tipo desconocido «${l.tipo}»`); continue; }
-        let catalogoId = null; let tarifaId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
-        if (l.tipo === 'material' && l.buscar) {
-          const r = await catalogo.buscarCatalogo(l.buscar, 'material', 1).catch(() => []);
-          if (r[0]) { catalogoId = r[0].id; resumen = r[0].nombre; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la lista de materiales`);
+        let catalogoId = null; let tarifaId = null; let capacidadId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
+        const d = l.buscar ? MAPA[clavePl(l.tipo, l.buscar)] : null;
+        if (d?.texto) {
+          // decidido a propósito: entra con su nombre y sin precio, en rojo, para resolverlo a mano
+        } else if (l.tipo === 'material' && l.buscar) {
+          let art = null;
+          if (d?.catalogo_id) {
+            const { rows: [a] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1 AND tipo = $2', [num(d.catalogo_id), 'material']);
+            art = a || null;
+          } else if (d?.crear) {
+            art = await catalogo.crearMaterial(l.buscar, texto(d.unidad, 20) || null, req.usuario.id).catch(() => null);
+            if (art && !art.ya_existia) nuevos.push(`Artículo nuevo: ${art.nombre}`);
+          } else {
+            const r = await catalogo.buscarCatalogo(l.buscar, 'material', 1).catch(() => []);
+            art = r[0] || null;
+          }
+          if (art) { catalogoId = art.id; resumen = art.nombre; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la lista de materiales`);
         } else if ((l.tipo === 'mano_obra' || l.tipo === 'maquinaria') && l.buscar) {
-          const o = oficios.find((x) => x.nombre.toLowerCase() === l.buscar.toLowerCase())
-            || oficios.find((x) => x.nombre.toLowerCase().includes(l.buscar.toLowerCase()));
+          let o = null;
+          if (d?.tarifa_id) o = oficios.find((x) => x.id === num(d.tarifa_id)) || null;
+          else if (d?.crear && l.tipo === 'mano_obra') {
+            const n = texto(l.buscar, 60).replace(/·/g, ' ').trim();
+            await query(`INSERT INTO tarifa (clase, clave, nombre) VALUES ('mano_obra', $1, $1) ON CONFLICT (clase, clave) DO UPDATE SET activo = TRUE`, [n]);
+            const { rows: [nt] } = await query(`SELECT id, nombre, unidad FROM tarifa WHERE clase = 'mano_obra' AND clave = $1`, [n]);
+            if (nt) { o = nt; oficios.push({ ...nt, clase: 'mano_obra' }); nuevos.push(`Categoría nueva en la tarifa: ${nt.nombre} (sin €/h todavía)`); }
+          } else o = buscarOficio(oficios, l.buscar);
           if (o) { tarifaId = o.id; resumen = o.nombre; unidad = o.unidad || unidad; } else huecos.push(`${pl.codigo}: «${l.buscar}» no está en la tarifa`);
+          // capacidad: la elegida para todo el concepto, ninguna, o la que sale de cada línea («auto», por defecto)
+          if (l.tipo === 'mano_obra') {
+            const elegida = d?.capacidad;
+            if (elegida === null || elegida === 'ninguna') capacidadId = null;
+            else if (num(elegida) && capIds.has(num(elegida))) capacidadId = num(elegida);
+            else capacidadId = capacidadAuto(caps, l.buscar, l.nota, pl);
+          }
         }
-        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++]);
+        /* Si la persona ha sustituido el concepto a mano, se deja escrito en la línea qué decía el archivo:
+           «Oficial» a secas no explica por qué ahí van 1,9 h, y «pedía Oficial 1ª soldador» sí. */
+        if ((d?.tarifa_id || d?.catalogo_id) && resumen && String(l.buscar).trim().toLowerCase() !== resumen.toLowerCase()) {
+          resumen = `${resumen} (pedía ${texto(l.buscar, 60)})`;
+        }
+        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden, capacidad_id)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++, capacidadId]);
       }
       if (!ya) creados.push(texto(pl.codigo, 30));
     }
-    res.json({ creados, actualizados, saltados, huecos });
+    res.json({ creados, actualizados, saltados, huecos, nuevos: [...new Set(nuevos)] });
+  }));
+
+  /* --- mano de obra: categorías de la tarifa (lo que cuesta) y capacidades (lo que hay que saber hacer) ---
+     Ligero y con el permiso de presupuestos: quien compone tiene que poder elegirlas aunque no vea la
+     pantalla de tarifas. */
+  app.get('/api/p2/mano-obra', ver, asyncH(async (req, res) => {
+    const ctx = await contexto();
+    const categorias = [...ctx.tar.values()].filter((t) => t.clase === 'mano_obra' && t.activo !== false)
+      .map((t) => ({ id: t.id, nombre: t.nombre, unidad: t.unidad || 'h', coste: t.coste_efectivo ?? null, cambiado_en: t.cambiado_en || null, cambiado_por: t.cambiado_por_nombre || null }));
+    const { rows: caps } = await query(`SELECT k.id, k.nombre, k.familia,
+             (SELECT count(*)::int FROM recurso_capacidades rc JOIN recursos r ON r.id = rc.recurso_id AND r.activo
+               WHERE rc.capacidad_id = k.id AND rc.estado = 'validada') AS personas
+        FROM capacidades k ORDER BY k.familia, k.orden, lower(k.nombre)`);
+    res.json({ categorias, capacidades: caps });
   }));
 
   /* --- buscar conceptos (lo que alimenta el «＋ Concepto» de la descomposición) --- */
