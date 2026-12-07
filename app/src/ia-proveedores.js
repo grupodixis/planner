@@ -18,8 +18,16 @@ const orden = (a, b) => (peso(a) >= 100) - (peso(b) >= 100) || version(b) - vers
 const gama = (id) => (/opus|-pro\b|-pro-|^o\d|gpt-\d(?:\.\d)?$/.test(id) && !/lite|-mini|nano/.test(id) ? 3 : /lite|nano|-mini|haiku/.test(id) ? 1 : 2);
 const fuerza = (id) => gama(id) * 100 + version(id) * 10 - (/preview|exp/.test(id) ? 4 : 0) - (/-\d{3,}|\d{4}-\d\d/.test(id) ? 1 : 0);
 // el equilibrado (sonnet / flash sin lite / gpt de gama media): para los agentes que hacen muchas llamadas cortas
-function equilibrado(lista) { return [...(lista || [])].filter((m) => !RARO.test(m) && gama(m) === 2).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || masFuerte(lista); }
-function masFuerte(lista) { return [...(lista || [])].filter((m) => !RARO.test(m)).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || null; }
+function equilibrado(lista) { return preferido(lista, 'medio') || [...(lista || [])].filter((m) => !RARO.test(m) && gama(m) === 2).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || masFuerte(lista); }
+/* Las familias nuevas ya no llevan pro/flash en el nombre (Gemini 4: carbon, neon, hydrogen, argon): orden conocido, de
+   preferido a menos, para «fuerte» (leer expedientes y diseñar: Neon antes que Carbon, que es lento y el doble de caro) y
+   para «equilibrado» (muchas llamadas cortas con herramientas). Si no hay ninguno, la regla general. (7-12-2026) */
+const PREFIERE = {
+  fuerte: [/^gemini-4-neon$/, /^gemini-4-carbon$/, /^gemini-4-argon$/, /^gemini-4-hydrogen$/],
+  medio: [/^gemini-4-hydrogen$/, /^gemini-3\.8-flash$/, /^gemini-4-neon$/],
+};
+const preferido = (lista, tipo) => { for (const re of PREFIERE[tipo]) { const m = (lista || []).find((x) => re.test(x)); if (m) return m; } return null; };
+function masFuerte(lista) { return preferido(lista, 'fuerte') || [...(lista || [])].filter((m) => !RARO.test(m)).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || null; }
 
 const PROV = {
   anthropic: {
