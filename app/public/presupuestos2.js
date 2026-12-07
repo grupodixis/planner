@@ -32,6 +32,36 @@
     return Number.isFinite(Number(t)) ? Number(t) : null;
   };
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
+  /* Historial del navegador: cada pantalla (lista, presupuesto, partida, banco, compuesto) es una entrada, así que
+     «atrás» vuelve a la anterior y la dirección se puede recargar o compartir. Volver a pintar la misma pantalla (al
+     guardar algo) no añade entradas. */
+  function marcar(estado) {
+    const q = new URLSearchParams();
+    if (estado.p) q.set('p', estado.p);
+    if (estado.pa) q.set('pa', estado.pa);
+    if (estado.v === 'banco') q.set('banco', '1');
+    if (estado.c) q.set('c', estado.c);
+    const url = `${location.pathname}${q.toString() ? `?${q}` : ''}`;
+    if (JSON.stringify(history.state) === JSON.stringify(estado)) history.replaceState(estado, '', url);
+    else history.pushState(estado, '', url);
+  }
+  function estadoDeUrl() {
+    const q = new URLSearchParams(location.search);
+    if (q.get('c')) return { v: 'cmp', c: Number(q.get('c')) };
+    if (q.get('banco')) return { v: 'banco' };
+    if (q.get('pa') && q.get('p')) return { v: 'pa', p: Number(q.get('p')), pa: Number(q.get('pa')) };
+    if (q.get('p')) return { v: 'p', p: Number(q.get('p')) };
+    return { v: 'lista' };
+  }
+  async function ir(s) {
+    if (s.v === 'p' || s.v === 'pa') {
+      if (!est.p || est.p.id !== s.p) est.p = await api('GET', `/api/p2/presupuestos/${s.p}`);
+      if (s.v === 'pa') verPartida(s.pa); else verPresupuesto();
+    } else if (s.v === 'banco') await verBanco();
+    else if (s.v === 'cmp') await verCompuesto(s.c);
+    else await verLista();
+  }
+  window.addEventListener('popstate', (ev) => { ir(ev.state || estadoDeUrl()).catch((e) => aviso(e.message, true)); });
   // grupos de margen, sobre coste (decisión 7-12-2026)
   const GRUPOS_M = [
     ['mat', 'Material', 'Material grande: perfiles, tubos, chapas, vidrio, paneles, aluminio…'],
@@ -93,7 +123,7 @@
 
   /* ---------- lista de presupuestos ---------- */
   async function verLista() {
-    est.vista = 'lista'; est.p = null; est.partida = null;
+    est.vista = 'lista'; est.p = null; est.partida = null; marcar({ v: 'lista' });
     const ps = await api('GET', '/api/p2/presupuestos');
     $('#p2-panel').replaceChildren(
       el('div', { class: 'p2-barra' },
@@ -146,7 +176,7 @@
 
   /* ---------- el presupuesto: árbol de capítulos y partidas ---------- */
   function verPresupuesto() {
-    est.vista = 'presupuesto'; const p = est.p;
+    est.vista = 'presupuesto'; const p = est.p; marcar({ v: 'p', p: p.id });
     const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
     const filas = [];
     for (const c of p.capitulos) {
@@ -233,6 +263,7 @@
     if (!manoObra || !bancoCache) { Promise.all([cargarManoObra(), cargarBanco()]).then(() => verPartida(id)); return; }
     est.vista = 'partida'; est.partida = id;
     const pa = partidaDe(id); if (!pa) return verPresupuesto();
+    marcar({ v: 'pa', p: est.p.id, pa: id });
     const put = (b, msg) => guardar('PUT', `/api/p2/partidas/${pa.id}`, b, msg).then((r) => { est.p = r; verPartida(id); });
     const tras = (r) => { est.p = r; verPartida(id); };
     $('#p2-panel').replaceChildren(...[
@@ -628,7 +659,7 @@
 
   /* ---------- banco de conceptos ---------- */
   async function verBanco() {
-    est.vista = 'banco'; est.compuesto = null;
+    est.vista = 'banco'; est.compuesto = null; marcar({ v: 'banco' });
     const cs = await api('GET', '/api/p2/banco');
     $('#p2-panel').replaceChildren(
       el('div', { class: 'p2-barra' },
@@ -803,7 +834,7 @@
     await guardar('POST', '/api/p2/banco', { resumen: r, codigo: cod, unidad: pa.unidad, texto: pa.texto, familia: fam || null, desde_partida_id: pa.id }, 'Guardado en el banco');
   }
   async function verCompuesto(id) {
-    est.vista = 'compuesto';
+    est.vista = 'compuesto'; marcar({ v: 'cmp', c: id });
     const [c] = await Promise.all([api('GET', `/api/p2/banco/${id}`), cargarManoObra(), cargarBanco()]);
     est.compuesto = c;
     const tras = async () => { verCompuesto(id); };
@@ -838,7 +869,9 @@
     window.s360.iniciar(yo);
     const t = window.s360.tiene;
     if (!t('presupuestos') && !t('costes')) { $('#p2-panel').replaceChildren(el('p', { class: 'ayuda' }, 'No tienes permiso para ver los presupuestos.')); return; }
-    await verLista().catch((e) => aviso(e.message, true));
+    // la pantalla de la dirección (al recargar o con un enlace), y si no, la lista
+    history.replaceState(estadoDeUrl(), '', location.href);
+    await ir(estadoDeUrl()).catch((e) => aviso(e.message, true));
   }
   init();
 })();
