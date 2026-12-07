@@ -2280,6 +2280,15 @@ const MIGRACIONES = [
   `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_peq numeric(6,2)`,
   `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_mo numeric(6,2)`,
   `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_sub numeric(6,2)`,
+
+  /* Banco por componentes: cada línea dice qué pieza es (Montante, Pasamanos, Barrotillo…), con qué merma va
+     su cantidad, y el acabado puede calcular su cantidad EN VIVO de las piezas de al lado (m² a pintar, kg a
+     galvanizar), de modo que al cambiar un perfil cambia también el acabado. */
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS pieza text`,
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS merma numeric(6,4)`,
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS rend_auto text`,
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS sup_m2 numeric(10,4)`,
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS peso_kg numeric(10,4)`,
 ];
 
 async function migrar() {

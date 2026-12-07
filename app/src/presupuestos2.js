@@ -99,6 +99,24 @@ async function precioCompuesto(id, ctx, pila = []) {
   ctx.cmp.set(id, out); return out;
 }
 
+/* Superficie a pintar y peso a galvanizar que aporta una línea de material, NETOS de su merma: se pinta y se
+   galvaniza la pieza, no los recortes. Solo cuentan perfiles y chapas (lo que tiene kg/ml o kg/m²); lo que el
+   catálogo no sabe medir (una malla, un panel) lo puede declarar la propia línea por unidad (sup_m2, peso_kg). */
+async function aporteNeto(l) {
+  const q = Number(l.rendimiento) / (1 + (Number(l.merma) || 0));
+  const out = { m2: 0, kg: 0 };
+  const eq = await U.deCatalogo(l.catalogo_id).catch(() => null);
+  if (eq && (eq.kg_ml || eq.kg_m2)) {
+    const u = U.unidad(l.unidad);
+    if (u === 'kg') { out.kg = q; out.m2 = eq.kg_ml && eq.pint_m2_ml ? (q / eq.kg_ml) * eq.pint_m2_ml : eq.kg_m2 ? (q / eq.kg_m2) * 2 : 0; }
+    else if (u === 'ml' || u === 'm') { out.kg = q * (eq.kg_ml || 0); out.m2 = q * (eq.pint_m2_ml || 0); }
+    else if (u === 'm2') { out.kg = q * (eq.kg_m2 || 0); out.m2 = q * 2; }   // una chapa se pinta por las dos caras
+  }
+  if (l.sup_m2 != null) out.m2 = q * Number(l.sup_m2);
+  if (l.peso_kg != null) out.kg = q * Number(l.peso_kg);
+  return out;
+}
+
 /* Resuelve una lista de líneas (de una partida o de un compuesto) en árbol, con su precio e importe.
    El precio escrito a mano manda siempre; si no, sale de la lista, de la tarifa o del banco. */
 async function resolver(lineas, ctx, pila = []) {
@@ -106,6 +124,16 @@ async function resolver(lineas, ctx, pila = []) {
   for (const l of lineas) { const k = l.padre_id || 0; if (!porPadre.has(k)) porPadre.set(k, []); porPadre.get(k).push(l); }
   const arma = async (lista) => {
     const out = [];
+    /* Las líneas de acabado con cantidad automática (rend_auto: superficie | peso) la sacan de las piezas de su
+       misma lista. Se calcula una vez por lista y solo si hace falta. */
+    let neto = null;
+    const netoDe = async () => {
+      if (neto) return neto;
+      neto = { superficie: 0, peso: 0 };
+      for (const m of lista) if (m.tipo === 'material' && m.catalogo_id) { const a = await aporteNeto(m); neto.superficie += a.m2; neto.peso += a.kg; }
+      neto.superficie = r4(neto.superficie); neto.peso = r4(neto.peso);
+      return neto;
+    };
     for (const l of lista) {
       const hijos = l.abierto ? await arma(porPadre.get(l.id) || []) : [];
       let precio = l.precio != null ? Number(l.precio) : null;
@@ -116,7 +144,7 @@ async function resolver(lineas, ctx, pila = []) {
         else if (l.tipo === 'material' && l.catalogo_id) { const p = await precioMaterial(l.catalogo_id, l.unidad, ctx); precio = p?.precio ?? null; fuente = p?.fuente || null; }
         else if (l.tarifa_id) { const t = ctx.tar.get(l.tarifa_id); precio = t?.coste_efectivo ?? null; fuente = precio == null ? null : 'tarifa'; }
       }
-      const rend = Number(l.rendimiento);
+      const rend = l.rend_auto ? (await netoDe())[l.rend_auto] || 0 : Number(l.rendimiento);
       // el peso: de la geometría del material, o la suma de los hijos cuando es un compuesto abierto
       let kgUd = null;
       if (l.tipo === 'material' && l.catalogo_id) kgUd = await kgPorUnidad(l.catalogo_id, l.unidad, ctx);
@@ -486,25 +514,31 @@ function montar(app, asyncH) {
   async function copiarLineas(compuestoId, { partidaId = null, padreId = null }) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [compuestoId]);
     for (const l of rows) {
-      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id]);
+      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
       if (l.abierto) await copiarHijos(l.id, nueva.id, partidaId);
     }
   }
   async function copiarHijos(origenId, destinoId, partidaId) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 ORDER BY orden, id', [origenId]);
     for (const h of rows) {
-      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id]);
+      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id, h.pieza, h.merma, h.rend_auto, h.sup_m2, h.peso_kg]);
     }
   }
 
   // { tipo, catalogo_id | tarifa_id | compuesto_ref_id | resumen, unidad, rendimiento, precio, abierto, padre_id }
   async function nuevaLinea(b, { partidaId = null, compuestoId = null }) {
     const tipo = TIPOS.includes(b.tipo) ? b.tipo : 'otro';
-    let resumen = texto(b.resumen, 300); let unidad = texto(b.unidad, 12); let precio = num(b.precio);
+    let resumen = texto(b.resumen, 300); let unidad = texto(b.unidad, 12);
+    /* El precio a mano solo vale para lo que no tiene precio propio (auxiliares, subcontratas, «otro») o si se
+       pide expresamente. Un material, una hora de tarifa o un compuesto del banco llevan el suyo, en vivo: si
+       se guardase aquí el que tenían al buscarlo, la línea quedaría congelada y, en un material, ese número
+       subiría a la lista de precios como si alguien lo hubiera corregido. */
+    const conPrecioPropio = num(b.catalogo_id) || num(b.tarifa_id) || num(b.compuesto_ref_id);
+    let precio = conPrecioPropio && b.precio_a_mano !== true ? null : num(b.precio);
     let catalogoId = null; let tarifaId = null; let refId = null;
     if (tipo === 'material' && num(b.catalogo_id)) {
       const { rows: [c] } = await query('SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
@@ -544,7 +578,10 @@ function montar(app, asyncH) {
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
     if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
-    if ('rendimiento' in b) poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1));
+    if ('rendimiento' in b) { poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1)); if (!('rend_auto' in b)) poner('rend_auto', null); }
+    if ('rend_auto' in b) poner('rend_auto', ['superficie', 'peso'].includes(b.rend_auto) ? b.rend_auto : null);
+    if ('pieza' in b) poner('pieza', texto(b.pieza, 40));
+    if ('merma' in b) { const m = num(b.merma); poner('merma', m == null ? null : Math.max(0, Math.min(1, m))); }
     if ('precio' in b) poner('precio', num(b.precio));
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
     if ('compuesto_ref_id' in b && l.tipo === 'compuesto' && !l.abierto && num(b.compuesto_ref_id)) {
@@ -569,17 +606,179 @@ function montar(app, asyncH) {
     if ('catalogo_id' in b && num(b.catalogo_id)) {
       const { rows: [c] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
       if (!c) throw fallo(400, 'Ese material no está en la lista');
-      poner('catalogo_id', c.id); if (!('resumen' in b)) poner('resumen', c.nombre);
+      poner('catalogo_id', c.id);
+      // «Tubo 40×40×2 S235 · montantes» → «Tubo 50×50×2 S235 · montantes»: la nota de la pieza se queda
+      const cola = String(l.resumen || '').includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
+      if (!('resumen' in b)) poner('resumen', `${c.nombre}${cola}`);
+      // el precio a mano era del material anterior
+      if (c.id !== l.catalogo_id && !('precio' in b) && l.precio != null) { poner('precio', null); b.precio = null; }
     }
     // abrir un compuesto cerrado: se copian sus líneas dentro y deja de estar ligado al banco
     if (b.abierto === true && !l.abierto && l.compuesto_ref_id) {
       await copiarLineas(l.compuesto_ref_id, { partidaId: l.partida_id, padreId: l.id });
       poner('abierto', true); poner('compuesto_ref_id', null);
+      if (!('precio' in b)) poner('precio', null);   // abierto, su precio es el de sus líneas
     }
     if (sets.length) await query(`UPDATE p2_lineas SET ${sets.join(', ')} WHERE id = $1`, vals);
     if ('precio' in b) await precioALista(l.id).catch((e) => console.warn('precio a la lista:', e.message));
     res.json(await dondeVive(l));
   }));
+  /* --- «Pasar a…»: la misma partida (o compuesto) en otro material ---
+     Cada pieza se cambia por la de la misma forma y medida en el material de destino («Tubo cuadrado 40×40×2
+     S235» → «… INOX 304 satinado»), conservando su cantidad. Cambian con ella el consumible de soldadura (hilo
+     MAG ↔ varilla TIG), la capacidad de la mano de obra (MIG/MAG ↔ TIG) y el acabado (el 304 se imprima y se
+     pinta, el 316 se pule, el inox no se galvaniza). Lo que no tiene equivalente se queda como estaba y se dice.
+     Primero se pide con `previo: true` y se enseña; luego se aplica. */
+  const DESTINOS = {
+    s235: { nombre: 'acero S235 (negro)', clase: 's235' },
+    galvanizado: { nombre: 'acero galvanizado', clase: 'galv' },
+    inox304: { nombre: 'inox 304', clase: 'i304' },
+    inox316: { nombre: 'inox 316', clase: 'i316' },
+  };
+  const claseDe = (n) => {
+    const x = String(n || '').toLowerCase();
+    if (/(inox|aisi)\s*316/.test(x)) return 'i316';
+    if (/(inox|aisi)\s*304|\binox\b/.test(x)) return 'i304';
+    if (/galvaniz/.test(x)) return 'galv';
+    if (/corten/.test(x)) return 'corten';
+    if (/\bs2[37]5|\bs355/.test(x)) return 's235';
+    return null;
+  };
+  const formaDe = (n) => String(n || '').toLowerCase()
+    .replace(/\b(inox|aisi)\s*3\d\dl?\b/g, ' ').replace(/\binox\b/g, ' ').replace(/\bs(235|275|355)\w*/g, ' ')
+    .replace(/galvanizad[oa]s?/g, ' ').replace(/\b(satinado|pulido brillo|pulido|2b|decapado|acero|corten)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  async function planPasarA(lineas, destino) {
+    const D = DESTINOS[destino]; if (!D) throw fallo(400, 'Destino desconocido');
+    const { rows: cat } = await query(`SELECT id, nombre, familia FROM catalogo WHERE tipo = 'material' AND activo`);
+    const porForma = new Map();
+    for (const c of cat) { const k = formaDe(c.nombre); if (!porForma.has(k)) porForma.set(k, []); porForma.get(k).push(c); }
+    const equivalente = (nombre) => {
+      const pref = (c) => (/satinado/i.test(c.nombre) ? 0 : /pulido/i.test(c.nombre) ? 2 : 1) + (/s275/i.test(c.nombre) ? 0.5 : 0);
+      const de = (cl) => (porForma.get(formaDe(nombre)) || []).filter((c) => claseDe(c.nombre) === cl).sort((a, b) => pref(a) - pref(b))[0] || null;
+      const e = de(D.clase); if (e) return { art: e };
+      // un inox que no existe en esa calidad (la pletina 100×8 no se vende en 316L): el otro inox, avisando
+      const otro = { i316: 'i304', i304: 'i316' }[D.clase];
+      const o = otro ? de(otro) : null;
+      return o ? { art: o, aviso: `no hay en ${D.nombre}: puesto en ${otro === 'i304' ? 'inox 304' : 'inox 316'}` } : null;
+    };
+    const inox = D.clase.startsWith('i');
+    const buscar = async (re) => cat.find((c) => re.test(c.nombre)) || null;
+    const hiloMag = await buscar(/^Hilo de soldadura SG2 \(ER70S-6\) Ø0,8 bobina 15 kg/);
+    const tig316 = await buscar(/^Varilla TIG INOX 316L Ø2,4$/);
+    const { rows: caps } = await query('SELECT id, nombre FROM capacidades');
+    const capTig = caps.find((c) => /soldadura tig/i.test(c.nombre)); const capMig = caps.find((c) => /soldadura mig/i.test(c.nombre));
+    const { rows: acb } = await query(`SELECT id, codigo, resumen FROM p2_compuestos WHERE codigo LIKE 'ACB-%'`);
+    const A = (cod) => acb.find((x) => x.codigo === cod) || null;
+    const plan = { cambios: [], quitar: [], anadir: [], sin_equivalente: [], abrir: [] };
+    let tienePulido = false; let algunAcabadoSup = null;
+    for (const l of lineas) {
+      if (l.tipo === 'compuesto' && !l.abierto && l.compuesto_ref_id) {
+        const ref = acb.find((x) => x.id === l.compuesto_ref_id);
+        if (!ref) { plan.abrir.push({ id: l.id, resumen: l.resumen }); continue; }
+        if (l.rend_auto === 'superficie') algunAcabadoSup = l;
+        const c = ref.codigo;
+        if (c === 'ACB-PULIDO-316') tienePulido = true;
+        if (destino === 'inox316' && (/^ACB-(IMP|PINT)-/.test(c) || c === 'ACB-GALV')) plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el 316 va pulido, sin pintar ni galvanizar' });
+        else if (inox && c === 'ACB-GALV') plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el inox no se galvaniza' });
+        else if (destino === 'inox304' && c === 'ACB-IMP-GALV' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
+        else if (!inox && c === 'ACB-IMP-INOX' && A('ACB-IMP-GALV')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-GALV').id, a: A('ACB-IMP-GALV').resumen });
+        else if (!inox && c === 'ACB-PULIDO-316') plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el acero no se pule: ponle su acabado' });
+        else if (destino === 'inox304' && c === 'ACB-PULIDO-316' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
+        continue;
+      }
+      const capGf = caps.find((c) => /galvanizado en fr/i.test(c.nombre));
+      if (l.tipo === 'mano_obra' && inox && capGf && l.capacidad_id === capGf.id) { plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'en inox no hay retoque de galvanizado' }); continue; }
+      if (l.tipo === 'mano_obra' && l.capacidad_id && capTig && capMig) {
+        if (inox && l.capacidad_id === capMig.id) plan.cambios.push({ id: l.id, de: 'Soldadura MIG/MAG', capacidad_id: capTig.id, a: capTig.nombre });
+        if (!inox && l.capacidad_id === capTig.id) plan.cambios.push({ id: l.id, de: 'Soldadura TIG', capacidad_id: capMig.id, a: capMig.nombre });
+        continue;
+      }
+      if (l.tipo !== 'material' || !l.catalogo_id) continue;
+      const art = cat.find((c) => c.id === l.catalogo_id); if (!art) continue;
+      if (/^Hilo de soldadura SG2/.test(art.nombre) && inox && tig316) { plan.cambios.push({ id: l.id, de: art.nombre, catalogo_id: tig316.id, a: tig316.nombre }); continue; }
+      if (/^Varilla TIG INOX/.test(art.nombre) && !inox && hiloMag) { plan.cambios.push({ id: l.id, de: art.nombre, catalogo_id: hiloMag.id, a: hiloMag.nombre }); continue; }
+      // el retoque de galvanizado en frío es del acero galvanizado: en inox sobra, en el resto se queda
+      if (/galvanizado en fr[ií]o/i.test(art.nombre)) { if (inox) plan.quitar.push({ id: l.id, resumen: art.nombre, motivo: 'el inox no se retoca con galvanizado en frío' }); continue; }
+      const cl = claseDe(art.nombre);
+      if (!cl || cl === D.clase) continue;          // no es de un material que se cambie, o ya está en el destino
+      const eq = equivalente(art.nombre);
+      if (eq) plan.cambios.push({ id: l.id, de: art.nombre, catalogo_id: eq.art.id, a: eq.art.nombre, aviso: eq.aviso || null });
+      else plan.sin_equivalente.push({ id: l.id, resumen: art.nombre });
+    }
+    // el 316 pulido: si no lo lleva, se añade (por superficie, de sus piezas)
+    if (destino === 'inox316' && !tienePulido && A('ACB-PULIDO-316')) plan.anadir.push({ compuesto_ref_id: A('ACB-PULIDO-316').id, resumen: A('ACB-PULIDO-316').resumen, rend_auto: 'superficie' });
+    if (destino === 'inox304' && !algunAcabadoSup && A('ACB-IMP-INOX')) plan.anadir.push({ compuesto_ref_id: A('ACB-IMP-INOX').id, resumen: A('ACB-IMP-INOX').resumen, rend_auto: 'superficie' });
+    return { destino: D.nombre, ...plan };
+  }
+  async function aplicarPlan(plan, donde) {
+    for (const c of plan.cambios) {
+      const { rows: [l] } = await query('SELECT resumen FROM p2_lineas WHERE id = $1', [c.id]);
+      // se conserva lo que la línea decía detrás del nombre («· pasamanos», «· barrotes c/10 cm»)
+      const cola = l && String(l.resumen).includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
+      if (c.catalogo_id) await query('UPDATE p2_lineas SET catalogo_id = $2, resumen = $3, precio = NULL WHERE id = $1', [c.id, c.catalogo_id, `${c.a}${cola}`]);
+      if (c.compuesto_ref_id) await query('UPDATE p2_lineas SET compuesto_ref_id = $2, resumen = $3 WHERE id = $1', [c.id, c.compuesto_ref_id, `${c.a}${cola}`]);
+      if (c.capacidad_id) await query('UPDATE p2_lineas SET capacidad_id = $2 WHERE id = $1', [c.id, c.capacidad_id]);
+      if (c.catalogo_id) await query('DELETE FROM precios WHERE p2_linea_id = $1', [c.id]).catch(() => {});
+    }
+    for (const q of plan.quitar) { await query('DELETE FROM precios WHERE p2_linea_id = $1', [q.id]).catch(() => {}); await query('DELETE FROM p2_lineas WHERE id = $1', [q.id]); }
+    for (const a of plan.anadir) {
+      const { rows: [{ n }] } = await query(`SELECT COALESCE(max(orden), 0) + 1 AS n FROM p2_lineas WHERE ${donde.col} = $1 AND padre_id IS NOT DISTINCT FROM $2`, [donde.id, donde.padre || null]);
+      await query(`INSERT INTO p2_lineas (${donde.col}, padre_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden, rend_auto, pieza)
+                   VALUES ($1,$2,'compuesto',$3,$4,'m2',1,$5,$6,'Acabado')`, [donde.id, donde.padre || null, a.compuesto_ref_id, a.resumen, n, a.rend_auto]);
+    }
+  }
+  /* En una partida se cambian sus líneas y las de dentro de sus compuestos abiertos. Los compuestos cerrados
+     (ligados al banco) que no son un acabado se abren antes: si no, su material no se podría tocar. */
+  app.post('/api/p2/partidas/:id/pasar-a', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const destino = String(req.body?.destino || '');
+    const leer = async () => (await query('SELECT * FROM p2_lineas WHERE partida_id = $1 ORDER BY orden, id', [id])).rows;
+    let ls = await leer();
+    const previo = await planPasarA(ls, destino);
+    if (req.body?.previo) {
+      // lo que cambiaría dentro de los compuestos cerrados, que se abrirán al aplicarlo
+      for (const a of previo.abrir) {
+        const { rows: [l] } = await query('SELECT compuesto_ref_id FROM p2_lineas WHERE id = $1', [a.id]);
+        const dentro = (await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [l.compuesto_ref_id])).rows;
+        const p2 = await planPasarA(dentro, destino);
+        for (const k of ['cambios', 'quitar', 'anadir', 'sin_equivalente']) previo[k].push(...p2[k]);
+      }
+      // el acabado nuevo se añade donde están las piezas: si todo está dentro de un compuesto, ahí, una vez
+      const vistos = new Set(); previo.anadir = previo.anadir.filter((a) => !vistos.has(a.compuesto_ref_id) && vistos.add(a.compuesto_ref_id));
+      return res.json(previo);
+    }
+    for (const a of previo.abrir) {
+      const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [a.id]);
+      if (l?.compuesto_ref_id) { await copiarLineas(l.compuesto_ref_id, { partidaId: id, padreId: l.id }); await query('UPDATE p2_lineas SET abierto = TRUE, compuesto_ref_id = NULL WHERE id = $1', [l.id]); }
+    }
+    ls = await leer();
+    // por grupos: lo de arriba de todo, y lo de dentro de cada compuesto abierto, cada uno con su acabado
+    const grupos = new Map();
+    for (const l of ls) { const k = l.padre_id || 0; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
+    const hecho = { cambios: [], quitar: [], anadir: [], sin_equivalente: [], abiertos: previo.abrir.length };
+    for (const [padre, lista] of grupos) {
+      const plan = await planPasarA(lista, destino);
+      // solo se añade acabado en los grupos que tienen piezas de verdad
+      if (!lista.some((l) => l.tipo === 'material' && l.catalogo_id)) plan.anadir = [];
+      await aplicarPlan(plan, { col: 'partida_id', id, padre: padre || null });
+      for (const k of ['cambios', 'quitar', 'anadir', 'sin_equivalente']) hecho[k].push(...plan[k]);
+    }
+    const { rows: [r] } = await query('SELECT c.presupuesto_id FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE pa.id = $1', [id]);
+    await tocar(r.presupuesto_id);
+    // el nombre y el texto para el cliente de la partida los escribe una persona: se avisa, no se tocan
+    res.json({ hecho, revisar_texto: true, presupuesto: await cargar(r.presupuesto_id) });
+  }));
+  // En un compuesto del banco: para sacar una variante, duplícalo primero y pásalo después
+  app.post('/api/p2/banco/:id/pasar-a', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const destino = String(req.body?.destino || '');
+    const ls = (await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [id])).rows;
+    const plan = await planPasarA(ls, destino);
+    if (req.body?.previo) return res.json(plan);
+    plan.abrir = [];
+    await aplicarPlan(plan, { col: 'compuesto_id', id, padre: null });
+    res.json({ hecho: plan, compuesto: await cargarCompuesto(id) });
+  }));
+
   app.delete('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {
     const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
     if (!l) throw fallo(404, 'No encontrada');
@@ -618,9 +817,9 @@ function montar(app, asyncH) {
     if (num(b.desde_partida_id)) {
       const { rows } = await query('SELECT * FROM p2_lineas WHERE partida_id = $1 AND padre_id IS NULL ORDER BY orden, id', [num(b.desde_partida_id)]);
       for (const l of rows) {
-        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id]);
+        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
         if (l.abierto) await copiarHijos(l.id, n.id, null);
       }
     }
@@ -654,9 +853,9 @@ function montar(app, asyncH) {
       [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas, c.familia]);
     const { rows: ls } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [c.id]);
     for (const l of ls) {
-      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id]);
+      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
       if (l.abierto) await copiarHijos(l.id, nl.id, null);
     }
     res.status(201).json(await cargarCompuesto(n.id));
@@ -844,13 +1043,14 @@ function montar(app, asyncH) {
           const cod = texto(l.buscar, 30);
           const { rows: [ref] } = await query('SELECT id, resumen, unidad FROM p2_compuestos WHERE codigo = $1', [cod]);
           if (!ref) { huecos.push(`${pl.codigo}: lleva dentro «${cod}», que no está en el banco ni en el archivo`); continue; }
-          let rend = num(l.rendimiento); let como = '';
-          if (l.rendimiento === 'superficie') { rend = Math.round(neto.m2 * 1000) / 1000; como = ` · ${String(rend).replace('.', ',')} m² por ${pl.unidad || 'ud'}, de sus perfiles`; }
-          if (l.rendimiento === 'peso') { rend = Math.round(neto.kg * 100) / 100; como = ` · ${String(rend).replace('.', ',')} kg por ${pl.unidad || 'ud'}, de sus perfiles`; }
-          if (!(rend > 0)) { huecos.push(`${pl.codigo}: no se pudo calcular la ${l.rendimiento} para «${cod}» (¿no tiene perfiles antes?)`); rend = 1; }
-          await query(`INSERT INTO p2_lineas (compuesto_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden)
-                       VALUES ($1,'compuesto',$2,$3,$4,$5,$6)`,
-          [c.id, ref.id, `${ref.resumen}${como}${l.nota ? ` · ${texto(l.nota, 200)}` : ''}`, ref.unidad, rend, orden++]);
+          // «superficie» o «peso»: la cantidad se calcula EN VIVO de las piezas de la plantilla (rend_auto)
+          const auto = ['superficie', 'peso'].includes(l.rendimiento) ? l.rendimiento : null;
+          let rend = auto ? 1 : num(l.rendimiento);
+          if (!auto && !(rend > 0)) { huecos.push(`${pl.codigo}: «${cod}» sin cantidad`); rend = 1; }
+          if (auto && !(auto === 'superficie' ? neto.m2 : neto.kg)) huecos.push(`${pl.codigo}: «${cod}» va por ${auto} pero no lleva perfiles de los que sacarla`);
+          await query(`INSERT INTO p2_lineas (compuesto_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden, rend_auto, pieza)
+                       VALUES ($1,'compuesto',$2,$3,$4,$5,$6,$7,$8)`,
+          [c.id, ref.id, `${ref.resumen}${l.nota ? ` · ${texto(l.nota, 200)}` : ''}`, ref.unidad, rend, orden++, auto, texto(l.pieza, 40) || (auto ? 'Acabado' : null)]);
           continue;
         }
         let catalogoId = null; let tarifaId = null; let capacidadId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
@@ -900,9 +1100,10 @@ function montar(app, asyncH) {
         if ((d?.tarifa_id || d?.catalogo_id) && resumen && String(l.buscar).trim().toLowerCase() !== resumen.toLowerCase()) {
           resumen = `${resumen} (pedía ${texto(l.buscar, 60)})`;
         }
-        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden, capacidad_id)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++, capacidadId]);
+        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden, capacidad_id, pieza, merma, sup_m2, peso_kg)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++, capacidadId,
+          texto(l.pieza, 40), num(l.merma), num(l.superficie_m2), num(l.peso_kg)]);
       }
       if (!ya) creados.push(texto(pl.codigo, 30));
     }
@@ -960,4 +1161,43 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, cargar, cargarCompuesto };
+/* Reparación (una vez): hasta el 7-12-2026, añadir un concepto desde el buscador guardaba en la línea el
+   precio que tenía en ese momento, como si se hubiera puesto a mano. La línea quedaba congelada y, en un
+   material, ese precio subía a la lista como «manual». Se deshace solo donde el número es exactamente una
+   copia del precio de su origen (lista, tarifa o banco); un precio que alguien cambió de verdad se respeta. */
+async function repararPreciosCopiados() {
+  const { rows: [hecho] } = await query(`SELECT 1 FROM ajustes WHERE clave = 'reparacion_p2_precios_copiados'`);
+  if (hecho) return;
+  const ctx = await contexto();
+  const { rows } = await query(`SELECT * FROM p2_lineas WHERE precio IS NOT NULL AND tipo IN ('material','mano_obra','maquinaria','compuesto')`);
+  let n = 0;
+  const igual = (a, b) => a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.0051;
+  for (const l of rows) {
+    let origen = null;
+    if (l.tipo === 'material' && l.catalogo_id) {
+      // la entrada que esta línea subió a la lista se quita para ver qué precio habría sin ella
+      const { rows: propia } = await query('SELECT * FROM precios WHERE p2_linea_id = $1', [l.id]);
+      await query('DELETE FROM precios WHERE p2_linea_id = $1', [l.id]);
+      ctx.mat.clear();
+      origen = (await precioMaterial(l.catalogo_id, l.unidad, ctx))?.precio ?? null;
+      if (!igual(l.precio, origen)) {   // no era una copia: se deja todo como estaba
+        for (const r of propia) {
+          const cols = Object.keys(r).filter((k) => k !== 'id');
+          await query(`INSERT INTO precios (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')})`, cols.map((k) => r[k]));
+        }
+        continue;
+      }
+    } else if (l.tarifa_id) origen = ctx.tar.get(l.tarifa_id)?.coste_efectivo ?? null;
+    else if (l.tipo === 'compuesto' && l.compuesto_ref_id) origen = (await precioCompuesto(l.compuesto_ref_id, ctx)).precio;
+    else if (l.tipo === 'compuesto' && l.abierto) {
+      const { rows: hijos } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1', [l.id]);
+      const hs = await resolver(hijos.map((h) => ({ ...h, padre_id: null })), ctx);
+      origen = hs.length ? r4(hs.reduce((t, h) => t + h.importe, 0)) : null;
+    }
+    if (igual(l.precio, origen)) { await query('UPDATE p2_lineas SET precio = NULL WHERE id = $1', [l.id]); n++; }
+  }
+  await query(`INSERT INTO ajustes (clave, valor) VALUES ('reparacion_p2_precios_copiados', $1) ON CONFLICT (clave) DO NOTHING`, [JSON.stringify({ lineas: n, fecha: new Date().toISOString() })]);
+  if (n) console.log(`presupuestos v2: ${n} línea(s) con el precio copiado al añadirlas vuelven a seguir a su origen`);
+}
+
+module.exports = { montar, cargar, cargarCompuesto, repararPreciosCopiados };

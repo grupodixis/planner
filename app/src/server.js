@@ -70,7 +70,8 @@ require('./informes').montar(app, asyncH);   // informes de horas y costes
 require('./costes').montar(app, asyncH);   // control de costes y tiempos por proyecto
 require('./compras').montar(app, asyncH);   // proveedores y pedidos de compra
 require('./solicitudes').montar(app, asyncH);
-require('./presupuestos2').montar(app, asyncH);   // presupuestos v2: banco de conceptos, mediciones y descomposición (al lado del módulo actual)   // peticiones de precio a proveedores
+require('./presupuestos2').montar(app, asyncH);
+setTimeout(() => require('./presupuestos2').repararPreciosCopiados().catch((e) => console.warn('reparación p2:', e.message)), 15000).unref?.();   // presupuestos v2: banco de conceptos, mediciones y descomposición (al lado del módulo actual)   // peticiones de precio a proveedores
 require('./ausencias').montar(app, asyncH);   // vacaciones, bajas, averías y festivos
 
 /* ---------- Áreas de trabajo ---------- */

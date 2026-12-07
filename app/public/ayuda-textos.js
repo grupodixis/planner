@@ -1466,5 +1466,24 @@ el del presupuesto. Arriba se ve el margen total sobre coste y sobre venta.
 Los presupuestos que ya existían siguen con su GG + BI hasta que pulses «Pasar a margen por tipo».`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 136,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '🔩 Componer por piezas: cambia el material de una pieza o de toda la partida',
+      texto: `La descomposición ahora habla de <b>piezas</b>: cada línea dice qué papel hace (Pasamanos, Montante,
+Barrotillo, Placa base…), en una etiqueta azul que puedes escribir. El material puede cambiar; la pieza no.
+<b>⇄ en cada material</b>: cambia esa pieza por otro perfil de la lista <b>conservando su cantidad</b> y su nota.
+Pasamanos de 40×40 a 50×50 y listo.
+<b>⇆ Pasar a…</b> (abajo de la partida, y en cada compuesto del banco): toda la partida a acero S235, galvanizado,
+inox 304 o inox 316. Cambia cada pieza por la misma medida en ese material, el hilo MAG por varilla TIG, la
+soldadura MIG por TIG y el acabado (el 304 se imprima y se pinta, el 316 se pule, el inox no se galvaniza).
+<b>Antes te enseña la lista</b> de lo que va a cambiar y lo que no tiene equivalente. Las cantidades no cambian.
+<b>El acabado se calcula solo</b> de las piezas que haya: si cambias el pasamanos a uno más grande, suben los m²
+a pintar o los kg a galvanizar (aparece en azul con «auto»). Si escribes un número, pasa a fijo.
+Y un arreglo: al añadir un concepto desde el buscador se guardaba su precio como si lo hubieras puesto a mano,
+y la línea dejaba de seguir a la lista. Ya no, y las líneas afectadas se han corregido solas.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

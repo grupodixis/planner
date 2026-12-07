@@ -4425,3 +4425,12 @@ dialog.p2-dlg-ancho { width: min(900px, calc(100vw - 32px)); max-height: 86vh; o
 /* margen por tipo de concepto en la partida */
 .p2-margen tr.p2-tenue td { color: var(--suave, #98a1ab); }
 .p2-margen input.p2-num::placeholder { color: var(--suave, #98a1ab); opacity: .8; }
+/* banco por componentes: la pieza, el cambio de material y la cantidad automática del acabado */
+.p2-desc input.p2-pieza { width: 92px; font-size: 11.5px; padding: 2px 5px; margin-right: 5px; color: #9ec9ff; background: #9ec9ff12; border: 1px dashed #9ec9ff44; border-radius: 5px; }
+.p2-desc input.p2-pieza::placeholder { color: #9ec9ff66; }
+.p2-pieza-t { display: inline-block; font-size: 11px; color: #9ec9ff; background: #9ec9ff14; border-radius: 4px; padding: 1px 6px; margin-right: 5px; }
+.p2-cambio { margin-top: 5px; }
+.p2-cambio .p2-busca { width: 100%; }
+input.p2-num.p2-auto { color: #9ec9ff; font-style: italic; }
+.p2-auto-t { display: block; font-size: 10px; color: #9ec9ff; }
+select.p2-pasar { font-weight: 600; }

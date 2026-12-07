@@ -245,6 +245,7 @@
       bloqueDescomposicion(pa, tras),
       est.p.por_tipo ? bloqueMargen(pa, put) : null,
       abierto() ? el('div', { class: 'p2-acc' },
+        pasarA(`/api/p2/partidas/${pa.id}/pasar-a`, (r) => { est.p = r.presupuesto; verPartida(id); }),
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
         el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null);
   }
@@ -298,7 +299,7 @@
       el('h3', {}, '🧱 Descomposición', el('small', {}, ' · de dónde sale el precio')),
       el('p', { class: 'ayuda' }, 'Rendimiento = cantidad por cada unidad de partida. El precio sale de la lista de materiales, de la tarifa o del banco; si lo escribes a mano, manda el tuyo y además sube a la lista de precios, para todos los presupuestos. Un compuesto entra cerrado (ligado al banco) o abierto (se copia dentro y lo editas).'),
       tablaLineas(pa.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: pa.unidad, total: pa.precio_ud, kg: pa.kg_ud }),
-      abierto() ? buscador((c) => guardar('POST', `/api/p2/partidas/${pa.id}/lineas`, { ...c, rendimiento: 1 }, 'Línea añadida').then(tras)) : null);
+      abierto() ? buscador((c) => guardar('POST', `/api/p2/partidas/${pa.id}/lineas`, conPrecio(c), 'Línea añadida').then(tras)) : null);
   }
 
   /* tabla de líneas, la misma para una partida y para un compuesto del banco */
@@ -361,22 +362,30 @@
 
   function tablaLineas(lineas, { tras, borrar, unidad, total, kg = null, enBanco = false }) {
     const put = (l, b, msg) => guardar('PUT', `/api/p2/lineas/${l.id}`, b, msg).then(tras);
-    const fila = (l, hijo = false) => el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
+    /* Las líneas de dentro de un compuesto ABIERTO también se editan: abrirlo es justo para poder cambiar sus
+       piezas. Las de un compuesto cerrado no se ven aquí (viven en el banco). */
+    const fila = (l, hijo = false) => { const ed = abiertoEdit(enBanco); return el('tr', { class: hijo ? 'p2-hijo' : (l.tipo === 'compuesto' ? 'p2-comp' : '') },
       el('td', {}, el('span', { class: `p2-tip t-${l.tipo}` }, ETIQ[l.tipo] || l.tipo),
-        hijo || !abiertoEdit(enBanco) ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
+        // la pieza: qué papel hace en el producto (Montante, Pasamanos, Barrotillo…). El material puede cambiar; la pieza no.
+        ed ? campo(l.pieza || '', (v) => put(l, { pieza: v }), { class: 'p2-pieza', placeholder: 'pieza', title: 'Qué pieza es: Montante, Pasamanos, Barrotillo…' })
+          : l.pieza ? el('span', { class: 'p2-pieza-t' }, l.pieza) : null,
+        !ed ? el('span', {}, l.resumen) : campo(l.resumen, (v) => put(l, { resumen: v }), { class: 'p2-con' }),
+        ed && l.tipo === 'material' ? el('button', { class: 'ghost mini', title: 'Cambiar el material de esta pieza conservando su cantidad', onclick: (ev) => cambiarMaterial(l, put, ev.currentTarget) }, '⇄') : null,
         l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
         l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null,
         l.tipo === 'mano_obra' ? detalleManoObra(l, put, !hijo && abiertoEdit(enBanco)) : null,
         l.tipo === 'compuesto' && !l.abierto && !hijo && abiertoEdit(enBanco) ? (() => { const x = cambiarDentro(l, put); return x ? el('div', { class: 'p2-mo' }, el('span', { class: 'p2-mo-l' }, 'cambiar por'), x) : null; })() : null),
-      el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: 'p2-num', inputmode: 'decimal' })),
+      el('td', { class: 'n' }, !ed ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: `p2-num${l.rend_auto ? ' p2-auto' : ''}`, inputmode: 'decimal', title: l.rend_auto ? `Automático: ${l.rend_auto === 'superficie' ? 'm² a pintar' : 'kg a galvanizar'} de las piezas de al lado. Si escribes un número, pasa a ser fijo.` : '' }),
+        l.rend_auto ? el('small', { class: 'p2-auto-t' }, l.rend_auto === 'superficie' ? 'auto m²' : 'auto kg')
+          : ed && l.tipo === 'compuesto' && ['m2', 'kg'].includes(l.unidad) ? el('button', { class: 'ghost mini', title: 'Que la cantidad salga sola de las piezas de al lado', onclick: () => put(l, { rend_auto: l.unidad === 'kg' ? 'peso' : 'superficie' }, 'Cantidad automática') }, '↺ auto') : null),
       el('td', {}, l.unidad),
-      el('td', { class: 'n' }, hijo || !abiertoEdit(enBanco) ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
+      el('td', { class: 'n' }, !ed ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
         : campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: `p2-num${l.precio_ef == null ? ' falta' : ''}`, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) })),
       el('td', { class: 'n' }, eur(l.importe)),
       el('td', { class: 'n' }, l.kg == null ? el('small', { class: 'ayuda' }, '—')
         : el('span', { title: `${nf(l.kg_unidad, 3)} kg por ${l.unidad}` }, `${num(l.kg, 2)} kg`)),
       el('td', {}, el('small', { class: 'ayuda' }, l.fuente || '')),
-      el('td', {}, !hijo && abiertoEdit(enBanco) ? el('button', { class: 'p2-x', onclick: () => borrar(l) }, '✕') : null));
+      el('td', {}, ed ? el('button', { class: 'p2-x', onclick: () => borrar(l) }, '✕') : null)); };
     const filas = [];
     for (const l of lineas) { filas.push(fila(l)); for (const h of l.hijos || []) filas.push(fila(h, true)); }
     return el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-desc' },
@@ -388,10 +397,46 @@
         el('td', { colspan: 2 })))));
   }
   const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
+  // al añadir un concepto, su precio solo viaja si es uno escrito a mano (auxiliar, subcontrata)
+  const conPrecio = (c) => { const { precio, ...resto } = c; return ['auxiliar', 'subcontrata', 'otro'].includes(c.tipo) ? { ...c, rendimiento: 1 } : { ...resto, rendimiento: 1 }; };
+
+  // ⇄ cambiar el material de una pieza: un buscador debajo de la línea; la cantidad y la nota se quedan
+  function cambiarMaterial(l, put, boton) {
+    const td = boton.closest('td'); const ya = td.querySelector('.p2-cambio'); if (ya) { ya.remove(); return; }
+    const caja = el('div', { class: 'p2-cambio' }, buscador(async (c) => {
+      if (!c.catalogo_id) { aviso('Elige un material de la lista', true); return; }
+      await put(l, { catalogo_id: c.catalogo_id }, `Cambiado a ${c.resumen}`);
+    }, { soloMaterial: true, placeholder: `Cambiar «${String(l.resumen).split(' · ')[0]}» por… (tubo 50×50, inox 316…)` }));
+    td.append(caja); caja.querySelector('input')?.focus();
+  }
+
+  /* «Pasar a…»: toda la partida (o el compuesto del banco) a otro material. Primero se enseña lo que va a
+     cambiar y se confirma. */
+  function pasarA(url, tras) {
+    const sel = el('select', { class: 'p2-pasar', title: 'Cambiar todas las piezas al mismo material, con su soldadura y su acabado' },
+      el('option', { value: '' }, '⇆ Pasar a…'),
+      [['s235', 'Acero S235 (negro)'], ['galvanizado', 'Acero galvanizado'], ['inox304', 'Inox 304'], ['inox316', 'Inox 316']].map(([v, t]) => el('option', { value: v }, t)));
+    sel.addEventListener('change', async () => {
+      const destino = sel.value; sel.value = ''; if (!destino) return;
+      const pr = await guardar('POST', url, { destino, previo: true });
+      const lin = [
+        ...pr.cambios.map((c) => `↻ ${c.de} → ${c.a}${c.aviso ? `  (${c.aviso})` : ''}`),
+        ...pr.quitar.map((q) => `✕ ${String(q.resumen).split(' · ')[0]} — ${q.motivo}`),
+        ...pr.anadir.map((a) => `＋ ${a.resumen}`),
+        ...pr.sin_equivalente.map((x) => `⚠ ${x.resumen}: no hay equivalente, se queda igual`),
+      ];
+      if (!lin.length) { aviso(`Nada que cambiar para pasarlo a ${pr.destino}`); return; }
+      const abrir = pr.abrir?.length ? `\n\nSe abrirán ${pr.abrir.length} compuesto(s) del banco para poder cambiar sus piezas (dejan de estar ligados al banco).` : '';
+      if (!confirm(`Pasar a ${pr.destino}:\n\n${lin.join('\n')}${abrir}\n\nLas cantidades no cambian. Revisa después el nombre y el texto para el cliente.`)) return;
+      const r = await guardar('POST', url, { destino }, `Pasado a ${pr.destino}`);
+      tras(r);
+    });
+    return sel;
+  }
 
   /* buscador de conceptos: materiales, tarifa y compuestos del banco */
-  function buscador(elegir) {
-    const inp = el('input', { placeholder: '＋ Concepto: escribe para buscar (tubo 40×40, oficial, barandilla…)', class: 'p2-busca', 'aria-label': 'Buscar concepto' });
+  function buscador(elegir, { soloMaterial = false, placeholder = null } = {}) {
+    const inp = el('input', { placeholder: placeholder || '＋ Concepto: escribe para buscar (tubo 40×40, oficial, barandilla…)', class: 'p2-busca', 'aria-label': 'Buscar concepto' });
     const lista = el('div', { class: 'p2-sug' });
     let t = null;
     inp.addEventListener('input', () => {
@@ -399,13 +444,15 @@
       t = setTimeout(async () => {
         const q = inp.value.trim();
         if (q.length < 2) { lista.replaceChildren(); return; }
-        const r = await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}`).catch(() => []);
+        const r0 = await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}`).catch(() => []);
+        const r = soloMaterial ? r0.filter((c) => c.tipo === 'material' && c.catalogo_id) : r0;
         lista.replaceChildren(...r.map((c) => el('button', { class: 'p2-sug-it', type: 'button', onclick: async () => { inp.value = ''; lista.replaceChildren(); await elegir(c); } },
           el('span', { class: `p2-tip t-${c.tipo}` }, ETIQ[c.tipo] || c.tipo),
           el('span', {}, c.resumen),
           el('small', {}, ` ${c.unidad} · ${c.precio == null ? 'sin precio' : nf(c.precio, 4) + ' €'}${c.kg_unidad ? ` · ${nf(c.kg_unidad, 3)} kg/${c.unidad}` : ''}`))));
         /* Lo que no está ni en la lista, ni en la tarifa, ni en el banco: una grúa, una plataforma, una
            herramienta especial, un galvanizado que subcontratas. Se escribe tal cual y se le pone el precio. */
+        if (soloMaterial) { if (!r.length) lista.append(el('p', { class: 'ayuda' }, 'Ningún material de la lista con ese nombre.')); return; }
         lista.append(
           !r.length ? el('p', { class: 'ayuda' }, `Nada con ese nombre en la lista, la tarifa ni el banco. Añádelo a mano:`) : null,
           el('div', { class: 'p2-mano' },
@@ -621,7 +668,10 @@
       el('section', { class: 'p2-bloque' },
         el('h3', {}, '🧱 Descomposición', el('small', {}, ` · por ${c.unidad}`)),
         tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, kg: c.kg, enBanco: true }),
-        buscador((x) => guardar('POST', `/api/p2/banco/${id}/lineas`, { ...x, rendimiento: 1 }, 'Línea añadida').then(tras))));
+        buscador((x) => guardar('POST', `/api/p2/banco/${id}/lineas`, conPrecio(x), 'Línea añadida').then(tras)),
+        el('div', { class: 'p2-acc' },
+          pasarA(`/api/p2/banco/${id}/pasar-a`, () => { bancoCache = null; verCompuesto(id); }),
+          el('small', { class: 'ayuda' }, ' Para sacar otra versión sin tocar esta, duplícala en el banco y pasa la copia.'))));
   }
 
   async function init() {
