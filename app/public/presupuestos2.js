@@ -857,21 +857,29 @@
   }
   async function proyectista() {
     const m = await api('GET', '/api/p2/agentes-modelos').catch(() => null);
+    /* El modelo: los del proveedor activo, con el recomendado (el más fuerte) elegido si no se ha fijado otro. */
     const actual = m?.agentes?.proyectista?.modelo || '';
-    const inpM = el('input', { value: actual, placeholder: m?.por_defecto ? `${m.por_defecto} (el del proveedor)` : 'modelo', 'aria-label': 'Modelo del Proyectista', class: 'p2-busca' });
+    const sug = m?.sugerido?.proyectista || '';
+    const lista = [...new Set([...(m?.modelos || []), actual, sug, m?.por_defecto].filter(Boolean))];
+    const inpM = el('select', { 'aria-label': 'Modelo del Proyectista', class: 'p2-busca' },
+      lista.map((x) => el('option', { value: x, selected: x === (actual || sug) },
+        `${x}${x === sug ? ' · recomendado (el más fuerte)' : ''}${x === m?.por_defecto ? ' · el de los demás agentes' : ''}`)));
+    const elegido = actual || sug;
     const ta = el('textarea', { rows: 7, class: 'p2-desp-ta', placeholder: 'Qué producto hay que diseñar y lo que sepas. Ej.:\nEscaleras metálicas: rectas de dos zancas, de zanca central, peldaños volados y escala de gato. Normalmente galvanizadas, peldaño de rejilla o chapa lagrimada. Uso en vivienda y en industria.' });
     const dlg = el('dialog', { class: 'p2-desp' },
       el('h3', {}, '📐 Proyectista', el('small', { class: 'ayuda' }, ' · diseña plantillas nuevas para el banco')),
       el('p', { class: 'ayuda' }, 'Investiga en internet (normativa, fabricantes, precios de referencia), mira la lista de materiales y la tarifa, crea las plantillas con sus medidas y fórmulas, las prueba con varias medidas y propone los artículos que faltan. Todo queda en BORRADOR: no se usa en presupuestos hasta que lo apruebes. Puede tardar varios minutos.'),
       ta,
-      el('label', { class: 'p2-desp-chk', title: 'Conviene el modelo más fuerte del proveedor: diseña y razona más. Vacío = el del proveedor activo.' },
+      el('label', { class: 'p2-desp-chk', title: 'Conviene el modelo más fuerte del proveedor: diseña y razona más (y gasta más por consulta).' },
         el('span', {}, `Modelo${m?.proveedor ? ` (${m.proveedor})` : ''}: `), inpM),
+      !(m?.modelos || []).length ? el('small', { class: 'ayuda' }, 'Para ver todos los modelos, pulsa «Probar» en Recursos › IA › Proveedor de IA.') : null,
+      elegido && elegido !== actual ? el('small', { class: 'ayuda' }, ` Se guardará ${elegido} para el Proyectista al pulsar Diseñar.`) : null,
       el('div', { class: 'p2-acc' },
         el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
         el('button', { class: 'primario', onclick: async () => {
           const encargo = ta.value.trim(); if (!encargo) return;
           try {
-            if (inpM.value.trim() !== actual) await api('PUT', '/api/p2/agentes-modelos/proyectista', { modelo: inpM.value.trim() });
+            if (inpM.value && inpM.value !== actual) await api('PUT', '/api/p2/agentes-modelos/proyectista', { modelo: inpM.value }).catch((e) => { if (!/administra/.test(e.message)) throw e; });
             const r = await api('POST', '/api/p2/proyectista', { encargo }); dlg.close(); seguirAgente(r.id, null, '📐 Proyectista trabajando', () => { bancoCache = null; verBanco(); }); }
           catch (e) { aviso(e.message, true); }
         } }, 'Diseñar')));

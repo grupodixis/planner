@@ -395,7 +395,12 @@ function montar(app, asyncH) {
     const prov = require('./ia-proveedores'); const cfg = await prov.activo().catch(() => null);
     const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'ia_agentes'`).catch(() => ({ rows: [] }));
     let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-    res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {} });
+    // los modelos que ofrece el proveedor activo (los que guardó «Probar» en Recursos › IA) y el recomendado por agente
+    const pv = cfg ? (await prov.vista().catch(() => null))?.proveedores.find((x) => x.id === cfg.proveedor) : null;
+    const modelos = pv?.modelos || [];
+    const fuerte = prov.masFuerte(modelos);
+    res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {}, modelos,
+      sugerido: { proyectista: fuerte || cfg?.modelo || null, aparejador: fuerte || cfg?.modelo || null } });
   }));
   app.put('/api/p2/agentes-modelos/:agente', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar el modelo de un agente');

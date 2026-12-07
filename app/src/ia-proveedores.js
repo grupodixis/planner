@@ -13,6 +13,11 @@ const RARO = /robotic|embed|aqa|image|imagen|vision|audio|tts|speech|transcri|re
 const version = (id) => Number((id.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
 const peso = (id) => (/preview|exp/.test(id) ? 100 : 0) + (/-\d{3,}|\d{4}-\d\d/.test(id) ? 10 : 0) + (/lite|nano|-mini/.test(id) ? 2 : /pro/.test(id) ? 1 : 0);
 const orden = (a, b) => (peso(a) >= 100) - (peso(b) >= 100) || version(b) - version(a) || peso(a) - peso(b) || a.localeCompare(b);
+/* El modelo más fuerte de una lista (para agentes que piensan mucho, como el Proyectista): manda la gama (opus / pro /
+   gpt sin mini > sonnet / flash > haiku / lite / mini), luego la versión, y a igualdad, el estable antes que el preview. */
+const gama = (id) => (/opus|-pro\b|-pro-|^o\d|gpt-\d(?:\.\d)?$/.test(id) && !/lite|-mini|nano/.test(id) ? 3 : /lite|nano|-mini|haiku/.test(id) ? 1 : 2);
+const fuerza = (id) => gama(id) * 100 + version(id) * 10 - (/preview|exp/.test(id) ? 4 : 0) - (/-\d{3,}|\d{4}-\d\d/.test(id) ? 1 : 0);
+function masFuerte(lista) { return [...(lista || [])].filter((m) => !RARO.test(m)).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || null; }
 
 const PROV = {
   anthropic: {
@@ -218,4 +223,4 @@ function montar(app, asyncH, auth) {
   }));
 }
 
-module.exports = { montar, claveDe, activo, PROV };
+module.exports = { montar, claveDe, activo, PROV, vista, masFuerte };
