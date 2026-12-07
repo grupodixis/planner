@@ -1166,6 +1166,15 @@ function montar(app, asyncH) {
    material, ese precio subía a la lista como «manual». Se deshace solo donde el número es exactamente una
    copia del precio de su origen (lista, tarifa o banco); un precio que alguien cambió de verdad se respeta. */
 async function repararPreciosCopiados() {
+  /* Un compuesto ABIERTO vale lo que sumen sus líneas: abrirlo es para cambiarle piezas. Hasta el 7-12-2026,
+     al abrirlo se quedaba con el precio que traía del buscador, así que cambiar sus piezas no movía la partida.
+     Se suelta ese precio en todos (una vez); quien quiera un precio cerrado lo vuelve a escribir. */
+  const { rows: [h2] } = await query(`SELECT 1 FROM ajustes WHERE clave = 'reparacion_p2_abiertos_precio'`);
+  if (!h2) {
+    const { rowCount } = await query(`UPDATE p2_lineas SET precio = NULL WHERE tipo = 'compuesto' AND abierto AND precio IS NOT NULL`);
+    await query(`INSERT INTO ajustes (clave, valor) VALUES ('reparacion_p2_abiertos_precio', $1) ON CONFLICT (clave) DO NOTHING`, [JSON.stringify({ lineas: rowCount, fecha: new Date().toISOString() })]);
+    if (rowCount) console.log(`presupuestos v2: ${rowCount} compuesto(s) abiertos vuelven a valer lo que suman sus líneas`);
+  }
   const { rows: [hecho] } = await query(`SELECT 1 FROM ajustes WHERE clave = 'reparacion_p2_precios_copiados'`);
   if (hecho) return;
   const ctx = await contexto();

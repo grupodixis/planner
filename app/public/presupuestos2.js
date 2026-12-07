@@ -379,7 +379,7 @@
         l.rend_auto ? el('small', { class: 'p2-auto-t' }, l.rend_auto === 'superficie' ? 'auto m²' : 'auto kg')
           : ed && l.tipo === 'compuesto' && ['m2', 'kg'].includes(l.unidad) ? el('button', { class: 'ghost mini', title: 'Que la cantidad salga sola de las piezas de al lado', onclick: () => put(l, { rend_auto: l.unidad === 'kg' ? 'peso' : 'superficie' }, 'Cantidad automática') }, '↺ auto') : null),
       el('td', {}, l.unidad),
-      el('td', { class: 'n' }, !ed ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
+      el('td', { class: 'n' }, l.tipo === 'compuesto' && l.abierto ? precioAbierto(l, put, ed) : !ed ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
         : campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: `p2-num${l.precio_ef == null ? ' falta' : ''}`, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) })),
       el('td', { class: 'n' }, eur(l.importe)),
       el('td', { class: 'n' }, l.kg == null ? el('small', { class: 'ayuda' }, '—')
@@ -397,6 +397,16 @@
         el('td', { colspan: 2 })))));
   }
   const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
+  /* Un compuesto abierto vale lo que suman sus líneas (por eso se abre: para cambiarle piezas). Si alguien le
+     fija un precio a mano, se avisa con lo que suman y un botón para volver a ellas. */
+  function precioAbierto(l, put, ed) {
+    const suma = (l.hijos || []).reduce((t, h) => t + (h.importe || 0), 0);
+    if (l.precio == null) return el('span', { title: 'Suma de sus líneas: cambia al cambiar las piezas' }, nf(suma, 4));
+    return el('div', {},
+      ed ? campo(num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: 'p2-num', inputmode: 'decimal' }) : nf(l.precio, 4),
+      el('small', { class: 'p2-mo-aviso', title: 'Con un precio a mano, cambiar sus piezas no mueve la partida' }, `fijo · sus líneas: ${nf(suma, 2)}`),
+      ed ? el('button', { class: 'ghost mini', onclick: () => put(l, { precio: null }, 'Vuelve a valer lo que suman sus líneas') }, 'usar sus líneas') : null);
+  }
   // al añadir un concepto, su precio solo viaja si es uno escrito a mano (auxiliar, subcontrata)
   const conPrecio = (c) => { const { precio, ...resto } = c; return ['auxiliar', 'subcontrata', 'otro'].includes(c.tipo) ? { ...c, rendimiento: 1 } : { ...resto, rendimiento: 1 }; };
 
