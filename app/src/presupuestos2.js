@@ -319,6 +319,13 @@ async function cargar(id) {
             WHERE c.presupuesto_id = $1 ORDER BY l.orden, l.id`, [id]),
   ]);
   const ctx = await contexto();
+  { const { rows } = await query('SELECT id, codigo, familia FROM p2_compuestos'); ctx.plantillas = new Map(rows.map((r) => [r.id, r])); }
+  // lo habitual de cada plantilla: mediana de la venta por unidad en los OTROS presupuestos
+  const { rows: refsR } = await query(`SELECT pa.compuesto_origen_id AS id, percentile_cont(0.5) WITHIN GROUP (ORDER BY pa.venta_ud_ref)::float AS mediana, count(*)::int AS n
+                                         FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id
+                                        WHERE c.presupuesto_id <> $1 AND pa.compuesto_origen_id IS NOT NULL AND pa.venta_ud_ref > 0
+                                        GROUP BY pa.compuesto_origen_id`, [id]).catch(() => ({ rows: [] }));
+  const refs = new Map(refsR.map((r) => [r.id, r]));
   const k = 1 + (Number(p.gg_pct) + Number(p.bi_pct)) / 100;
   /* Margen por tipo de concepto, sobre coste. Un presupuesto anterior a la regla (sin márgenes por tipo)
      sigue con su GG + BI hasta que se pase a la regla nueva. */
@@ -358,10 +365,20 @@ async function cargar(id) {
     }
     pa.venta = r2(pa.venta_ud * pa.medicion);
     pa.margen_pct_coste = pa.coste ? r2((pa.venta / pa.coste - 1) * 100) : null;
+    pa.plantilla = pa.compuesto_origen_id ? ctx.plantillas.get(pa.compuesto_origen_id)?.codigo || null : null;
+    pa.control = await controlPartida(pa, ctx, refs).catch((e) => { console.warn('control partida', e.message); return []; });
+    // se guarda la venta por unidad para que sirva de referencia a los demás presupuestos
+    if (pa.venta_ud > 0 && Math.abs(Number(pa.venta_ud_ref || 0) - pa.venta_ud) > 0.005) query('UPDATE p2_partidas SET venta_ud_ref = $2 WHERE id = $1', [pa.id, pa.venta_ud]).catch(() => {});
     const c = porCap.get(pa.capitulo_id); if (!c) continue;
     c.partidas.push(pa); c.coste = r2(c.coste + pa.coste); c.venta = r2(c.venta + pa.venta);
     p.coste = r2(p.coste + pa.coste); p.venta = r2(p.venta + pa.venta); p.sin_precio += pa.sin_precio; p.partidas++;
   }
+  // observaciones del Interventor (abiertas y las últimas resueltas)
+  const { rows: obs } = await query(`SELECT o.*, u.nombre AS usuario FROM p2_observaciones o LEFT JOIN usuarios u ON u.id = o.usuario_id
+                                      WHERE o.presupuesto_id = $1 ORDER BY (o.estado = 'abierta') DESC, o.creado DESC LIMIT 300`, [id]).catch(() => ({ rows: [] }));
+  for (const c of p.capitulos) for (const pa of c.partidas) pa.observaciones = obs.filter((o) => o.partida_id === pa.id);
+  p.observaciones_generales = obs.filter((o) => !o.partida_id);
+  p.avisos_control = p.capitulos.reduce((t, c) => t + c.partidas.reduce((u, pa) => u + pa.control.filter((x) => x.gravedad !== 'info').length + pa.observaciones.filter((o) => o.estado === 'abierta').length, 0), 0);
   p.margen_pct_coste = p.coste ? r2((p.venta / p.coste - 1) * 100) : null;   // lo que se gana sobre lo que cuesta
   p.margen_pct_venta = p.venta ? r2((1 - p.coste / p.venta) * 100) : null;   // y sobre lo que se cobra
   p.iva = r2(p.venta * Number(p.iva_pct) / 100);
@@ -448,6 +465,64 @@ function desajusteMaterial(pa) {
   const nombres = [pa.resumen, ...(pa.lineas || []).filter((l) => l.tipo === 'compuesto' && l.abierto).map((l) => l.resumen)];
   const dice = [...new Set([...nombres.flatMap(clasesTexto), ...clasesTexto(pa.texto)])].filter((c) => c !== es);
   return dice.length ? { dice: dice.map((c) => ETIQUETA[c]), es: ETIQUETA[es] } : null;
+}
+
+/* ---------- Interventor: controles del sistema ----------
+   Lo que Planéalo comprueba solo, en cada partida, cada vez que se carga el presupuesto (también cuando Pablo la toca
+   a mano). Son avisos, no bloqueos: el importe o el esfuerzo pueden justificar un margen bajo. El criterio (¿es lo que
+   pedía el expediente?, ¿ambiente y acabado cuadran?) lo pone el Interventor (modelo) como observaciones. */
+const CONTROL = {
+  margen_min: 10,        // % sobre coste por debajo del cual avisa (Pablo, 7-12-2026)
+  desviacion: 10,        // % de diferencia con lo habitual de la misma plantilla
+  horas_barandilla: 5,   // h por ml: 3 de taller + 2 de montaje (regla de Pablo)
+};
+async function horasDe(lineas, ctx, pila = 0) {
+  let h = 0;
+  for (const l of lineas || []) {
+    if (l.tipo === 'mano_obra') h += Number(l.rendimiento) || 0;
+    else if (l.tipo === 'compuesto' && pila < 4) {
+      const dentro = l.abierto ? l.hijos : l.compuesto_ref_id ? (await precioCompuesto(l.compuesto_ref_id, ctx, [], l.param_valores || null)).lineas : [];
+      h += (Number(l.rendimiento) || 0) * await horasDe(dentro, ctx, pila + 1);
+    }
+  }
+  return h;
+}
+async function controlPartida(pa, ctx, refs) {
+  const out = [];
+  const add = (clave, gravedad, texto, propuesta = null) => out.push({ clave, gravedad, texto, propuesta });
+  const pl = pa.compuesto_origen_id ? ctx.plantillas?.get(pa.compuesto_origen_id) : null;
+  if (!(pa.medicion > 0)) add('medicion', 'error', 'Sin medición: la partida no suma nada', 'Añade la medición');
+  if (pa.sin_precio) add('sin_precio', 'error', `${pa.sin_precio} línea(s) sin precio: el total no las incluye`, 'Pon el precio o pide oferta');
+  const errF = []; const mira = (ls) => { for (const l of ls || []) { if (l.formula_error) errF.push(l.resumen); mira(l.hijos); } }; mira(pa.lineas);
+  if (errF.length) add('formula', 'error', `Fórmula con error en: ${errF.slice(0, 3).join(', ')}`, 'Revisa la fórmula o escribe la cantidad');
+  if (pa.margen_pct_coste != null && pa.coste > 0 && pa.margen_pct_coste < CONTROL.margen_min) {
+    add('margen', 'aviso', `Margen del ${String(pa.margen_pct_coste).replace('.', ',')} % sobre coste, por debajo del ${CONTROL.margen_min} %`, 'Justificarlo (importe, cliente, carga de taller) o subir el precio');
+  }
+  if (pa.texto_material) add('texto', 'aviso', `El texto dice ${pa.texto_material.dice.join(', ')} y las piezas son de ${pa.texto_material.es}`, 'Corregir el texto');
+  // lo habitual: la venta por unidad de otras partidas de la misma plantilla (en otros presupuestos)
+  const ref = pa.compuesto_origen_id ? refs.get(pa.compuesto_origen_id) : null;
+  if (ref && ref.n >= 2 && pa.venta_ud > 0) {
+    const d = (pa.venta_ud / ref.mediana - 1) * 100;
+    if (Math.abs(d) > CONTROL.desviacion) add('desviacion', 'aviso', `${d > 0 ? 'Un' : 'Un'} ${Math.abs(Math.round(d))} % ${d > 0 ? 'más caro' : 'más barato'} que lo habitual de ${pl?.codigo || 'esta plantilla'} (${String(r2(ref.mediana)).replace('.', ',')} €/${pa.unidad}, ${ref.n} partidas)`,
+      d > 0 ? 'Comprobar medidas, material y horas' : 'Comprobar que no falte nada');
+  }
+  // horas: la regla de las barandillas (3 + 2 h por ml)
+  if (pl && /^BAR-/.test(pl.codigo) && !/^BAR-(PROVISIONAL|SUP-ESC)$/.test(pl.codigo) && ['ml', 'm'].includes(String(pa.unidad).toLowerCase())) {
+    const h = await horasDe(pa.lineas, ctx);
+    if (h < CONTROL.horas_barandilla * 0.9) add('horas', 'aviso', `${String(r2(h)).replace('.', ',')} h por ml, menos que tu regla de ${CONTROL.horas_barandilla} h (3 de taller + 2 de montaje)`, 'Revisar las horas');
+  }
+  // lo que suele faltar
+  const todas = []; const junta = (ls) => { for (const l of ls || []) { todas.push(l); junta(l.hijos); } }; junta(pa.lineas);
+  const cerrados = todas.filter((l) => l.tipo === 'compuesto' && !l.abierto);
+  const tieneAcabado = todas.some((l) => l.pieza === 'Acabado' || /^(Imprimaci|Sistema de pintura|Galvanizado en caliente|Pulido)/.test(l.resumen || ''))
+    || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
+  const metal = todas.some((l) => l.tipo === 'material' && /(S235|S275|galvaniz|INOX)/i.test(l.resumen || ''));
+  if (metal && !tieneAcabado) add('acabado', 'aviso', 'Lleva acero pero ningún acabado (pintura, galvanizado o pulido)', 'Añadir el acabado que corresponda');
+  const fija = todas.some((l) => l.pieza === 'Anclaje' || l.pieza === 'Fijación' || /anclaje|taco qu[ií]mico|fijaci[oó]n/i.test(l.resumen || ''))
+    || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
+  if (pl && /^(BAR|PUE)-/.test(pl.codigo) && !fija) add('anclaje', 'aviso', 'No lleva anclajes ni fijación a obra', 'Añadir anclajes');
+  if (pl && /^BAR-(HORIZONTALES|CABLE)$/.test(pl.codigo) && !/no apta|escalable/i.test(pa.texto || '')) add('cte', 'info', 'Horizontales escalables: el texto no avisa de que no es apta para vivienda ni uso público (CTE DB-SUA 1)', 'Añadirlo al texto o cambiar de tipología');
+  return out;
 }
 
 /* ---------- API ---------- */
@@ -560,6 +635,32 @@ function montar(app, asyncH) {
                                    ORDER BY h.creado DESC, h.id DESC LIMIT 200`, [Number(req.params.id), pid]);
     res.json(rows);
   }));
+  /* --- observaciones (Interventor) --- */
+  app.post('/api/p2/presupuestos/:id/observaciones', ver, asyncH(async (req, res) => {
+    const pid = Number(req.params.id); const b = req.body || {};
+    const { rows: [p] } = await query('SELECT id FROM p2_presupuestos WHERE id = $1', [pid]); if (!p) throw fallo(404, 'No encontrado');
+    if (num(b.partida_id)) { const pa = await dePartida(num(b.partida_id)); if (pa.presupuesto_id !== pid) throw fallo(400, 'La partida no es de este presupuesto'); }
+    const t = texto(b.texto, 2000); if (!t) throw fallo(400, 'Falta el texto de la observación');
+    const { rows: [v] } = await query(`SELECT COALESCE(max(vuelta), 0)::int AS n FROM p2_observaciones WHERE presupuesto_id = $1 AND partida_id IS NOT DISTINCT FROM $2`, [pid, num(b.partida_id)]);
+    await query(`INSERT INTO p2_observaciones (presupuesto_id, partida_id, agente, usuario_id, gravedad, texto, propuesta, para, vuelta)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [pid, num(b.partida_id), agenteDe(req), req.usuario.id, ['error', 'aviso', 'info'].includes(b.gravedad) ? b.gravedad : 'aviso', t, texto(b.propuesta, 1000),
+        ['aparejador', 'despiece', 'pablo'].includes(b.para) ? b.para : 'aparejador', Math.max(1, Number(b.vuelta) || v.n || 1)]);
+    await anotar(req, pid, num(b.partida_id), 'observación', t);
+    res.status(201).json(await cargar(pid));
+  }));
+  app.put('/api/p2/observaciones/:id', ver, asyncH(async (req, res) => {
+    const { rows: [o] } = await query('SELECT * FROM p2_observaciones WHERE id = $1', [req.params.id]);
+    if (!o) throw fallo(404, 'No encontrada');
+    const b = req.body || {};
+    const estado = ['abierta', 'resuelta', 'descartada'].includes(b.estado) ? b.estado : o.estado;
+    const quien = req.ia ? `agente ${agenteDe(req)}` : req.usuario.nombre;
+    await query(`UPDATE p2_observaciones SET estado = $2, respuesta = COALESCE($3, respuesta), resuelta_por = $4, resuelta_en = CASE WHEN $2 = 'abierta' THEN NULL ELSE now() END,
+                   para = COALESCE($5, para) WHERE id = $1`,
+      [o.id, estado, texto(b.respuesta, 2000), estado === 'abierta' ? null : quien, ['aparejador', 'despiece', 'pablo'].includes(b.para) ? b.para : null]);
+    await anotar(req, o.presupuesto_id, o.partida_id, `observación ${estado}`, texto(b.respuesta, 300) || o.texto.slice(0, 120));
+    res.json(await cargar(o.presupuesto_id));
+  }));
   app.put('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
     const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
     const poner = (c, v) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
@@ -620,6 +721,7 @@ function montar(app, asyncH) {
     // nace de un compuesto del banco: se copian sus líneas y su texto
     if (num(b.compuesto_id)) await copiarLineas(num(b.compuesto_id), { partidaId: pa.id });
     if (req.ia) await query('UPDATE p2_partidas SET origen = $2 WHERE id = $1', [pa.id, agenteDe(req)]);
+    if (num(b.compuesto_id) || num(b.plantilla_id)) await query('UPDATE p2_partidas SET compuesto_origen_id = $2 WHERE id = $1', [pa.id, num(b.compuesto_id) || num(b.plantilla_id)]);
     await anotar(req, c.presupuesto_id, pa.id, 'partida creada', texto(b.resumen, 300));
     await tocar(c.presupuesto_id);
     res.status(201).json({ ...(await cargar(c.presupuesto_id)), partida_nueva: pa.id });
@@ -751,6 +853,10 @@ function montar(app, asyncH) {
     const pa = await dePartida(Number(req.params.id));
     const id = await nuevaLinea(req.body || {}, { partidaId: pa.id });
     { const { rows: [x] } = await query('SELECT resumen FROM p2_lineas WHERE id = $1', [id]); await anotar(req, pa.presupuesto_id, pa.id, 'línea añadida', x?.resumen); }
+    if (!pa.compuesto_origen_id && num(req.body?.compuesto_ref_id) && !num(req.body?.padre_id)) {
+      await query(`UPDATE p2_partidas SET compuesto_origen_id = c.id FROM p2_compuestos c
+                    WHERE p2_partidas.id = $1 AND c.id = $2 AND c.codigo ~ '^(BAR|PUE|PAS)-' AND c.codigo NOT IN ('BAR-SUP-ESC')`, [pa.id, num(req.body.compuesto_ref_id)]);
+    }
     await tocar(pa.presupuesto_id); res.status(201).json({ ...(await cargar(pa.presupuesto_id)), linea_nueva: id });
   }));
   app.put('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {

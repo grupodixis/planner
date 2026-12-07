@@ -107,6 +107,7 @@ async function sesionIA(req, res, next) {
     ['POST', /^\/api\/p2\/capitulos\/\d+\/partidas$/], ['PUT', /^\/api\/p2\/partidas\/\d+$/],
     ['POST', /^\/api\/p2\/partidas\/\d+\/(lineas|mediciones|pasar-a|texto-material)$/],
     ['PUT', /^\/api\/p2\/(lineas|mediciones)\/\d+$/], ['DELETE', /^\/api\/p2\/(lineas|mediciones)\/\d+$/],
+    ['POST', /^\/api\/p2\/presupuestos\/\d+\/observaciones$/], ['PUT', /^\/api\/p2\/observaciones\/\d+$/],
   ];
   const ruta = String(req.originalUrl || '').split('?')[0];
   const esBorrador = req.headers['x-ia-borrador'] === '1' && BORRADOR.some(([m, re]) => m === req.method && re.test(ruta));

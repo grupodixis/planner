@@ -2311,6 +2311,23 @@ const MIGRACIONES = [
      detalle TEXT,
      creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE INDEX IF NOT EXISTS ix_p2_historial ON p2_historial (presupuesto_id, creado DESC)`,
+  // Interventor: la venta por unidad de cada partida (para comparar con lo habitual de la misma plantilla)
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS venta_ud_ref numeric(14,4)`,
+  // observaciones del Interventor (o de una persona) sobre una partida: qué falla, gravedad, propuesta y para quién
+  `CREATE TABLE IF NOT EXISTS p2_observaciones (
+     id SERIAL PRIMARY KEY,
+     presupuesto_id INT NOT NULL REFERENCES p2_presupuestos(id) ON DELETE CASCADE,
+     partida_id INT REFERENCES p2_partidas(id) ON DELETE CASCADE,
+     agente TEXT, usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     gravedad TEXT NOT NULL DEFAULT 'aviso', texto TEXT NOT NULL, propuesta TEXT, para TEXT NOT NULL DEFAULT 'aparejador',
+     estado TEXT NOT NULL DEFAULT 'abierta', respuesta TEXT, resuelta_por TEXT, resuelta_en TIMESTAMPTZ, vuelta INT NOT NULL DEFAULT 1,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_obs ON p2_observaciones (presupuesto_id, estado)`,
+  // la plantilla de origen de las partidas que ya existían: la primera tipología (BAR/PUE/PAS) cerrada que llevan
+  `UPDATE p2_partidas pa SET compuesto_origen_id = x.ref FROM (
+     SELECT DISTINCT ON (l.partida_id) l.partida_id, l.compuesto_ref_id AS ref FROM p2_lineas l JOIN p2_compuestos c ON c.id = l.compuesto_ref_id
+      WHERE l.padre_id IS NULL AND c.codigo ~ '^(BAR|PUE|PAS)-' AND c.codigo <> 'BAR-SUP-ESC' ORDER BY l.partida_id, l.orden, l.id) x
+    WHERE pa.id = x.partida_id AND pa.compuesto_origen_id IS NULL`,
 ];
 
 async function migrar() {

@@ -159,7 +159,7 @@
       for (const pa of c.partidas) {
         filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
           el('td', {}, pa.codigo || ''),
-          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa)),
+          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa), controlChip(pa)),
           el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
           el('td', { class: 'n' }, eur(pa.venta_ud)),
           el('td', { class: 'n' }, eur(pa.venta)),
@@ -248,6 +248,7 @@
         calc('Importe', eur(pa.coste), 'precio × medición'),
         pa.kg_ud ? calc('Peso', `${num(pa.kg, 2)} kg`, `${num(pa.kg_ud, 3)} kg por ${pa.unidad}`) : null),
       pa.origen ? bloqueAgente(pa, put) : null,
+      bloqueInterventor(pa),
       pa.texto_material ? el('div', { class: 'p2-aviso-mat' },
         `⚠ El nombre o el texto dicen «${pa.texto_material.dice.join('», «')}», pero las piezas son de ${pa.texto_material.es}.`,
         abierto() ? el('button', { class: 'ghost mini', onclick: async () => {
@@ -292,6 +293,41 @@
           pa.revisada ? '✔ Revisada' : 'Marcar revisada') : null),
       pa.agente_nota ? el('div', { class: 'p2-ag-nota' }, pa.agente_nota) : null,
       hist);
+  }
+  /* Interventor: lo que comprueba Planéalo solo (márgenes, lo habitual, horas, lo que falta) y las observaciones que
+     deja el Interventor (o cualquiera) con su propuesta y para quién. Son avisos: se resuelven o se descartan. */
+  const GRAV = { error: '⛔', aviso: '⚠', info: 'ℹ' };
+  function controlChip(pa) {
+    const n = (pa.control || []).filter((c) => c.gravedad !== 'info').length + (pa.observaciones || []).filter((o) => o.estado === 'abierta').length;
+    if (!n) return null;
+    const txt = [...(pa.control || []).filter((c) => c.gravedad !== 'info').map((c) => c.texto), ...(pa.observaciones || []).filter((o) => o.estado === 'abierta').map((o) => o.texto)].join('\n');
+    return el('span', { class: 'p2-ctl', title: txt }, ` 🧐 ${n}`);
+  }
+  function bloqueInterventor(pa) {
+    const ctl = pa.control || []; const obs = pa.observaciones || [];
+    const abiertas = obs.filter((o) => o.estado === 'abierta'); const cerradas = obs.filter((o) => o.estado !== 'abierta');
+    const resolver = (o, estado) => async () => {
+      const respuesta = prompt(estado === 'resuelta' ? '¿Qué se ha hecho? (opcional)' : '¿Por qué se descarta? (opcional)') ?? null;
+      est.p = await guardar('PUT', `/api/p2/observaciones/${o.id}`, { estado, respuesta }, estado === 'resuelta' ? 'Observación resuelta' : 'Observación descartada'); verPartida(pa.id);
+    };
+    const nueva = async () => {
+      const texto = prompt('Observación sobre esta partida:'); if (!texto) return;
+      est.p = await guardar('POST', `/api/p2/presupuestos/${est.p.id}/observaciones`, { partida_id: pa.id, texto, gravedad: 'aviso', para: 'aparejador' }, 'Observación anotada'); verPartida(pa.id);
+    };
+    if (!ctl.length && !obs.length) return el('div', { class: 'p2-int ok' }, el('span', {}, '🧐 Interventor: nada que objetar'), abierto() ? el('button', { class: 'ghost mini', onclick: nueva }, '＋ Observación') : null);
+    return el('div', { class: 'p2-int' },
+      el('div', { class: 'p2-ag-cab' }, el('b', {}, '🧐 Interventor'), el('small', { class: 'ayuda' }, ' · avisos, no bloqueos'), el('span', { style: 'flex:1' }),
+        abierto() ? el('button', { class: 'ghost mini', onclick: nueva }, '＋ Observación') : null),
+      ctl.map((c) => el('div', { class: `p2-int-l g-${c.gravedad}` }, `${GRAV[c.gravedad] || '•'} ${c.texto}`, c.propuesta ? el('small', { class: 'ayuda' }, ` → ${c.propuesta}`) : null)),
+      abiertas.map((o) => el('div', { class: `p2-int-l g-${o.gravedad} obs` },
+        `${GRAV[o.gravedad] || '•'} ${o.texto}`, o.propuesta ? el('small', { class: 'ayuda' }, ` → ${o.propuesta}`) : null,
+        el('small', { class: 'ayuda' }, ` · ${o.agente ? `🤖 ${NOMBRE_AG[o.agente] || o.agente}` : o.usuario || ''} → ${o.para === 'pablo' ? 'a ti' : NOMBRE_AG[o.para] || o.para}${o.vuelta > 1 ? ` · vuelta ${o.vuelta}` : ''}`),
+        abierto() ? el('span', { class: 'p2-int-b' },
+          el('button', { class: 'ghost mini', onclick: resolver(o, 'resuelta') }, '✔ Resuelta'),
+          el('button', { class: 'ghost mini', onclick: resolver(o, 'descartada') }, 'Descartar')) : null)),
+      cerradas.length ? el('details', { class: 'p2-int-cerr' }, el('summary', {}, `${cerradas.length} resuelta(s) o descartada(s)`),
+        cerradas.map((o) => el('div', { class: 'p2-int-l' }, `${o.estado === 'resuelta' ? '✔' : '✕'} ${o.texto}`,
+          el('small', { class: 'ayuda' }, ` · ${o.resuelta_por || ''}${o.respuesta ? `: ${o.respuesta}` : ''}`)))) : null);
   }
   function avisarTextos(cambios) {
     if (!cambios?.length) return;

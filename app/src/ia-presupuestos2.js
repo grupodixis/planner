@@ -43,7 +43,9 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     coste: r2(pa.coste), venta: r2(pa.venta), margen_pct_coste: pa.margen_pct_coste ?? undefined, kg_ud: pa.kg_ud || undefined,
     sin_precio: pa.sin_precio || undefined, origen: pa.origen || 'a mano', confianza: pa.confianza || undefined,
     nota_agente: pa.agente_nota || undefined, fuente: pa.fuente || undefined, revisada: pa.revisada,
-    cambios_de_persona: pa.cambios_persona || undefined,
+    cambios_de_persona: pa.cambios_persona || undefined, plantilla: pa.plantilla || undefined,
+    controles: pa.control?.length ? pa.control.map((c) => `[${c.gravedad}] ${c.texto}${c.propuesta ? ` → ${c.propuesta}` : ''}`) : undefined,
+    observaciones: pa.observaciones?.filter((o) => o.estado === 'abierta').map((o) => ({ id: o.id, de: o.agente || o.usuario, para: o.para, gravedad: o.gravedad, texto: o.texto, propuesta: o.propuesta || undefined, vuelta: o.vuelta })) || undefined,
     aviso_texto: pa.texto_material ? `el texto dice ${pa.texto_material.dice.join(', ')} y las piezas son de ${pa.texto_material.es}` : undefined,
     texto: conLineas ? pa.texto || undefined : undefined,
     lineas: conLineas ? pa.lineas.map(lineaCorta) : undefined,
@@ -192,7 +194,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
         extras.push({ c: await plantillaPorCodigo(ctx, cod), cant: cant ? Number(cant.replace(',', '.')) : 1 });
       }
       const r = await escribirBorrador(ctx, 'POST', `/api/p2/capitulos/${a.capitulo_id}/partidas`,
-        { resumen: a.resumen, unidad: a.unidad || pl?.unidad || 'ud', texto: a.texto || pl?.texto || null });
+        { resumen: a.resumen, unidad: a.unidad || pl?.unidad || 'ud', texto: a.texto || pl?.texto || null, plantilla_id: pl?.id || null });
       const pid = r.partida_nueva;
       await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/mediciones`, { uds: a.medicion, comentario: a.fuente ? `según ${a.fuente}`.slice(0, 300) : null });
       const avisos = [];
@@ -313,6 +315,44 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       const p = await escribirBorrador(ctx, 'PUT', `/api/p2/partidas/${a.partida_id}`, b);
       for (const c of p.capitulos) for (const pa of c.partidas) if (pa.id === a.partida_id) return { partida: partidaCorta(pa, false) };
       return { ok: true };
+    },
+  });
+  /* ---------------- Interventor ---------------- */
+  lee({
+    nombre: 'presupuesto_v2_controlar',
+    descripcion: 'INTERVENTOR: los controles del sistema de cada partida (margen por debajo del 10 %, desviación de más del 10 % frente a lo habitual de la misma plantilla, horas por debajo de la regla de barandillas, líneas sin precio, fórmulas con error, texto que no cuadra con el material, sin acabado o sin anclajes, CTE) y las observaciones abiertas. Úsalo antes de juzgar: estos números los calcula Planéalo. Después añade tu criterio con observacion_v2_crear.',
+    entrada: { presupuesto_id: { type: 'number' } },
+    requeridos: ['presupuesto_id'],
+    async run(ctx, a) {
+      const p = await get(ctx, `/api/p2/presupuestos/${a.presupuesto_id}`);
+      return { presupuesto: p.codigo, coste: r2(p.coste), venta: r2(p.venta), margen_pct_coste: p.margen_pct_coste, umbrales: { margen_min_pct: 10, desviacion_pct: 10, horas_barandilla_ml: 5 },
+        partidas: p.capitulos.flatMap((c) => c.partidas.map((pa) => ({ id: pa.id, codigo: pa.codigo, resumen: pa.resumen, plantilla: pa.plantilla, unidad: pa.unidad, medicion: pa.medicion,
+          coste_ud: r2(pa.precio_ud), venta_ud: r2(pa.venta_ud), margen_pct_coste: pa.margen_pct_coste, origen: pa.origen || 'a mano', revisada: pa.revisada,
+          controles: pa.control.map((x) => ({ gravedad: x.gravedad, texto: x.texto, propuesta: x.propuesta })),
+          observaciones_abiertas: pa.observaciones.filter((o) => o.estado === 'abierta').map((o) => ({ id: o.id, de: o.agente || o.usuario, para: o.para, texto: o.texto, propuesta: o.propuesta, vuelta: o.vuelta })) }))) };
+    },
+  });
+  borrador({
+    nombre: 'observacion_v2_crear',
+    descripcion: 'INTERVENTOR: deja una observación en una partida (o en el presupuesto entero, sin partida_id): qué falla, gravedad (error, aviso, info), qué propones y para quién (aparejador: que reordene a Despiece; despiece: un arreglo directo; pablo: una decisión de negocio o falta información). Una observación por problema. No cambia nada de la partida. Máximo 2 vueltas por partida: en la tercera, para=pablo.',
+    entrada: { presupuesto_id: { type: 'number' }, partida_id: { type: 'number' }, gravedad: { type: 'string', description: 'error, aviso o info' },
+      texto: { type: 'string', description: 'Qué falla, con su número (p. ej. «Pintura C3 en primera línea de mar: debería ser C5»)' },
+      propuesta: { type: 'string', description: 'Qué harías' }, para: { type: 'string', description: 'aparejador, despiece o pablo' }, vuelta: { type: 'number', description: '1 o 2' } },
+    requeridos: ['presupuesto_id', 'texto'],
+    async run(ctx, a) {
+      const p = await escribirBorrador(ctx, 'POST', `/api/p2/presupuestos/${a.presupuesto_id}/observaciones`,
+        { partida_id: a.partida_id, gravedad: a.gravedad, texto: a.texto, propuesta: a.propuesta, para: a.para, vuelta: a.vuelta });
+      return { ok: true, avisos_abiertos: p.avisos_control };
+    },
+  });
+  borrador({
+    nombre: 'observacion_v2_resolver',
+    descripcion: 'APAREJADOR o DESPIECE: cierra una observación del Interventor después de arreglar la partida (estado=resuelta, con respuesta de qué se hizo), la descarta razonando por qué (descartada), o la pasa a Pablo (para=pablo, estado=abierta) si es una decisión suya.',
+    entrada: { observacion_id: { type: 'number' }, estado: { type: 'string', description: 'resuelta, descartada o abierta' }, respuesta: { type: 'string' }, para: { type: 'string', description: 'pablo, para pasársela' } },
+    requeridos: ['observacion_id', 'estado'],
+    async run(ctx, a) {
+      const p = await escribirBorrador(ctx, 'PUT', `/api/p2/observaciones/${a.observacion_id}`, { estado: a.estado, respuesta: a.respuesta, para: a.para });
+      return { ok: true, avisos_abiertos: p.avisos_control };
     },
   });
   void presupuestoDePartida;

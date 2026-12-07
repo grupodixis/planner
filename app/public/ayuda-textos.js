@@ -1576,5 +1576,20 @@ En «Pasar a…» hay una opción nueva, <b>Inox 316 pintado</b> (lacado marino)
 imprimación de inox y pintura en vez de pulido.`,
       ir: '/ia.html',
     },
+    {
+      id: 144,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '🧐 El Interventor revisa cada partida',
+      texto: `En cada partida de presupuestos v2 hay un recuadro <b>🧐 Interventor</b> que avisa, sin bloquear, de lo que
+no cuadra: <b>margen</b> por debajo del 10 % sobre coste, precio un <b>10 % más caro o más barato</b> que lo habitual de la
+misma plantilla en otros presupuestos, menos <b>horas</b> que tu regla de barandillas (3 + 2 h por ml), líneas
+<b>sin precio</b>, fórmulas con error, texto que no dice el material de las piezas, sin <b>acabado</b> o sin
+<b>anclajes</b>, y el aviso del CTE en las horizontales. Se recalcula cada vez que tocas algo.
+Además guarda <b>observaciones</b> (del agente Interventor o tuyas) con su propuesta y para quién son: el Aparejador
+las reordena a Despiece o te las pasa; tú las marcas <b>✔ Resuelta</b> o las <b>descartas</b>. En la lista, 🧐 y el
+número de avisos abiertos.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
