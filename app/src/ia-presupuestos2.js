@@ -13,7 +13,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     entrada: { ...h.entrada, agente: AGENTE } });
   const r2 = (x) => (x == null ? null : Math.round(Number(x) * 100) / 100);
   const r3 = (x) => (x == null ? null : Math.round(Number(x) * 1000) / 1000);
-  const DESTINOS = ['s235', 'galvanizado', 'inox304', 'inox316'];
+  const DESTINOS = ['s235', 'galvanizado', 'inox304', 'inox316', 'inox316p'];
 
   // «altura=0,95; sep_barrotes=0.12» → { altura: 0.95, sep_barrotes: 0.12 }
   function medidasDe(t) {
@@ -173,7 +173,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       texto: { type: 'string', description: 'Texto para el cliente (opcional; si no, el de la plantilla)' },
       plantilla: { type: 'string', description: 'Código de la plantilla del banco (BAR-BARROTILLO, PUE-CORREDERA…). Sin plantilla, la partida queda vacía para añadir líneas.' },
       medidas: { type: 'string', description: 'Solo las que cambian: «altura=0,95; sep_barrotes=0,12»' },
-      pasar_a: { type: 'string', description: 'Material de destino si no es el de la plantilla: s235, galvanizado, inox304 o inox316' },
+      pasar_a: { type: 'string', description: 'Material de destino si no es el de la plantilla: s235, galvanizado, inox304 (pintado), inox316 (pulido) o inox316p (316 pintado, lacado marino)' },
       extras: { type: 'string', description: 'Otras plantillas en la misma partida, separadas por ; con su cantidad por unidad: «BAR-SUP-ESC=1; MOT-CORREDERA=1»' },
       confianza: { type: 'string', description: 'alta, media o baja' },
       nota: { type: 'string', description: 'Qué has supuesto, qué falta o qué hay que confirmar con Pablo' },
@@ -223,8 +223,8 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   }
   borrador({
     nombre: 'partida_v2_pasar_a',
-    descripcion: 'Pasa toda una partida a otro material (s235, galvanizado, inox304, inox316): cambia cada pieza por la misma forma y medida, la soldadura, la capacidad y el acabado, y el material en el nombre y el texto. Devuelve qué cambió y qué no tiene equivalente.',
-    entrada: { partida_id: { type: 'number' }, destino: { type: 'string', description: 's235, galvanizado, inox304 o inox316' } },
+    descripcion: 'Pasa toda una partida a otro material (s235, galvanizado, inox304, inox316 pulido o inox316p pintado): cambia cada pieza por la misma forma y medida, la soldadura, la capacidad y el acabado, y el material en el nombre y el texto. Devuelve qué cambió y qué no tiene equivalente.',
+    entrada: { partida_id: { type: 'number' }, destino: { type: 'string', description: 's235, galvanizado, inox304 (pintado), inox316 (pulido) o inox316p (316 pintado, lacado marino)' } },
     requeridos: ['partida_id', 'destino'],
     async run(ctx, a) {
       if (!DESTINOS.includes(a.destino)) throw fallo(400, `destino debe ser ${DESTINOS.join(', ')}`);

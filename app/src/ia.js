@@ -456,8 +456,13 @@ async function usuarioDeClave(clave) {
 const VERSIONES = ['2025-06-18', '2025-03-26', '2024-11-05'];
 async function mcp(req, res) {
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-  const u = m ? await usuarioDeClave(m[1].trim()) : null;
-  if (!u) { res.set('WWW-Authenticate', 'Bearer'); return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Clave de IA no válida o revocada (créala en Ajustes › IA)' } }); }
+  // una clave de IA (Claude Code, Antigravity) o un token del conector con OAuth (claude.ai)
+  const oauth = require('./ia-oauth');
+  const u = m ? (await usuarioDeClave(m[1].trim())) || (await oauth.usuarioDeToken(m[1].trim())) : null;
+  if (!u) {
+    res.set('WWW-Authenticate', `Bearer resource_metadata="${oauth.base(req)}/.well-known/oauth-protected-resource"`);
+    return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sin acceso: conecta con tu usuario de Planéalo o usa una clave de IA (Recursos › IA)' } });
+  }
   const lote = Array.isArray(req.body) ? req.body : [req.body];
   const respuestas = [];
   for (const msg of lote) {
@@ -468,7 +473,10 @@ async function mcp(req, res) {
       if (msg.method === 'initialize') {
         const pv = VERSIONES.includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : VERSIONES[0];
         ok({ protocolVersion: pv, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'planealo', title: 'Planéalo (HAM Menorca)', version: '1.0.0' },
-          instructions: 'Herramientas de SOLO LECTURA del planificador Planéalo: planificación (cuadrante, Gantt, quién está libre), proyectos y OTs, personas, compras, logística e incidencias. Fechas AAAA-MM-DD. Actúas con los permisos del usuario dueño de la clave.' });
+          instructions: 'Herramientas de Planéalo (HAM Menorca): consulta de planificación, proyectos y OTs, personas, compras, logística e incidencias, y presupuestos v2. '
+            + 'En presupuestos v2 puedes preparar BORRADORES como agente (pasa agente=despiece, aparejador o interventor): elige siempre una plantilla del banco (banco_buscar, banco_ver) y compón con partida_v2_componer; '
+            + 'el precio lo calcula Planéalo, nunca lo escribas; lo que no exista déjalo en la nota con confianza baja; no marques nada como revisado (lo hace Pablo). '
+            + 'Fechas AAAA-MM-DD. Actúas con los permisos de la persona conectada.' });
       } else if (msg.method === 'ping') ok({});
       else if (msg.method === 'tools/list') {
         const aj = await ajustes();
@@ -489,6 +497,7 @@ async function mcp(req, res) {
 
 /* ---------- rutas ---------- */
 function montarPublico(app, express) {
+  require('./ia-oauth').montarPublico(app, express);   // OAuth para los conectores de claude.ai
   app.post('/mcp', express.json({ limit: '1mb' }), (req, res, next) => mcp(req, res).catch(next));
   app.get('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'Usa POST (MCP Streamable HTTP, respuestas JSON)' }));
   app.delete('/mcp', (req, res) => res.status(405).end());

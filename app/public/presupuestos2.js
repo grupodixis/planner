@@ -536,7 +536,7 @@
   function pasarA(url, tras) {
     const sel = el('select', { class: 'p2-pasar', title: 'Cambiar todas las piezas al mismo material, con su soldadura y su acabado' },
       el('option', { value: '' }, '⇆ Pasar a…'),
-      [['s235', 'Acero S235 (negro)'], ['galvanizado', 'Acero galvanizado'], ['inox304', 'Inox 304'], ['inox316', 'Inox 316']].map(([v, t]) => el('option', { value: v }, t)));
+      [['s235', 'Acero S235 (negro)'], ['galvanizado', 'Acero galvanizado'], ['inox304', 'Inox 304 (pintado)'], ['inox316', 'Inox 316 pulido'], ['inox316p', 'Inox 316 pintado']].map(([v, t]) => el('option', { value: v }, t)));
     sel.addEventListener('change', async () => {
       const destino = sel.value; sel.value = ''; if (!destino) return;
       const pr = await guardar('POST', url, { destino, previo: true });

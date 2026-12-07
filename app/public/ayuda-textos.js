@@ -1563,5 +1563,18 @@ revisar». Y cada presupuesto v2 guarda su <b>historial</b>: quién (persona o a
 Al pasar a inox 316 también cambia el acabado en el texto («imprimada y pintada» → «pulida y pasivada»).`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 143,
+      fecha: '2026-12-07',
+      si: ['presupuestos', 'ia', 'usuarios'],
+      titulo: '🔌 Planéalo como conector de Claude, e inox 316 pintado',
+      texto: `Planéalo ya se puede añadir como <b>conector en Claude</b> (claude.ai): Ajustes › Conectores › Añadir conector
+personalizado, con la dirección <code>https://administrador.hamenorca.com/mcp</code>. Al conectar, Planéalo te pide entrar
+con tu usuario y <b>Permitir</b>; desde ese chat Claude puede consultar y preparar <b>borradores de presupuestos v2</b>
+como Despiece, con tus permisos. La conexión sale en <b>Recursos › IA › Claves</b> y se desconecta revocándola.
+En «Pasar a…» hay una opción nueva, <b>Inox 316 pintado</b> (lacado marino): mismo material que el 316, pero con
+imprimación de inox y pintura en vez de pulido.`,
+      ir: '/ia.html',
+    },
   ],
 };

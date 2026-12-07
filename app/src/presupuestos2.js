@@ -407,7 +407,7 @@ const RE_MAT = /acero\s+inoxidable(?:\s+(?:AISI\s*)?3(?:04|16)L?)?|\binox(?:idab
 const ETIQUETA = { s235: 'acero S235', galv: 'acero galvanizado', i304: 'acero inoxidable AISI 304', i316: 'acero inoxidable AISI 316L' };
 const claseFrase = (f) => { const x = f.toLowerCase(); return /316/.test(x) ? 'i316' : /inox|aisi|304/.test(x) ? 'i304' : /galvaniz/.test(x) ? 'galv' : 's235'; };
 const clasesTexto = (t) => [...new Set((String(t || '').match(RE_MAT) || []).map(claseFrase))];
-function cambiarMaterialTexto(t, clase) {
+function cambiarMaterialTexto(t, clase, pulido = clase === 'i316') {
   if (!t || !ETIQUETA[clase]) return t;
   let out = String(t).replace(RE_MAT, (f, off, all) => {
     if (claseFrase(f) === clase) return f;
@@ -418,7 +418,7 @@ function cambiarMaterialTexto(t, clase) {
   });
   /* El acabado va con el material: el 316 se pule y se pasiva (no se pinta, ni se retoca con galvanizado en frío);
      al salir del 316, vuelve la imprimación y la pintura. Solo las frases de la casa; el resto no se toca. */
-  if (clase === 'i316') {
+  if (pulido) {
     out = out.replace(/(?:retoque de (?:las )?soldaduras con galvanizado en fr[ií]o,\s*)?imprimaci[oó]n de adherencia y pintura seg[uú]n ambiente/gi, 'cordones pulidos, decapados y pasivados')
       .replace(/imprimad([oa])(s?) y pintad[oa]s?/gi, 'pulid$1$2 y pasivad$1$2');
   } else {
@@ -844,7 +844,9 @@ function montar(app, asyncH) {
     s235: { nombre: 'acero S235 (negro)', clase: 's235' },
     galvanizado: { nombre: 'acero galvanizado', clase: 'galv' },
     inox304: { nombre: 'inox 304', clase: 'i304' },
-    inox316: { nombre: 'inox 316', clase: 'i316' },
+    inox316: { nombre: 'inox 316', clase: 'i316', pulido: true },
+    // el 316 también se pinta (lacado marino): mismo material, acabado de imprimación + pintura en vez de pulido
+    inox316p: { nombre: 'inox 316 pintado', clase: 'i316' },
   };
   const claseDe = (n) => {
     const x = String(n || '').toLowerCase();
@@ -870,11 +872,11 @@ function montar(app, asyncH) {
     const orden = Object.entries(peso).sort((a, b) => b[1] - a[1]);
     return orden[0]?.[0] || null;
   }
-  async function corregirTextosPartida(id, clase) {
+  async function corregirTextosPartida(id, clase, pulido = clase === 'i316') {
     if (!clase) return [];
     const cambios = [];
     const { rows: [pa] } = await query('SELECT resumen, texto FROM p2_partidas WHERE id = $1', [id]);
-    const r2_ = cambiarMaterialTexto(pa.resumen, clase); const t2 = cambiarMaterialTexto(pa.texto, clase);
+    const r2_ = cambiarMaterialTexto(pa.resumen, clase, pulido); const t2 = cambiarMaterialTexto(pa.texto, clase, pulido);
     if (r2_ !== pa.resumen || t2 !== pa.texto) {
       await query('UPDATE p2_partidas SET resumen = $2, texto = $3 WHERE id = $1', [id, r2_, t2]);
       if (r2_ !== pa.resumen) cambios.push({ campo: 'nombre', antes: pa.resumen, despues: r2_ });
@@ -883,16 +885,16 @@ function montar(app, asyncH) {
     // los compuestos abiertos de la partida llevan nombre propio («Barandilla de acero galvanizado en…»)
     const { rows: cs } = await query(`SELECT id, resumen FROM p2_lineas WHERE partida_id = $1 AND tipo = 'compuesto' AND abierto`, [id]);
     for (const c of cs) {
-      const n = cambiarMaterialTexto(c.resumen, clase);
+      const n = cambiarMaterialTexto(c.resumen, clase, pulido);
       if (n !== c.resumen) { await query('UPDATE p2_lineas SET resumen = $2 WHERE id = $1', [c.id, n]); cambios.push({ campo: 'compuesto', antes: c.resumen, despues: n }); }
     }
     return cambios;
   }
-  async function corregirTextosCompuesto(id, clase) {
+  async function corregirTextosCompuesto(id, clase, pulido = clase === 'i316') {
     if (!clase) return [];
     const { rows: [c] } = await query('SELECT resumen, texto FROM p2_compuestos WHERE id = $1', [id]);
     if (!c) return [];
-    const r2_ = cambiarMaterialTexto(c.resumen, clase); const t2 = cambiarMaterialTexto(c.texto, clase);
+    const r2_ = cambiarMaterialTexto(c.resumen, clase, pulido); const t2 = cambiarMaterialTexto(c.texto, clase, pulido);
     if (r2_ === c.resumen && t2 === c.texto) return [];
     await query('UPDATE p2_compuestos SET resumen = $2, texto = $3 WHERE id = $1', [id, r2_, t2]);
     return [{ campo: 'nombre', antes: c.resumen, despues: r2_ }];
@@ -924,6 +926,7 @@ function montar(app, asyncH) {
       return o ? { art: o, aviso: `no hay en ${D.nombre}: puesto en ${otro === 'i304' ? 'inox 304' : 'inox 316'}` } : null;
     };
     const inox = D.clase.startsWith('i');
+    const pintaInox = inox && !D.pulido;   // inox 304 o 316 pintado: imprimación de inox + pintura
     const buscar = async (re) => cat.find((c) => re.test(c.nombre)) || null;
     const hiloMag = await buscar(/^Hilo de soldadura SG2 \(ER70S-6\) Ø0,8 bobina 15 kg/);
     const tig316 = await buscar(/^Varilla TIG INOX 316L Ø2,4$/);
@@ -942,10 +945,10 @@ function montar(app, asyncH) {
         if (c === 'ACB-PULIDO-316') tienePulido = true;
         if (destino === 'inox316' && (/^ACB-(IMP|PINT)-/.test(c) || c === 'ACB-GALV')) plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el 316 va pulido, sin pintar ni galvanizar' });
         else if (inox && c === 'ACB-GALV') plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el inox no se galvaniza' });
-        else if (destino === 'inox304' && c === 'ACB-IMP-GALV' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
+        else if (pintaInox && c === 'ACB-IMP-GALV' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
         else if (!inox && c === 'ACB-IMP-INOX' && A('ACB-IMP-GALV')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-GALV').id, a: A('ACB-IMP-GALV').resumen });
         else if (!inox && c === 'ACB-PULIDO-316') plan.quitar.push({ id: l.id, resumen: l.resumen, motivo: 'el acero no se pule: ponle su acabado' });
-        else if (destino === 'inox304' && c === 'ACB-PULIDO-316' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
+        else if (pintaInox && c === 'ACB-PULIDO-316' && A('ACB-IMP-INOX')) plan.cambios.push({ id: l.id, de: l.resumen, compuesto_ref_id: A('ACB-IMP-INOX').id, a: A('ACB-IMP-INOX').resumen });
         continue;
       }
       const capGf = caps.find((c) => /galvanizado en fr/i.test(c.nombre));
@@ -969,7 +972,7 @@ function montar(app, asyncH) {
     }
     // el 316 pulido: si no lo lleva, se añade (por superficie, de sus piezas)
     if (destino === 'inox316' && !tienePulido && A('ACB-PULIDO-316')) plan.anadir.push({ compuesto_ref_id: A('ACB-PULIDO-316').id, resumen: A('ACB-PULIDO-316').resumen, rend_auto: 'superficie' });
-    if (destino === 'inox304' && !algunAcabadoSup && A('ACB-IMP-INOX')) plan.anadir.push({ compuesto_ref_id: A('ACB-IMP-INOX').id, resumen: A('ACB-IMP-INOX').resumen, rend_auto: 'superficie' });
+    if (pintaInox && !algunAcabadoSup && A('ACB-IMP-INOX')) plan.anadir.push({ compuesto_ref_id: A('ACB-IMP-INOX').id, resumen: A('ACB-IMP-INOX').resumen, rend_auto: 'superficie' });
     return { destino: D.nombre, ...plan };
   }
   async function aplicarPlan(plan, donde) {
@@ -1031,7 +1034,7 @@ function montar(app, asyncH) {
     const { rows: [r] } = await query('SELECT c.presupuesto_id FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE pa.id = $1', [id]);
     await tocar(r.presupuesto_id);
     // en el nombre y el texto para el cliente cambia solo la expresión del material; se dice qué ha cambiado
-    const textos = await corregirTextosPartida(id, DESTINOS[destino]?.clase);
+    const textos = await corregirTextosPartida(id, DESTINOS[destino]?.clase, !!DESTINOS[destino]?.pulido);
     await anotar(req, r.presupuesto_id, id, `pasada a ${DESTINOS[destino]?.nombre || destino}`, `${hecho.cambios.length} piezas cambiadas`);
     res.json({ hecho, textos, presupuesto: await cargar(r.presupuesto_id) });
   }));
@@ -1043,7 +1046,7 @@ function montar(app, asyncH) {
     if (req.body?.previo) return res.json(plan);
     plan.abrir = [];
     await aplicarPlan(plan, { col: 'compuesto_id', id, padre: null });
-    const textos = await corregirTextosCompuesto(id, DESTINOS[destino]?.clase);
+    const textos = await corregirTextosCompuesto(id, DESTINOS[destino]?.clase, !!DESTINOS[destino]?.pulido);
     res.json({ hecho: plan, textos, compuesto: await cargarCompuesto(id) });
   }));
 
