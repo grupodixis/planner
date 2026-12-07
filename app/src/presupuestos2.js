@@ -178,6 +178,10 @@ async function resolver(lineas, ctx, pila = []) {
         precio_ef: precio == null ? null : r4(precio), fuente, tarifa: tarifaInfo, capacidad,
         importe, grupos, grupo: l.tipo === 'compuesto' ? null : grupoDe(l.tipo, ctx.fam?.get(l.catalogo_id)), sin_precio: precio == null, hijos,
         kg_unidad: kgUd == null ? null : r4(kgUd), kg: kgUd == null ? null : r2(rend * kgUd),
+        // en qué unidades se puede escribir el precio (€/kg, €/barra…) y por cuánto se multiplica para pasarlo a la de la línea
+        precio_en: l.catalogo_id && ['material', 'auxiliar', 'subcontrata'].includes(l.tipo)
+          ? (await U.opcionesLinea(l.catalogo_id, l.unidad).catch(() => null))?.opciones.filter((o) => o.a_linea > 0 && o.u !== 't') || null : null,
+        precio_cot: l.precio_cot == null ? null : Number(l.precio_cot),
       });
     }
     return out;
@@ -241,6 +245,7 @@ async function cargar(id) {
     pa.mediciones = meds.filter((m) => m.partida_id === pa.id).map((m) => ({ ...m, parcial: parcial(m) }));
     pa.medicion = r4(pa.mediciones.reduce((s, m) => s + m.parcial, 0));
     pa.lineas = await resolver(lins.filter((l) => l.partida_id === pa.id), ctx);
+    pa.texto_material = desajusteMaterial(pa);
     pa.precio_ud = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
     pa.kg_ud = r2(pa.lineas.reduce((s, l) => s + (l.kg || 0), 0)) || null;   // kilos de metal por unidad de partida
     pa.kg = pa.kg_ud == null ? null : r2(pa.kg_ud * pa.medicion);
@@ -298,9 +303,50 @@ async function precioALista(lineaId) {
   if (l.precio == null || !l.catalogo_id || !['material', 'auxiliar', 'subcontrata'].includes(l.tipo)) return;
   const norm = precios.norm;
   const donde = l.compuesto_id ? `el banco (${l.cmp_codigo || l.cmp_resumen})` : `el presupuesto ${l.pre_codigo || ''}`.trim();
-  await query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, precio, unidad, fecha, origen, via, unidad_base, precio_base, p2_linea_id, nota)
-               VALUES ($1,$2,$3,$4,$5,CURRENT_DATE,'manual','presupuesto',$5,$4,$6,$7)`,
-  [l.catalogo_id, l.resumen, norm(l.resumen), l.precio, U.unidad(l.unidad) || 'ud', l.id, `Puesto a mano en ${donde}`]);
+  /* Se guarda en la unidad base del material (ml de un tubo, m² de una chapa): desde ella salen todas sus
+     equivalencias, así que el mismo precio vale en cualquier presupuesto que lo use por kg, por barra o por ml.
+     Y se recuerda cómo se escribió (4,20 €/kg) para enseñarlo igual. */
+  const ul = U.unidad(l.unidad) || 'ud';
+  const b = await precios.enBase(l.catalogo_id, l.precio, ul).catch(() => ({ base: ul, precio_base: Number(l.precio) }));
+  const orig = l.precio_cot != null && l.unidad_cot ? [Number(l.precio_cot), l.unidad_cot] : [Number(l.precio), ul];
+  await query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, precio, unidad, fecha, origen, via, unidad_base, precio_base, p2_linea_id, nota, precio_orig, unidad_orig)
+               VALUES ($1,$2,$3,$4,$5,CURRENT_DATE,'manual','presupuesto',$6,$7,$8,$9,$10,$11)`,
+  [l.catalogo_id, l.resumen, norm(l.resumen), l.precio, ul, b.base, b.precio_base, l.id, `Puesto a mano en ${donde}`, orig[0], orig[1]]);
+}
+
+const RE_MAT = /acero\s+inoxidable(?:\s+(?:AISI\s*)?3(?:04|16)L?)?|\binox(?:idable)?(?:\s*(?:AISI\s*)?3(?:04|16)L?)?\b|\bAISI\s*3(?:04|16)L?\b|acero\s+galvanizado(?:\s+en\s+caliente)?|\bgalvanizad[oa]s?(?:\s+en\s+caliente)?|acero\s+(?:negro|al\s+carbono|S2[37]5\w*|S355\w*)/gi;
+const ETIQUETA = { s235: 'acero S235', galv: 'acero galvanizado', i304: 'acero inoxidable AISI 304', i316: 'acero inoxidable AISI 316L' };
+const claseFrase = (f) => { const x = f.toLowerCase(); return /316/.test(x) ? 'i316' : /inox|aisi|304/.test(x) ? 'i304' : /galvaniz/.test(x) ? 'galv' : 's235'; };
+const clasesTexto = (t) => [...new Set((String(t || '').match(RE_MAT) || []).map(claseFrase))];
+function cambiarMaterialTexto(t, clase) {
+  if (!t || !ETIQUETA[clase]) return t;
+  return String(t).replace(RE_MAT, (f, off, all) => {
+    if (claseFrase(f) === clase) return f;
+    // «galvanizada» suelto es un adjetivo: «Barandilla galvanizada» → «Barandilla de acero inoxidable…»
+    const adjetivo = /^galvanizad/i.test(f);
+    const antes = all.slice(Math.max(0, off - 3), off).toLowerCase();
+    return adjetivo && !/de $/.test(antes) ? `de ${ETIQUETA[clase]}` : ETIQUETA[clase];
+  });
+}
+// la clase de material de una pieza por su nombre (igual que «Pasar a…»)
+function claseMat(n) {
+  const x = String(n || '').toLowerCase();
+  if (/(inox|aisi)\s*316/.test(x)) return 'i316';
+  if (/(inox|aisi)\s*304|\binox\b/.test(x)) return 'i304';
+  if (/galvaniz/.test(x)) return 'galv';
+  if (/\bs2[37]5|\bs355/.test(x)) return 's235';
+  return null;
+}
+// ¿el nombre o el texto dicen un material distinto del de sus piezas? (piezas ya resueltas, con sus kg)
+function desajusteMaterial(pa) {
+  const peso = {};
+  const mirar = (ls) => { for (const l of ls || []) { if (l.tipo === 'material' && l.catalogo_id) { const c = claseMat(l.resumen); if (c) peso[c] = (peso[c] || 0) + (l.kg || 0.001); } mirar(l.hijos); } };
+  mirar(pa.lineas);
+  const es = Object.entries(peso).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!es) return null;
+  const nombres = [pa.resumen, ...(pa.lineas || []).filter((l) => l.tipo === 'compuesto' && l.abierto).map((l) => l.resumen)];
+  const dice = [...new Set([...nombres.flatMap(clasesTexto), ...clasesTexto(pa.texto)])].filter((c) => c !== es);
+  return dice.length ? { dice: dice.map((c) => ETIQUETA[c]), es: ETIQUETA[es] } : null;
 }
 
 /* ---------- API ---------- */
@@ -582,7 +628,15 @@ function montar(app, asyncH) {
     if ('rend_auto' in b) poner('rend_auto', ['superficie', 'peso'].includes(b.rend_auto) ? b.rend_auto : null);
     if ('pieza' in b) poner('pieza', texto(b.pieza, 40));
     if ('merma' in b) { const m = num(b.merma); poner('merma', m == null ? null : Math.max(0, Math.min(1, m))); }
-    if ('precio' in b) poner('precio', num(b.precio));
+    if ('precio' in b) {
+      // escrito en otra unidad (€/kg en un tubo que va por ml): se pasa a la de la línea con las equivalencias del material
+      const up = U.unidad(b.unidad_precio); const ul = U.unidad(b.unidad || l.unidad);
+      const cat = num(b.catalogo_id) || l.catalogo_id;
+      if (num(b.precio) != null && up && up !== ul && cat) {
+        const x = await U.aLinea(cat, ul, num(b.precio), up);
+        poner('precio', x.precio); poner('precio_cot', x.precio_cotizado); poner('unidad_cot', x.unidad_cotizada);
+      } else { poner('precio', num(b.precio)); poner('precio_cot', null); poner('unidad_cot', null); }
+    }
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
     if ('compuesto_ref_id' in b && l.tipo === 'compuesto' && !l.abierto && num(b.compuesto_ref_id)) {
       const { rows: [x] } = await query('SELECT id, resumen, unidad FROM p2_compuestos WHERE id = $1', [num(b.compuesto_ref_id)]);
@@ -611,7 +665,7 @@ function montar(app, asyncH) {
       const cola = String(l.resumen || '').includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
       if (!('resumen' in b)) poner('resumen', `${c.nombre}${cola}`);
       // el precio a mano era del material anterior
-      if (c.id !== l.catalogo_id && !('precio' in b) && l.precio != null) { poner('precio', null); b.precio = null; }
+      if (c.id !== l.catalogo_id && !('precio' in b) && l.precio != null) { poner('precio', null); poner('precio_cot', null); poner('unidad_cot', null); b.precio = null; }
     }
     // abrir un compuesto cerrado: se copian sus líneas dentro y deja de estar ligado al banco
     if (b.abierto === true && !l.abierto && l.compuesto_ref_id) {
@@ -644,6 +698,56 @@ function montar(app, asyncH) {
     if (/\bs2[37]5|\bs355/.test(x)) return 's235';
     return null;
   };
+  /* El nombre y el texto para el cliente dicen el material («Barandilla de acero galvanizado…»). Al cambiar las
+     piezas de material, se cambia también ahí la expresión del material, y solo esa: el resto del texto es de
+     quien lo escribió. */
+  // el material de verdad de una partida: el de la mayoría de sus piezas (por peso si se sabe)
+  async function claseDePiezas(lineas) {
+    const peso = {};
+    for (const l of lineas) {
+      if (l.tipo !== 'material' || !l.catalogo_id) continue;
+      const cl = claseDe(l.resumen); if (!cl || cl === 'corten') continue;
+      const kg = Number(l.rendimiento) * ((await kgPorUnidad(l.catalogo_id, l.unidad, { kg: new Map() }).catch(() => null)) || 0);
+      peso[cl] = (peso[cl] || 0) + (kg || 0.001);
+    }
+    const orden = Object.entries(peso).sort((a, b) => b[1] - a[1]);
+    return orden[0]?.[0] || null;
+  }
+  async function corregirTextosPartida(id, clase) {
+    if (!clase) return [];
+    const cambios = [];
+    const { rows: [pa] } = await query('SELECT resumen, texto FROM p2_partidas WHERE id = $1', [id]);
+    const r2_ = cambiarMaterialTexto(pa.resumen, clase); const t2 = cambiarMaterialTexto(pa.texto, clase);
+    if (r2_ !== pa.resumen || t2 !== pa.texto) {
+      await query('UPDATE p2_partidas SET resumen = $2, texto = $3 WHERE id = $1', [id, r2_, t2]);
+      if (r2_ !== pa.resumen) cambios.push({ campo: 'nombre', antes: pa.resumen, despues: r2_ });
+      if (t2 !== pa.texto) cambios.push({ campo: 'texto para el cliente', antes: pa.texto, despues: t2 });
+    }
+    // los compuestos abiertos de la partida llevan nombre propio («Barandilla de acero galvanizado en…»)
+    const { rows: cs } = await query(`SELECT id, resumen FROM p2_lineas WHERE partida_id = $1 AND tipo = 'compuesto' AND abierto`, [id]);
+    for (const c of cs) {
+      const n = cambiarMaterialTexto(c.resumen, clase);
+      if (n !== c.resumen) { await query('UPDATE p2_lineas SET resumen = $2 WHERE id = $1', [c.id, n]); cambios.push({ campo: 'compuesto', antes: c.resumen, despues: n }); }
+    }
+    return cambios;
+  }
+  async function corregirTextosCompuesto(id, clase) {
+    if (!clase) return [];
+    const { rows: [c] } = await query('SELECT resumen, texto FROM p2_compuestos WHERE id = $1', [id]);
+    if (!c) return [];
+    const r2_ = cambiarMaterialTexto(c.resumen, clase); const t2 = cambiarMaterialTexto(c.texto, clase);
+    if (r2_ === c.resumen && t2 === c.texto) return [];
+    await query('UPDATE p2_compuestos SET resumen = $2, texto = $3 WHERE id = $1', [id, r2_, t2]);
+    return [{ campo: 'nombre', antes: c.resumen, despues: r2_ }];
+  }
+  // «Corregir el texto»: cuando el nombre dice un material y las piezas son de otro (cambiadas a mano con ⇄)
+  app.post('/api/p2/partidas/:id/texto-material', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const ls = (await query('SELECT * FROM p2_lineas WHERE partida_id = $1', [pa.id])).rows;
+    const cambios = await corregirTextosPartida(pa.id, await claseDePiezas(ls));
+    await tocar(pa.presupuesto_id);
+    res.json({ cambios, presupuesto: await cargar(pa.presupuesto_id) });
+  }));
   const formaDe = (n) => String(n || '').toLowerCase()
     .replace(/\b(inox|aisi)\s*3\d\dl?\b/g, ' ').replace(/\binox\b/g, ' ').replace(/\bs(235|275|355)\w*/g, ' ')
     .replace(/galvanizad[oa]s?/g, ' ').replace(/\b(satinado|pulido brillo|pulido|2b|decapado|acero|corten)\b/g, ' ')
@@ -716,7 +820,7 @@ function montar(app, asyncH) {
       const { rows: [l] } = await query('SELECT resumen FROM p2_lineas WHERE id = $1', [c.id]);
       // se conserva lo que la línea decía detrás del nombre («· pasamanos», «· barrotes c/10 cm»)
       const cola = l && String(l.resumen).includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
-      if (c.catalogo_id) await query('UPDATE p2_lineas SET catalogo_id = $2, resumen = $3, precio = NULL WHERE id = $1', [c.id, c.catalogo_id, `${c.a}${cola}`]);
+      if (c.catalogo_id) await query('UPDATE p2_lineas SET catalogo_id = $2, resumen = $3, precio = NULL, precio_cot = NULL, unidad_cot = NULL WHERE id = $1', [c.id, c.catalogo_id, `${c.a}${cola}`]);
       if (c.compuesto_ref_id) await query('UPDATE p2_lineas SET compuesto_ref_id = $2, resumen = $3 WHERE id = $1', [c.id, c.compuesto_ref_id, `${c.a}${cola}`]);
       if (c.capacidad_id) await query('UPDATE p2_lineas SET capacidad_id = $2 WHERE id = $1', [c.id, c.capacidad_id]);
       if (c.catalogo_id) await query('DELETE FROM precios WHERE p2_linea_id = $1', [c.id]).catch(() => {});
@@ -765,8 +869,9 @@ function montar(app, asyncH) {
     }
     const { rows: [r] } = await query('SELECT c.presupuesto_id FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE pa.id = $1', [id]);
     await tocar(r.presupuesto_id);
-    // el nombre y el texto para el cliente de la partida los escribe una persona: se avisa, no se tocan
-    res.json({ hecho, revisar_texto: true, presupuesto: await cargar(r.presupuesto_id) });
+    // en el nombre y el texto para el cliente cambia solo la expresión del material; se dice qué ha cambiado
+    const textos = await corregirTextosPartida(id, DESTINOS[destino]?.clase);
+    res.json({ hecho, textos, presupuesto: await cargar(r.presupuesto_id) });
   }));
   // En un compuesto del banco: para sacar una variante, duplícalo primero y pásalo después
   app.post('/api/p2/banco/:id/pasar-a', ver, asyncH(async (req, res) => {
@@ -776,7 +881,8 @@ function montar(app, asyncH) {
     if (req.body?.previo) return res.json(plan);
     plan.abrir = [];
     await aplicarPlan(plan, { col: 'compuesto_id', id, padre: null });
-    res.json({ hecho: plan, compuesto: await cargarCompuesto(id) });
+    const textos = await corregirTextosCompuesto(id, DESTINOS[destino]?.clase);
+    res.json({ hecho: plan, textos, compuesto: await cargarCompuesto(id) });
   }));
 
   app.delete('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {

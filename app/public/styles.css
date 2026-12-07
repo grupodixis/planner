@@ -4434,3 +4434,9 @@ dialog.p2-dlg-ancho { width: min(900px, calc(100vw - 32px)); max-height: 86vh; o
 input.p2-num.p2-auto { color: #9ec9ff; font-style: italic; }
 .p2-auto-t { display: block; font-size: 10px; color: #9ec9ff; }
 select.p2-pasar { font-weight: 600; }
+/* precio en otra unidad (€/kg, €/barra…) */
+.p2-precio-u { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.p2-precio-f { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.p2-upre { font-size: 0.78rem; padding: 2px 2px; max-width: 74px; }
+.p2-upre-eq { color: var(--muted, #8a8a8a); font-size: 0.72rem; }
+.p2-aviso-mat { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 10px; margin: 6px 0; border: 1px solid #c98a1a; border-radius: 6px; color: #e0a63a; font-size: 0.88rem; }

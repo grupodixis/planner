@@ -1510,5 +1510,19 @@ Con esto, «Pasar a… inox 316» ya encuentra pieza para casi todo (antes la pl
 2000×4000. Cada una con sus m² y kg por chapa y un precio estimado hasta que llegue uno real.`,
       ir: '/precios.html',
     },
+    {
+      id: 139,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '💶 El precio en la unidad que te lo dan, y el material en el texto',
+      texto: `En la descomposición de una partida, al lado del precio de cada material hay un selector <b>€/ml · €/kg ·
+€/barra · €/chapa…</b>: escribe el precio tal como te lo da el proveedor (5,20 €/kg) y el sistema lo pasa solo a la
+unidad de la línea (debajo se ve «= 32,99 €/ml»). A la lista de precios va en la unidad base del material, así que
+<b>vale para todos los presupuestos</b>, lo usen por metro, por kilo o por barra.
+Y al cambiar de material con <b>«Pasar a…»</b>, el nombre de la partida, el texto para el cliente y el del compuesto
+cambian también el material («acero galvanizado» → «acero inoxidable AISI 316L»); el resto del texto no se toca.
+Si cambias piezas a mano con ⇄ y el texto ya no cuadra, sale un aviso con el botón para corregirlo.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

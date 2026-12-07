@@ -227,7 +227,7 @@
     const pa = partidaDe(id); if (!pa) return verPresupuesto();
     const put = (b, msg) => guardar('PUT', `/api/p2/partidas/${pa.id}`, b, msg).then((r) => { est.p = r; verPartida(id); });
     const tras = (r) => { est.p = r; verPartida(id); };
-    $('#p2-panel').replaceChildren(
+    $('#p2-panel').replaceChildren(...[
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: verPresupuesto }, '← Volver al presupuesto'),
         el('h2', {}, `${pa.codigo || ''} · ${pa.resumen}`)),
@@ -239,6 +239,12 @@
         calc('Precio unitario', eur(pa.precio_ud), 'suma de la descomposición'),
         calc('Importe', eur(pa.coste), 'precio × medición'),
         pa.kg_ud ? calc('Peso', `${num(pa.kg, 2)} kg`, `${num(pa.kg_ud, 3)} kg por ${pa.unidad}`) : null),
+      pa.texto_material ? el('div', { class: 'p2-aviso-mat' },
+        `⚠ El nombre o el texto dicen «${pa.texto_material.dice.join('», «')}», pero las piezas son de ${pa.texto_material.es}.`,
+        abierto() ? el('button', { class: 'ghost mini', onclick: async () => {
+          const r = await guardar('POST', `/api/p2/partidas/${pa.id}/texto-material`, {});
+          est.p = r.presupuesto; verPartida(id); avisarTextos(r.cambios);
+        } }, `Poner ${pa.texto_material.es}`) : null) : null,
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(pa.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Barandilla de escalera formada por… Incluye transporte y montaje.' })),
       bloqueMediciones(pa, tras),
@@ -247,7 +253,12 @@
       abierto() ? el('div', { class: 'p2-acc' },
         pasarA(`/api/p2/partidas/${pa.id}/pasar-a`, (r) => { est.p = r.presupuesto; verPartida(id); }),
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
-        el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null);
+        el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null,
+    ].filter(Boolean));
+  }
+  function avisarTextos(cambios) {
+    if (!cambios?.length) return;
+    aviso(`Texto cambiado: ${cambios.map((c) => `${c.campo} → «${String(c.despues).slice(0, 70)}»`).join(' · ')}`);
   }
   const calc = (t, v, s) => el('label', {}, el('span', {}, t), el('span', { class: 'p2-calc' }, v, el('small', {}, s)));
 
@@ -380,7 +391,7 @@
           : ed && l.tipo === 'compuesto' && ['m2', 'kg'].includes(l.unidad) ? el('button', { class: 'ghost mini', title: 'Que la cantidad salga sola de las piezas de al lado', onclick: () => put(l, { rend_auto: l.unidad === 'kg' ? 'peso' : 'superficie' }, 'Cantidad automática') }, '↺ auto') : null),
       el('td', {}, l.unidad),
       el('td', { class: 'n' }, l.tipo === 'compuesto' && l.abierto ? precioAbierto(l, put, ed) : !ed ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
-        : campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: `p2-num${l.precio_ef == null ? ' falta' : ''}`, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) })),
+        : celdaPrecio(l, put)),
       el('td', { class: 'n' }, eur(l.importe)),
       el('td', { class: 'n' }, l.kg == null ? el('small', { class: 'ayuda' }, '—')
         : el('span', { title: `${nf(l.kg_unidad, 3)} kg por ${l.unidad}` }, `${num(l.kg, 2)} kg`)),
@@ -399,6 +410,28 @@
   const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
   /* Un compuesto abierto vale lo que suman sus líneas (por eso se abre: para cambiarle piezas). Si alguien le
      fija un precio a mano, se avisa con lo que suman y un botón para volver a ellas. */
+  /* El precio se puede escribir en la unidad en que te lo dan (€/kg, €/barra, €/chapa…): se pasa solo a la de
+     la línea con las equivalencias del material, y a la lista va en su unidad base, de modo que vale para todas. */
+  function celdaPrecio(l, put) {
+    const ops = l.precio_en || [];
+    const cls = `p2-num${l.precio_ef == null ? ' falta' : ''}`;
+    if (ops.length < 2) return campo(l.precio == null ? '' : num(l.precio, 4), (v) => put(l, { precio: leer(v) }), { class: cls, inputmode: 'decimal', placeholder: l.precio_ef == null ? 'sin precio' : nf(l.precio_ef, 4) });
+    const fac = (u) => ops.find((o) => o.u === u)?.a_linea || 1;
+    const sel = el('select', { class: 'p2-upre', title: 'En qué unidad escribes el precio', 'aria-label': 'Unidad del precio' },
+      ops.map((o) => el('option', { value: o.u }, `€/${o.u}`)));
+    sel.value = l.unidad_cot && ops.some((o) => o.u === l.unidad_cot) ? l.unidad_cot : ops[0].u;
+    const enU = (p, u) => (p == null ? null : p / fac(u));   // precio de la línea → en la unidad u
+    const valor = () => (l.precio_cot != null && sel.value === l.unidad_cot ? l.precio_cot : enU(l.precio, sel.value));
+    const inp = campo(valor() == null ? '' : num(valor(), 4), (v) => put(l, { precio: leer(v), unidad_precio: sel.value }), { class: cls, inputmode: 'decimal' });
+    const eq = el('small', { class: 'p2-upre-eq' });
+    const pintar = () => {
+      const v = valor(); inp.value = v == null ? '' : num(v, 4);
+      inp.placeholder = l.precio_ef == null ? 'sin precio' : nf(enU(l.precio_ef, sel.value), 4);
+      eq.textContent = sel.value !== ops[0].u && l.precio_ef != null ? `= ${nf(l.precio_ef, 4)} €/${ops[0].u}` : '';
+    };
+    sel.addEventListener('change', pintar); pintar();
+    return el('div', { class: 'p2-precio-u' }, el('div', { class: 'p2-precio-f' }, inp, sel), eq);
+  }
   function precioAbierto(l, put, ed) {
     const suma = (l.hijos || []).reduce((t, h) => t + (h.importe || 0), 0);
     if (l.precio == null) return el('span', { title: 'Suma de sus líneas: cambia al cambiar las piezas' }, nf(suma, 4));
@@ -437,9 +470,9 @@
       ];
       if (!lin.length) { aviso(`Nada que cambiar para pasarlo a ${pr.destino}`); return; }
       const abrir = pr.abrir?.length ? `\n\nSe abrirán ${pr.abrir.length} compuesto(s) del banco para poder cambiar sus piezas (dejan de estar ligados al banco).` : '';
-      if (!confirm(`Pasar a ${pr.destino}:\n\n${lin.join('\n')}${abrir}\n\nLas cantidades no cambian. Revisa después el nombre y el texto para el cliente.`)) return;
+      if (!confirm(`Pasar a ${pr.destino}:\n\n${lin.join('\n')}${abrir}\n\nLas cantidades no cambian. En el nombre y el texto para el cliente se cambia solo el material.`)) return;
       const r = await guardar('POST', url, { destino }, `Pasado a ${pr.destino}`);
-      tras(r);
+      tras(r); avisarTextos(r.textos);
     });
     return sel;
   }
