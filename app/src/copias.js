@@ -1,12 +1,13 @@
 // Copias de seguridad y recuperación (⚙ Ajustes › Copias de seguridad). Diseño y procedimiento: docs/recuperacion.md.
 //  · Qué: la base de datos (pg_dump en SQL, comprimido) y los archivos del disco (ARCHIVOS_DIR: audios, vídeos, planos,
-//    correos, adjuntos): completos los domingos (o si no hay ninguno) e incrementales (lo nuevo desde la última copia) el resto.
+//    correos, adjuntos): completos el día 1 de cada mes (o si no hay ninguno en 35 días) e incrementales (lo nuevo desde la
+//    última copia) el resto de días.
 //  · Cifradas con la contraseña de las copias (AES-256-GCM, copias-cifrado.js). La contraseña la guarda el servidor cifrada
 //    (para la copia de cada noche), pero hay que tenerla también fuera: sin ella no se puede restaurar.
 //  · Dónde: Google Drive de la empresa (OAuth con el permiso drive.file: solo ve lo que crea, en «Planéalo · copias de
 //    seguridad») y las 2 últimas también en el propio servidor (ARCHIVOS_DIR/.copias), para restaurar rápido.
-//  · Cuándo: cada noche (hora en ajustes, 02:30 de serie) y al arrancar una versión nueva. Retención en Drive: 30 días,
-//    12 semanas (domingos), 12 meses (día 1); las manuales y las de actualización, las 10 últimas.
+//  · Cuándo: cada noche (hora en ajustes, 02:30 de serie) y al arrancar una versión nueva. Retención en Drive: los
+//    últimos 15 días, día a día, y una por mes durante 12 meses (ver retener()).
 //  · Avisos: si falla, o si pasan más de 26 h sin una copia buena, aviso «copia_error» a quien tiene el permiso usuarios.
 const fs = require('fs');
 const path = require('path');
@@ -171,9 +172,12 @@ async function hacer(clase, por = null) {
       await p.fin;
       return r;
     });
-    // 2) archivos del disco: completa los domingos (o si no hay ninguna completa en 8 días), si no lo nuevo desde la última
+    /* 2) archivos del disco: completa una vez al mes (la primera copia diaria del mes, o si no hay ninguna completa en
+       35 días); el resto de días, solo lo nuevo desde la última copia. Así un mes ocupa una completa + lo que entra. */
     const { rows: [ult] } = await query(`SELECT max(inicio) FILTER (WHERE completa) AS completa, max(inicio) AS cualquiera FROM copias_seguridad WHERE tipo = 'archivos' AND estado IN ('ok', 'local', 'nada')`);
-    const completa = ahora.getDay() === 0 || !ult.completa || Date.now() - new Date(ult.completa) > 8 * 86400000;
+    const mesDe = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 7);
+    const completa = !ult.completa || Date.now() - new Date(ult.completa) > 35 * 86400000
+      || (clase === 'diaria' && mesDe(ult.completa) !== mesDe(Date.now()));
     const desde = completa ? null : new Date(ult.cualquiera).getTime() - 5 * 60000;
     await una('archivos', completa, `planealo-${s}-archivos-${completa ? 'completa' : 'nuevos'}.tar.gz.s360`, async (archivo) => {
       const lista = listar(desde);
@@ -201,7 +205,48 @@ async function hacer(clase, por = null) {
   } finally { enMarcha = null; }
 }
 
-// retención en Drive: 30 días; domingos 12 semanas; día 1, 12 meses; manuales y de actualización, las 10 últimas
+/* Retención en Drive
+   · Base de datos (completa cada noche; comprimida ocupa poco): las diarias de los últimos 15 días y, de los 12 meses
+     anteriores, la primera de cada mes. Las manuales y las de actualización (una por versión instalada), las 5
+     últimas de los últimos 15 días.
+   · Archivos (incrementales): para poder recuperar cualquiera de los últimos 15 días hace falta la completa de la que
+     parten y todas las «nuevos» desde ella; se guardan esas. De los 12 meses anteriores, la completa de cada mes
+     (es una foto de todos los archivos ese día). Las «nuevos» de meses viejos sobran y se borran. */
+const RET_DIAS = 15; const RET_MESES = 12;
+function planRetencion(nombres, ahora = Date.now()) {
+  const fs_ = [];
+  for (const n of nombres) {
+    const m = n.match(/^planealo-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-(bd|archivos)-([a-z]+)\./);
+    if (!m) continue;
+    const fecha = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    fs_.push({ nombre: n, fecha, dias: (ahora - fecha) / 86400000, mes: `${m[1]}-${m[2]}`, tipo: m[6], clase: m[7] });
+  }
+  fs_.sort((a, b) => a.fecha - b.fecha);
+  const quedan = new Set();
+  const limiteMeses = new Date(ahora); limiteMeses.setMonth(limiteMeses.getMonth() - RET_MESES);
+  // base de datos
+  const bd = fs_.filter((f) => f.tipo === 'bd');
+  for (const f of bd) if (f.clase === 'diaria' && f.dias <= RET_DIAS) quedan.add(f.nombre);
+  bd.filter((f) => f.clase !== 'diaria' && f.dias <= RET_DIAS).slice(-5).forEach((f) => quedan.add(f.nombre));
+  const primeraDelMes = new Map();
+  for (const f of bd) if (f.fecha >= limiteMeses && !primeraDelMes.has(f.mes) && f.clase === 'diaria') primeraDelMes.set(f.mes, f);
+  for (const f of bd) if (f.fecha >= limiteMeses && !primeraDelMes.has(f.mes)) primeraDelMes.set(f.mes, f);   // un mes sin diaria: la que haya
+  for (const f of primeraDelMes.values()) quedan.add(f.nombre);
+  // archivos: la cadena de los últimos 15 días
+  const ar = fs_.filter((f) => f.tipo === 'archivos');
+  const recientes = ar.filter((f) => f.dias <= RET_DIAS);
+  if (recientes.length) {
+    const desde = recientes[0].fecha;
+    const base = [...ar].reverse().find((f) => f.clase === 'completa' && f.fecha <= desde) || ar.find((f) => f.clase === 'completa');
+    const ini = base ? base.fecha : desde;
+    for (const f of ar) if (f.fecha >= ini) quedan.add(f.nombre);
+  }
+  // archivos: una completa por mes
+  const completaDelMes = new Map();
+  for (const f of ar) if (f.clase === 'completa' && f.fecha >= limiteMeses && !completaDelMes.has(f.mes)) completaDelMes.set(f.mes, f);
+  for (const f of completaDelMes.values()) quedan.add(f.nombre);
+  return { quedan: fs_.filter((f) => quedan.has(f.nombre)).map((f) => f.nombre), borrar: fs_.filter((f) => !quedan.has(f.nombre)).map((f) => f.nombre) };
+}
 async function retener(v) {
   const fid = await carpeta(v);
   let fs_ = []; let pagina = null;
@@ -209,20 +254,9 @@ async function retener(v) {
     const d = await drive(v, 'GET', `/files?q=${encodeURIComponent(`'${fid}' in parents and trashed = false`)}&fields=nextPageToken,files(id,name)&pageSize=1000${pagina ? `&pageToken=${pagina}` : ''}`);
     fs_ = fs_.concat(d.files || []); pagina = d.nextPageToken;
   } while (pagina);
-  const ahora = Date.now(); const borrar = [];
-  const extra = {};
-  for (const f of fs_.sort((a, b) => (a.name < b.name ? 1 : -1))) {
-    const m = f.name.match(/^planealo-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-(bd|archivos)-([a-z]+)\./);
-    if (!m) continue;
-    const fecha = new Date(+m[1], +m[2] - 1, +m[3]); const dias = (ahora - fecha) / 86400000;
-    const [tipo, clase] = [m[6], m[7]];
-    let quedar = dias <= 30;
-    if (['manual', 'actualizacion'].includes(clase)) { extra[tipo] = (extra[tipo] || 0) + 1; quedar = quedar || extra[tipo] <= 10; }
-    if (tipo === 'bd') quedar = quedar || (fecha.getDay() === 0 && dias <= 84) || (fecha.getDate() === 1 && dias <= 366);
-    if (tipo === 'archivos' && clase === 'completa') quedar = quedar || dias <= 84 || (fecha.getDate() <= 7 && dias <= 366);
-    if (!quedar) borrar.push(f);
-  }
-  for (const f of borrar) await drive(v, 'DELETE', `/files/${f.id}`).catch(() => {});
+  const { borrar } = planRetencion(fs_.map((f) => f.name));
+  const ids = new Map(fs_.map((f) => [f.name, f.id]));
+  for (const n of borrar) await drive(v, 'DELETE', `/files/${ids.get(n)}`).catch(() => {});
   if (borrar.length) console.log(`[copias] retención: ${borrar.length} copias antiguas borradas de Drive`);
 }
 
@@ -334,4 +368,4 @@ async function bajarDeDrive(driveId, destino) {
 }
 const enCurso = () => !!enMarcha;
 
-module.exports = { montar, programar, hacer, claveGuardada, bajarDeDrive, enCurso, LOCAL, preparar };
+module.exports = { montar, programar, hacer, planRetencion, claveGuardada, bajarDeDrive, enCurso, LOCAL, preparar };

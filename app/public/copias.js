@@ -42,7 +42,7 @@
             : ['✔', `Última copia en Drive: ${cuando(ultimaBuena.fin)}.`, 'ok'];
     panel().replaceChildren(...[
       el('div', { class: 'aj-cab' }, el('h2', {}, el('a', { href: '/ajustes.html', class: 'ud-volver' }, '⚙ Ajustes'), ' › 🛟 Copias de seguridad'),
-        el('p', { class: 'ayuda' }, 'Cada noche (y al instalar una versión nueva) se copia la base de datos y los archivos (fotos, planos, PDF, correos), cifrados con vuestra contraseña, a vuestro Google Drive. Se guardan 30 días, 12 semanas y 12 meses.')),
+        el('p', { class: 'ayuda' }, 'Cada noche (y al instalar una versión nueva) se copia la base de datos y los archivos (fotos, planos, PDF, correos), cifrados con vuestra contraseña, a vuestro Google Drive. Se guardan los últimos 15 días (uno por día) y, de los 12 meses anteriores, una por mes. Los archivos son incrementales: una copia completa al mes y cada día solo lo nuevo.')),
       el('p', { class: `cs-estado ${estado[2]}` }, el('b', {}, `${estado[0]} `), estado[1]),
       el('div', { class: 'ctb-barra' },
         el('button', { type: 'button', class: 'primario', disabled: !d.clave || d.en_marcha, onclick: async () => { try { await api('POST', '/api/copias/hacer'); aviso('Haciendo la copia…'); setTimeout(pintar, 1500); } catch (e) { aviso(e.message); } } },
@@ -85,7 +85,7 @@
           el('td', {}, EST[c.estado] || c.estado, c.error && c.estado === 'error' ? el('div', { class: 'ayuda' }, c.error) : null),
           el('td', { class: 'num' }, tam(c.bytes)),
           el('td', {}, d.local.some((x) => x.nombre === c.nombre) ? el('a', { href: `/api/copias/local/${encodeURIComponent(c.nombre)}`, title: 'Descargar (cifrada)' }, '⬇') : null)))))) : el('p', { class: 'ayuda' }, 'Ninguna todavía.'),
-      el('p', { class: 'ayuda' }, 'Para restaurar (por ejemplo, en un servidor nuevo): ', el('a', { href: '/manual.html?doc=recuperacion' }, '📘 Documentación: copias y recuperación'). Se descifran con herramientas/copias/descifrar.js y la contraseña.'),
+      el('p', { class: 'ayuda' }, 'Para restaurar (por ejemplo, en un servidor nuevo): ', el('a', { href: '/manual.html?doc=recuperacion' }, '📘 Documentación: copias y recuperación'), '. Se descifran con herramientas/copias/descifrar.js y la contraseña.'),
     ].filter(Boolean));
   }
 

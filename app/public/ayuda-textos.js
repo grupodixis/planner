@@ -1524,5 +1524,16 @@ cambian también el material («acero galvanizado» → «acero inoxidable AISI 
 Si cambias piezas a mano con ⇄ y el texto ya no cuadra, sale un aviso con el botón para corregirlo.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 140,
+      fecha: '2026-12-07',
+      si: ['usuarios'],
+      titulo: '🛟 Copias: 15 días y una por mes, y la pantalla vuelve a verse',
+      texto: `La pantalla de <b>⚙ Ajustes › 🛟 Copias</b> se había quedado en blanco: arreglado.
+Y las copias ocupan menos en Drive: se guardan las de <b>los últimos 15 días</b> (una por día) y, de los
+<b>12 meses</b> anteriores, <b>una por mes</b>. Los archivos (fotos, planos, PDF) van en incremental: una copia
+<b>completa al mes</b> y cada noche solo lo nuevo. Las de cada versión instalada, solo las 5 últimas.`,
+      ir: '/copias.html',
+    },
   ],
 };
