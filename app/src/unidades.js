@@ -80,6 +80,11 @@ function geometria(nombre, unidadCat, detalle) {
     const D = n(m[1]);
     return perfil('redondo macizo', Math.PI * D * D / 4, Math.PI * D, `redondo Ø${D}`);
   }
+  // hexagonal: la medida es entre caras (s); área = (√3/2)·s², perímetro = 6 lados de s/√3
+  if ((m = nm.match(new RegExp(`hexagonal(?:\\s+macizo)?[^\\d]*${NUM}`, 'i')))) {
+    const s = n(m[1]);
+    return perfil('hexagonal macizo', (Math.sqrt(3) / 2) * s * s, (6 * s) / Math.sqrt(3), `hexagonal ${s} e/c`);
+  }
   if ((m = nm.match(new RegExp(`cuadrado\\s+macizo[^\\d]*${NUM}`, 'i')))) {
     const a = n(m[1]);
     return perfil('cuadrado macizo', a * a, 4 * a, `cuadrado ${a}`);
@@ -92,7 +97,8 @@ function geometria(nombre, unidadCat, detalle) {
     const [a, b, e] = [n(m[1]), n(m[2]), n(m[3])];
     return perfil('T', e * (a + b - e), 2 * (a + b), `T ${a}×${b}×${e}`);
   }
-  if ((m = nm.match(new RegExp(`perfil\\s+U\\s+plegado\\s+${NUM}${X}${NUM}${X}${NUM}`, 'i')))) {
+  // U laminado o extruido (alas de espesor constante, como el inox de almacén): misma cuenta que el plegado
+  if ((m = nm.match(new RegExp(`perfil\\s+U\\s+(?:plegado\\s+)?${NUM}${X}${NUM}${X}${NUM}`, 'i')))) {
     const [a, b, e] = [n(m[1]), n(m[2]), n(m[3])];
     return perfil('U plegado', e * (a + 2 * b - 2 * e), 2 * (a + 2 * b), `U ${a}×${b}×${e}`);
   }

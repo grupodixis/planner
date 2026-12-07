@@ -1485,5 +1485,18 @@ Y un arreglo: al añadir un concepto desde el buscador se guardaba su precio com
 y la línea dejaba de seguir a la lista. Ya no, y las líneas afectadas se han corregido solas.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 137,
+      fecha: '2026-12-07',
+      si: ['presupuestos', 'compras'],
+      titulo: '🥄 La gama completa de inox en la lista de artículos',
+      texto: `Entran <b>475 artículos de acero inoxidable</b>, en <b>304 y 316L</b>, con la gama habitual de un
+almacén de inox: tubo cuadrado de 10×10 a 150×150, tubo rectangular hasta 250×100, tubo redondo de Ø6 a Ø168,3,
+<b>ángulo</b> igual y desigual, <b>perfil U</b> (30×15 a 200×100), <b>perfil T</b>, pletina de 10×2 a 300×8,
+redondo, cuadrado y <b>hexagonal</b> macizos. Cada uno con su peso por metro calculado y un precio estimado de
+partida (inox 304 ≈ 3,4 €/kg, 316 ≈ 4 €/kg) hasta que llegue uno real.
+Con esto, «Pasar a… inox 316» ya encuentra pieza para casi todo (antes la pletina 100×8 no existía en 316L).`,
+      ir: '/precios.html',
+    },
   ],
 };

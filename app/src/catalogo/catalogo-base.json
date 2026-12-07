@@ -20770,6 +20770,3331 @@
 },
 {
 "tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 10×10×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 10×10×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 12×12×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 12×12×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 15×15×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 15×15×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 16×16×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 16×16×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 16×16×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 16×16×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 18×18×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 18×18×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 18×18×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 18×18×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 20×20×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 20×20×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 25×25×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 25×25×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 30×30×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 30×30×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 35×35×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 35×35×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 35×35×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 35×35×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 50×50×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 50×50×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 60×60×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 60×60×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 80×80×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 80×80×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 100×100×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 100×100×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 120×120×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo cuadrado 150×150×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 20×10×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 20×10×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×10×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×10×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×15×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×15×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×20×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×20×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×20×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 30×20×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 40×20×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 40×20×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 40×30×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 40×30×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×20×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×20×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×25×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×25×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×30×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 50×30×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 70×30×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 70×30×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×40×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×40×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×60×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×60×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×60×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 80×60×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×20×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×20×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×40×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×40×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×50×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×50×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×60×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×60×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×60×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 100×60×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×40×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×40×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×60×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×60×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×60×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×60×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×80×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×80×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×80×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 120×80×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×50×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×50×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×50×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×50×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 150×100×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 200×100×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 250×100×4 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 250×100×4 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 250×100×5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo rectangular 250×100×5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø6×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø6×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø6×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø6×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø8×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø8×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø8×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø8×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø10×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø10×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø10×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø10×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø14×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø14×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø14×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø14×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø15×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø16×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø16×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø16×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø16×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø18×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø21,3×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø21,3×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø21,3×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø21,3×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø22×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø22×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø22×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø22×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×1 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×1 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×1 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×1 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø25×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø26,9×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø26,9×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø26,9×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø26,9×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø28×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø28×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø28×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø28×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø35×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø35×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø35×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø35×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø38×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø38×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø38×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø38×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø45×1,5 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø45×1,5 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø45×1,5 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø45×1,5 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø60,3×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø60,3×3 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø60,3×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø60,3×3 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø70×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø70×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø70×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø70×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø76,1×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø76,1×3 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø76,1×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø76,1×3 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø101,6×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø101,6×3 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø101,6×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø101,6×3 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×3 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø139,7×3 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×2 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×2 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×2 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×2 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×3 INOX 304 satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×3 INOX 304 pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×3 INOX 316L satinado",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Tubos inox",
+"nombre": "Tubo redondo Ø168,3×3 INOX 316L pulido brillo",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 15×15×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 15×15×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 15×15×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 15×15×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 20×20×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 20×20×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 20×20×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 25×25×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 25×25×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 30×30×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 30×30×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 35×35×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 35×35×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 35×35×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 40×40×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 40×40×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 40×40×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 40×40×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 45×45×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 45×45×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 45×45×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 50×50×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 50×50×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 50×50×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 50×50×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 60×60×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 60×60×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 60×60×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 70×70×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 70×70×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 70×70×7 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 70×70×7 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 80×80×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 80×80×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 100×100×10 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L 100×100×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 30×15×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 30×15×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 30×20×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 30×20×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 40×20×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 40×20×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 40×20×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 40×20×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 50×30×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 50×30×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 50×30×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 50×30×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 60×30×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 60×30×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 60×40×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 60×40×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 80×40×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 80×40×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 100×50×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Angular L desigual 100×50×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 30×15×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 30×15×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 40×20×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 40×20×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 40×20×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 40×20×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 50×25×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 50×25×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 60×30×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 60×30×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 60×30×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 60×30×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 80×40×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 80×40×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 100×50×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 100×50×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 120×60×7 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 120×60×7 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 140×70×7 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 140×70×7 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 160×80×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 160×80×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 200×100×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil U 200×100×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 20×20×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 20×20×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 25×25×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 25×25×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 30×30×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 30×30×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 30×30×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 30×30×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 35×35×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 35×35×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 40×40×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 40×40×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 40×40×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 40×40×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 50×50×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 50×50×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 50×50×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 50×50×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 60×60×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 60×60×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 60×60×7 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 60×60×7 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 70×70×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 70×70×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 80×80×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 80×80×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 100×100×10 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Perfiles inox",
+"nombre": "Perfil T 100×100×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 10×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 10×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 10×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 10×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 12×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 12×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 12×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 12×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 15×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 15×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 20×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 20×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 25×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 25×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 30×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 30×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 35×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 35×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 40×2 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 40×2 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 60×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 60×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 70×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 70×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 70×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 70×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 70×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 80×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 100×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×10 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 120×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 150×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 200×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 250×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 300×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 300×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 300×8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Pletina 300×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø3 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø3 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø4 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø4 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø15 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø15 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø22 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø25 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø28 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø28 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø30 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø32 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø32 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø35 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø35 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø40 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø40 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø45 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø45 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø50 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø50 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø60 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Redondo macizo liso Ø60 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 5×5 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 5×5 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 6×6 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 6×6 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 8×8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 10×10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 12×12 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 14×14 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 15×15 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 15×15 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 16×16 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 20×20 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 25×25 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 25×25 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 30×30 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 30×30 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 40×40 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 40×40 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 50×50 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Cuadrado macizo 50×50 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 8 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 8 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 10 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 10 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 12 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 12 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 13 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 13 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 14 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 14 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 17 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 17 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 19 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 19 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 22 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 22 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 24 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 24 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 27 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 27 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 30 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 30 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 32 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 32 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 36 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 36 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 41 INOX 304",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
+"familia": "Pletinas y macizos",
+"nombre": "Hexagonal macizo 41 INOX 316L",
+"unidad": "barra",
+"detalle": "barra 6 m"
+},
+{
+"tipo": "material",
 "familia": "Chapas",
 "nombre": "Chapa acero Corten 6 mm 1500×3000",
 "unidad": "chapa",

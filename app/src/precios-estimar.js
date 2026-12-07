@@ -261,7 +261,22 @@ async function estimarTodo() {
 async function alArrancar() {
   const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'precios_estimados'`);
   const v = a?.valor?.version ?? (typeof a?.valor === 'string' ? JSON.parse(a.valor).version : null);
-  if (v === VERSION) return;
+  if (v === VERSION) {
+    /* Con las reglas iguales no se rehace todo, pero los artículos que han entrado nuevos en el catálogo base
+       (p. ej. la gama de inox de almacén) se quedarían sin precio de partida: se estiman solo esos. */
+    await U.calcularCatalogo().catch(() => {});
+    const { rows } = await query(`SELECT c.id, c.familia, c.nombre, c.unidad, c.unidad_base, c.equiv FROM catalogo c
+      WHERE c.tipo = 'material' AND c.activo AND NOT EXISTS (SELECT 1 FROM precios p WHERE p.catalogo_id = c.id)`);
+    const norm = require('./precios').norm; let n = 0;
+    for (const c of rows) {
+      const e = estimar(c); if (!e || !(e.precio > 0)) continue;
+      await query(`INSERT INTO precios (catalogo_id, descripcion, desc_norm, precio, unidad, fecha, origen, via, unidad_base, precio_base, nota) VALUES ($1,$2,$3,$4,$5,CURRENT_DATE,'estimado','estimacion',$5,$4,$6)`,
+        [c.id, c.nombre, norm(c.nombre), e.precio, U.unidad(c.unidad_base || c.unidad) || 'ud', `${e.nota}${e.conf ? ` · fiabilidad ${e.conf}` : ''}`]);
+      n++;
+    }
+    if (n) console.log(`Precios estimados: ${n} materiales nuevos del catálogo`);
+    return;
+  }
   const r = await estimarTodo();
   console.log(`Precios estimados: ${r.estimados} materiales (${r.sin_estimar.length} sin estimar)`);
 }

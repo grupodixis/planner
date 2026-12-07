@@ -608,6 +608,76 @@ for fam, hs in HERR.items():
         if h not in NO_DE_MANO:
             H(fam, h)
 
+# --- Inox de almacén: la gama comercial de un distribuidor de inoxidable (ref. irestal.com/productos, 7-12-2026)
+# En calidades 304 y 316L, barras de 6 m. Lo que ya estaba arriba no se repite (add() descarta los repetidos).
+INOX = ['INOX 304', 'INOX 316L']
+# tubo cuadrado 10×10 a 150×150, espesores 1-5
+for lado, es in {10: [1], 12: [1], 15: [1, 1.5], 16: [1, 1.5], 18: [1, 1.5], 20: [1, 1.5, 2], 25: [1, 1.5, 2],
+                 30: [1.5, 2, 3], 35: [1.5, 2], 40: [1.5, 2, 3], 50: [1.5, 2, 3, 4], 60: [2, 3, 4],
+                 80: [2, 3, 4], 100: [2, 3, 4, 5], 120: [3, 4, 5], 150: [2, 3, 4, 5]}.items():
+    for e in es:
+        for mat in INOX:
+            M('Tubos inox', f'Tubo cuadrado {lado}×{lado}×{num(e)} {mat} satinado', 'barra', B6)
+# tubo rectangular 20×10 a 250×100, espesores 1-5
+for (a, b), es in {(20, 10): [1, 1.5], (30, 10): [1.5], (30, 15): [1.5, 2], (30, 20): [1.5, 2], (40, 10): [1.5, 2],
+                   (40, 20): [1.5, 2, 3], (40, 30): [2], (50, 20): [1.5, 2, 3], (50, 25): [1.5, 2, 3], (50, 30): [2, 3],
+                   (60, 20): [2], (60, 30): [2, 3], (60, 40): [2, 3], (70, 30): [2], (80, 20): [2], (80, 40): [2, 3, 4],
+                   (80, 60): [2, 3], (100, 20): [2], (100, 40): [2, 3, 4], (100, 50): [2, 3, 4], (100, 60): [3, 4],
+                   (120, 40): [3], (120, 60): [3, 4], (120, 80): [3, 4], (150, 50): [3, 4], (150, 100): [3, 4, 5],
+                   (200, 100): [3, 4, 5], (250, 100): [4, 5]}.items():
+    for e in es:
+        for mat in INOX:
+            M('Tubos inox', f'Tubo rectangular {a}×{b}×{num(e)} {mat} satinado', 'barra', B6)
+# tubo redondo: lo que faltaba en pequeño y en grande
+for d, es in {6: [1], 8: [1], 10: [1, 1.5], 12: [1, 1.5], 14: [1], 15: [1, 1.5], 16: [1, 1.5], 18: [1, 1.5],
+              21.3: [2], 22: [1.5], 25: [1, 1.5, 2], 26.9: [2], 28: [1.5], 35: [1.5], 38: [1.5, 2], 40: [1.5, 2],
+              45: [1.5], 50.8: [1.5, 2], 60.3: [2, 3], 70: [2], 76.1: [2, 3], 88.9: [2, 3], 101.6: [2, 3],
+              114.3: [2, 3], 139.7: [2, 3], 168.3: [2, 3]}.items():
+    for e in es:
+        for mat, acab in [('INOX 304', 'satinado'), ('INOX 304', 'pulido brillo'), ('INOX 316L', 'satinado'), ('INOX 316L', 'pulido brillo')]:
+            M('Tubos inox', f'Tubo redondo Ø{num(d)}×{num(e)} {mat} {acab}', 'barra', B6)
+# ángulo de lados iguales 15×15 a 100×100 (laminado o extruido, decapado)
+for lado, es in {15: [2, 3], 20: [2, 3], 25: [3, 4], 30: [3, 4], 35: [3, 4], 40: [3, 4, 5], 45: [4, 5],
+                 50: [4, 5, 6], 60: [5, 6], 70: [6, 7], 80: [8], 100: [10]}.items():
+    for e in es:
+        for mat in INOX:
+            M('Perfiles inox', f'Angular L {lado}×{lado}×{num(e)} {mat}', 'barra', B6)
+# ángulo desigual
+for (a, b, e) in [(30, 15, 3), (30, 20, 3), (40, 20, 3), (40, 20, 4), (50, 30, 4), (50, 30, 5), (60, 30, 5),
+                  (60, 40, 5), (80, 40, 6), (100, 50, 6)]:
+    for mat in INOX:
+        M('Perfiles inox', f'Angular L desigual {a}×{b}×{e} {mat}', 'barra', B6)
+# perfil U 30×15×4 a 200×100×8
+for (a, b, e) in [(30, 15, 4), (40, 20, 4), (40, 20, 5), (50, 25, 5), (60, 30, 5), (60, 30, 6), (80, 40, 6),
+                  (100, 50, 6), (120, 60, 7), (140, 70, 7), (160, 80, 8), (200, 100, 8)]:
+    for mat in INOX:
+        M('Perfiles inox', f'Perfil U {a}×{b}×{e} {mat}', 'barra', B6)
+# perfil T 20×20×3 a 100×100×10
+for (a, e) in [(20, 3), (25, 3), (30, 3), (30, 4), (35, 4), (40, 4), (40, 5), (50, 5), (50, 6), (60, 6), (60, 7),
+               (70, 8), (80, 8), (100, 10)]:
+    for mat in INOX:
+        M('Perfiles inox', f'Perfil T {a}×{a}×{num(e)} {mat}', 'barra', B6)
+# pletina 10×2 a 300×8
+for a, es in {10: [2, 3], 12: [2, 3], 15: [2, 3, 4, 5], 20: [2, 3, 4, 5, 6, 8, 10], 25: [2, 3, 4, 5, 6, 8, 10],
+              30: [2, 3, 4, 5, 6, 8, 10], 35: [3, 4, 5], 40: [2, 3, 4, 5, 6, 8, 10], 50: [3, 4, 5, 6, 8, 10],
+              60: [3, 4, 5, 6, 8, 10], 70: [4, 5, 6, 8], 80: [3, 4, 5, 6, 8, 10], 100: [3, 4, 5, 6, 8, 10],
+              120: [4, 5, 6, 8, 10], 150: [4, 5, 6, 8, 10], 200: [5, 6, 8], 250: [5, 6, 8], 300: [6, 8]}.items():
+    for e in es:
+        for mat in INOX:
+            M('Pletinas y macizos', f'Pletina {a}×{e} {mat}', 'barra', B6)
+# redondo macizo 3 a 60
+for d in [3, 4, 5, 6, 8, 10, 12, 14, 15, 16, 18, 20, 22, 25, 28, 30, 32, 35, 40, 45, 50, 60]:
+    for mat in INOX:
+        M('Pletinas y macizos', f'Redondo macizo liso Ø{d} {mat}', 'barra', B6)
+# cuadrado macizo 5 a 50
+for a in [5, 6, 8, 10, 12, 14, 15, 16, 20, 25, 30, 40, 50]:
+    for mat in INOX:
+        M('Pletinas y macizos', f'Cuadrado macizo {a}×{a} {mat}', 'barra', B6)
+# hexagonal (medida entre caras)
+for a in [8, 10, 12, 13, 14, 17, 19, 22, 24, 27, 30, 32, 36, 41]:
+    for mat in INOX:
+        M('Pletinas y macizos', f'Hexagonal macizo {a} {mat}', 'barra', B6)
+
 # --- Acero Corten y sueltos que piden las plantillas de producto del banco ---
 # El Corten se usa en vallado y fachada arquitectónica; no es un acero más de la serie, va aparte.
 for e in [6, 10]:
