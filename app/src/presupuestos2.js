@@ -302,6 +302,12 @@ async function cargar(id) {
     const { rows } = await query('SELECT id, nombre, papel, email, telefono FROM cliente_contactos WHERE cliente_id = $1 AND activo ORDER BY id', [p.cliente_id]);
     p.contactos = rows;
   } else p.contactos = [];
+  // cuántos cambios ha hecho una persona en cada partida (para ver qué tocó Pablo encima de lo que hizo un agente)
+  const { rows: tocadas } = await query(`SELECT partida_id, count(*)::int AS n FROM p2_historial
+                                          WHERE presupuesto_id = $1 AND agente IS NULL AND partida_id IS NOT NULL
+                                            AND accion NOT IN ('marcada revisada', 'quitada la revisión', 'partida creada')
+                                          GROUP BY partida_id`, [id]).catch(() => ({ rows: [] }));
+  const tocadasPor = new Map(tocadas.map((t) => [t.partida_id, t.n]));
   const [{ rows: caps }, { rows: parts }, { rows: meds }, { rows: lins }] = await Promise.all([
     query('SELECT * FROM p2_capitulos WHERE presupuesto_id = $1 ORDER BY orden, id', [id]),
     query(`SELECT pa.*, pa.dto_pct::float AS dto_pct, pa.margen_pct::float AS margen_pct FROM p2_partidas pa
@@ -328,6 +334,7 @@ async function cargar(id) {
     pa.medicion = r4(pa.mediciones.reduce((s, m) => s + m.parcial, 0));
     pa.lineas = await resolver(lins.filter((l) => l.partida_id === pa.id), ctx);
     pa.texto_material = desajusteMaterial(pa);
+    pa.cambios_persona = tocadasPor.get(pa.id) || 0;
     pa.precio_ud = r2(pa.lineas.reduce((s, l) => s + l.importe, 0));
     pa.kg_ud = r2(pa.lineas.reduce((s, l) => s + (l.kg || 0), 0)) || null;   // kilos de metal por unidad de partida
     pa.kg = pa.kg_ud == null ? null : r2(pa.kg_ud * pa.medicion);
@@ -396,19 +403,29 @@ async function precioALista(lineaId) {
   [l.catalogo_id, l.resumen, norm(l.resumen), l.precio, ul, b.base, b.precio_base, l.id, `Puesto a mano en ${donde}`, orig[0], orig[1]]);
 }
 
-const RE_MAT = /acero\s+inoxidable(?:\s+(?:AISI\s*)?3(?:04|16)L?)?|\binox(?:idable)?(?:\s*(?:AISI\s*)?3(?:04|16)L?)?\b|\bAISI\s*3(?:04|16)L?\b|acero\s+galvanizado(?:\s+en\s+caliente)?|\bgalvanizad[oa]s?(?:\s+en\s+caliente)?|acero\s+(?:negro|al\s+carbono|S2[37]5\w*|S355\w*)/gi;
+const RE_MAT = /acero\s+inoxidable(?:\s+(?:AISI\s*)?3(?:04|16)L?)?|\binox(?:idable)?(?:\s*(?:AISI\s*)?3(?:04|16)L?)?\b|\bAISI\s*3(?:04|16)L?\b|acero\s+galvanizado(?:\s+en\s+caliente)?|\bgalvanizad[oa]s?(?:\s+en\s+caliente)?(?!\s+en\s+fr[ií]o)|acero\s+(?:negro|al\s+carbono|S2[37]5\w*|S355\w*)/gi;
 const ETIQUETA = { s235: 'acero S235', galv: 'acero galvanizado', i304: 'acero inoxidable AISI 304', i316: 'acero inoxidable AISI 316L' };
 const claseFrase = (f) => { const x = f.toLowerCase(); return /316/.test(x) ? 'i316' : /inox|aisi|304/.test(x) ? 'i304' : /galvaniz/.test(x) ? 'galv' : 's235'; };
 const clasesTexto = (t) => [...new Set((String(t || '').match(RE_MAT) || []).map(claseFrase))];
 function cambiarMaterialTexto(t, clase) {
   if (!t || !ETIQUETA[clase]) return t;
-  return String(t).replace(RE_MAT, (f, off, all) => {
+  let out = String(t).replace(RE_MAT, (f, off, all) => {
     if (claseFrase(f) === clase) return f;
     // «galvanizada» suelto es un adjetivo: «Barandilla galvanizada» → «Barandilla de acero inoxidable…»
     const adjetivo = /^galvanizad/i.test(f);
     const antes = all.slice(Math.max(0, off - 3), off).toLowerCase();
     return adjetivo && !/de $/.test(antes) ? `de ${ETIQUETA[clase]}` : ETIQUETA[clase];
   });
+  /* El acabado va con el material: el 316 se pule y se pasiva (no se pinta, ni se retoca con galvanizado en frío);
+     al salir del 316, vuelve la imprimación y la pintura. Solo las frases de la casa; el resto no se toca. */
+  if (clase === 'i316') {
+    out = out.replace(/(?:retoque de (?:las )?soldaduras con galvanizado en fr[ií]o,\s*)?imprimaci[oó]n de adherencia y pintura seg[uú]n ambiente/gi, 'cordones pulidos, decapados y pasivados')
+      .replace(/imprimad([oa])(s?) y pintad[oa]s?/gi, 'pulid$1$2 y pasivad$1$2');
+  } else {
+    out = out.replace(/cordones pulidos(?:, decapados)? y pasivados/gi, 'imprimación de adherencia y pintura según ambiente')
+      .replace(/pulid([oa])(s?) y pasivad[oa]s?/gi, 'imprimad$1$2 y pintad$1$2');
+  }
+  return out;
 }
 // la clase de material de una pieza por su nombre (igual que «Pasar a…»)
 function claseMat(n) {
@@ -438,6 +455,19 @@ function montar(app, asyncH) {
 
   const editable = (p) => { if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
   const tocar = (id) => query('UPDATE p2_presupuestos SET actualizado = now() WHERE id = $1', [id]);
+  /* Historial: quién ha hecho qué en el presupuesto, persona o agente. Un agente entra por la pasarela de IA con su
+     nombre (x-ia-agente: despiece, aparejador…); una persona, con su sesión. */
+  const agenteDe = (req) => (req.ia ? String(req.headers['x-ia-agente'] || 'ia').toLowerCase().replace(/[^a-záéíóúñ]/g, '').slice(0, 20) || 'ia' : null);
+  async function anotar(req, presupuestoId, partidaId, accion, detalle = null) {
+    if (!presupuestoId) return;
+    await query('INSERT INTO p2_historial (presupuesto_id, partida_id, usuario_id, agente, accion, detalle) VALUES ($1,$2,$3,$4,$5,$6)',
+      [presupuestoId, partidaId || null, req.usuario?.id || null, agenteDe(req), accion, detalle ? String(detalle).slice(0, 500) : null]).catch((e) => console.warn('p2_historial:', e.message));
+  }
+  // presupuesto y partida de una línea (si es de una partida); comprueba que se pueda editar
+  async function deLinea(l) {
+    if (!l?.partida_id) return null;
+    return dePartida(l.partida_id);
+  }
   async function dePartida(partidaId) {
     const { rows: [r] } = await query(`SELECT pa.*, c.presupuesto_id, p.estado FROM p2_partidas pa
                                          JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id
@@ -520,6 +550,14 @@ function montar(app, asyncH) {
     if (!p) throw fallo(404, 'No encontrado');
     res.json(p);
   }));
+  app.get('/api/p2/presupuestos/:id/historial', ver, asyncH(async (req, res) => {
+    const pid = Number(req.query.partida) || null;
+    const { rows } = await query(`SELECT h.id, h.partida_id, h.agente, h.accion, h.detalle, h.creado, u.nombre AS usuario
+                                    FROM p2_historial h LEFT JOIN usuarios u ON u.id = h.usuario_id
+                                   WHERE h.presupuesto_id = $1 AND ($2::int IS NULL OR h.partida_id = $2)
+                                   ORDER BY h.creado DESC, h.id DESC LIMIT 200`, [Number(req.params.id), pid]);
+    res.json(rows);
+  }));
   app.put('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
     const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
     const poner = (c, v) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
@@ -579,6 +617,8 @@ function montar(app, asyncH) {
       [c.id, texto(b.codigo, 30) || `${c.codigo || ''}.${String(n + 1).padStart(2, '0')}`, texto(b.resumen, 300) || 'Partida nueva', texto(b.texto, 8000), texto(b.unidad, 12) || 'ud', n]);
     // nace de un compuesto del banco: se copian sus líneas y su texto
     if (num(b.compuesto_id)) await copiarLineas(num(b.compuesto_id), { partidaId: pa.id });
+    if (req.ia) await query('UPDATE p2_partidas SET origen = $2 WHERE id = $1', [pa.id, agenteDe(req)]);
+    await anotar(req, c.presupuesto_id, pa.id, 'partida creada', texto(b.resumen, 300));
     await tocar(c.presupuesto_id);
     res.status(201).json({ ...(await cargar(c.presupuesto_id)), partida_nueva: pa.id });
   }));
@@ -596,11 +636,21 @@ function montar(app, asyncH) {
     for (const g of GRUPOS) if (`margen_${g}` in b) { const v = num(b[`margen_${g}`]); poner(`margen_${g}`, v == null ? null : Math.max(0, Math.min(500, v))); }
     if ('capitulo_id' in b && num(b.capitulo_id)) poner('capitulo_id', num(b.capitulo_id));
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
+    // lo que deja un agente: su nombre, cuánto se fía, por qué y de qué documento sale
+    if ('confianza' in b) poner('confianza', ['alta', 'media', 'baja'].includes(b.confianza) ? b.confianza : null);
+    if ('agente_nota' in b) poner('agente_nota', texto(b.agente_nota, 2000));
+    if ('fuente' in b) poner('fuente', texto(b.fuente, 300));
+    if (req.ia && b.origen && !pa.origen) poner('origen', agenteDe(req));   // el que la hizo; el Interventor que la anota no la «firma»
+    // «revisada» la marca una persona (un agente no puede darse por revisado)
+    if ('revisada' in b && !req.ia) { poner('revisada', !!b.revisada); poner('revisada_por', b.revisada ? req.usuario.id : null); poner('revisada_en', b.revisada ? new Date() : null); }
     if (sets.length) await query(`UPDATE p2_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);
+    const que = Object.keys(b).filter((k) => !['orden'].includes(k));
+    if (que.length) await anotar(req, pa.presupuesto_id, pa.id, 'revisada' in b && que.length === 1 ? (b.revisada ? 'marcada revisada' : 'quitada la revisión') : 'partida cambiada', que.join(', '));
     await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
   }));
   app.delete('/api/p2/partidas/:id', ver, asyncH(async (req, res) => {
     const pa = await dePartida(Number(req.params.id));
+    await anotar(req, pa.presupuesto_id, null, 'partida borrada', `${pa.codigo || ''} ${pa.resumen}`.trim());
     await query('DELETE FROM p2_partidas WHERE id = $1', [pa.id]);
     await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
   }));
@@ -619,6 +669,7 @@ function montar(app, asyncH) {
     const n = await siguiente('p2_mediciones', 'partida_id', pa.id);
     await query('INSERT INTO p2_mediciones (partida_id, comentario, uds, largo, ancho, alto, kg, orden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [pa.id, c.comentario ?? null, c.uds ?? 1, c.largo ?? null, c.ancho ?? null, c.alto ?? null, c.kg ?? null, n]);
+    await anotar(req, pa.presupuesto_id, pa.id, 'medición añadida', [c.comentario, c.uds, c.largo, c.ancho, c.alto, c.kg].filter((x) => x != null).join(' · '));
     await tocar(pa.presupuesto_id); res.status(201).json(await cargar(pa.presupuesto_id));
   }));
   app.put('/api/p2/mediciones/:id', ver, asyncH(async (req, res) => {
@@ -697,11 +748,13 @@ function montar(app, asyncH) {
   app.post('/api/p2/partidas/:id/lineas', ver, asyncH(async (req, res) => {
     const pa = await dePartida(Number(req.params.id));
     const id = await nuevaLinea(req.body || {}, { partidaId: pa.id });
+    { const { rows: [x] } = await query('SELECT resumen FROM p2_lineas WHERE id = $1', [id]); await anotar(req, pa.presupuesto_id, pa.id, 'línea añadida', x?.resumen); }
     await tocar(pa.presupuesto_id); res.status(201).json({ ...(await cargar(pa.presupuesto_id)), linea_nueva: id });
   }));
   app.put('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {
     const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
     if (!l) throw fallo(404, 'No encontrada');
+    const paL = await deLinea(l);   // una línea de un presupuesto ya enviado no se toca
     const b = req.body || {}; const sets = []; const vals = [l.id];
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
@@ -775,6 +828,10 @@ function montar(app, asyncH) {
     }
     if (sets.length) await query(`UPDATE p2_lineas SET ${sets.join(', ')} WHERE id = $1`, vals);
     if ('precio' in b) await precioALista(l.id).catch((e) => console.warn('precio a la lista:', e.message));
+    if (paL) {
+      const det = Object.entries(b).filter(([k]) => k !== 'orden').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+      if (det) await anotar(req, paL.presupuesto_id, paL.id, 'línea cambiada', `${String(l.resumen).slice(0, 80)} → ${det}`);
+    }
     res.json(await dondeVive(l));
   }));
   /* --- «Pasar a…»: la misma partida (o compuesto) en otro material ---
@@ -975,6 +1032,7 @@ function montar(app, asyncH) {
     await tocar(r.presupuesto_id);
     // en el nombre y el texto para el cliente cambia solo la expresión del material; se dice qué ha cambiado
     const textos = await corregirTextosPartida(id, DESTINOS[destino]?.clase);
+    await anotar(req, r.presupuesto_id, id, `pasada a ${DESTINOS[destino]?.nombre || destino}`, `${hecho.cambios.length} piezas cambiadas`);
     res.json({ hecho, textos, presupuesto: await cargar(r.presupuesto_id) });
   }));
   // En un compuesto del banco: para sacar una variante, duplícalo primero y pásalo después
@@ -992,6 +1050,8 @@ function montar(app, asyncH) {
   app.delete('/api/p2/lineas/:id', ver, asyncH(async (req, res) => {
     const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
     if (!l) throw fallo(404, 'No encontrada');
+    const paL = await deLinea(l);
+    if (paL) await anotar(req, paL.presupuesto_id, paL.id, 'línea quitada', l.resumen);
     await query('DELETE FROM precios WHERE p2_linea_id = $1', [l.id]).catch(() => {});
     await query('DELETE FROM p2_lineas WHERE id = $1', [l.id]);
     res.json(await dondeVive(l));

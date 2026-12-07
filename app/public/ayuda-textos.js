@@ -1549,5 +1549,19 @@ montantes, los barrotes y el precio, esté el compuesto cerrado o abierto. Vací
 escrito a mano en una línea manda sobre su fórmula, y «↺ fórmula» la recupera.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 142,
+      fecha: '2026-12-07',
+      si: ['presupuestos', 'ia'],
+      titulo: '🤖 Presupuestos v2 preparados para los agentes, y su historial',
+      texto: `Los agentes (Despiece, Aparejador, Interventor) ya tienen sus <b>herramientas</b> en la pasarela de IA: leer
+presupuestos v2, buscar en el banco y en los artículos, y <b>componer una partida</b> de una vez (plantilla, medidas,
+material, extras). Escriben solo en presupuestos <b>en preparación</b> y nunca ponen precios: los calcula Planéalo.
+Cada partida que hace un agente lleva un recuadro con <b>quién la hizo</b>, su <b>confianza</b>, qué ha supuesto y de
+dónde sale, y el botón <b>Marcar revisada</b> (solo una persona puede). En la lista, «🤖 Despiece · media · sin
+revisar». Y cada presupuesto v2 guarda su <b>historial</b>: quién (persona o agente) cambió qué y cuándo.
+Al pasar a inox 316 también cambia el acabado en el texto («imprimada y pintada» → «pulida y pasivada»).`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

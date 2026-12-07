@@ -2295,6 +2295,22 @@ const MIGRACIONES = [
   `ALTER TABLE p2_compuestos ADD COLUMN IF NOT EXISTS parametros jsonb`,
   `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS formula text, ADD COLUMN IF NOT EXISTS formula_prev text,
      ADD COLUMN IF NOT EXISTS parametros jsonb, ADD COLUMN IF NOT EXISTS param_valores jsonb`,
+  // origen de cada partida (a mano o un agente: aparejador, despiece…), su confianza, de dónde sale y si está revisada
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS origen text, ADD COLUMN IF NOT EXISTS confianza text,
+     ADD COLUMN IF NOT EXISTS agente_nota text, ADD COLUMN IF NOT EXISTS fuente text,
+     ADD COLUMN IF NOT EXISTS revisada boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS revisada_por int REFERENCES usuarios(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS revisada_en timestamptz`,
+  // historial de cambios de un presupuesto v2: quién (persona o agente), qué y cuándo
+  `CREATE TABLE IF NOT EXISTS p2_historial (
+     id SERIAL PRIMARY KEY,
+     presupuesto_id INT NOT NULL REFERENCES p2_presupuestos(id) ON DELETE CASCADE,
+     partida_id INT REFERENCES p2_partidas(id) ON DELETE SET NULL,
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     agente TEXT,
+     accion TEXT NOT NULL,
+     detalle TEXT,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_historial ON p2_historial (presupuesto_id, creado DESC)`,
 ];
 
 async function migrar() {

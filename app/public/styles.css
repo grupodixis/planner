@@ -4449,3 +4449,13 @@ select.p2-pasar { font-weight: 600; }
 .p2-formula { display: block; color: #6ab0ff; font-size: 0.7rem; max-width: 140px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p2-ptab { max-width: 640px; margin: 6px 0; }
 .p2-ptab code, .p2-bloque p code { font-size: 0.8rem; }
+/* lo que hizo un agente en la partida */
+.p2-ag { font-size: 0.75rem; color: #c9a5ff; margin-left: 6px; }
+.p2-ag.ok { color: #6fcf97; }
+.p2-agente { border: 1px solid #6b4fa3; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 0.86rem; }
+.p2-agente.ok { border-color: #3f8f5f; }
+.p2-ag-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.p2-ag-nota { margin-top: 4px; white-space: pre-wrap; }
+.p2-conf { font-size: 0.75rem; padding: 1px 6px; border-radius: 10px; background: #333; }
+.p2-conf.c-alta { background: #1f4d33; } .p2-conf.c-media { background: #4d401f; } .p2-conf.c-baja { background: #5a2323; }
+.p2-hist { margin-top: 4px; font-size: 0.8rem; max-height: 220px; overflow: auto; }

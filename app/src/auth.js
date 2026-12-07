@@ -98,7 +98,19 @@ async function sesionIA(req, res, next) {
   if (!LOCAL.has(req.socket.remoteAddress) || dado.length !== bueno.length || !crypto.timingSafeEqual(dado, bueno)) {
     return res.status(401).json({ error: 'No autenticado' });
   }
-  if (req.method !== 'GET') {
+  /* Borradores de presupuesto v2: los agentes (Aparejador, Despiece…) escriben directamente, sin tarjeta de
+     confirmación, pero SOLO en presupuestos v2 y en las rutas de componer (nunca el banco, ni borrar un presupuesto, ni
+     el estado o los márgenes). La API comprueba además que el presupuesto siga en preparación, y todo queda en el
+     historial con el nombre del agente. Lo revisa una persona antes de enviarlo. */
+  const BORRADOR = [
+    ['POST', /^\/api\/p2\/presupuestos$/], ['POST', /^\/api\/p2\/presupuestos\/\d+\/capitulos$/],
+    ['POST', /^\/api\/p2\/capitulos\/\d+\/partidas$/], ['PUT', /^\/api\/p2\/partidas\/\d+$/],
+    ['POST', /^\/api\/p2\/partidas\/\d+\/(lineas|mediciones|pasar-a|texto-material)$/],
+    ['PUT', /^\/api\/p2\/(lineas|mediciones)\/\d+$/], ['DELETE', /^\/api\/p2\/(lineas|mediciones)\/\d+$/],
+  ];
+  const ruta = String(req.originalUrl || '').split('?')[0];
+  const esBorrador = req.headers['x-ia-borrador'] === '1' && BORRADOR.some(([m, re]) => m === req.method && re.test(ruta));
+  if (req.method !== 'GET' && !esBorrador) {
     // Solo para ejecutar un cambio que la persona ha confirmado en la tarjeta del asistente: mismo usuario, método y ruta
     const pid = Number(req.headers['x-ia-propuesta']);
     const { rows: [pr] } = pid ? await query(`SELECT usuario_id, metodo, ruta FROM ia_propuestas WHERE id = $1 AND estado = 'ejecutando'`, [pid]) : { rows: [] };

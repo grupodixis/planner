@@ -159,7 +159,7 @@
       for (const pa of c.partidas) {
         filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
           el('td', {}, pa.codigo || ''),
-          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null),
+          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa)),
           el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
           el('td', { class: 'n' }, eur(pa.venta_ud)),
           el('td', { class: 'n' }, eur(pa.venta)),
@@ -247,6 +247,7 @@
         calc('Precio unitario', eur(pa.precio_ud), 'suma de la descomposición'),
         calc('Importe', eur(pa.coste), 'precio × medición'),
         pa.kg_ud ? calc('Peso', `${num(pa.kg, 2)} kg`, `${num(pa.kg_ud, 3)} kg por ${pa.unidad}`) : null),
+      pa.origen ? bloqueAgente(pa, put) : null,
       pa.texto_material ? el('div', { class: 'p2-aviso-mat' },
         `⚠ El nombre o el texto dicen «${pa.texto_material.dice.join('», «')}», pero las piezas son de ${pa.texto_material.es}.`,
         abierto() ? el('button', { class: 'ghost mini', onclick: async () => {
@@ -263,6 +264,34 @@
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
         el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null,
     ].filter(Boolean));
+  }
+  /* Lo que hizo un agente en una partida: quién, cuánto se fía, qué supuso y de dónde sale; si una persona la ha
+     tocado después y si está revisada. «Revisada» solo la marca una persona. */
+  const NOMBRE_AG = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', redactor: 'Redactor' };
+  function origenChip(pa) {
+    if (!pa.origen) return null;
+    return el('span', { class: `p2-ag${pa.revisada ? ' ok' : ''}`, title: pa.agente_nota || '' },
+      ` 🤖 ${NOMBRE_AG[pa.origen] || pa.origen}${pa.confianza ? ` · ${pa.confianza}` : ''}${pa.revisada ? ' · ✔ revisada' : pa.cambios_persona ? ` · ${pa.cambios_persona} cambio(s) tuyos` : ' · sin revisar'}`);
+  }
+  function bloqueAgente(pa, put) {
+    const hist = el('div', { class: 'p2-hist' });
+    return el('div', { class: `p2-agente${pa.revisada ? ' ok' : ''}` },
+      el('div', { class: 'p2-ag-cab' },
+        el('b', {}, `🤖 ${NOMBRE_AG[pa.origen] || pa.origen}`),
+        pa.confianza ? el('span', { class: `p2-conf c-${pa.confianza}` }, `confianza ${pa.confianza}`) : null,
+        pa.fuente ? el('small', { class: 'ayuda' }, ` · ${pa.fuente}`) : null,
+        pa.cambios_persona ? el('small', { class: 'ayuda' }, ` · ${pa.cambios_persona} cambio(s) tuyos encima`) : null,
+        el('span', { style: 'flex:1' }),
+        el('button', { class: 'ghost mini', onclick: async () => {
+          if (hist.childNodes.length) { hist.replaceChildren(); return; }
+          const r = await api('GET', `/api/p2/presupuestos/${est.p.id}/historial?partida=${pa.id}`);
+          hist.replaceChildren(...r.map((h) => el('div', {}, el('small', { class: 'ayuda' }, new Date(h.creado).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })),
+            ` ${h.agente ? `🤖 ${NOMBRE_AG[h.agente] || h.agente}` : h.usuario || '—'} · ${h.accion}`, h.detalle ? el('small', { class: 'ayuda' }, ` · ${h.detalle}`) : null)));
+        } }, '🕘 Historial'),
+        abierto() ? el('button', { class: pa.revisada ? 'ghost mini' : 'mini', onclick: () => put({ revisada: !pa.revisada }, pa.revisada ? 'Vuelve a «sin revisar»' : 'Partida revisada') },
+          pa.revisada ? '✔ Revisada' : 'Marcar revisada') : null),
+      pa.agente_nota ? el('div', { class: 'p2-ag-nota' }, pa.agente_nota) : null,
+      hist);
   }
   function avisarTextos(cambios) {
     if (!cambios?.length) return;

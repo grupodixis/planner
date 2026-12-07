@@ -47,6 +47,20 @@ async function escribir(usuario, pr) {
   return datos;
 }
 
+// Escribir en un BORRADOR de presupuesto v2 (agentes): sin tarjeta, solo en las rutas que permite auth (BORRADOR)
+async function escribirBorrador(ctx, metodo, ruta, cuerpo) {
+  const r = await fetch(`http://127.0.0.1:${PUERTO}${ruta}`, {
+    method: metodo,
+    headers: { 'x-ia-clave': auth.SECRETO_IA, 'x-ia-usuario': String(ctx.usuario.id), 'x-ia-borrador': '1', 'x-ia-agente': ctx.agente || 'ia',
+      accept: 'application/json', 'content-type': 'application/json' },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  const txt = await r.text();
+  let datos; try { datos = JSON.parse(txt); } catch { datos = null; }
+  if (!r.ok) throw fallo(r.status, datos?.error || `La API respondió ${r.status}`);
+  return datos;
+}
+
 /* ---------- catálogo de herramientas (fase 1: lectura) ---------- */
 // riesgo: leer | borrador | confirmar | nunca · permiso: el que exige la API por debajo (informativo; manda la API)
 const H = [];
@@ -355,6 +369,9 @@ cambio({
   },
 });
 
+// presupuestos v2: lectura y borradores para los agentes (Aparejador, Despiece, Interventor)
+require('./ia-presupuestos2')({ herramienta, get, escribirBorrador, fallo, norm, cortar });
+
 const PORNOMBRE = new Map(H.map((h) => [h.nombre, h]));
 
 /* ---------- ajustes ---------- */
@@ -387,10 +404,11 @@ async function ejecutar(usuario, canal, nombre, args, extra = {}) {
       const v = args[k];
       if (def.type === 'number') { const x = Number(v); if (!Number.isFinite(x)) throw fallo(400, `«${k}» debe ser un número`); a[k] = x; }
       else if (def.type === 'boolean') a[k] = v === true || v === 'true';
-      else a[k] = String(v).slice(0, h.riesgo === 'confirmar' ? 2000 : 200);
+      else a[k] = String(v).slice(0, h.riesgo === 'confirmar' || h.riesgo === 'borrador' ? 4000 : 200);
     }
     for (const k of h.requeridos || []) if (a[k] == null) throw fallo(400, `Falta «${k}»`);
-    resultado = await h.run({ usuario }, a);
+    // el agente que trabaja (despiece, aparejador…): queda en el historial del presupuesto
+    resultado = await h.run({ usuario, agente: String(args?.agente || '').toLowerCase().replace(/[^a-záéíóúñ]/g, '') || null }, a);
     if (h.riesgo === 'confirmar' && resultado?.propuesta) {
       const p = resultado.propuesta;
       const { rows: [pr] } = await query(`INSERT INTO ia_propuestas (usuario_id, conversacion_id, mensaje_id, herramienta, titulo, campos, avisos, metodo, ruta, cuerpo, abrir)
