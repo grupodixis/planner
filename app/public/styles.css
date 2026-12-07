@@ -4468,3 +4468,11 @@ select.p2-pasar { font-weight: 600; }
 .p2-int-l.obs { border-left: 2px solid #8a6a2a; padding-left: 8px; }
 .p2-int-b { margin-left: 8px; display: inline-flex; gap: 4px; }
 .p2-int-cerr { margin-top: 6px; color: #999; }
+/* Despiece dentro de Planéalo */
+.p2-desp { width: min(640px, 92vw); border: 1px solid #444; border-radius: 10px; background: #1d1d1d; color: inherit; padding: 16px 18px; }
+.p2-desp::backdrop { background: rgba(0,0,0,.55); }
+.p2-desp h3 { margin: 0 0 6px; }
+.p2-desp-ta { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
+.p2-desp-chk { display: block; margin: 4px 0 8px; font-size: 0.88rem; }
+.p2-desp-pasos { margin: 8px 0; padding-left: 22px; font-size: 0.88rem; max-height: 300px; overflow: auto; }
+.p2-desp-res { white-space: pre-wrap; display: block; margin: 6px 0; }

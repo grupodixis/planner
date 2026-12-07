@@ -1591,5 +1591,18 @@ las reordena a Despiece o te las pasa; tú las marcas <b>✔ Resuelta</b> o las 
 número de avisos abiertos.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 145,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '🤖 Botón «Despiece» en los presupuestos v2',
+      texto: `En una partida, <b>🤖 Despiece</b>: escribe qué es (tipo, medida, material, acabado, ambiente, anclaje) y el agente la
+compone con las plantillas del banco, sus medidas y «Pasar a…», con el proveedor y el modelo de Recursos › IA. En un
+capítulo, el mismo botón crea <b>partidas nuevas</b>, una por línea de lo que escribas. Se ven sus pasos mientras
+trabaja y, al terminar, su resumen, cuánto ha tardado y lo que ha gastado. No pone precios (los calcula Planéalo): lo
+que no encuentra lo deja en la nota. La partida queda como «🤖 Despiece · sin revisar» y el Interventor la comprueba.
+Además, el botón <b>atrás</b> del navegador ya vuelve a la pantalla anterior del presupuesto.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

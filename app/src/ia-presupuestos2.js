@@ -168,7 +168,8 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     nombre: 'partida_v2_componer',
     descripcion: 'DESPIECE: crea y compone una partida de una vez desde una plantilla del banco. Pasos: 1) banco_buscar para elegir la tipología; 2) esta herramienta con la plantilla, sus medidas (las que difieran de las de serie), el material de destino si no es el de la plantilla y los extras (acabado distinto, motorización, suplemento de escalera). El precio lo calcula Planéalo: nunca lo inventes. Deja siempre confianza y una nota con lo que has supuesto y lo que falta. Devuelve la partida compuesta con su precio y avisos.',
     entrada: {
-      capitulo_id: { type: 'number' },
+      capitulo_id: { type: 'number', description: 'Capítulo donde se crea la partida nueva' },
+      partida_id: { type: 'number', description: 'En vez de crear una partida: componer dentro de esta partida que ya existe (vacía o a completar)' },
       resumen: { type: 'string', description: 'Nombre de la partida con el material (p. ej. «Barandilla de barrotillo vertical de acero inoxidable AISI 316L en terraza»)' },
       unidad: { type: 'string', description: 'ml, ud, m2, kg… (la de la plantilla)' },
       medicion: { type: 'number', description: 'Cantidad total de la partida (23 ml, 2 ud…)' },
@@ -181,8 +182,10 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       nota: { type: 'string', description: 'Qué has supuesto, qué falta o qué hay que confirmar con Pablo' },
       fuente: { type: 'string', description: 'De dónde sale: documento y página, o «encargo escrito»' },
     },
-    requeridos: ['capitulo_id', 'resumen', 'medicion'],
+    requeridos: ['resumen'],
     async run(ctx, a) {
+      if (!a.capitulo_id && !a.partida_id) throw fallo(400, 'Di dónde: capitulo_id (partida nueva) o partida_id (una que ya existe)');
+      if (!a.partida_id && !(a.medicion > 0)) throw fallo(400, 'Falta la medición de la partida nueva');
       if (a.pasar_a && !DESTINOS.includes(a.pasar_a)) throw fallo(400, `pasar_a debe ser ${DESTINOS.join(', ')}`);
       const med = medidasDe(a.medidas);
       const pl = a.plantilla ? await plantillaPorCodigo(ctx, a.plantilla) : null;
@@ -193,10 +196,22 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
         const [cod, cant] = e.split('=').map((x) => x.trim());
         extras.push({ c: await plantillaPorCodigo(ctx, cod), cant: cant ? Number(cant.replace(',', '.')) : 1 });
       }
-      const r = await escribirBorrador(ctx, 'POST', `/api/p2/capitulos/${a.capitulo_id}/partidas`,
-        { resumen: a.resumen, unidad: a.unidad || pl?.unidad || 'ud', texto: a.texto || pl?.texto || null, plantilla_id: pl?.id || null });
-      const pid = r.partida_nueva;
-      await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/mediciones`, { uds: a.medicion, comentario: a.fuente ? `según ${a.fuente}`.slice(0, 300) : null });
+      let pid; let presId;
+      if (a.partida_id) {
+        // una partida que ya existe: se compone dentro; nombre, texto y medición solo si faltan o se dan
+        const d = await presupuestoDePartida(ctx, a.partida_id);
+        presId = d.id;
+        const pa = d.capitulos.flatMap((c) => c.partidas).find((x) => x.id === a.partida_id);
+        pid = a.partida_id;
+        await escribirBorrador(ctx, 'PUT', `/api/p2/partidas/${pid}`, { resumen: a.resumen, unidad: a.unidad || pa.unidad || pl?.unidad || 'ud',
+          ...(a.texto || (!pa.texto && pl?.texto) ? { texto: a.texto || pl.texto } : {}) });
+        if (a.medicion > 0 && !(pa.medicion > 0)) await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/mediciones`, { uds: a.medicion, comentario: a.fuente ? `según ${a.fuente}`.slice(0, 300) : null });
+      } else {
+        const r = await escribirBorrador(ctx, 'POST', `/api/p2/capitulos/${a.capitulo_id}/partidas`,
+          { resumen: a.resumen, unidad: a.unidad || pl?.unidad || 'ud', texto: a.texto || pl?.texto || null, plantilla_id: pl?.id || null });
+        pid = r.partida_nueva; presId = r.id;
+        await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/mediciones`, { uds: a.medicion, comentario: a.fuente ? `según ${a.fuente}`.slice(0, 300) : null });
+      }
       const avisos = [];
       if (pl) {
         const l = await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/lineas`, { tipo: 'compuesto', compuesto_ref_id: pl.id, rendimiento: 1 });
@@ -209,7 +224,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
         for (const c of pr.hecho?.cambios || []) if (c.aviso) avisos.push(`${c.a}: ${c.aviso}`);
       }
       await escribirBorrador(ctx, 'PUT', `/api/p2/partidas/${pid}`, { origen: true, confianza: a.confianza || 'media', agente_nota: a.nota || null, fuente: a.fuente || null });
-      const p = await leerPresupuesto(ctx, (await presupuestoIdDeCapitulo(ctx, a.capitulo_id)), pid);
+      const p = await leerPresupuesto(ctx, presId, pid);
       const pa = p.capitulos[0]?.partidas[0];
       if (pa?.sin_precio) avisos.push(`${pa.sin_precio} línea(s) sin precio: el total no las incluye`);
       return { partida: pa, avisos };

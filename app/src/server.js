@@ -71,6 +71,7 @@ require('./costes').montar(app, asyncH);   // control de costes y tiempos por pr
 require('./compras').montar(app, asyncH);   // proveedores y pedidos de compra
 require('./solicitudes').montar(app, asyncH);
 require('./presupuestos2').montar(app, asyncH);
+require('./agentes-p2').montar(app, asyncH);   // agentes de presupuestos v2 dentro de Planéalo (Despiece)
 setTimeout(() => require('./presupuestos2').repararPreciosCopiados().catch((e) => console.warn('reparación p2:', e.message)), 15000).unref?.();   // presupuestos v2: banco de conceptos, mediciones y descomposición (al lado del módulo actual)   // peticiones de precio a proveedores
 require('./ausencias').montar(app, asyncH);   // vacaciones, bajas, averías y festivos
 

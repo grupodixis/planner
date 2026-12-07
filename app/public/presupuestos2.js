@@ -184,7 +184,8 @@
         el('td', {}, campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
         el('td', { colspan: 3 }, campo(c.nombre, (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { nombre: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-nom', disabled: !abierto() })),
         el('td', { class: 'n' }, el('b', {}, eur(c.venta))),
-        el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
+        el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Despiece compone partidas nuevas en este capítulo a partir de lo que escribas', onclick: () => despiece({ capitulo: c }) }, '🤖 Despiece') : null,
+          abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
           abierto() ? el('button', { class: 'ghost mini peligro', onclick: () => borrarCap(c) }, '✕') : null)));
       for (const pa of c.partidas) {
         filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
@@ -292,6 +293,7 @@
       bloqueDescomposicion(pa, tras),
       est.p.por_tipo ? bloqueMargen(pa, put) : null,
       abierto() ? el('div', { class: 'p2-acc' },
+        el('button', { class: 'primario', title: 'Despiece compone esta partida con las plantillas del banco a partir de lo que escribas', onclick: () => despiece({ partida: pa }) }, '🤖 Despiece'),
         pasarA(`/api/p2/partidas/${pa.id}/pasar-a`, (r) => { est.p = r.presupuesto; verPartida(id); }),
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
         el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null,
@@ -359,6 +361,62 @@
       cerradas.length ? el('details', { class: 'p2-int-cerr' }, el('summary', {}, `${cerradas.length} resuelta(s) o descartada(s)`),
         cerradas.map((o) => el('div', { class: 'p2-int-l' }, `${o.estado === 'resuelta' ? '✔' : '✕'} ${o.texto}`,
           el('small', { class: 'ayuda' }, ` · ${o.resuelta_por || ''}${o.respuesta ? `: ${o.respuesta}` : ''}`)))) : null);
+  }
+  /* 🤖 Despiece dentro de Planéalo: escribes qué hay que componer y el agente lo hace con las plantillas del banco
+     (proveedor y modelo de Recursos › IA). Trabaja en segundo plano; aquí se ven sus pasos y, al terminar, el resultado. */
+  const PASO_TXT = { banco_buscar: 'Busca en el banco', banco_ver: 'Mira una plantilla', conceptos_buscar: 'Busca en la lista de artículos', presupuesto_v2_leer: 'Lee el presupuesto',
+    partida_v2_componer: 'Compone la partida', partida_v2_pasar_a: 'Pasa a otro material', linea_v2_cambiar: 'Cambia una línea', linea_v2_anadir: 'Añade una línea',
+    linea_v2_quitar: 'Quita una línea', partida_v2_marcar: 'Deja su nota', presupuesto_v2_controlar: 'Revisa los avisos' };
+  function despiece({ partida = null, capitulo = null }) {
+    const tieneLineas = partida && partida.lineas?.length;
+    const inicial = partida
+      ? [partida.resumen, partida.medicion ? `${num(partida.medicion)} ${partida.unidad}` : '', partida.texto || ''].filter(Boolean).join('. ')
+      : '';
+    const ta = el('textarea', { rows: 6, class: 'p2-desp-ta', placeholder: partida
+      ? 'Qué es: tipo, medida, material, acabado, ambiente, anclaje… Ej.: 20 ml de barandilla de barrotillo inox 304 pintada, exterior en primera línea de mar, anclaje lateral, h 1,10.'
+      : 'Una partida por línea. Ej.:\n20 ml barandilla barrotillo inox 304 pintada C5, anclaje lateral\n1 puerta peatonal 1,00×2,00 con malla, galvanizada y pintada\n12 ml pasamanos de pared inox 316' });
+    ta.value = inicial;
+    const rehacer = tieneLineas ? el('input', { type: 'checkbox' }) : null;
+    const dlg = el('dialog', { class: 'p2-desp' },
+      el('h3', {}, '🤖 Despiece', el('small', { class: 'ayuda' }, partida ? ` · compone «${partida.resumen}»` : ` · partidas nuevas en «${capitulo.nombre}»`)),
+      el('p', { class: 'ayuda' }, 'Usa las plantillas del banco, sus medidas y «Pasar a…». No pone precios: los calcula Planéalo. Lo que haga queda como 🤖 Despiece, sin revisar.'),
+      ta,
+      rehacer ? el('label', { class: 'p2-desp-chk' }, rehacer, ' Rehacer: quitar antes las líneas que tiene la partida') : null,
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          const encargo = ta.value.trim(); if (!encargo) return;
+          const url = partida ? `/api/p2/partidas/${partida.id}/despiece` : `/api/p2/capitulos/${capitulo.id}/despiece`;
+          try {
+            const r = await api('POST', url, { encargo, rehacer: !!rehacer?.checked });
+            dlg.close(); dlg.remove(); seguirAgente(r.id, partida?.id || null);
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Componer')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
+  function seguirAgente(id, partidaId) {
+    const lista = el('ol', { class: 'p2-desp-pasos' });
+    const estado = el('p', { class: 'ayuda' }, 'Pensando…');
+    const fin = el('div', { class: 'p2-acc' });
+    const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, '🤖 Despiece trabajando'), estado, lista, fin);
+    document.body.append(dlg); dlg.showModal();
+    const t0 = Date.now();
+    const mirar = async () => {
+      let j; try { j = await api('GET', `/api/p2/agentes/${id}`); } catch (e) { estado.textContent = e.message; return; }
+      lista.replaceChildren(...(j.pasos || []).map((p) => el('li', { class: p.ok === false ? 'p2-rojo' : '' },
+        `${p.ok == null ? '⏳' : p.ok ? '✔' : '✕'} ${PASO_TXT[p.herramienta] || p.herramienta}`,
+        p.args?.plantilla || p.args?.codigo || p.args?.texto ? el('small', { class: 'ayuda' }, ` · ${p.args.plantilla || p.args.codigo || p.args.texto}`) : null,
+        p.error ? el('small', {}, ` · ${p.error}`) : null)));
+      if (j.estado === 'trabajando') { estado.textContent = `Trabajando… ${Math.round((Date.now() - t0) / 1000)} s · ${j.modelo || ''}`; setTimeout(mirar, 2000); return; }
+      dlg.querySelector('h3').textContent = j.estado === 'hecho' ? '🤖 Despiece ha terminado' : '🤖 Despiece no ha podido terminar';
+      estado.replaceChildren(j.error ? el('span', { class: 'p2-rojo' }, j.error) : el('span', { class: 'p2-desp-res' }, j.resumen || 'Hecho.'),
+        el('small', { class: 'ayuda' }, ` · ${Math.round((j.ms || 0) / 1000)} s · ${j.modelo || ''} · ${((j.tokens_entrada || 0) + (j.tokens_salida || 0)).toLocaleString('es-ES')} tokens`));
+      est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`);
+      fin.replaceChildren(el('button', { class: 'primario', onclick: () => { dlg.close(); if (partidaId) verPartida(partidaId); else verPresupuesto(); } }, 'Ver el resultado'));
+    };
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+    mirar();
   }
   function avisarTextos(cambios) {
     if (!cambios?.length) return;

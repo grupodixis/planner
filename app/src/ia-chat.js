@@ -290,4 +290,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, preguntar, post, conReintento };
+module.exports = { montar, preguntar, post, conReintento, ADAPT };
