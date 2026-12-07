@@ -417,11 +417,12 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./articulo-categorias').sembrar().catch((e) => console.error('Categorías de artículos:', e.message));
   await require('./contabilidad').sembrar().catch((e) => console.error('Contabilidad:', e.message));
   require('./presupuestos').normalizarUnidades().catch((e) => console.error('Presupuestos unidades:', e.message));
-  require('./precios-estimar').alArrancar().catch((e) => console.error('Precios estimados:', e.message));
   await require('./correo').cargar().catch((e) => console.error('Correo:', e.message));
   await auth.asegurarAdmin();
   await require('./capacidades').sembrar().catch((e) => console.error('Capacidades:', e.message));
   await require('./catalogo').sembrar().catch((e) => console.error('Catálogo base:', e.message));
+  // después de sembrar el catálogo: así los artículos base nuevos ya tienen su precio estimado en este arranque
+  require('./precios-estimar').alArrancar().catch((e) => console.error('Precios estimados:', e.message));
   app.listen(PORT, () => {
     console.log(`s360_planificacion escuchando en :${PORT}`);
     require('./correo-ia').reanudar().catch((e) => console.error('Correo IA:', e.message));

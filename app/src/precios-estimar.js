@@ -19,7 +19,9 @@ function eurKg(nom, fam) {
   if (/alumin/.test(t)) { base = 7.5; que = 'aluminio'; if (/lacad|anodiz/.test(t)) { base *= 1.3; que += ' lacado/anodizado'; } }
   else if (/inox/.test(t)) {
     base = /316/.test(t) ? 4.0 : 3.4; que = /316/.test(t) ? 'inox 316' : 'inox 304';
-    if (/satinad|pulid|brillo/.test(t)) { base *= 1.12; que += ' satinado/pulido'; }
+    if (/de color|texturizad/.test(t)) { base *= 1.8; que += ' de color/texturizado'; }
+    else if (/espejo/.test(t)) { base *= 1.35; que += ' acabado espejo'; }
+    else if (/satinad|pulid|brillo|brillante/.test(t)) { base *= 1.12; que += ' satinado/pulido'; }
   } else {
     que = 'acero';
     if (fam === 'Perfiles laminados') base = 3.0;

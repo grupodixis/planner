@@ -168,6 +168,40 @@ for e in [0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10]:
         M('Chapas', f'Chapa INOX 316L satinada {num(e)} mm 1250×2500', 'chapa')
 for e in ['1,5/2', '2/3', '3/4,5']:
     M('Chapas', f'Chapa INOX 304 lagrimada {e} mm 1250×2500', 'chapa')
+# Inox plano de almacén (ref. irestal.com/productos › Chapa, 7-12-2026), en 304 y 316L.
+FMT_INOX = ['1000×2000', '1250×2500', '1500×3000']
+for mat in ['304', '316L']:
+    # laminada en frío: 2B (la normal), satinada, BA brillante y espejo
+    for e in [0.5, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8]:
+        for f in FMT_INOX + (['2000×4000'] if 1.5 <= e <= 6 else []):
+            M('Chapas', f'Chapa INOX {mat} 2B {num(e)} mm {f}', 'chapa')
+    for e in [0.6, 0.8, 1, 1.2, 1.5, 2, 2.5, 3]:
+        for f in FMT_INOX:
+            M('Chapas', f'Chapa INOX {mat} satinada {num(e)} mm {f}', 'chapa')
+    for e in [0.5, 0.6, 0.8, 1, 1.2, 1.5]:
+        for f in FMT_INOX[:2]:
+            M('Chapas', f'Chapa INOX {mat} BA brillante {num(e)} mm {f}', 'chapa')
+    for e in [0.8, 1, 1.2, 1.5, 2]:
+        M('Chapas', f'Chapa INOX {mat} acabado espejo {num(e)} mm 1250×2500', 'chapa')
+    # laminada en caliente (acabado 1, decapada) y plates de más de 10 mm
+    for e in [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50]:
+        for f in (['1250×2500'] if e <= 10 else []) + ['1500×3000', '2000×4000']:
+            M('Chapas', f'Chapa INOX {mat} laminada en caliente {e} mm {f}', 'chapa')
+    # antideslizante (lagrimada) 3 a 8 mm
+    for e in [3, 4, 5, 6, 8]:
+        for f in ['1250×2500', '1500×3000']:
+            M('Chapas', f'Chapa INOX {mat} lagrimada {e} mm {f}', 'chapa')
+    # perforada: redondo R×T (diámetro × paso) y cuadrado
+    for pat in ['R3 T5', 'R5 T8', 'R8 T12', 'R10 T15', 'C10 T14 cuadrado']:
+        for e in [1, 1.5, 2, 3]:
+            for f in FMT_INOX[:2]:
+                M('Chapas', f'Chapa perforada {pat} {num(e)} mm {f} INOX {mat}', 'chapa')
+    # de color y texturizada: el acabado concreto se elige por muestra del proveedor
+    for e in [0.8, 1, 1.2, 1.5]:
+        M('Chapas', f'Chapa INOX {mat} de color (según muestra) {num(e)} mm 1250×2500', 'chapa', 'indicar color y acabado en la nota')
+        M('Chapas', f'Chapa INOX {mat} texturizada (según muestra) {num(e)} mm 1250×2500', 'chapa', 'indicar textura en la nota')
+for e in [2, 3, 4, 5, 6, 8, 10]:
+    M('Chapas', f'Chapa cortada a medida {e} mm INOX 316L', 'ud', 'indicar medidas en la nota')
 for e in [1, 1.5, 2, 3, 4, 5, 6, 8, 10]:
     M('Chapas', f'Chapa aluminio lisa {num(e)} mm 1500×3000', 'chapa')
 for e in ['1,5/2', '2/3', '3/4,5', '4/5,5']:

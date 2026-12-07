@@ -1498,5 +1498,17 @@ partida (inox 304 ≈ 3,4 €/kg, 316 ≈ 4 €/kg) hasta que llegue uno real.
 Con esto, «Pasar a… inox 316» ya encuentra pieza para casi todo (antes la pletina 100×8 no existía en 316L).`,
       ir: '/precios.html',
     },
+    {
+      id: 138,
+      fecha: '2026-12-07',
+      si: ['presupuestos', 'compras'],
+      titulo: '🥄 Chapa de inox: frío, caliente, perforada, lagrimada y de color',
+      texto: `Entran <b>323 chapas de inoxidable</b> en <b>304 y 316L</b>: laminada en frío <b>2B</b> de 0,5 a 8 mm,
+<b>satinada</b>, <b>BA brillante</b> y <b>acabado espejo</b>; <b>laminada en caliente</b> de 3 a 50 mm (plates);
+<b>lagrimada</b> de 3 a 8 mm; <b>perforada</b> R3 T5, R5 T8, R8 T12, R10 T15 y cuadrada; y <b>de color</b> o
+<b>texturizada</b> «según muestra» (el acabado se pone en la nota). Formatos 1000×2000, 1250×2500, 1500×3000 y
+2000×4000. Cada una con sus m² y kg por chapa y un precio estimado hasta que llegue uno real.`,
+      ir: '/precios.html',
+    },
   ],
 };

@@ -8731,6 +8731,2302 @@
 {
 "tipo": "material",
 "familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 0,8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1,2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 1,5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 2,5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 3 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 4 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 4 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 6 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 2B 8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 0,6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 0,8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 0,8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1,2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 1,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 2,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 2,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 2,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 3 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 satinada 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 BA brillante 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 acabado espejo 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 acabado espejo 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 acabado espejo 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 acabado espejo 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 acabado espejo 2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 3 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 3 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 4 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 4 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 4 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 6 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 8 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 10 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 10 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 10 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 12 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 12 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 15 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 15 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 20 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 20 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 25 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 25 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 30 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 30 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 40 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 40 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 50 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 laminada en caliente 50 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 3 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 4 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 4 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 lagrimada 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1,5 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1,5 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 2 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 2 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 3 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 3 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1,5 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1,5 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 2 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 2 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 3 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 3 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1,5 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1,5 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 2 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 2 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 3 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 3 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1,5 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1,5 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 2 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 2 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 3 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 3 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1,5 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1,5 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 2 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 2 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 3 mm 1000×2000 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 3 mm 1250×2500 INOX 304",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 de color (según muestra) 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 texturizada (según muestra) 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 de color (según muestra) 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 texturizada (según muestra) 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 de color (según muestra) 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 texturizada (según muestra) 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 de color (según muestra) 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 304 texturizada (según muestra) 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 1,5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 2,5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 3 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 3 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 3 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 4 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 4 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 4 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 4 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 6 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L 2B 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 0,6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 0,8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 0,8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1,2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 1,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 2 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 2,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 2,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 2,5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 3 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L satinada 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,6 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,8 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1,2 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1,5 mm 1000×2000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L BA brillante 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L acabado espejo 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L acabado espejo 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L acabado espejo 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L acabado espejo 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L acabado espejo 2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 3 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 3 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 4 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 4 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 4 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 5 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 6 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 8 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 10 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 10 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 10 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 12 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 12 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 15 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 15 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 20 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 20 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 25 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 25 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 30 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 30 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 40 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 40 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 50 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L laminada en caliente 50 mm 2000×4000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 3 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 3 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 4 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 4 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 5 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 6 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 6 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L lagrimada 8 mm 1500×3000",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1,5 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 1,5 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 2 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 2 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 3 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R3 T5 3 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1,5 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 1,5 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 2 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 2 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 3 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R5 T8 3 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1,5 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 1,5 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 2 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 2 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 3 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R8 T12 3 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1,5 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 1,5 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 2 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 2 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 3 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada R10 T15 3 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1,5 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 1,5 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 2 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 2 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 3 mm 1000×2000 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa perforada C10 T14 cuadrado 3 mm 1250×2500 INOX 316L",
+"unidad": "chapa",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L de color (según muestra) 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L texturizada (según muestra) 0,8 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L de color (según muestra) 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L texturizada (según muestra) 1 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L de color (según muestra) 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L texturizada (según muestra) 1,2 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L de color (según muestra) 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar color y acabado en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa INOX 316L texturizada (según muestra) 1,5 mm 1250×2500",
+"unidad": "chapa",
+"detalle": "indicar textura en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 2 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 3 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 4 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 5 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 6 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 8 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
+"nombre": "Chapa cortada a medida 10 mm INOX 316L",
+"unidad": "ud",
+"detalle": "indicar medidas en la nota"
+},
+{
+"tipo": "material",
+"familia": "Chapas",
 "nombre": "Chapa aluminio lisa 1 mm 1500×3000",
 "unidad": "chapa",
 "detalle": null
@@ -8829,21 +11125,7 @@
 {
 "tipo": "material",
 "familia": "Chapas",
-"nombre": "Chapa perforada R5 T8 1 mm 1000×2000 INOX 304",
-"unidad": "chapa",
-"detalle": null
-},
-{
-"tipo": "material",
-"familia": "Chapas",
 "nombre": "Chapa perforada R5 T8 1,5 mm 1000×2000 galvanizada",
-"unidad": "chapa",
-"detalle": null
-},
-{
-"tipo": "material",
-"familia": "Chapas",
-"nombre": "Chapa perforada R5 T8 1,5 mm 1000×2000 INOX 304",
 "unidad": "chapa",
 "detalle": null
 },
@@ -8857,21 +11139,7 @@
 {
 "tipo": "material",
 "familia": "Chapas",
-"nombre": "Chapa perforada R5 T8 2 mm 1000×2000 INOX 304",
-"unidad": "chapa",
-"detalle": null
-},
-{
-"tipo": "material",
-"familia": "Chapas",
 "nombre": "Chapa perforada R5 T8 3 mm 1000×2000 galvanizada",
-"unidad": "chapa",
-"detalle": null
-},
-{
-"tipo": "material",
-"familia": "Chapas",
-"nombre": "Chapa perforada R5 T8 3 mm 1000×2000 INOX 304",
 "unidad": "chapa",
 "detalle": null
 },
@@ -24127,13 +26395,6 @@
 "nombre": "Pletina 100×4 S275",
 "unidad": "barra",
 "detalle": "barra 6 m"
-},
-{
-"tipo": "material",
-"familia": "Chapas",
-"nombre": "Chapa INOX 316L 2B 8 mm 1500×3000",
-"unidad": "chapa",
-"detalle": null
 },
 {
 "tipo": "material",
