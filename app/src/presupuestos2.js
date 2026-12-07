@@ -418,6 +418,8 @@ function cambiarMaterialTexto(t, clase, pulido = clase === 'i316') {
   });
   /* El acabado va con el material: el 316 se pule y se pasiva (no se pinta, ni se retoca con galvanizado en frío);
      al salir del 316, vuelve la imprimación y la pintura. Solo las frases de la casa; el resto no se toca. */
+  // el inox no se retoca con galvanizado en frío (ni 304 ni 316); el acero sí
+  if (clase.startsWith('i')) out = out.replace(/retoque de (?:las )?soldaduras con galvanizado en fr[ií]o,\s*/gi, '');
   if (pulido) {
     out = out.replace(/(?:retoque de (?:las )?soldaduras con galvanizado en fr[ií]o,\s*)?imprimaci[oó]n de adherencia y pintura seg[uú]n ambiente/gi, 'cordones pulidos, decapados y pasivados')
       .replace(/imprimad([oa])(s?) y pintad[oa]s?/gi, 'pulid$1$2 y pasivad$1$2');
