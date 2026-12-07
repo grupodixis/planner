@@ -247,6 +247,7 @@
         kpi('Total', eur(p.total), `${p.partidas} partida(s)`),
         p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
       bloqueExpediente(p),
+      bloqueEsperas(p),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}))),
         el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Empieza por un capítulo.')))),
@@ -260,6 +261,31 @@
   /* ---------- Expediente y Aparejador ----------
      Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
      lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
+  /* Partidas a 0 € que esperan plantilla del Proyectista: cuántas ya la tienen aprobada, y componerlas ya */
+  function bloqueEsperas(p) {
+    const caja = el('div', { class: 'p2-apa-proy', hidden: true });
+    if (p.estado !== 'preparacion') return caja;
+    (async () => {
+      const r = await api('GET', `/api/p2/presupuestos/${p.id}/esperas`).catch(() => null);
+      if (!r?.esperando) return;
+      const lanzar = async (todas) => {
+        try {
+          const x = await api('POST', `/api/p2/presupuestos/${p.id}/esperas`, { todas });
+          aviso(x.componiendo ? `Despiece compone ${x.componiendo} partida(s): tarda unos minutos; vuelve a abrir el presupuesto para verlas` : 'Ninguna tiene aún su plantilla aprobada');
+          if (x.componiendo) caja.hidden = true;
+        } catch (e) { aviso(e.message, true); }
+      };
+      caja.replaceChildren(...[
+        el('b', {}, `⏳ ${r.esperando} partida(s) a 0 € esperan plantilla del Proyectista. `),
+        el('span', {}, r.listas ? `${r.listas} ya la tienen aprobada. ` : ''),
+        r.borradores.length ? el('small', { class: 'ayuda' }, `Por aprobar en el banco: ${r.borradores.join(', ')}. `) : null,
+        r.listas ? el('button', { class: 'primario mini', onclick: () => lanzar(false) }, `Componer las ${r.listas} que tienen plantilla`) : null,
+        el('button', { class: 'ghost mini', title: 'Despiece compone ya todas: las que no tengan plantilla aprobada, con lo que haya en la lista', onclick: () => { if (confirm('¿Componer ya todas, también las que aún no tienen plantilla aprobada?')) lanzar(true); } }, 'Componer todas ya'),
+        r.borradores.length ? el('button', { class: 'ghost mini', onclick: verBanco }, 'Ir al banco') : null].filter(Boolean));
+      caja.hidden = false;
+    })();
+    return caja;
+  }
   function bloqueExpediente(p) {
     const caja = el('section', { class: 'p2-bloque p2-exp' });
     const subir = async (files) => {

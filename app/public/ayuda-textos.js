@@ -1656,5 +1656,16 @@ Si el Aparejador encuentra productos que <b>no están en el banco</b>, su lista 
 apruebas sus plantillas en el banco, Despiece las compone.`,
       ir: '/presupuestos2.html?agentes=1',
     },
+    {
+      id: 150,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '⏳ Las partidas que esperan al Proyectista se componen una a una',
+      texto: `Antes, las partidas sin plantilla esperaban a que aprobases <b>todas</b> las plantillas del Proyectista, y se
+quedaban a 0 €. Ahora cada partida espera <b>su</b> plantilla: en cuanto apruebas esa, Despiece la compone. En el presupuesto
+sale un aviso «⏳ N partidas esperan plantilla» con cuántas ya la tienen aprobada, <b>Componer las que tienen plantilla</b>
+y <b>Componer todas ya</b> (las que no tengan plantilla, con lo que haya en la lista).`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
