@@ -2263,6 +2263,23 @@ const MIGRACIONES = [
   // Presupuestos v2: una línea de mano de obra es categoría (lo que cuesta, de la tarifa) + capacidad (lo que
   // tiene que saber hacer). «Oficial 1ª soldador» no existe: existe un Oficial que sabe soldar TIG.
   `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS capacidad_id integer REFERENCES capacidades(id) ON DELETE SET NULL`,
+
+  /* Presupuestos v2: margen por tipo de concepto, SOBRE COSTE (decisión 7-12-2026): material grande 30 %,
+     tornillería y pequeño material 50 %, mano de obra 50 %, subcontratas y auxiliares editable (30-50 %).
+     Se añaden sin valor y luego se pone el defecto: los presupuestos que ya existían se quedan con su GG + BI
+     de siempre (vacíos) y solo los nuevos nacen con la regla nueva. Cada partida puede subirlos. */
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_mat numeric(6,2)`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_peq numeric(6,2)`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_mo numeric(6,2)`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_sub numeric(6,2)`,
+  `ALTER TABLE p2_presupuestos ALTER COLUMN margen_mat SET DEFAULT 30`,
+  `ALTER TABLE p2_presupuestos ALTER COLUMN margen_peq SET DEFAULT 50`,
+  `ALTER TABLE p2_presupuestos ALTER COLUMN margen_mo SET DEFAULT 50`,
+  `ALTER TABLE p2_presupuestos ALTER COLUMN margen_sub SET DEFAULT 40`,
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_mat numeric(6,2)`,
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_peq numeric(6,2)`,
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_mo numeric(6,2)`,
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS margen_sub numeric(6,2)`,
 ];
 
 async function migrar() {

@@ -1450,5 +1450,21 @@ propios perfiles de la barandilla, <b>sin la merma</b>, porque se pinta y se gal
 misma familia: pasas la pintura de C3 a C5 (o a galvanizado) y la cantidad se queda como estaba.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 135,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '💶 Margen por tipo de concepto, sobre coste, y editable partida a partida',
+      texto: `Los presupuestos nuevos ya no llevan «gastos generales + beneficio» a todo por igual. Cada cosa lleva
+su margen <b>sobre lo que cuesta</b>:
+<b>Material grande 30 %</b> (perfiles, tubos, chapas, vidrio, paneles, aluminio…) · <b>Tornillería y pequeño
+material 50 %</b> (anclajes, herrajes, pinturas, soldadura, consumibles…) · <b>Mano de obra 50 %</b> ·
+<b>Subcontratas y auxiliares 40 %</b> (galvanizado, lacado, grúa, transporte…), que se mueve entre 30 y 50.
+Los cuatro se cambian en la cabecera del presupuesto. Y en cada partida hay un bloque <b>Margen</b> con lo que
+cuesta y lo que se vende de cada tipo: <b>escribe otro porcentaje y cambia solo en esa partida</b>; vacío, usa
+el del presupuesto. Arriba se ve el margen total sobre coste y sobre venta.
+Los presupuestos que ya existían siguen con su GG + BI hasta que pulses «Pasar a margen por tipo».`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

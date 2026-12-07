@@ -4422,3 +4422,6 @@ dialog.p2-dlg-ancho { width: min(900px, calc(100vw - 32px)); max-height: 86vh; o
 .p2-imp-capa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
 .p2-imp-capa select { flex: 1; min-width: 200px; }
 .p2-imp-auto { flex-basis: 100%; color: var(--suave, #98a1ab); font-size: 11.5px; line-height: 1.4; }
+/* margen por tipo de concepto en la partida */
+.p2-margen tr.p2-tenue td { color: var(--suave, #98a1ab); }
+.p2-margen input.p2-num::placeholder { color: var(--suave, #98a1ab); opacity: .8; }

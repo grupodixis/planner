@@ -24,6 +24,13 @@
   const eur = (n) => (n == null ? '—' : `${nf(n)} €`);
   const leer = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : (Number.isFinite(Number(t)) ? Number(t) : null); };
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
+  // grupos de margen, sobre coste (decisión 7-12-2026)
+  const GRUPOS_M = [
+    ['mat', 'Material', 'Material grande: perfiles, tubos, chapas, vidrio, paneles, aluminio…'],
+    ['peq', 'Peq. material', 'Tornillería y pequeño material: anclajes, herrajes, pinturas, soldadura, consumibles…'],
+    ['mo', 'Mano de obra', 'Horas de la tarifa (personas y maquinaria propia)'],
+    ['sub', 'Subcontratas', 'Subcontratas y auxiliares: galvanizado, lacado, grúa, transporte… (30-50 %)'],
+  ];
   const ETIQ = { material: 'mat', mano_obra: 'm.o.', maquinaria: 'maq', auxiliar: 'aux', subcontrata: 'subc', compuesto: 'compuesto', otro: 'otro' };
   // familias del banco: sugeridas, pero el campo es libre (se puede escribir otra)
   const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Pérgolas y cubiertas', 'Acabados y tratamientos', 'Varios'];
@@ -181,15 +188,19 @@
           el('select', { disabled: !abierto(), onchange: (ev) => put({ contacto_id: ev.target.value || null }, 'Contacto guardado') },
             el('option', { value: '', selected: !p.contacto_id }, p.contactos.length ? '— sin contacto —' : 'sin contactos en la ficha'),
             (p.contactos || []).map((k) => el('option', { value: k.id, selected: k.id === p.contacto_id }, `${k.nombre}${k.papel ? ` · ${k.papel}` : ''}`)))) : null,
-        el('label', {}, el('span', {}, 'Gastos generales %'), campo(nf(p.gg_pct), (v) => put({ gg_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
-        el('label', {}, el('span', {}, 'Beneficio %'), campo(nf(p.bi_pct), (v) => put({ bi_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+        ...(p.por_tipo
+          ? GRUPOS_M.map(([g, t, ayuda]) => el('label', { title: ayuda }, el('span', {}, `${t} %`),
+            campo(nf(p.margenes[g]), (v) => put({ [`margen_${g}`]: leer(v) }, 'Margen guardado'), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })))
+          : [el('label', {}, el('span', {}, 'Gastos generales %'), campo(nf(p.gg_pct), (v) => put({ gg_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+            el('label', {}, el('span', {}, 'Beneficio %'), campo(nf(p.bi_pct), (v) => put({ bi_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
+            abierto() ? el('button', { class: 'ghost mini', title: 'Material grande 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 40 %, sobre coste', onclick: () => put({ por_tipo: true }, 'Márgenes por tipo de concepto') }, 'Pasar a margen por tipo') : null]),
         el('label', {}, el('span', {}, 'IVA %'), campo(nf(p.iva_pct), (v) => put({ iva_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
         el('label', {}, el('span', {}, 'Estado'),
           el('select', { disabled: false, onchange: (ev) => put({ estado: ev.target.value }, 'Estado guardado') },
             ['preparacion', 'enviado', 'aceptado', 'perdido'].map((e) => el('option', { value: e, selected: e === p.estado }, e))))),
       el('div', { class: 'p2-kpis' },
         kpi('Coste', eur(p.coste), 'lo que cuesta hacerlo'),
-        kpi('Venta', eur(p.venta), `con ${nf(p.gg_pct + p.bi_pct, 1)} % de GG + beneficio`),
+        kpi('Venta', eur(p.venta), p.por_tipo ? `margen ${nf(p.margen_pct_coste, 1)} % sobre coste · ${nf(p.margen_pct_venta, 1)} % sobre venta` : `con ${nf(p.gg_pct + p.bi_pct, 1)} % de GG + beneficio`),
         kpi('IVA', eur(p.iva), `${nf(p.iva_pct, 0)} %`),
         kpi('Total', eur(p.total), `${p.partidas} partida(s)`),
         p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
@@ -232,11 +243,37 @@
         campo(pa.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Barandilla de escalera formada por… Incluye transporte y montaje.' })),
       bloqueMediciones(pa, tras),
       bloqueDescomposicion(pa, tras),
+      est.p.por_tipo ? bloqueMargen(pa, put) : null,
       abierto() ? el('div', { class: 'p2-acc' },
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
         el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null);
   }
   const calc = (t, v, s) => el('label', {}, el('span', {}, t), el('span', { class: 'p2-calc' }, v, el('small', {}, s)));
+
+  /* Margen de la partida: por grupo, sobre coste. Vacío = el del presupuesto; escribir un número lo sube (o lo
+     baja) solo en esta partida. */
+  function bloqueMargen(pa, put) {
+    const filas = GRUPOS_M.map(([g, t, ayuda]) => {
+      const x = pa.grupos?.[g] || { coste: 0, venta: 0 };
+      const propio = pa.margen_propio?.includes(g);
+      return el('tr', { class: x.coste ? '' : 'p2-tenue' },
+        el('td', { title: ayuda }, t),
+        el('td', { class: 'n' }, eur(x.coste)),
+        el('td', { class: 'n' }, campo(propio ? nf(pa.margenes[g]) : '', (v) => put({ [`margen_${g}`]: v.trim() === '' ? null : leer(v) }, 'Margen de la partida guardado'),
+          { class: 'p2-num', inputmode: 'decimal', placeholder: nf(est.p.margenes[g]), disabled: !abierto(), title: 'Vacío = el del presupuesto' })),
+        el('td', { class: 'n' }, eur(x.venta)),
+        el('td', {}, propio && abierto() ? el('button', { class: 'ghost mini', onclick: () => put({ [`margen_${g}`]: null }, 'Vuelve al del presupuesto') }, 'quitar') : null));
+    });
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '💶 Margen', el('small', {}, ' · sobre coste, por tipo de concepto')),
+      el('p', { class: 'ayuda' }, 'Vacío = el margen del presupuesto (en gris). Escribe otro para subirlo o bajarlo solo en esta partida.'),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-margen' },
+        el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', { class: 'n' }, 'Coste'), el('th', { class: 'n' }, 'Margen %'), el('th', { class: 'n' }, 'Venta'), el('th', {}))),
+        el('tbody', {}, filas),
+        el('tfoot', {}, el('tr', {}, el('td', {}, 'Partida'), el('td', { class: 'n' }, eur(pa.coste)),
+          el('td', { class: 'n' }, pa.margen_pct_coste == null ? '—' : `${nf(pa.margen_pct_coste, 1)} %`),
+          el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, eur(pa.venta))), el('td', {}))))));
+  }
 
   function bloqueMediciones(pa, tras) {
     const med = (m, b, msg) => guardar('PUT', `/api/p2/mediciones/${m.id}`, b, msg).then(tras);

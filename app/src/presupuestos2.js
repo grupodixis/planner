@@ -26,6 +26,19 @@ const TIPOS = ['material', 'mano_obra', 'maquinaria', 'auxiliar', 'subcontrata',
 
 /* ---------- precios ---------- */
 
+/* Grupos de margen (decisión 7-12-2026, sobre coste):
+     mat · material grande: perfiles, tubos, chapas, vidrio, paneles, aluminio, maderas, automatismos…
+     peq · tornillería y pequeño material: tornillería, anclajes, herrajes, pinturas, soldadura, consumibles…
+     mo  · mano de obra y maquinaria propia
+     sub · subcontratas y auxiliares (galvanizado, lacado, grúa, transporte…)
+   El material va por la familia de la lista. Lo que no esté en ninguna de las de pequeño material es grande. */
+const GRUPOS = ['mat', 'peq', 'mo', 'sub'];
+const FAMILIAS_PEQ = /^(torniller|anclaje|herraje|pintur|soldadur|abrasivo|consumible|gases|sellado|tapones|brocas|aire comprimido|el[eé]ctrico|elevaci[oó]n y amarre)/i;
+const grupoDe = (tipo, familia) => (tipo === 'material' ? (FAMILIAS_PEQ.test(familia || '') ? 'peq' : 'mat')
+  : tipo === 'mano_obra' || tipo === 'maquinaria' ? 'mo' : 'sub');
+const g0 = () => ({ mat: 0, peq: 0, mo: 0, sub: 0 });
+const gSuma = (a, b, f = 1) => { for (const k of GRUPOS) a[k] += (b?.[k] || 0) * f; return a; };
+
 async function contexto() {
   const t = await tarifa.datos();
   const tar = new Map();
@@ -36,7 +49,9 @@ async function contexto() {
              WHERE rc.capacidad_id = k.id AND rc.estado = 'validada') AS personas
       FROM capacidades k`).catch(() => ({ rows: [] }));
   const cap = new Map(caps.map((k) => [k.id, k]));
-  return { tar, cap, mat: new Map(), cmp: new Map(), kg: new Map() };
+  const { rows: fams } = await query(`SELECT id, familia FROM catalogo WHERE tipo = 'material'`);
+  const fam = new Map(fams.map((f) => [f.id, f.familia]));
+  return { tar, cap, fam, mat: new Map(), cmp: new Map(), kg: new Map() };
 }
 
 /* Los kilos que lleva una línea de perfil. En cerrajería el peso no es un dato más: es lo que se galvaniza, lo
@@ -79,7 +94,8 @@ async function precioCompuesto(id, ctx, pila = []) {
   const ls = await resolver(rows, ctx, [...pila, id]);
   const precio = ls.length ? r4(ls.reduce((s, l) => s + l.importe, 0)) : null;
   const kg = r2(ls.reduce((s, l) => s + (l.kg || 0), 0));
-  const out = { precio, kg: kg || null, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
+  const grupos = ls.reduce((a, l) => gSuma(a, l.grupos), g0());
+  const out = { precio, kg: kg || null, grupos, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
   ctx.cmp.set(id, out); return out;
 }
 
@@ -119,10 +135,20 @@ async function resolver(lineas, ctx, pila = []) {
       }
       const k = l.capacidad_id ? ctx.cap?.get(l.capacidad_id) : null;
       const capacidad = k ? { id: k.id, nombre: k.nombre, familia: k.familia, personas: k.personas } : null;
+      /* El importe de la línea repartido por grupos de margen. Un compuesto reparte según sus tripas; si se le
+         ha puesto el precio a mano, ese precio se reparte en la misma proporción. */
+      const importe = precio == null ? 0 : r2(rend * precio);
+      let grupos = g0();
+      if (l.tipo === 'compuesto') {
+        const base = l.abierto ? hijos.reduce((a, h) => gSuma(a, h.grupos), g0())
+          : l.compuesto_ref_id ? (await precioCompuesto(l.compuesto_ref_id, ctx, pila)).grupos || g0() : g0();
+        const tot = GRUPOS.reduce((t, g) => t + base[g], 0);
+        if (tot > 0) gSuma(grupos, base, importe / tot); else grupos.sub = importe;
+      } else grupos[grupoDe(l.tipo, ctx.fam?.get(l.catalogo_id))] = importe;
       out.push({
         ...l, rendimiento: rend, precio: l.precio == null ? null : Number(l.precio),
         precio_ef: precio == null ? null : r4(precio), fuente, tarifa: tarifaInfo, capacidad,
-        importe: precio == null ? 0 : r2(rend * precio), sin_precio: precio == null, hijos,
+        importe, grupos, grupo: l.tipo === 'compuesto' ? null : grupoDe(l.tipo, ctx.fam?.get(l.catalogo_id)), sin_precio: precio == null, hijos,
         kg_unidad: kgUd == null ? null : r4(kgUd), kg: kgUd == null ? null : r2(rend * kgUd),
       });
     }
@@ -174,6 +200,11 @@ async function cargar(id) {
   ]);
   const ctx = await contexto();
   const k = 1 + (Number(p.gg_pct) + Number(p.bi_pct)) / 100;
+  /* Margen por tipo de concepto, sobre coste. Un presupuesto anterior a la regla (sin márgenes por tipo)
+     sigue con su GG + BI hasta que se pase a la regla nueva. */
+  p.por_tipo = p.margen_mat != null;
+  p.margenes = { mat: Number(p.margen_mat ?? 30), peq: Number(p.margen_peq ?? 50), mo: Number(p.margen_mo ?? 50), sub: Number(p.margen_sub ?? 40) };
+  p.grupos = Object.fromEntries(GRUPOS.map((g) => [g, { coste: 0, venta: 0 }]));
   p.capitulos = caps.map((c) => ({ ...c, partidas: [], coste: 0, venta: 0 }));
   const porCap = new Map(p.capitulos.map((c) => [c.id, c]));
   p.coste = 0; p.venta = 0; p.sin_precio = 0; p.partidas = 0;
@@ -187,13 +218,30 @@ async function cargar(id) {
     pa.kg = pa.kg_ud == null ? null : r2(pa.kg_ud * pa.medicion);
     pa.sin_precio = pa.lineas.filter((l) => l.sin_precio).length + pa.lineas.reduce((s, l) => s + l.hijos.filter((h) => h.sin_precio).length, 0);
     pa.coste = r2(pa.precio_ud * pa.medicion);
-    const kPa = pa.margen_pct != null ? 1 + Number(pa.margen_pct) / 100 : k;
-    pa.venta_ud = r2(pa.precio_ud * kPa * (1 - (Number(pa.dto_pct) || 0) / 100));
+    const dto = 1 - (Number(pa.dto_pct) || 0) / 100;
+    if (p.por_tipo) {
+      // el de la partida si lo tiene; si no, el del presupuesto
+      pa.margenes = Object.fromEntries(GRUPOS.map((g) => [g, pa[`margen_${g}`] != null ? Number(pa[`margen_${g}`]) : p.margenes[g]]));
+      pa.margen_propio = GRUPOS.filter((g) => pa[`margen_${g}`] != null);
+      const gud = pa.lineas.reduce((a, l) => gSuma(a, l.grupos), g0());
+      pa.grupos = Object.fromEntries(GRUPOS.map((g) => [g, { coste: r2(gud[g] * pa.medicion), venta_ud: r4(gud[g] * (1 + pa.margenes[g] / 100) * dto) }]));
+      pa.venta_ud = r2(GRUPOS.reduce((t, g) => t + pa.grupos[g].venta_ud, 0));
+      for (const g of GRUPOS) {
+        pa.grupos[g].venta = r2(pa.grupos[g].venta_ud * pa.medicion);
+        p.grupos[g].coste = r2(p.grupos[g].coste + pa.grupos[g].coste); p.grupos[g].venta = r2(p.grupos[g].venta + pa.grupos[g].venta);
+      }
+    } else {
+      const kPa = pa.margen_pct != null ? 1 + Number(pa.margen_pct) / 100 : k;
+      pa.venta_ud = r2(pa.precio_ud * kPa * dto);
+    }
     pa.venta = r2(pa.venta_ud * pa.medicion);
+    pa.margen_pct_coste = pa.coste ? r2((pa.venta / pa.coste - 1) * 100) : null;
     const c = porCap.get(pa.capitulo_id); if (!c) continue;
     c.partidas.push(pa); c.coste = r2(c.coste + pa.coste); c.venta = r2(c.venta + pa.venta);
     p.coste = r2(p.coste + pa.coste); p.venta = r2(p.venta + pa.venta); p.sin_precio += pa.sin_precio; p.partidas++;
   }
+  p.margen_pct_coste = p.coste ? r2((p.venta / p.coste - 1) * 100) : null;   // lo que se gana sobre lo que cuesta
+  p.margen_pct_venta = p.venta ? r2((1 - p.coste / p.venta) * 100) : null;   // y sobre lo que se cobra
   p.iva = r2(p.venta * Number(p.iva_pct) / 100);
   p.total = r2(p.venta + p.iva);
   return p;
@@ -326,6 +374,9 @@ function montar(app, asyncH) {
     if ('contacto_id' in b) poner('contacto_id', num(b.contacto_id));
     if ('notas' in b) poner('notas', texto(b.notas, 4000));
     for (const c of ['gg_pct', 'bi_pct', 'iva_pct']) if (c in b) poner(c, Math.max(0, Math.min(100, num(b[c]) ?? 0)));
+    // márgenes por tipo, sobre coste (0-500 %). `por_tipo: true` pasa un presupuesto antiguo a la regla nueva.
+    if (b.por_tipo === true) { poner('margen_mat', 30); poner('margen_peq', 50); poner('margen_mo', 50); poner('margen_sub', 40); }
+    for (const g of GRUPOS) if (`margen_${g}` in b) poner(`margen_${g}`, Math.max(0, Math.min(500, num(b[`margen_${g}`]) ?? 0)));
     if ('estado' in b && ['preparacion', 'enviado', 'aceptado', 'perdido'].includes(b.estado)) poner('estado', b.estado);
     if (sets.length) await query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
     res.json(await cargar(Number(req.params.id)));
@@ -385,6 +436,8 @@ function montar(app, asyncH) {
     if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
     if ('dto_pct' in b) poner('dto_pct', num(b.dto_pct));
     if ('margen_pct' in b) poner('margen_pct', num(b.margen_pct));
+    // margen propio de la partida por grupo; vacío = el del presupuesto
+    for (const g of GRUPOS) if (`margen_${g}` in b) { const v = num(b[`margen_${g}`]); poner(`margen_${g}`, v == null ? null : Math.max(0, Math.min(500, v))); }
     if ('capitulo_id' in b && num(b.capitulo_id)) poner('capitulo_id', num(b.capitulo_id));
     if ('orden' in b) poner('orden', Math.max(0, Math.round(num(b.orden) ?? 0)));
     if (sets.length) await query(`UPDATE p2_partidas SET ${sets.join(', ')} WHERE id = $1`, vals);
