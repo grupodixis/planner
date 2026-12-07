@@ -22,7 +22,15 @@
   const nf = (n, d = 2) => (n == null ? '' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }));
   const num = (n, d = 3) => (n == null ? '' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
   const eur = (n) => (n == null ? '—' : `${nf(n)} €`);
-  const leer = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : (Number.isFinite(Number(t)) ? Number(t) : null); };
+  /* Número escrito a mano: vale la coma (7,66) y el punto del teclado numérico (7.66). Con coma, los puntos son de
+     miles (1.250,50); sin coma, un punto solo es el decimal y varios son de miles (1.250.000). */
+  const leer = (v) => {
+    let t = String(v ?? '').trim().replace(/\s|€/g, '');
+    if (t === '') return null;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');
+    return Number.isFinite(Number(t)) ? Number(t) : null;
+  };
   const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
   // grupos de margen, sobre coste (decisión 7-12-2026)
   const GRUPOS_M = [
