@@ -235,15 +235,20 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   });
   borrador({
     nombre: 'linea_v2_cambiar',
-    descripcion: 'Cambia una línea de una partida: su material (por catalogo_id de conceptos_buscar; conserva la cantidad), su cantidad (número, o fórmula que empiece por =) o las medidas de un compuesto («altura=0,95»). Para cambiar piezas de un compuesto cerrado, ábrelo antes con abrir=true. Nunca pone precios.',
+    descripcion: 'Cambia una línea de una partida: su material (por catalogo_id de conceptos_buscar; conserva la cantidad), un compuesto por otro del banco (codigo: ACB-PINT-C3 → ACB-PINT-C5, conserva la cantidad automática), su cantidad (número, fórmula que empiece por =, o «superficie»/«peso» para un acabado que se calcula de las piezas de al lado) o las medidas de un compuesto («altura=0,95»). Para cambiar piezas de un compuesto cerrado, ábrelo antes con abrir=true. Nunca pone precios.',
     entrada: { linea_id: { type: 'number' }, catalogo_id: { type: 'number', description: 'Material nuevo (de conceptos_buscar)' },
+      codigo: { type: 'string', description: 'Plantilla del banco que sustituye a este compuesto (otro acabado, otro motor…)' },
       cantidad: { type: 'string', description: 'Número o fórmula «=altura / sep_montantes»' }, medidas: { type: 'string', description: 'Medidas de un compuesto: «altura=0,95; sep_barrotes=0,12»' },
       abrir: { type: 'boolean', description: 'Abrir un compuesto cerrado para poder cambiar sus piezas' }, pieza: { type: 'string', description: 'Nombre de la pieza: Montante, Pasamanos…' } },
     requeridos: ['linea_id'],
     async run(ctx, a) {
       const b = {};
       if (a.catalogo_id) b.catalogo_id = a.catalogo_id;
-      if (a.cantidad != null) b.rendimiento = /^\s*=/.test(a.cantidad) ? a.cantidad.trim() : Number(String(a.cantidad).replace(',', '.'));
+      if (a.codigo) b.compuesto_ref_id = (await plantillaPorCodigo(ctx, a.codigo)).id;
+      if (a.cantidad != null) {
+        if (['superficie', 'peso'].includes(String(a.cantidad).trim())) b.rend_auto = String(a.cantidad).trim();
+        else b.rendimiento = /^\s*=/.test(a.cantidad) ? a.cantidad.trim() : Number(String(a.cantidad).replace(',', '.'));
+      }
       if (a.medidas) b.param_valores = medidasDe(a.medidas);
       if (a.abrir) b.abierto = true;
       if (a.pieza) b.pieza = a.pieza;
@@ -258,9 +263,10 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   });
   borrador({
     nombre: 'linea_v2_anadir',
-    descripcion: 'Añade una línea a una partida: una plantilla del banco (codigo), un material (catalogo_id) o una categoría de la tarifa (tarifa_id), con su cantidad por unidad de partida. Para lo que la plantilla no trae (un anclaje distinto, horas extra justificadas). Nunca pone precios.',
+    descripcion: 'Añade una línea a una partida: una plantilla del banco (codigo), un material (catalogo_id) o una categoría de la tarifa (tarifa_id), con su cantidad por unidad de partida. Para lo que la plantilla no trae (un anclaje distinto, horas extra justificadas). Un acabado (ACB-*) con cantidad «superficie» o «peso» se calcula solo de las piezas de su lista: ponlo dentro del compuesto abierto (padre_id). Nunca pone precios.',
     entrada: { partida_id: { type: 'number' }, codigo: { type: 'string', description: 'Código de plantilla del banco' }, catalogo_id: { type: 'number' }, tarifa_id: { type: 'number' },
-      cantidad: { type: 'string', description: 'Número o fórmula «=…»' }, unidad: { type: 'string' }, pieza: { type: 'string' }, nota: { type: 'string', description: 'Por qué se añade (va detrás del concepto)' } },
+      padre_id: { type: 'number', description: 'Id del compuesto abierto dentro del que va (para acabados por superficie)' },
+      cantidad: { type: 'string', description: 'Número, fórmula «=…», o superficie/peso para un acabado' }, unidad: { type: 'string' }, pieza: { type: 'string' }, nota: { type: 'string', description: 'Por qué se añade (va detrás del concepto)' } },
     requeridos: ['partida_id', 'cantidad'],
     async run(ctx, a) {
       let b;
@@ -269,10 +275,13 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       else if (a.tarifa_id) b = { tipo: 'mano_obra', tarifa_id: a.tarifa_id, unidad: 'h' };
       else throw fallo(400, 'Di qué añadir: codigo, catalogo_id o tarifa_id');
       const formula = /^\s*=/.test(a.cantidad);
-      b.rendimiento = formula ? 1 : Number(String(a.cantidad).replace(',', '.'));
+      const auto = ['superficie', 'peso'].includes(String(a.cantidad).trim()) ? String(a.cantidad).trim() : null;
+      b.rendimiento = formula || auto ? 1 : Number(String(a.cantidad).replace(',', '.'));
+      if (a.padre_id) b.padre_id = a.padre_id;
       const r = await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${a.partida_id}/lineas`, b);
       const extra = {};
       if (formula) extra.rendimiento = a.cantidad.trim();
+      if (auto) extra.rend_auto = auto;
       if (a.pieza) extra.pieza = a.pieza;
       if (Object.keys(extra).length) await escribirBorrador(ctx, 'PUT', `/api/p2/lineas/${r.linea_nueva}`, extra);
       if (a.nota) {
