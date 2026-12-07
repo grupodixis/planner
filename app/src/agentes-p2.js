@@ -556,6 +556,47 @@ function montar(app, asyncH) {
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('p2_agentes_opciones', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));
+  /* Monitor de agentes (la 🤖 de la cabecera): quién está trabajando, qué espera tu respuesta y lo último que ha
+     terminado. Cada cosa con el enlace a la pantalla donde se atiende. */
+  app.get('/api/p2/agentes-monitor', ver, asyncH(async (req, res) => {
+    await preparar();
+    const url = (presId, paId) => presId ? `/presupuestos2.html?p=${presId}${paId ? `&pa=${paId}` : ''}` : '/presupuestos2.html?banco=1';
+    const NOMBRE = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', proyectista: 'Proyectista', cadena: 'Despiece (lista)' };
+    const { rows: tr } = await query(`SELECT a.id, a.agente, a.encargo, a.creado, a.presupuesto_id, a.partida_id, p.codigo, pa.codigo AS pcod,
+        COALESCE(jsonb_array_length(a.pasos), 0) AS pasos,
+        (SELECT count(*)::int FROM p2_agentes h WHERE h.padre_id = a.id AND h.estado = 'trabajando') AS hijos
+      FROM p2_agentes a LEFT JOIN p2_presupuestos p ON p.id = a.presupuesto_id LEFT JOIN p2_partidas pa ON pa.id = a.partida_id
+      WHERE a.estado = 'trabajando' AND a.padre_id IS NULL AND a.creado > now() - interval '30 minutes' ORDER BY a.id DESC LIMIT 10`);
+    const trabajando = tr.map((a) => ({ id: a.id, agente: NOMBRE[a.agente] || a.agente, que: `${a.codigo || 'Banco'}${a.pcod ? ` · ${a.pcod}` : ''}`,
+      detalle: String(a.encargo || '').split('\n')[0].slice(0, 90), desde: a.creado, pasos: a.pasos, url: url(a.presupuesto_id, a.partida_id) }));
+    const tuyo = [];
+    const { rows: ap } = await query(`SELECT a.id, a.presupuesto_id, p.codigo, p.titulo, a.resultado FROM p2_agentes a JOIN p2_presupuestos p ON p.id = a.presupuesto_id
+      WHERE a.agente = 'aparejador' AND a.estado = 'para_revisar' AND p.estado = 'preparacion' AND a.creado > now() - interval '30 days' ORDER BY a.id DESC LIMIT 10`);
+    for (const a of ap) {
+      const n = (a.resultado?.capitulos || []).reduce((t, c) => t + (c.partidas || []).length, 0); const q = (a.resultado?.preguntas || []).length;
+      tuyo.push({ tipo: 'lista', icono: '🤖', texto: `${a.codigo}: el Aparejador espera que revises su lista (${n} partidas${q ? `, ${q} pregunta(s)` : ''})`, url: url(a.presupuesto_id) });
+    }
+    const { rows: ob } = await query(`SELECT o.presupuesto_id, p.codigo, count(*)::int AS n, min(o.partida_id) AS pa FROM p2_observaciones o JOIN p2_presupuestos p ON p.id = o.presupuesto_id
+      WHERE o.estado = 'abierta' AND o.para = 'pablo' AND p.estado = 'preparacion' GROUP BY o.presupuesto_id, p.codigo ORDER BY o.presupuesto_id DESC LIMIT 10`).catch(() => ({ rows: [] }));
+    for (const o of ob) tuyo.push({ tipo: 'observacion', icono: '🧐', texto: `${o.codigo}: ${o.n} observación(es) del Interventor para ti`, url: url(o.presupuesto_id, o.pa) });
+    const { rows: bo } = await query(`SELECT id, codigo FROM p2_compuestos WHERE estado = 'borrador' AND activo ORDER BY id DESC`);
+    if (bo.length) tuyo.push({ tipo: 'borrador', icono: '📐', texto: `${bo.length} plantilla(s) del Proyectista por aprobar: ${bo.slice(0, 4).map((x) => x.codigo).join(', ')}${bo.length > 4 ? '…' : ''}`,
+      url: bo.length === 1 ? `/presupuestos2.html?c=${bo[0].id}` : '/presupuestos2.html?banco=1' });
+    const { rows: [{ n: art }] } = await query(`SELECT count(*)::int AS n FROM p2_articulos_propuestos WHERE estado = 'propuesto'`).catch(() => ({ rows: [{ n: 0 }] }));
+    if (art) tuyo.push({ tipo: 'articulo', icono: '🧾', texto: `${art} artículo(s) propuesto(s) para dar de alta en la lista`, url: '/presupuestos2.html?banco=1' });
+    const { rows: pe } = await query(`SELECT DISTINCT c.presupuesto_id, p.codigo FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id JOIN p2_capitulos c ON c.id = pa.capitulo_id
+      JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE e.estado = 'esperando' AND p.estado = 'preparacion'`);
+    for (const x of pe) {
+      const r = await esperasDe(x.presupuesto_id);
+      if (r.listas) tuyo.push({ tipo: 'esperas', icono: '⏳', texto: `${x.codigo}: ${r.listas} partida(s) con su plantilla ya aprobada, listas para componer`, url: url(x.presupuesto_id) });
+    }
+    const { rows: re } = await query(`SELECT a.id, a.agente, a.estado, a.error, a.resumen, a.presupuesto_id, a.partida_id, p.codigo, a.creado + make_interval(secs => COALESCE(a.ms, 0) / 1000.0) AS fin
+      FROM p2_agentes a LEFT JOIN p2_presupuestos p ON p.id = a.presupuesto_id
+      WHERE a.estado IN ('hecho', 'error') AND a.padre_id IS NULL AND a.creado > now() - interval '3 hours' ORDER BY a.id DESC LIMIT 6`);
+    const recientes = re.map((a) => ({ id: a.id, agente: NOMBRE[a.agente] || a.agente, que: a.codigo || 'Banco', ok: a.estado === 'hecho', fin: a.fin,
+      texto: String(a.error || a.resumen || '').split('\n')[0].slice(0, 110), url: url(a.presupuesto_id, a.partida_id) }));
+    res.json({ trabajando, tuyo, recientes });
+  }));
   // partidas en espera del Proyectista: cuántas hay y componerlas ya (las que tienen su plantilla aprobada, o todas)
   app.get('/api/p2/presupuestos/:id/esperas', ver, asyncH(async (req, res) => res.json(await esperasDe(Number(req.params.id)))));
   app.post('/api/p2/presupuestos/:id/esperas', ver, asyncH(async (req, res) => {

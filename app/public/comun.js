@@ -257,6 +257,11 @@
       const v = (document.querySelector('script[src*="comun.js"]')?.src.match(/\?v=\d+/) || [''])[0];
       document.body.append(el('script', { src: `/ia-chat.js${v}`, 'data-ia-chat': '' }));
     }
+    // monitor de agentes de presupuestos (🤖): quién trabaja y qué espera tu respuesta
+    if (salir && (tiene('presupuestos') || tiene('costes')) && !document.querySelector('script[data-agentes-monitor]')) {
+      const v = (document.querySelector('script[src*="comun.js"]')?.src.match(/\?v=\d+/) || [''])[0];
+      document.body.append(el('script', { src: `/agentes-monitor.js${v}`, 'data-agentes-monitor': '' }));
+    }
     // ayuda («?», recorridos y novedades): en las pantallas que cargan ayuda.js
     window.s360ayuda?.iniciar().catch(() => {});
   }

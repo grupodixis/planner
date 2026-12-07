@@ -1667,5 +1667,15 @@ sale un aviso «⏳ N partidas esperan plantilla» con cuántas ya la tienen apr
 y <b>Componer todas ya</b> (las que no tengan plantilla, con lo que haya en la lista).`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 151,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '🤖 Monitor de agentes en la cabecera',
+      texto: `Arriba a la derecha, la <b>🤖</b>: late mientras algún agente trabaja y lleva un número con lo que <b>espera tu
+respuesta</b> (la lista del Aparejador, observaciones del Interventor, plantillas del Proyectista por aprobar, artículos
+propuestos, partidas listas para componer). Al pulsarla ves quién trabaja, qué te espera y lo último que ha terminado;
+cada línea te lleva a la pantalla donde se atiende.`,
+    },
   ],
 };
