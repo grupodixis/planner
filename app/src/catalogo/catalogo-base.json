@@ -19133,6 +19133,34 @@
 {
 "tipo": "material",
 "familia": "Herrajes",
+"nombre": "Bisagra INOX para puerta de vidrio templado (pared-vidrio)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Herrajes",
+"nombre": "Tirador INOX para puerta de vidrio (par, pasante)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Herrajes",
+"nombre": "Cerradura INOX para puerta de vidrio con cerradero a suelo",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Herrajes",
+"nombre": "Kit de guías, brazos y contrapesos para puerta basculante (según medida)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Herrajes",
 "nombre": "Tope de portón (fin de carrera)",
 "unidad": "ud",
 "detalle": null
@@ -19372,6 +19400,20 @@
 "tipo": "material",
 "familia": "Automatismos",
 "nombre": "Motor batiente para puerta de 2 hojas (kit)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Automatismos",
+"nombre": "Motor para puerta basculante (kit)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Automatismos",
+"nombre": "Lámpara destellante para automatismo",
 "unidad": "ud",
 "detalle": null
 },
