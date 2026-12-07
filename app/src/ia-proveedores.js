@@ -17,6 +17,8 @@ const orden = (a, b) => (peso(a) >= 100) - (peso(b) >= 100) || version(b) - vers
    gpt sin mini > sonnet / flash > haiku / lite / mini), luego la versión, y a igualdad, el estable antes que el preview. */
 const gama = (id) => (/opus|-pro\b|-pro-|^o\d|gpt-\d(?:\.\d)?$/.test(id) && !/lite|-mini|nano/.test(id) ? 3 : /lite|nano|-mini|haiku/.test(id) ? 1 : 2);
 const fuerza = (id) => gama(id) * 100 + version(id) * 10 - (/preview|exp/.test(id) ? 4 : 0) - (/-\d{3,}|\d{4}-\d\d/.test(id) ? 1 : 0);
+// el equilibrado (sonnet / flash sin lite / gpt de gama media): para los agentes que hacen muchas llamadas cortas
+function equilibrado(lista) { return [...(lista || [])].filter((m) => !RARO.test(m) && gama(m) === 2).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || masFuerte(lista); }
 function masFuerte(lista) { return [...(lista || [])].filter((m) => !RARO.test(m)).sort((a, b) => fuerza(b) - fuerza(a) || a.localeCompare(b))[0] || null; }
 
 const PROV = {
@@ -223,4 +225,4 @@ function montar(app, asyncH, auth) {
   }));
 }
 
-module.exports = { montar, claveDe, activo, PROV, vista, masFuerte };
+module.exports = { montar, claveDe, activo, PROV, vista, masFuerte, equilibrado };

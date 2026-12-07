@@ -1521,7 +1521,9 @@ function montar(app, asyncH) {
     if (req.ia) throw fallo(403, 'Una plantilla la aprueba una persona');
     const { rows: [c] } = await query(`UPDATE p2_compuestos SET estado = 'aprobada', aprobada_por = $2, aprobada_en = now() WHERE id = $1 RETURNING id, codigo, estado`, [req.params.id, req.usuario.id]);
     if (!c) throw fallo(404, 'No encontrado');
-    res.json(c);
+    // si había partidas esperando esta plantilla (encargada por el Aparejador), Despiece se pone con ellas
+    const esperando = await require('./agentes-p2').alAprobarPlantilla(req.usuario, c.codigo).catch((e) => { console.error('Esperas:', e.message); return 0; });
+    res.json({ ...c, partidas_a_componer: esperando });
   }));
   // { casos: [{ medidas: { desnivel: 1.5 } }, …] } → precio, peso, reparto y medidas calculadas de cada caso
   app.post('/api/p2/banco/:id/probar', ver, asyncH(async (req, res) => {

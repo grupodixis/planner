@@ -40,6 +40,7 @@
     if (estado.p) q.set('p', estado.p);
     if (estado.pa) q.set('pa', estado.pa);
     if (estado.v === 'banco') q.set('banco', '1');
+    if (estado.v === 'agentes') q.set('agentes', '1');
     if (estado.c) q.set('c', estado.c);
     const url = `${location.pathname}${q.toString() ? `?${q}` : ''}`;
     if (JSON.stringify(history.state) === JSON.stringify(estado)) history.replaceState(estado, '', url);
@@ -49,6 +50,7 @@
     const q = new URLSearchParams(location.search);
     if (q.get('c')) return { v: 'cmp', c: Number(q.get('c')) };
     if (q.get('banco')) return { v: 'banco' };
+    if (q.get('agentes')) return { v: 'agentes' };
     if (q.get('pa') && q.get('p')) return { v: 'pa', p: Number(q.get('p')), pa: Number(q.get('pa')) };
     if (q.get('p')) return { v: 'p', p: Number(q.get('p')) };
     return { v: 'lista' };
@@ -58,6 +60,7 @@
       if (!est.p || est.p.id !== s.p) est.p = await api('GET', `/api/p2/presupuestos/${s.p}`);
       if (s.v === 'pa') verPartida(s.pa); else verPresupuesto();
     } else if (s.v === 'banco') await verBanco();
+    else if (s.v === 'agentes') await verAjustesAgentes();
     else if (s.v === 'cmp') await verCompuesto(s.c);
     else await verLista();
   }
@@ -287,7 +290,8 @@
             const r = await api('POST', `/api/p2/presupuestos/${p.id}/aparejador`, { encargo: enc.value });
             seguirAgente(r.id, null, '🤖 El Aparejador lee el expediente', () => verPresupuesto());
           } catch (e) { aviso(e.message, true); }
-        } }, '🤖 Aparejador: leer el expediente')) : null,
+        } }, '🤖 Aparejador: leer el expediente'),
+        el('a', { class: 'ayuda', href: '/presupuestos2.html?agentes=1', title: 'Modelo de cada agente y qué hacer con lo que no está en el banco' }, '⚙ Ajustes de los agentes')) : null,
       revision);
     // soltar archivos encima
     caja.addEventListener('dragover', (ev) => { if (abierto()) { ev.preventDefault(); caja.classList.add('soltar'); } });
@@ -315,6 +319,32 @@
         dd ? el('small', { class: 'ayuda' }, `📎 ${dd}`) : null,
         (x.dudas || []).length ? el('ul', { class: 'p2-apa-dudas' }, x.dudas.map((t) => el('li', {}, t))) : null);
     }));
+    /* Productos sin plantilla: se encargan al Proyectista (botón) o ya los está diseñando (Ajustes › automático). Las partidas
+       que le esperan se crean igual al aprobar, y Despiece las compone cuando apruebes sus plantillas en el banco. */
+    const sinPl = filas.filter((x) => !x.plantilla);
+    const cajaProy = el('div', { class: 'p2-apa-proy' });
+    const pintarProy = async () => {
+      if (!sinPl.length) return;
+      const pid = d.proyectista_id;
+      if (!pid) {
+        cajaProy.replaceChildren(el('span', {}, `📐 ${sinPl.length} producto(s) no están en el banco. `),
+          el('button', { class: 'ghost', onclick: async () => {
+            try { const r = await api('POST', `/api/p2/agentes/${j.id}/proyectista`, { partidas: sinPl.filter((x) => x.incluir) }); d.proyectista_id = r.id; aviso('El Proyectista se pone a ello'); pintarProy(); }
+            catch (e) { aviso(e.message, true); }
+          } }, '📐 Encargar al Proyectista'),
+          el('small', { class: 'ayuda' }, ' Diseña las plantillas mientras apruebas el resto; esas partidas esperan y Despiece las compone cuando apruebes las plantillas.'));
+        return;
+      }
+      const pj = await api('GET', `/api/p2/agentes/${pid}`).catch(() => null);
+      const cods = pj?.resultado?.plantillas || [];
+      cajaProy.replaceChildren(...[
+        el('span', {}, pj?.estado === 'trabajando' ? `📐 El Proyectista está diseñando ${sinPl.length} producto(s)${pj.resultado?.auto ? ' (automático)' : ''}… ` : pj?.estado === 'error' ? '📐 El Proyectista no ha podido terminar. ' : `📐 Proyectista: ${cods.length ? `plantillas en borrador ${cods.join(', ')}` : 'no ha creado ninguna plantilla'}. `),
+        pj?.estado === 'trabajando' ? el('button', { class: 'ghost mini', onclick: () => seguirAgente(pid, null, '📐 Proyectista trabajando', () => pintarProy()) }, 'Ver cómo va') : null,
+        cods.length ? el('button', { class: 'ghost mini', onclick: verBanco }, 'Revisarlas en el banco') : null,
+        pj?.resumen && pj.estado !== 'trabajando' ? el('p', { class: 'p2-pre ayuda' }, pj.resumen) : null].filter(Boolean));
+      if (pj?.estado === 'trabajando') setTimeout(() => { if (cajaProy.isConnected) pintarProy(); }, 8000);
+    };
+    pintarProy();
     const preg = (d.preguntas || []).length ? el('div', { class: 'p2-apa-preg' }, el('b', {}, `❓ ${d.preguntas.length} pregunta(s)`),
       el('ul', {}, d.preguntas.map((q) => el('li', {}, q.pregunta, q.por_que ? el('small', { class: 'ayuda' }, ` · ${q.por_que}`) : null)))) : null;
     return el('div', { class: 'p2-apa' },
@@ -323,6 +353,7 @@
       preg,
       (d.supuestos || []).length ? el('p', { class: 'ayuda' }, `Supone: ${d.supuestos.join(' · ')}`) : null,
       (d.no_leido || []).length ? el('p', { class: 'p2-rojo' }, `No ha podido leer: ${d.no_leido.join(' · ')}`) : null,
+      sinPl.length ? cajaProy : null,
       lista,
       el('div', { class: 'p2-acc' },
         el('button', { class: 'primario', onclick: async () => {
@@ -810,6 +841,44 @@
     return el('div', { class: 'p2-buscador' }, inp, lista);
   }
 
+  /* ---------- ajustes de los agentes: modelo de cada uno y qué hace el Aparejador con lo que no está en el banco ---------- */
+  async function verAjustesAgentes() {
+    est.vista = 'agentes'; marcar({ v: 'agentes' });
+    const [m, op] = await Promise.all([api('GET', '/api/p2/agentes-modelos'), api('GET', '/api/p2/agentes-opciones')]);
+    const admin = window.s360.tiene('usuarios');
+    const AG = [['aparejador', '🤖 Aparejador', 'Lee el expediente y dirige'], ['despiece', '🤖 Despiece', 'Compone cada partida'],
+      ['interventor', '🧐 Interventor', 'Revisa rentabilidad y adecuación'], ['proyectista', '📐 Proyectista', 'Diseña plantillas nuevas: conviene el más fuerte']];
+    const selModelo = (ag) => {
+      const actual = m.agentes?.[ag]?.modelo || '';
+      const sug = m.sugerido?.[ag] || null;
+      const lista = [...new Set([...(m.modelos || []), actual, sug].filter(Boolean))];
+      return el('select', { disabled: !admin, 'aria-label': `Modelo de ${ag}`, onchange: async (ev) => {
+        try { await guardar('PUT', `/api/p2/agentes-modelos/${ag}`, { modelo: ev.target.value }, 'Modelo guardado'); } catch (e) { aviso(e.message, true); }
+      } }, el('option', { value: '', selected: !actual }, `El del proveedor (${m.por_defecto || '—'})${sug && sug !== m.por_defecto ? ' · no es el recomendado' : ''}`),
+      lista.map((x) => el('option', { value: x, selected: x === actual }, `${x}${x === sug ? ' · recomendado' : ''}`)));
+    };
+    const radio = (valor, titulo, detalle) => el('label', { class: 'p2-opc' },
+      el('input', { type: 'radio', name: 'proy-auto', checked: !!op.proyectista_auto === valor, disabled: !admin, onchange: async () => {
+        try { await guardar('PUT', '/api/p2/agentes-opciones', { proyectista_auto: valor }, 'Guardado'); } catch (e) { aviso(e.message, true); }
+      } }), el('span', {}, el('b', {}, titulo), el('small', { class: 'ayuda' }, ` · ${detalle}`)));
+    $('#p2-panel').replaceChildren(...[
+      el('div', { class: 'p2-barra' }, el('button', { class: 'ghost', onclick: () => (est.p ? verPresupuesto() : verLista()) }, '← Volver'), el('h2', {}, '🤖 Agentes de presupuestos')),
+      admin ? null : el('p', { class: 'ayuda' }, 'Solo quien administra puede cambiar estos ajustes.'),
+      el('section', { class: 'p2-bloque' },
+        el('h3', {}, 'Modelo de cada agente', el('small', {}, ` · proveedor: ${m.proveedor || 'ninguno'} (Recursos › IA)`)),
+        !(m.modelos || []).length ? el('p', { class: 'ayuda' }, 'Para ver todos los modelos, pulsa «Probar» en Recursos › IA › Proveedor de IA.') : null,
+        el('table', { class: 'p2-tabla' }, el('tbody', {}, AG.map(([k, t, d]) => el('tr', {}, el('td', {}, el('b', {}, t)), el('td', {}, el('small', { class: 'ayuda' }, d)), el('td', {}, selModelo(k)),
+          el('td', {}, admin && m.sugerido?.[k] && m.agentes?.[k]?.modelo !== m.sugerido[k]
+            ? el('button', { class: 'ghost mini', onclick: async () => { await guardar('PUT', `/api/p2/agentes-modelos/${k}`, { modelo: m.sugerido[k] }, 'Modelo guardado'); verAjustesAgentes(); } }, `Usar ${m.sugerido[k]}`) : null))))),
+        el('p', { class: 'ayuda' }, 'Recomendado: el más fuerte para quien lee expedientes y diseña (Aparejador, Proyectista); uno equilibrado para quien hace muchas llamadas cortas (Despiece, Interventor). Los fuertes gastan más por consulta.')),
+      el('section', { class: 'p2-bloque' },
+        el('h3', {}, 'Productos que no están en el banco'),
+        el('p', { class: 'ayuda' }, 'Cuando el Aparejador lee un expediente y algún producto no encaja con ninguna plantilla:'),
+        radio(false, 'Botón «📐 Encargar al Proyectista»', 'sale en la lista del Aparejador y decides tú (predeterminado)'),
+        radio(true, 'Automático', 'el Aparejador lanza al Proyectista en cuanto termina de leer; gasta más, porque lo hace siempre'),
+        el('p', { class: 'ayuda' }, 'En los dos casos las plantillas quedan en borrador. Las partidas de esos productos se crean al aprobar la lista y esperan: Despiece las compone cuando apruebas sus plantillas en el banco.'))].filter(Boolean));
+  }
+
   /* ---------- banco de conceptos ---------- */
   async function verBanco() {
     est.vista = 'banco'; est.compuesto = null; marcar({ v: 'banco' });
@@ -857,29 +926,19 @@
   }
   async function proyectista() {
     const m = await api('GET', '/api/p2/agentes-modelos').catch(() => null);
-    /* El modelo: los del proveedor activo, con el recomendado (el más fuerte) elegido si no se ha fijado otro. */
-    const actual = m?.agentes?.proyectista?.modelo || '';
-    const sug = m?.sugerido?.proyectista || '';
-    const lista = [...new Set([...(m?.modelos || []), actual, sug, m?.por_defecto].filter(Boolean))];
-    const inpM = el('select', { 'aria-label': 'Modelo del Proyectista', class: 'p2-busca' },
-      lista.map((x) => el('option', { value: x, selected: x === (actual || sug) },
-        `${x}${x === sug ? ' · recomendado (el más fuerte)' : ''}${x === m?.por_defecto ? ' · el de los demás agentes' : ''}`)));
-    const elegido = actual || sug;
+    const actual = m?.agentes?.proyectista?.modelo || m?.por_defecto || '—';
     const ta = el('textarea', { rows: 7, class: 'p2-desp-ta', placeholder: 'Qué producto hay que diseñar y lo que sepas. Ej.:\nEscaleras metálicas: rectas de dos zancas, de zanca central, peldaños volados y escala de gato. Normalmente galvanizadas, peldaño de rejilla o chapa lagrimada. Uso en vivienda y en industria.' });
     const dlg = el('dialog', { class: 'p2-desp' },
       el('h3', {}, '📐 Proyectista', el('small', { class: 'ayuda' }, ' · diseña plantillas nuevas para el banco')),
       el('p', { class: 'ayuda' }, 'Investiga en internet (normativa, fabricantes, precios de referencia), mira la lista de materiales y la tarifa, crea las plantillas con sus medidas y fórmulas, las prueba con varias medidas y propone los artículos que faltan. Todo queda en BORRADOR: no se usa en presupuestos hasta que lo apruebes. Puede tardar varios minutos.'),
       ta,
-      el('label', { class: 'p2-desp-chk', title: 'Conviene el modelo más fuerte del proveedor: diseña y razona más (y gasta más por consulta).' },
-        el('span', {}, `Modelo${m?.proveedor ? ` (${m.proveedor})` : ''}: `), inpM),
-      !(m?.modelos || []).length ? el('small', { class: 'ayuda' }, 'Para ver todos los modelos, pulsa «Probar» en Recursos › IA › Proveedor de IA.') : null,
-      elegido && elegido !== actual ? el('small', { class: 'ayuda' }, ` Se guardará ${elegido} para el Proyectista al pulsar Diseñar.`) : null,
+      el('p', { class: 'ayuda' }, `Modelo: ${actual}${m?.sugerido?.proyectista && m.sugerido.proyectista !== actual ? ` (el recomendado es ${m.sugerido.proyectista})` : ''} · `,
+        el('a', { href: '/presupuestos2.html?agentes=1' }, 'cambiar en Ajustes › Agentes de presupuestos')),
       el('div', { class: 'p2-acc' },
         el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
         el('button', { class: 'primario', onclick: async () => {
           const encargo = ta.value.trim(); if (!encargo) return;
           try {
-            if (inpM.value && inpM.value !== actual) await api('PUT', '/api/p2/agentes-modelos/proyectista', { modelo: inpM.value }).catch((e) => { if (!/administra/.test(e.message)) throw e; });
             const r = await api('POST', '/api/p2/proyectista', { encargo }); dlg.close(); seguirAgente(r.id, null, '📐 Proyectista trabajando', () => { bancoCache = null; verBanco(); }); }
           catch (e) { aviso(e.message, true); }
         } }, 'Diseñar')));

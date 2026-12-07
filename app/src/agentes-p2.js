@@ -82,6 +82,71 @@ function sistemaProyectista() {
   ].join('\n');
 }
 
+/* Opciones de los agentes (Ajustes › Inteligencia artificial › Agentes de presupuestos).
+   proyectista_auto: si el Aparejador encuentra productos que no están en el banco, lanza él solo al Proyectista (si no,
+   sale el botón «📐 Encargar al Proyectista» en su lista, que es lo predeterminado). */
+async function opciones() {
+  const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'p2_agentes_opciones'`).catch(() => ({ rows: [] }));
+  let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  return { proyectista_auto: false, ...(v && typeof v === 'object' ? v : {}) };
+}
+
+/* El Proyectista por encargo de un presupuesto: los productos que el Aparejador no ha encontrado en el banco.
+   Diseña plantillas GENÉRICAS (por tipología), no a la medida de esta obra. Una sola ejecución por presupuesto a la vez. */
+async function encargarProyectista(usuario, presId, partidas, { aparejadorId = null, auto = false } = {}) {
+  await preparar();
+  const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND presupuesto_id = $1 AND estado = 'trabajando' AND creado > now() - interval '16 minutes'`, [presId]);
+  if (ya) return ya.id;
+  const { rows: [p] } = await query('SELECT codigo, titulo, encargo FROM p2_presupuestos WHERE id = $1', [presId]);
+  const lista = partidas.filter((x) => x && x.resumen).slice(0, 15);
+  if (!lista.length) throw fallo(400, 'No hay productos sin plantilla');
+  const encargo = [
+    `Productos que el Aparejador NO ha encontrado en el banco al leer el presupuesto ${p.codigo} («${p.titulo || ''}»):`,
+    ...lista.map((x) => `- ${x.resumen}${x.medicion ? ` · ${x.medicion} ${x.unidad || ''}` : ''}${x.material ? ` · material: ${x.material}` : ''}${x.orden ? ` · ${x.orden}` : ''}${(x.dudas || []).length ? ` · dudas: ${x.dudas.join('; ')}` : ''}`),
+    p.encargo ? `Contexto (encargo del cliente, recortado): ${String(p.encargo).slice(0, 1500)}` : '',
+    'Diseña las plantillas que hagan falta para presupuestar estos productos: GENÉRICAS, por tipología, con medidas de entrada (no a la medida de esta obra). Antes de crear, mira bien con banco_buscar si alguna plantilla existente sirve con otras medidas o con «Pasar a»: en ese caso no crees nada y dilo en el resumen.',
+  ].filter(Boolean).join('\n');
+  const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, presupuesto_id, usuario_id, encargo, resultado) VALUES ('proyectista',$1,$2,$3,$4) RETURNING id`,
+    [presId, usuario.id, encargo, JSON.stringify({ pendientes: lista.map((x) => x.resumen), aparejador_id: aparejadorId, auto })]);
+  if (aparejadorId) await query(`UPDATE p2_agentes SET resultado = jsonb_set(COALESCE(resultado, '{}'::jsonb), '{proyectista_id}', to_jsonb($2::int)) WHERE id = $1`, [aparejadorId, j.id]);
+  trabajar(j.id, usuario, 'proyectista', sistemaProyectista(), encargo)
+    .then(() => liberarSiNoHay(j.id, usuario)).catch((e) => console.error('Proyectista:', e));
+  return j.id;
+}
+
+/* Componer las partidas que esperaban al Proyectista. Se llama al aprobar una plantilla: cuando ya están aprobadas TODAS
+   las que creó esa ejecución, Despiece compone las partidas en espera con ellas. Si el Proyectista no creó ninguna, se
+   componen igual (como antes: a mano con la lista, o con su nota). */
+async function liberarEsperas(proyId, usuario, plantillas = []) {
+  const { rows: es } = await query(`UPDATE p2_esperas SET estado = 'componiendo' WHERE proyectista_id = $1 AND estado = 'esperando' RETURNING id, partida_id, orden`, [proyId]);
+  for (const e of es) {
+    await query(`UPDATE p2_partidas SET agente_nota = NULLIF(regexp_replace(COALESCE(agente_nota, ''), '^⏳[^\n]*\n?', ''), '') WHERE id = $1`, [e.partida_id]);
+    const orden = `${e.orden || ''} ${plantillas.length ? `Plantillas nuevas del Proyectista, ya aprobadas: ${plantillas.join(', ')} (usa la que encaje).` : 'El Proyectista no ha creado plantilla: compón con lo que haya o déjalo en la nota.'}`.trim();
+    const r = await despiecePartida(usuario, e.partida_id, orden).catch((x) => ({ error: x.message }));
+    await query(`UPDATE p2_esperas SET estado = $2 WHERE id = $1`, [e.id, r.error ? 'error' : 'compuesta']);
+  }
+  return es.length;
+}
+async function liberarSiNoHay(proyId, usuario) {
+  const { rows: [j] } = await query(`SELECT estado, resultado FROM p2_agentes WHERE id = $1`, [proyId]);
+  if (j?.estado === 'error' || !(j?.resultado?.plantillas || []).length) await liberarEsperas(proyId, usuario);
+}
+// al aprobar una plantilla del banco (lo llama presupuestos2.js)
+async function alAprobarPlantilla(usuario, codigo) {
+  await preparar();
+  const { rows: js } = await query(`SELECT id, resultado FROM p2_agentes WHERE agente = 'proyectista' AND presupuesto_id IS NOT NULL AND resultado->'plantillas' ? $1`, [codigo]);
+  let n = 0;
+  for (const j of js) {
+    const cods = j.resultado.plantillas || [];
+    const { rows: [{ pendientes }] } = await query(`SELECT count(*)::int AS pendientes FROM p2_compuestos WHERE codigo = ANY($1) AND estado = 'borrador'`, [cods]);
+    if (pendientes) continue;
+    const { rows: [{ k }] } = await query(`SELECT count(*)::int AS k FROM p2_esperas WHERE proyectista_id = $1 AND estado = 'esperando'`, [j.id]);
+    n += k;
+    if (k) liberarEsperas(j.id, usuario, cods).catch((e) => console.error('Esperas:', e.message));   // en segundo plano: Despiece tarda
+  }
+  return n;
+}
+
 async function modeloDe(agente) {
   const prov = require('./ia-proveedores');
   const cfg = await prov.activo();
@@ -99,7 +164,10 @@ async function tablas() {
     encargo TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'trabajando', pasos JSONB NOT NULL DEFAULT '[]', resumen TEXT, error TEXT,
     proveedor TEXT, modelo TEXT, tokens_entrada INT, tokens_salida INT, ms INT, creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
   await query(`ALTER TABLE p2_agentes ADD COLUMN IF NOT EXISTS resultado JSONB, ADD COLUMN IF NOT EXISTS padre_id INT`);
-  await query(`ALTER TABLE p2_agentes ALTER COLUMN presupuesto_id DROP NOT NULL`);   // el Proyectista trabaja en el banco, no en un presupuesto
+  await query(`ALTER TABLE p2_agentes ALTER COLUMN presupuesto_id DROP NOT NULL`);
+  // partidas que esperan a que el Proyectista diseñe (y Pablo apruebe) su plantilla para que Despiece las componga
+  await query(`CREATE TABLE IF NOT EXISTS p2_esperas (id SERIAL PRIMARY KEY, partida_id INT NOT NULL REFERENCES p2_partidas(id) ON DELETE CASCADE,
+    proyectista_id INT NOT NULL, orden TEXT, estado TEXT NOT NULL DEFAULT 'esperando', creado TIMESTAMPTZ NOT NULL DEFAULT now())`);   // el Proyectista trabaja en el banco, no en un presupuesto
 }
 let listo = null;
 const preparar = () => (listo ||= tablas().catch((e) => { listo = null; throw e; }));
@@ -146,7 +214,7 @@ async function trabajar(id, usuario, agente, sis, encargo) {
     if (aviso.texto) resumen = `${resumen}\n(${aviso.texto})`.trim();
   } catch (e) { error = e.message; console.error(`Agente ${agente}:`, e.message); }
   await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, pasos = $5, tokens_entrada = $6, tokens_salida = $7, ms = $8, modelo = COALESCE($9, modelo),
-      resultado = COALESCE($10, resultado) WHERE id = $1`,
+      resultado = CASE WHEN $10::jsonb IS NULL THEN resultado ELSE COALESCE(resultado, '{}'::jsonb) || $10::jsonb END WHERE id = $1`,
     [id, error ? 'error' : 'hecho', resumen || null, error, JSON.stringify(pasos), uso.entrada, uso.salida, Date.now() - t0, cfg?.modelo || null,
       hechas.size ? JSON.stringify({ plantillas: [...hechas] }) : null]);
   return { resumen, error, uso };
@@ -219,7 +287,7 @@ async function leerExpediente(jobId, usuario, presId) {
     for (const a of archivos.filter((x) => x.tipo === 'application/pdf').slice(0, 3)) {
       try { const r = await require('./pdf-leer').prepararPDF(a.datos); for (const [i, png] of r.imagenes.slice(0, 3).entries()) archivos.push({ tipo: 'image/png', nombre: `${a.nombre} · pág. ${i + 1}`, datos: png }); } catch { /* sin más */ }
     }
-    const { rows: banco } = await query(`SELECT codigo, resumen, unidad, parametros FROM p2_compuestos WHERE activo AND codigo ~ '^(BAR|PUE|PAS|MOT)-' ORDER BY codigo`);
+    const { rows: banco } = await query(`SELECT codigo, resumen, unidad, parametros FROM p2_compuestos WHERE activo AND estado = 'aprobada' AND codigo !~ '^(ACB|CMP)-' ORDER BY codigo`);
     const contenido = JSON.stringify({
       encargo: p.encargo || '(sin texto: mira los adjuntos)', titulo: p.titulo,
       banco_de_plantillas: banco.map((b) => ({ codigo: b.codigo, nombre: b.resumen, unidad: b.unidad, medidas: (b.parametros || []).map((x) => `${x.clave}=${x.valor} ${x.unidad || ''}`.trim()) })),
@@ -236,6 +304,11 @@ async function leerExpediente(jobId, usuario, presId) {
     [jobId, error ? 'error' : 'para_revisar', resultado ? JSON.stringify(resultado) : null,
       error ? null : `${n} partida(s) en ${(resultado?.capitulos || []).length} capítulo(s) y ${(resultado?.preguntas || []).length} pregunta(s). ${resultado?.resumen || ''}`.trim(),
       error, Date.now() - t0, uso, JSON.stringify([{ herramienta: 'Lee el expediente', ok: !error, error }])]);
+  // productos que no están en el banco: si así está en Ajustes, el Proyectista se pone a ello sin esperar
+  if (!error) {
+    const sin = (resultado?.capitulos || []).flatMap((c) => (c.partidas || []).filter((x) => !x.plantilla));
+    if (sin.length && (await opciones()).proyectista_auto) await encargarProyectista(usuario, presId, sin, { aparejadorId: jobId, auto: true }).catch((e) => console.error('Proyectista auto:', e.message));
+  }
 }
 
 /* Aprobada la lista: se crean capítulos y partidas (origen Aparejador, con su medición, fuente, dudas) y Despiece
@@ -269,7 +342,18 @@ async function componerAprobado(jobId, usuario, presId, lista) {
       await query(`INSERT INTO p2_historial (presupuesto_id, partida_id, usuario_id, agente, accion, detalle) VALUES ($1,$2,$3,'aparejador','partida creada',$4)`, [presId, pa.id, usuario.id, x.resumen]);
       hechas.push({ pa, x });
     }
+    // ¿hay un Proyectista diseñando lo que falta para este presupuesto? Entonces las partidas sin plantilla le esperan
+    const { rows: [proy] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND presupuesto_id = $1
+      AND (estado = 'trabajando' OR (estado = 'hecho' AND jsonb_array_length(COALESCE(resultado->'plantillas', '[]'::jsonb)) > 0)) ORDER BY id DESC LIMIT 1`, [presId]);
     for (const { pa, x } of hechas) {
+      const ordenBase = [x.orden || x.resumen, x.medidas && Object.keys(x.medidas).length ? `Medidas: ${Object.entries(x.medidas).map(([a, b]) => `${a}=${b}`).join('; ')}.` : '',
+        x.material ? `Material: ${x.material}.` : '', `Medición: ${x.medicion} ${x.unidad || ''}.`].filter(Boolean).join(' ');
+      if (proy && !x.plantilla) {
+        await query(`INSERT INTO p2_esperas (partida_id, proyectista_id, orden) VALUES ($1,$2,$3)`, [pa.id, proy.id, ordenBase]);
+        await query(`UPDATE p2_partidas SET agente_nota = concat_ws(E'\n', '⏳ Espera la plantilla del Proyectista: Despiece la compondrá cuando la apruebes en el banco.', agente_nota) WHERE id = $1`, [pa.id]);
+        pasos.push({ herramienta: `⏳ Espera al Proyectista · ${pa.codigo} ${String(x.resumen).slice(0, 60)}`, ok: true }); await guardar();
+        continue;
+      }
       const p = { herramienta: `Despiece · ${pa.codigo} ${String(x.resumen).slice(0, 60)}`, ok: null }; pasos.push(p); await guardar();
       const orden = [x.orden || x.resumen, x.plantilla ? `Plantilla sugerida: ${x.plantilla}.` : '', x.medidas && Object.keys(x.medidas).length ? `Medidas: ${Object.entries(x.medidas).map(([a, b]) => `${a}=${b}`).join('; ')}.` : '',
         x.material ? `Material: ${x.material}.` : '', `Medición: ${x.medicion} ${x.unidad || ''}.`].filter(Boolean).join(' ');
@@ -279,7 +363,8 @@ async function componerAprobado(jobId, usuario, presId, lista) {
     }
   } catch (e) { error = e.message; console.error('Componer aprobado:', e.message); }
   await query(`UPDATE p2_agentes SET estado = $2, error = $3, pasos = $4, ms = $5, resumen = $6 WHERE id = $1`,
-    [jobId, error ? 'error' : 'hecho', error, JSON.stringify(pasos), Date.now() - t0, `${pasos.filter((p) => p.ok).length} de ${pasos.length} partidas compuestas por Despiece.`]);
+    [jobId, error ? 'error' : 'hecho', error, JSON.stringify(pasos), Date.now() - t0,
+      `${pasos.filter((p) => p.ok && !/^⏳/.test(p.herramienta)).length} de ${pasos.filter((p) => !/^⏳/.test(p.herramienta)).length} partidas compuestas por Despiece.${pasos.some((p) => /^⏳/.test(p.herramienta)) ? ` ${pasos.filter((p) => /^⏳/.test(p.herramienta)).length} esperan la plantilla del Proyectista.` : ''}`]);
 }
 
 /* Revisión: Interventor ↔ Aparejador, como mucho 2 vueltas; lo que quede, a Pablo. */
@@ -314,7 +399,7 @@ function montar(app, asyncH) {
     const { rows: [p] } = await query('SELECT id, estado, codigo FROM p2_presupuestos WHERE id = $1', [presupuestoId]);
     if (!p) throw fallo(404, 'Presupuesto no encontrado');
     if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación');
-    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE presupuesto_id = $1 AND estado = 'trabajando' AND creado > now() - interval '6 minutes'`, [presupuestoId]);
+    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE presupuesto_id = $1 AND agente <> 'proyectista' AND estado = 'trabajando' AND creado > now() - interval '6 minutes'`, [presupuestoId]);
     if (ya) throw fallo(409, 'Despiece ya está trabajando en este presupuesto: espera a que termine');
     // «rehacer»: la partida se vacía antes (sus líneas), y lo anota el historial como cambio de la persona
     if (partidaId && req.body?.rehacer) {
@@ -350,7 +435,7 @@ function montar(app, asyncH) {
     const { rows: [p] } = await query('SELECT id, estado FROM p2_presupuestos WHERE id = $1', [id]);
     if (!p) throw fallo(404, 'Presupuesto no encontrado');
     if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación');
-    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE presupuesto_id = $1 AND estado = 'trabajando' AND padre_id IS NULL AND creado > now() - interval '25 minutes'`, [id]);
+    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE presupuesto_id = $1 AND agente <> 'proyectista' AND estado = 'trabajando' AND padre_id IS NULL AND creado > now() - interval '25 minutes'`, [id]);
     if (ya) throw fallo(409, 'Ya hay un agente trabajando en este presupuesto: espera a que termine');
   };
   app.post('/api/p2/presupuestos/:id/aparejador', ver, asyncH(async (req, res) => {
@@ -398,9 +483,10 @@ function montar(app, asyncH) {
     // los modelos que ofrece el proveedor activo (los que guardó «Probar» en Recursos › IA) y el recomendado por agente
     const pv = cfg ? (await prov.vista().catch(() => null))?.proveedores.find((x) => x.id === cfg.proveedor) : null;
     const modelos = pv?.modelos || [];
-    const fuerte = prov.masFuerte(modelos);
+    const fuerte = prov.masFuerte(modelos) || cfg?.modelo || null; const medio = prov.equilibrado(modelos) || cfg?.modelo || null;
+    // recomendado: los que leen y razonan mucho (Aparejador, Proyectista), el más fuerte; los que hacen muchas llamadas, el equilibrado
     res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {}, modelos,
-      sugerido: { proyectista: fuerte || cfg?.modelo || null, aparejador: fuerte || cfg?.modelo || null } });
+      sugerido: { aparejador: fuerte, proyectista: fuerte, despiece: medio, interventor: medio } });
   }));
   app.put('/api/p2/agentes-modelos/:agente', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar el modelo de un agente');
@@ -412,6 +498,25 @@ function montar(app, asyncH) {
     if (modelo) v[ag] = { ...(v[ag] || {}), modelo }; else delete v[ag];
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('ia_agentes', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json({ ok: true, agentes: v });
+  }));
+  // opciones de los agentes (Ajustes)
+  app.get('/api/p2/agentes-opciones', ver, asyncH(async (req, res) => res.json(await opciones())));
+  app.put('/api/p2/agentes-opciones', ver, asyncH(async (req, res) => {
+    if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar esto');
+    const v = { ...(await opciones()), ...('proyectista_auto' in (req.body || {}) ? { proyectista_auto: !!req.body.proyectista_auto } : {}) };
+    await query(`INSERT INTO ajustes (clave, valor) VALUES ('p2_agentes_opciones', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
+    res.json(v);
+  }));
+  // «📐 Encargar al Proyectista» desde la lista del Aparejador: los productos sin plantilla
+  app.post('/api/p2/agentes/:id/proyectista', ver, asyncH(async (req, res) => {
+    await preparar();
+    if (!auth.tiene(req.usuario, 'ia') && !auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Tu usuario no tiene permiso de IA');
+    const { rows: [j] } = await query(`SELECT id, presupuesto_id, resultado FROM p2_agentes WHERE id = $1 AND agente = 'aparejador'`, [req.params.id]);
+    if (!j) throw fallo(404, 'No encontrado');
+    const sin = Array.isArray(req.body?.partidas) ? req.body.partidas
+      : (j.resultado?.capitulos || []).flatMap((c) => (c.partidas || []).filter((x) => !x.plantilla));
+    const id = await encargarProyectista(req.usuario, j.presupuesto_id, sin, { aparejadorId: j.id });
+    res.status(202).json({ id });
   }));
   // Proyectista: diseña plantillas nuevas en el banco (en borrador)
   app.post('/api/p2/proyectista', ver, asyncH(async (req, res) => {
@@ -442,4 +547,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, despiecePartida, modeloDe };
+module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla };

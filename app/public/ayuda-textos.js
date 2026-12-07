@@ -1643,5 +1643,18 @@ de ver sus supuestos y fuentes. Los artículos que propone salen al final del ba
 Además, cada plantilla con medidas tiene <b>🧪 Probar con otras medidas</b>: el coste con varios juegos de medidas a la vez.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 149,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '⚙ Ajustes de los agentes: modelo de cada uno y el Proyectista desde el Aparejador',
+      texto: `En <b>⚙ Ajustes › Inteligencia artificial › Agentes de presupuestos</b> eliges el modelo de cada agente
+(Aparejador, Despiece, Interventor y Proyectista), con el <b>recomendado</b> marcado: el más fuerte para quien lee
+expedientes y diseña, uno equilibrado para quien hace muchas llamadas cortas.
+Si el Aparejador encuentra productos que <b>no están en el banco</b>, su lista trae <b>📐 Encargar al Proyectista</b>
+(o, si lo eliges en Ajustes, lo lanza él solo). Esas partidas se crean al aprobar la lista y <b>esperan</b>: cuando
+apruebas sus plantillas en el banco, Despiece las compone.`,
+      ir: '/presupuestos2.html?agentes=1',
+    },
   ],
 };
