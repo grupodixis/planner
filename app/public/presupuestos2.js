@@ -665,7 +665,7 @@
     return el('div', { class: 'p2-params' },
       el('span', { class: 'p2-mo-l' }, 'medidas'),
       l.params.map((p) => el('label', { class: `p2-param${p.propio ? ' propio' : ''}`, title: `De serie: ${nf(p.serie, 2)} ${p.unidad}${p.propio ? ' · cambiado en esta línea (vacíalo para volver al de serie)' : ''}` },
-        el('span', {}, p.nombre),
+        el('span', {}, p.nombre, p.formula ? el('small', { class: 'ayuda', title: `= ${p.formula}` }, ' (calc.)') : null),
         ed ? campo(p.propio ? num(p.valor, 3) : '', (v) => put(l, { param_valores: { [p.clave]: leer(v) } }, 'Medidas cambiadas'), { class: 'p2-num', inputmode: 'decimal', placeholder: num(p.serie, 3) })
           : el('b', {}, num(p.valor, 3)),
         p.unidad ? el('small', {}, p.unidad) : null)));
@@ -679,13 +679,15 @@
       el('h3', {}, '📐 Medidas de la plantilla', el('small', {}, ' · parámetros que se pueden cambiar en cada partida')),
       el('p', { class: 'ayuda' }, 'En la cantidad de una línea escribe una fórmula que empiece por = con estos nombres, por ejemplo ',
         el('code', {}, '=altura / sep_montantes'), ' o ', el('code', {}, '=arriba(altura / sep_barrotes)'),
-        '. Vale + − × ÷, paréntesis, arriba(), abajo() y redondear(). La fórmula es la medida neta: la merma de la línea se suma sola. En la partida se cambian los valores y las cantidades se recalculan.'),
+        '. Vale + − × ÷, paréntesis, arriba(), abajo(), redondear() y raiz(). La fórmula es la medida neta: la merma de la línea se suma sola. En la partida se cambian los valores y las cantidades se recalculan.'),
       ps.length ? el('table', { class: 'p2-tabla p2-ptab' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Nombre'), el('th', {}, 'En la fórmula'), el('th', { class: 'n' }, 'De serie'), el('th', {}, 'Unidad'), el('th', {}))),
         el('tbody', {}, ps.map((p, i) => el('tr', {},
           el('td', {}, campo(p.nombre, (v) => { ps[i].nombre = v; return guardarPs(); }, { class: 'p2-con' })),
           el('td', {}, el('code', {}, p.clave)),
-          el('td', { class: 'n' }, campo(num(p.valor, 3), (v) => { ps[i].valor = leer(v); return guardarPs('Valor de serie guardado'); }, { class: 'p2-num', inputmode: 'decimal' })),
+          el('td', { class: 'n' }, p.formula
+            ? el('code', { title: 'Medida calculada de las anteriores' }, `= ${p.formula}`)
+            : campo(num(p.valor, 3), (v) => { ps[i].valor = leer(v); return guardarPs('Valor de serie guardado'); }, { class: 'p2-num', inputmode: 'decimal' })),
           el('td', {}, campo(p.unidad || '', (v) => { ps[i].unidad = v; return guardarPs(); }, { class: 'p2-cod' })),
           el('td', {}, el('button', { class: 'p2-x', title: 'Quitar el parámetro (las fórmulas que lo usan darán error)', onclick: () => { ps.splice(i, 1); guardarPs('Parámetro quitado'); } }, '✕')))))) : null,
       el('button', { class: 'ghost mini', onclick: () => {

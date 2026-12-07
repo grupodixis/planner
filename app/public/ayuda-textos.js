@@ -1619,5 +1619,16 @@ Después, <b>🧐 Revisar con el Interventor</b>: el Interventor revisa cada par
 las atiende (manda recomponer a Despiece o las descarta) y, como mucho en 2 vueltas, lo que quede te llega a ti.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 147,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '📐 Medidas calculadas y raiz() en las plantillas',
+      texto: `Una medida de una plantilla puede <b>calcularse de las anteriores</b>: en una escalera, con la altura, la
+huella y la contrahuella máxima salen solos el nº de peldaños, el largo y el largo de la zanca. Se ven con
+«(calc.)» y se pueden pisar a mano. En las fórmulas vale también <b>raiz()</b> (la zanca es
+raiz(largo × largo + altura × altura)).`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

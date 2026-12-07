@@ -106,7 +106,7 @@ function evaluar(expr, vars = {}) {
   }
   let k = 0;
   // con un margen por los decimales de coma flotante: 1,10/0,10 da 11,000000000000002 y arriba() no debe dar 12
-  const FN = { arriba: (x) => Math.ceil(x - 1e-9), abajo: (x) => Math.floor(x + 1e-9), redondear: Math.round };
+  const FN = { arriba: (x) => Math.ceil(x - 1e-9), abajo: (x) => Math.floor(x + 1e-9), redondear: Math.round, raiz: (x) => Math.sqrt(Math.max(0, x)) };
   const prim = () => {
     const t = toks[k++];
     if (!t) throw new Error('falta un número al final');
@@ -131,18 +131,24 @@ function evaluar(expr, vars = {}) {
 function limpiarParams(arr) {
   if (!Array.isArray(arr)) return [];
   const out = []; const vistas = new Set();
-  for (const p of arr.slice(0, 8)) {
+  for (const p of arr.slice(0, 14)) {
     const clave = claveParam(p?.clave || p?.nombre); const valor = Number(String(p?.valor ?? '').replace(',', '.'));
-    if (!clave || vistas.has(clave) || !Number.isFinite(valor)) continue;
+    // una medida puede ser CALCULADA de las anteriores (nº de peldaños = arriba(altura / tabica_max)): lleva fórmula
+    const formula = p?.formula ? String(p.formula).trim().replace(/^=\s*/, '').slice(0, 200) : null;
+    if (!clave || vistas.has(clave) || (!Number.isFinite(valor) && !formula)) continue;
     vistas.add(clave);
-    out.push({ clave, nombre: String(p?.nombre || clave).slice(0, 40), valor, unidad: String(p?.unidad || '').slice(0, 8) });
+    out.push({ clave, nombre: String(p?.nombre || clave).slice(0, 40), valor: Number.isFinite(valor) ? valor : 0, unidad: String(p?.unidad || '').slice(0, 8), ...(formula ? { formula } : {}) });
   }
   return out;
 }
 // valores efectivos: los de serie de las definiciones, con los puestos en la partida encima
 function valoresParams(defs, puestos) {
   const v = {};
-  for (const d of defs || []) v[d.clave] = puestos && puestos[d.clave] != null && Number.isFinite(Number(puestos[d.clave])) ? Number(puestos[d.clave]) : Number(d.valor);
+  for (const d of defs || []) {
+    if (puestos && puestos[d.clave] != null && Number.isFinite(Number(puestos[d.clave]))) v[d.clave] = Number(puestos[d.clave]);
+    else if (d.formula) { try { v[d.clave] = Math.round(evaluar(d.formula, v) * 10000) / 10000; } catch { v[d.clave] = Number(d.valor) || 0; } }   // calculada, en orden
+    else v[d.clave] = Number(d.valor);
+  }
   return v;
 }
 async function defsCompuesto(id, ctx) {
@@ -263,7 +269,7 @@ async function resolver(lineas, ctx, pila = [], vars0 = {}) {
           ? (await U.opcionesLinea(l.catalogo_id, l.unidad).catch(() => null))?.opciones.filter((o) => o.a_linea > 0 && o.u !== 't') || null : null,
         precio_cot: l.precio_cot == null ? null : Number(l.precio_cot),
         formula_error: f.error,
-        params: defs.length ? defs.map((d) => ({ ...d, serie: d.valor, valor: varsL[d.clave], propio: l.param_valores?.[d.clave] != null })) : null,
+        params: defs.length ? defs.map((d) => ({ ...d, serie: d.formula ? valoresParams(defs)[d.clave] : d.valor, valor: varsL[d.clave], propio: l.param_valores?.[d.clave] != null })) : null,
       });
     }
     return out;
