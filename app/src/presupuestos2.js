@@ -85,25 +85,94 @@ async function precioMaterial(catalogoId, unidad, ctx) {
   ctx.mat.set(k, out); return out;
 }
 
+/* ---------- Parámetros y fórmulas ----------
+   Una plantilla del banco puede tener parámetros (altura, separación de montantes…) con su valor de serie, y sus
+   líneas, en vez de un número, una fórmula con ellos («altura / sep_montantes»). En la partida se cambian los
+   valores y las cantidades se recalculan. Fórmulas a propósito simples: números, + − × ÷, paréntesis y
+   arriba() / abajo() / redondear(); sin condiciones. Un número escrito a mano en la línea manda sobre la fórmula. */
+const js = (v) => (v == null ? null : JSON.stringify(v));
+const claveParam = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+function evaluar(expr, vars = {}) {
+  const src = String(expr || '').replace(/^\s*=/, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  const toks = [];
+  const re = /\s*(?:(\d+(?:[.,]\d+)?)|([A-Za-zÁÉÍÓÚÜÑáéíóúüñ_][\wÁÉÍÓÚÜÑáéíóúüñ]*)|([-+*/()]))/y;
+  let i = 0;
+  while (i < src.length) {
+    if (/^\s*$/.test(src.slice(i))) break;
+    re.lastIndex = i; const m = re.exec(src);
+    if (!m) throw new Error(`no entiendo «${src.slice(i).trim().slice(0, 12)}»`);
+    toks.push(m[1] ? { n: Number(m[1].replace(',', '.')) } : m[2] ? { id: claveParam(m[2]) } : { op: m[3] });
+    i = re.lastIndex;
+  }
+  let k = 0;
+  // con un margen por los decimales de coma flotante: 1,10/0,10 da 11,000000000000002 y arriba() no debe dar 12
+  const FN = { arriba: (x) => Math.ceil(x - 1e-9), abajo: (x) => Math.floor(x + 1e-9), redondear: Math.round };
+  const prim = () => {
+    const t = toks[k++];
+    if (!t) throw new Error('falta un número al final');
+    if (t.n != null) return t.n;
+    if (t.op === '-') return -prim();
+    if (t.op === '(') { const v = suma(); if (toks[k++]?.op !== ')') throw new Error('falta un paréntesis'); return v; }
+    if (t.id) {
+      if (FN[t.id]) { if (toks[k++]?.op !== '(') throw new Error(`${t.id} va con paréntesis: ${t.id}(…)`); const v = suma(); if (toks[k++]?.op !== ')') throw new Error('falta un paréntesis'); return FN[t.id](v); }
+      if (!(t.id in vars)) throw new Error(`«${t.id}» no es un parámetro`);
+      return Number(vars[t.id]);
+    }
+    throw new Error(`sobra «${t.op}»`);
+  };
+  const prod = () => { let v = prim(); while (toks[k]?.op === '*' || toks[k]?.op === '/') { const o = toks[k++].op; const w = prim(); v = o === '*' ? v * w : v / w; } return v; };
+  const suma = () => { let v = prod(); while (toks[k]?.op === '+' || toks[k]?.op === '-') { const o = toks[k++].op; const w = prod(); v = o === '+' ? v + w : v - w; } return v; };
+  const v = suma();
+  if (k < toks.length) throw new Error('sobra algo al final');
+  if (!Number.isFinite(v)) throw new Error('el resultado no es un número (¿división por cero?)');
+  return v;
+}
+// definiciones limpias: [{ clave, nombre, valor, unidad }]
+function limpiarParams(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = []; const vistas = new Set();
+  for (const p of arr.slice(0, 8)) {
+    const clave = claveParam(p?.clave || p?.nombre); const valor = Number(String(p?.valor ?? '').replace(',', '.'));
+    if (!clave || vistas.has(clave) || !Number.isFinite(valor)) continue;
+    vistas.add(clave);
+    out.push({ clave, nombre: String(p?.nombre || clave).slice(0, 40), valor, unidad: String(p?.unidad || '').slice(0, 8) });
+  }
+  return out;
+}
+// valores efectivos: los de serie de las definiciones, con los puestos en la partida encima
+function valoresParams(defs, puestos) {
+  const v = {};
+  for (const d of defs || []) v[d.clave] = puestos && puestos[d.clave] != null && Number.isFinite(Number(puestos[d.clave])) ? Number(puestos[d.clave]) : Number(d.valor);
+  return v;
+}
+async function defsCompuesto(id, ctx) {
+  ctx.defs = ctx.defs || new Map();
+  if (!ctx.defs.has(id)) { const { rows: [c] } = await query('SELECT parametros FROM p2_compuestos WHERE id = $1', [id]); ctx.defs.set(id, limpiarParams(c?.parametros)); }
+  return ctx.defs.get(id);
+}
+
 /* Precio de un compuesto del banco: la suma de su propia descomposición, recursiva.
    `pila` corta los bucles (un compuesto que acabe llevándose a sí mismo dentro). */
-async function precioCompuesto(id, ctx, pila = []) {
+async function precioCompuesto(id, ctx, pila = [], puestos = null) {
   if (pila.includes(id)) return { precio: null, bucle: true };
-  if (ctx.cmp.has(id)) return ctx.cmp.get(id);
+  // con parámetros, cada juego de valores es un precio distinto
+  const vars = valoresParams(await defsCompuesto(id, ctx), puestos);
+  const clave = Object.keys(vars).length ? `${id}|${JSON.stringify(vars)}` : id;
+  if (ctx.cmp.has(clave)) return ctx.cmp.get(clave);
   const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [id]);
-  const ls = await resolver(rows, ctx, [...pila, id]);
+  const ls = await resolver(rows, ctx, [...pila, id], vars);
   const precio = ls.length ? r4(ls.reduce((s, l) => s + l.importe, 0)) : null;
   const kg = r2(ls.reduce((s, l) => s + (l.kg || 0), 0));
   const grupos = ls.reduce((a, l) => gSuma(a, l.grupos), g0());
-  const out = { precio, kg: kg || null, grupos, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length };
-  ctx.cmp.set(id, out); return out;
+  const out = { precio, kg: kg || null, grupos, lineas: ls, sin_precio: ls.filter((l) => l.sin_precio).length, vars };
+  ctx.cmp.set(clave, out); return out;
 }
 
 /* Superficie a pintar y peso a galvanizar que aporta una línea de material, NETOS de su merma: se pinta y se
    galvaniza la pieza, no los recortes. Solo cuentan perfiles y chapas (lo que tiene kg/ml o kg/m²); lo que el
    catálogo no sabe medir (una malla, un panel) lo puede declarar la propia línea por unidad (sup_m2, peso_kg). */
-async function aporteNeto(l) {
-  const q = Number(l.rendimiento) / (1 + (Number(l.merma) || 0));
+async function aporteNeto(l, rend = null) {
+  const q = Number(rend ?? l.rendimiento) / (1 + (Number(l.merma) || 0));
   const out = { m2: 0, kg: 0 };
   const eq = await U.deCatalogo(l.catalogo_id).catch(() => null);
   if (eq && (eq.kg_ml || eq.kg_m2)) {
@@ -119,10 +188,16 @@ async function aporteNeto(l) {
 
 /* Resuelve una lista de líneas (de una partida o de un compuesto) en árbol, con su precio e importe.
    El precio escrito a mano manda siempre; si no, sale de la lista, de la tarifa o del banco. */
-async function resolver(lineas, ctx, pila = []) {
+async function resolver(lineas, ctx, pila = [], vars0 = {}) {
   const porPadre = new Map();
   for (const l of lineas) { const k = l.padre_id || 0; if (!porPadre.has(k)) porPadre.set(k, []); porPadre.get(k).push(l); }
-  const arma = async (lista) => {
+  /* La cantidad de una línea con fórmula, con los parámetros de su lista. La fórmula da la medida NETA (la
+     geometría: altura / separación) y se le suma la merma de la línea; si falla, el número guardado. */
+  const conFormula = (l, vars) => {
+    if (!l.formula) return { rend: Number(l.rendimiento), error: null };
+    try { return { rend: r4(evaluar(l.formula, vars) * (1 + (Number(l.merma) || 0))), error: null }; } catch (e) { return { rend: Number(l.rendimiento), error: e.message }; }
+  };
+  const arma = async (lista, vars = {}) => {
     const out = [];
     /* Las líneas de acabado con cantidad automática (rend_auto: superficie | peso) la sacan de las piezas de su
        misma lista. Se calcula una vez por lista y solo si hace falta. */
@@ -130,26 +205,31 @@ async function resolver(lineas, ctx, pila = []) {
     const netoDe = async () => {
       if (neto) return neto;
       neto = { superficie: 0, peso: 0 };
-      for (const m of lista) if (m.tipo === 'material' && m.catalogo_id) { const a = await aporteNeto(m); neto.superficie += a.m2; neto.peso += a.kg; }
+      for (const m of lista) if (m.tipo === 'material' && m.catalogo_id) { const a = await aporteNeto(m, conFormula(m, vars).rend); neto.superficie += a.m2; neto.peso += a.kg; }
       neto.superficie = r4(neto.superficie); neto.peso = r4(neto.peso);
       return neto;
     };
     for (const l of lista) {
-      const hijos = l.abierto ? await arma(porPadre.get(l.id) || []) : [];
+      // parámetros: los de un compuesto abierto viven en la propia línea; los de uno cerrado, en el banco
+      const defs = l.tipo !== 'compuesto' ? [] : l.abierto ? limpiarParams(l.parametros) : l.compuesto_ref_id ? await defsCompuesto(l.compuesto_ref_id, ctx) : [];
+      const puestos = { ...Object.fromEntries(Object.entries(vars).filter(([k]) => defs.some((d) => d.clave === k))), ...(l.param_valores || {}) };
+      const varsL = { ...vars, ...valoresParams(defs, puestos) };
+      const hijos = l.abierto ? await arma(porPadre.get(l.id) || [], varsL) : [];
       let precio = l.precio != null ? Number(l.precio) : null;
       let fuente = l.precio != null ? 'a mano' : null;
       if (precio == null) {
         if (l.tipo === 'compuesto' && l.abierto) { precio = hijos.length ? r4(hijos.reduce((s, h) => s + h.importe, 0)) : null; fuente = 'sus líneas'; }
-        else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila); precio = c.precio; fuente = c.bucle ? 'bucle' : 'banco'; }
+        else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila, puestos); precio = c.precio; fuente = c.bucle ? 'bucle' : 'banco'; }
         else if (l.tipo === 'material' && l.catalogo_id) { const p = await precioMaterial(l.catalogo_id, l.unidad, ctx); precio = p?.precio ?? null; fuente = p?.fuente || null; }
         else if (l.tarifa_id) { const t = ctx.tar.get(l.tarifa_id); precio = t?.coste_efectivo ?? null; fuente = precio == null ? null : 'tarifa'; }
       }
-      const rend = l.rend_auto ? (await netoDe())[l.rend_auto] || 0 : Number(l.rendimiento);
+      const f = conFormula(l, vars);
+      const rend = l.rend_auto ? (await netoDe())[l.rend_auto] || 0 : f.rend;
       // el peso: de la geometría del material, o la suma de los hijos cuando es un compuesto abierto
       let kgUd = null;
       if (l.tipo === 'material' && l.catalogo_id) kgUd = await kgPorUnidad(l.catalogo_id, l.unidad, ctx);
       else if (l.tipo === 'compuesto' && l.abierto) { const sk = hijos.reduce((t, h) => t + (h.kg || 0), 0); if (sk > 0) kgUd = sk; }
-      else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila); kgUd = c.kg || null; }
+      else if (l.tipo === 'compuesto' && l.compuesto_ref_id) { const c = await precioCompuesto(l.compuesto_ref_id, ctx, pila, puestos); kgUd = c.kg || null; }
       /* Mano de obra: el precio es el de la tarifa de su categoría, en vivo. Si la tarifa cambia, cambia
          aquí y en todos los presupuestos que no tengan el precio puesto a mano; por eso se dice de dónde
          sale y cuándo se tocó por última vez. */
@@ -169,7 +249,7 @@ async function resolver(lineas, ctx, pila = []) {
       let grupos = g0();
       if (l.tipo === 'compuesto') {
         const base = l.abierto ? hijos.reduce((a, h) => gSuma(a, h.grupos), g0())
-          : l.compuesto_ref_id ? (await precioCompuesto(l.compuesto_ref_id, ctx, pila)).grupos || g0() : g0();
+          : l.compuesto_ref_id ? (await precioCompuesto(l.compuesto_ref_id, ctx, pila, puestos)).grupos || g0() : g0();
         const tot = GRUPOS.reduce((t, g) => t + base[g], 0);
         if (tot > 0) gSuma(grupos, base, importe / tot); else grupos.sub = importe;
       } else grupos[grupoDe(l.tipo, ctx.fam?.get(l.catalogo_id))] = importe;
@@ -182,11 +262,13 @@ async function resolver(lineas, ctx, pila = []) {
         precio_en: l.catalogo_id && ['material', 'auxiliar', 'subcontrata'].includes(l.tipo)
           ? (await U.opcionesLinea(l.catalogo_id, l.unidad).catch(() => null))?.opciones.filter((o) => o.a_linea > 0 && o.u !== 't') || null : null,
         precio_cot: l.precio_cot == null ? null : Number(l.precio_cot),
+        formula_error: f.error,
+        params: defs.length ? defs.map((d) => ({ ...d, serie: d.valor, valor: varsL[d.clave], propio: l.param_valores?.[d.clave] != null })) : null,
       });
     }
     return out;
   };
-  return arma(porPadre.get(0) || []);
+  return arma(porPadre.get(0) || [], vars0);
 }
 
 /* ---------- el presupuesto entero ---------- */
@@ -560,18 +642,18 @@ function montar(app, asyncH) {
   async function copiarLineas(compuestoId, { partidaId = null, padreId = null }) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [compuestoId]);
     for (const l of rows) {
-      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
-      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
+      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
+      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
       if (l.abierto) await copiarHijos(l.id, nueva.id, partidaId);
     }
   }
   async function copiarHijos(origenId, destinoId, partidaId) {
     const { rows } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 ORDER BY orden, id', [origenId]);
     for (const h of rows) {
-      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id, h.pieza, h.merma, h.rend_auto, h.sup_m2, h.peso_kg]);
+      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id, h.pieza, h.merma, h.rend_auto, h.sup_m2, h.peso_kg, h.formula, h.formula_prev, js(h.parametros), js(h.param_valores)]);
     }
   }
 
@@ -624,7 +706,23 @@ function montar(app, asyncH) {
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
     if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
-    if ('rendimiento' in b) { poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1)); if (!('rend_auto' in b)) poner('rend_auto', null); }
+    if ('rendimiento' in b && /^\s*=/.test(String(b.rendimiento ?? ''))) b.formula = String(b.rendimiento).trim();   // «=altura/sep» escrito en la cantidad
+    else if ('rendimiento' in b) {
+      poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1)); if (!('rend_auto' in b)) poner('rend_auto', null);
+      // un número a mano manda sobre la fórmula; se guarda para poder volver a ella
+      if (l.formula && !('formula' in b)) { poner('formula', null); poner('formula_prev', l.formula); }
+    }
+    if ('formula' in b) {
+      const f = String(b.formula ?? '').trim().replace(/^=\s*/, '');
+      if (f) { try { evaluar(f, new Proxy({}, { has: () => true, get: () => 1 })); } catch (e) { throw fallo(400, `Fórmula: ${e.message}`); } }
+      poner('formula', f ? f.slice(0, 200) : null); if (f) { poner('formula_prev', null); poner('rend_auto', null); }
+    }
+    if ('param_valores' in b && b.param_valores && typeof b.param_valores === 'object') {
+      const pv = { ...(l.param_valores || {}) };
+      for (const [k, v] of Object.entries(b.param_valores)) { const c = claveParam(k); const n = num(v); if (!c) continue; if (n == null) delete pv[c]; else pv[c] = n; }
+      poner('param_valores', Object.keys(pv).length ? JSON.stringify(pv) : null);
+    }
+    if ('parametros' in b && l.tipo === 'compuesto' && l.abierto) poner('parametros', JSON.stringify(limpiarParams(b.parametros)));
     if ('rend_auto' in b) poner('rend_auto', ['superficie', 'peso'].includes(b.rend_auto) ? b.rend_auto : null);
     if ('pieza' in b) poner('pieza', texto(b.pieza, 40));
     if ('merma' in b) { const m = num(b.merma); poner('merma', m == null ? null : Math.max(0, Math.min(1, m))); }
@@ -670,6 +768,8 @@ function montar(app, asyncH) {
     // abrir un compuesto cerrado: se copian sus líneas dentro y deja de estar ligado al banco
     if (b.abierto === true && !l.abierto && l.compuesto_ref_id) {
       await copiarLineas(l.compuesto_ref_id, { partidaId: l.partida_id, padreId: l.id });
+      const { rows: [cr] } = await query('SELECT parametros FROM p2_compuestos WHERE id = $1', [l.compuesto_ref_id]);
+      if (cr?.parametros) poner('parametros', JSON.stringify(limpiarParams(cr.parametros)));
       poner('abierto', true); poner('compuesto_ref_id', null);
       if (!('precio' in b)) poner('precio', null);   // abierto, su precio es el de sus líneas
     }
@@ -853,7 +953,11 @@ function montar(app, asyncH) {
     }
     for (const a of previo.abrir) {
       const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [a.id]);
-      if (l?.compuesto_ref_id) { await copiarLineas(l.compuesto_ref_id, { partidaId: id, padreId: l.id }); await query('UPDATE p2_lineas SET abierto = TRUE, compuesto_ref_id = NULL WHERE id = $1', [l.id]); }
+      if (l?.compuesto_ref_id) {
+        await copiarLineas(l.compuesto_ref_id, { partidaId: id, padreId: l.id });
+        await query(`UPDATE p2_lineas SET abierto = TRUE, compuesto_ref_id = NULL,
+                       parametros = (SELECT parametros FROM p2_compuestos WHERE id = $2) WHERE id = $1`, [l.id, l.compuesto_ref_id]);
+      }
     }
     ls = await leer();
     // por grupos: lo de arriba de todo, y lo de dentro de cada compuesto abierto, cada uno con su acabado
@@ -923,9 +1027,9 @@ function montar(app, asyncH) {
     if (num(b.desde_partida_id)) {
       const { rows } = await query('SELECT * FROM p2_lineas WHERE partida_id = $1 AND padre_id IS NULL ORDER BY orden, id', [num(b.desde_partida_id)]);
       for (const l of rows) {
-        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
-        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
+        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
         if (l.abierto) await copiarHijos(l.id, n.id, null);
       }
     }
@@ -941,6 +1045,7 @@ function montar(app, asyncH) {
     if ('notas' in b) poner('notas', texto(b.notas, 2000));
     if ('familia' in b) poner('familia', texto(b.familia, 60));
     if ('activo' in b) poner('activo', !!b.activo);
+    if ('parametros' in b) poner('parametros', JSON.stringify(limpiarParams(b.parametros)));
     if (sets.length) await query(`UPDATE p2_compuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
     res.json(await cargarCompuesto(Number(req.params.id)));
   }));
@@ -955,13 +1060,13 @@ function montar(app, asyncH) {
     const { rows: [c] } = await query('SELECT * FROM p2_compuestos WHERE id = $1', [req.params.id]);
     if (!c) throw fallo(404, 'No encontrado');
     const cod = c.codigo ? `${c.codigo}-2`.slice(0, 30) : null;
-    const { rows: [n] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-      [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas, c.familia]);
+    const { rows: [n] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia, parametros) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas, c.familia, js(c.parametros)]);
     const { rows: ls } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [c.id]);
     for (const l of ls) {
-      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
-      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg]);
+      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
       if (l.abierto) await copiarHijos(l.id, nl.id, null);
     }
     res.status(201).json(await cargarCompuesto(n.id));
@@ -1129,14 +1234,19 @@ function montar(app, asyncH) {
       if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
       const { rows: [ya] } = await query('SELECT id FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
       if (ya && !reemplazar) { saltados.push(texto(pl.codigo, 30)); continue; }
-      const campos = [texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60)];
+      const defsPl = limpiarParams(pl.parametros);
+      const varsPl = valoresParams(defsPl);
+      const campos = [texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60), defsPl.length ? JSON.stringify(defsPl) : null];
+      // «rendimiento»: un número, «superficie»/«peso» (de las piezas) o «=fórmula» con los parámetros de la plantilla
+      const formulaDe = (l) => { const f = l.formula || (/^\s*=/.test(String(l.rendimiento ?? '')) ? String(l.rendimiento) : null); return f ? String(f).trim().replace(/^=\s*/, '') : null; };
+      const rendDe = (l) => { const f = formulaDe(l); if (!f) return num(l.rendimiento); try { return r4(evaluar(f, varsPl) * (1 + (num(l.merma) || 0))); } catch (e) { huecos.push(`${pl.codigo}: fórmula «${f}»: ${e.message}`); return null; } };
       let c;
       if (ya) {
-        await query('UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6 WHERE id = $1', [ya.id, ...campos]);
+        await query('UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6, parametros = $7 WHERE id = $1', [ya.id, ...campos]);
         await query('DELETE FROM p2_lineas WHERE compuesto_id = $1', [ya.id]);
         c = ya; actualizados.push(texto(pl.codigo, 30));
       } else {
-        ({ rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+        ({ rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia, parametros) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
           [texto(pl.codigo, 30), ...campos]));
       }
       let orden = 0;
@@ -1151,12 +1261,13 @@ function montar(app, asyncH) {
           if (!ref) { huecos.push(`${pl.codigo}: lleva dentro «${cod}», que no está en el banco ni en el archivo`); continue; }
           // «superficie» o «peso»: la cantidad se calcula EN VIVO de las piezas de la plantilla (rend_auto)
           const auto = ['superficie', 'peso'].includes(l.rendimiento) ? l.rendimiento : null;
-          let rend = auto ? 1 : num(l.rendimiento);
+          let rend = auto ? 1 : rendDe(l);
           if (!auto && !(rend > 0)) { huecos.push(`${pl.codigo}: «${cod}» sin cantidad`); rend = 1; }
           if (auto && !(auto === 'superficie' ? neto.m2 : neto.kg)) huecos.push(`${pl.codigo}: «${cod}» va por ${auto} pero no lleva perfiles de los que sacarla`);
-          await query(`INSERT INTO p2_lineas (compuesto_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden, rend_auto, pieza)
-                       VALUES ($1,'compuesto',$2,$3,$4,$5,$6,$7,$8)`,
-          [c.id, ref.id, `${ref.resumen}${l.nota ? ` · ${texto(l.nota, 200)}` : ''}`, ref.unidad, rend, orden++, auto, texto(l.pieza, 40) || (auto ? 'Acabado' : null)]);
+          await query(`INSERT INTO p2_lineas (compuesto_id, tipo, compuesto_ref_id, resumen, unidad, rendimiento, orden, rend_auto, pieza, formula, param_valores)
+                       VALUES ($1,'compuesto',$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [c.id, ref.id, `${ref.resumen}${l.nota ? ` · ${texto(l.nota, 200)}` : ''}`, ref.unidad, rend, orden++, auto, texto(l.pieza, 40) || (auto ? 'Acabado' : null),
+            auto ? null : formulaDe(l), l.parametros && typeof l.parametros === 'object' && !Array.isArray(l.parametros) ? JSON.stringify(l.parametros) : null]);
           continue;
         }
         let catalogoId = null; let tarifaId = null; let capacidadId = null; let resumen = texto(l.resumen, 300) || texto(l.buscar, 300); let unidad = texto(l.unidad, 12) || 'ud';
@@ -1177,7 +1288,7 @@ function montar(app, asyncH) {
           }
           if (art) {
             catalogoId = art.id; resumen = art.nombre;
-            const q = (num(l.rendimiento) ?? 0) / (1 + (num(l.merma) || 0));
+            const q = (rendDe(l) ?? 0) / (1 + (num(l.merma) || 0));
             const sp = await superficiePeso(art.id, unidad, q);
             // lo que el catálogo no sabe medir (una malla, un panel) lo puede declarar el archivo por unidad
             neto.m2 += num(l.superficie_m2) != null ? q * num(l.superficie_m2) : sp.m2;
@@ -1206,10 +1317,10 @@ function montar(app, asyncH) {
         if ((d?.tarifa_id || d?.catalogo_id) && resumen && String(l.buscar).trim().toLowerCase() !== resumen.toLowerCase()) {
           resumen = `${resumen} (pedía ${texto(l.buscar, 60)})`;
         }
-        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden, capacidad_id, pieza, merma, sup_m2, peso_kg)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, num(l.rendimiento) ?? 1), num(l.precio), orden++, capacidadId,
-          texto(l.pieza, 40), num(l.merma), num(l.superficie_m2), num(l.peso_kg)]);
+        await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, precio, orden, capacidad_id, pieza, merma, sup_m2, peso_kg, formula)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [c.id, l.tipo, catalogoId, tarifaId, (l.nota ? `${resumen} · ${texto(l.nota, 200)}` : resumen) || '(sin concepto)', unidad, Math.max(0, rendDe(l) ?? 1), num(l.precio), orden++, capacidadId,
+          texto(l.pieza, 40), num(l.merma), num(l.superficie_m2), num(l.peso_kg), formulaDe(l)]);
       }
       if (!ya) creados.push(texto(pl.codigo, 30));
     }

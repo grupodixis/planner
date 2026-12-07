@@ -268,7 +268,7 @@ for e in [4, 6, 10, 16]:
 # vidrio
 for v in ['3+3', '4+4', '5+5', '6+6', '8+8', '10+10']:
     M('Vidrio', f'Vidrio laminado {v} transparente', 'm2', 'a medida')
-    if v in ('5+5', '6+6', '8+8'):
+    if v in ('5+5', '6+6', '8+8', '10+10'):
         M('Vidrio', f'Vidrio laminado templado {v}', 'm2', 'a medida')
 M('Vidrio', 'Vidrio laminado 4+4 mate (butiral translúcido)', 'm2')
 for e in [6, 8, 10, 12]:
@@ -442,6 +442,13 @@ for d in [10, 12]:
     M('Tapones y embellecedores', f'Pasador / soporte de varilla Ø{d} INOX para barandilla')
 M('Tapones y embellecedores', 'Pinza de vidrio INOX para barandilla')
 M('Tapones y embellecedores', 'Perfil de suelo para barandilla de vidrio (perfil U de aluminio)', 'barra')
+# barandilla de vidrio anclada al canto del forjado (sin perfil ni montantes)
+for d in [50, 60]:
+    M('Tapones y embellecedores', f'Botón de fijación de vidrio INOX Ø{d} (anclaje a canto de forjado)')
+M('Tapones y embellecedores', 'Perfil de pasamanos ranurado para vidrio INOX Ø42,4', 'barra')
+# barandilla provisional de obra
+M('Tapones y embellecedores', 'Soporte de barandilla provisional (sargento de forjado con tubo)')
+M('Tapones y embellecedores', 'Tablón de pino para barandal / rodapié de protección (200×50)', 'ml')
 M('Tapones y embellecedores', 'Embellecedor INOX para pletina 50×10')
 M('Tapones y embellecedores', 'Contera / pie regulable M10')
 M('Tapones y embellecedores', 'Pie nivelador M12 / M16')

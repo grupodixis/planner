@@ -12140,6 +12140,13 @@
 {
 "tipo": "material",
 "familia": "Vidrio",
+"nombre": "Vidrio laminado templado 10+10",
+"unidad": "m2",
+"detalle": "a medida"
+},
+{
+"tipo": "material",
+"familia": "Vidrio",
 "nombre": "Vidrio laminado 4+4 mate (butiral translúcido)",
 "unidad": "m2",
 "detalle": null
@@ -19842,6 +19849,41 @@
 "familia": "Tapones y embellecedores",
 "nombre": "Perfil de suelo para barandilla de vidrio (perfil U de aluminio)",
 "unidad": "barra",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Tapones y embellecedores",
+"nombre": "Botón de fijación de vidrio INOX Ø50 (anclaje a canto de forjado)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Tapones y embellecedores",
+"nombre": "Botón de fijación de vidrio INOX Ø60 (anclaje a canto de forjado)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Tapones y embellecedores",
+"nombre": "Perfil de pasamanos ranurado para vidrio INOX Ø42,4",
+"unidad": "barra",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Tapones y embellecedores",
+"nombre": "Soporte de barandilla provisional (sargento de forjado con tubo)",
+"unidad": "ud",
+"detalle": null
+},
+{
+"tipo": "material",
+"familia": "Tapones y embellecedores",
+"nombre": "Tablón de pino para barandal / rodapié de protección (200×50)",
+"unidad": "ml",
 "detalle": null
 },
 {

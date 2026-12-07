@@ -2291,6 +2291,10 @@ const MIGRACIONES = [
   `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS peso_kg numeric(10,4)`,
   // el precio a mano tal como se escribió, si fue en otra unidad (4,20 €/kg en un tubo que va por ml)
   `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS precio_cot numeric(14,6), ADD COLUMN IF NOT EXISTS unidad_cot text`,
+  // parámetros de las plantillas (altura, separación…) y fórmulas de cantidad con ellos
+  `ALTER TABLE p2_compuestos ADD COLUMN IF NOT EXISTS parametros jsonb`,
+  `ALTER TABLE p2_lineas ADD COLUMN IF NOT EXISTS formula text, ADD COLUMN IF NOT EXISTS formula_prev text,
+     ADD COLUMN IF NOT EXISTS parametros jsonb, ADD COLUMN IF NOT EXISTS param_valores jsonb`,
 ];
 
 async function migrar() {

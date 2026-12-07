@@ -1535,5 +1535,19 @@ Y las copias ocupan menos en Drive: se guardan las de <b>los últimos 15 días</
 <b>completa al mes</b> y cada noche solo lo nuevo. Las de cada versión instalada, solo las 5 últimas.`,
       ir: '/copias.html',
     },
+    {
+      id: 141,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '📐 Plantillas con medidas: cambias la altura y se recalcula',
+      texto: `Las plantillas del banco pueden tener <b>medidas</b> (altura, separación de montantes, de barrotes, nº de
+cables…) con su valor de serie, y sus líneas una <b>fórmula</b> en vez de un número: en la cantidad escribe
+<code>=altura / sep_montantes</code> (vale + − × ÷, paréntesis y arriba()). La fórmula es la medida neta y la merma
+se suma sola.
+En la partida, debajo del compuesto salen sus <b>medidas</b>: cambia la altura a 0,90 y se recalculan los
+montantes, los barrotes y el precio, esté el compuesto cerrado o abierto. Vacío = el valor de serie. Un número
+escrito a mano en una línea manda sobre su fórmula, y «↺ fórmula» la recupera.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

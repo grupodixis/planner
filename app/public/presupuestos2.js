@@ -393,9 +393,14 @@
         l.tipo === 'compuesto' && !hijo ? el('span', { class: 'ayuda' }, l.abierto ? ' ▾ abierto' : ' ▸ cerrado') : null,
         l.tipo === 'compuesto' && !l.abierto && abiertoEdit(enBanco) ? el('button', { class: 'ghost mini', title: 'Desplegarlo aquí dentro y poder editarlo. Se copia: el banco ya no lo moverá.', onclick: () => put(l, { abierto: true }, 'Compuesto abierto y copiado aquí') }, 'abrir') : null,
         l.tipo === 'mano_obra' ? detalleManoObra(l, put, !hijo && abiertoEdit(enBanco)) : null,
-        l.tipo === 'compuesto' && !l.abierto && !hijo && abiertoEdit(enBanco) ? (() => { const x = cambiarDentro(l, put); return x ? el('div', { class: 'p2-mo' }, el('span', { class: 'p2-mo-l' }, 'cambiar por'), x) : null; })() : null),
-      el('td', { class: 'n' }, !ed ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: leer(v) }), { class: `p2-num${l.rend_auto ? ' p2-auto' : ''}`, inputmode: 'decimal', title: l.rend_auto ? `Automático: ${l.rend_auto === 'superficie' ? 'm² a pintar' : 'kg a galvanizar'} de las piezas de al lado. Si escribes un número, pasa a ser fijo.` : '' }),
+        l.tipo === 'compuesto' && !l.abierto && !hijo && abiertoEdit(enBanco) ? (() => { const x = cambiarDentro(l, put); return x ? el('div', { class: 'p2-mo' }, el('span', { class: 'p2-mo-l' }, 'cambiar por'), x) : null; })() : null,
+        l.params?.length && !hijo ? bloqueParams(l, put, abiertoEdit(enBanco)) : null),
+      el('td', { class: 'n' }, !ed ? num(l.rendimiento, 4) : campo(num(l.rendimiento, 4), (v) => put(l, { rendimiento: /^\s*=/.test(v) ? v.trim() : leer(v) }), { class: `p2-num${l.rend_auto || l.formula ? ' p2-auto' : ''}`, inputmode: 'decimal',
+        title: l.rend_auto ? `Automático: ${l.rend_auto === 'superficie' ? 'm² a pintar' : 'kg a galvanizar'} de las piezas de al lado. Si escribes un número, pasa a ser fijo.`
+          : l.formula ? `Sale de la fórmula ${l.formula}${Number(l.merma) ? ` más su merma (${num(l.merma * 100, 0)} %)` : ''}. Si escribes un número, pasa a ser fijo.` : 'Un número, o una fórmula con los parámetros empezando por = (=altura/sep_montantes)' }),
         l.rend_auto ? el('small', { class: 'p2-auto-t' }, l.rend_auto === 'superficie' ? 'auto m²' : 'auto kg')
+          : l.formula ? el('small', { class: `p2-formula${l.formula_error ? ' p2-rojo' : ''}`, title: l.formula_error || '' }, l.formula_error ? `⚠ ${l.formula_error}` : `= ${l.formula}`)
+          : ed && l.formula_prev ? el('button', { class: 'ghost mini', title: `Volver a calcularlo con la fórmula: ${l.formula_prev}`, onclick: () => put(l, { formula: l.formula_prev }, 'Vuelve a la fórmula') }, '↺ fórmula')
           : ed && l.tipo === 'compuesto' && ['m2', 'kg'].includes(l.unidad) ? el('button', { class: 'ghost mini', title: 'Que la cantidad salga sola de las piezas de al lado', onclick: () => put(l, { rend_auto: l.unidad === 'kg' ? 'peso' : 'superficie' }, 'Cantidad automática') }, '↺ auto') : null),
       el('td', {}, l.unidad),
       el('td', { class: 'n' }, l.tipo === 'compuesto' && l.abierto ? precioAbierto(l, put, ed) : !ed ? (l.precio_ef == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : nf(l.precio_ef, 4))
@@ -416,6 +421,42 @@
         el('td', { colspan: 2 })))));
   }
   const abiertoEdit = (enBanco) => (enBanco ? true : abierto());
+  /* Los parámetros de un compuesto (altura, separación de montantes…): se cambian aquí y las cantidades de sus
+     líneas con fórmula se recalculan. Vacío = el valor de serie de la plantilla. */
+  function bloqueParams(l, put, ed) {
+    return el('div', { class: 'p2-params' },
+      el('span', { class: 'p2-mo-l' }, 'medidas'),
+      l.params.map((p) => el('label', { class: `p2-param${p.propio ? ' propio' : ''}`, title: `De serie: ${nf(p.serie, 2)} ${p.unidad}${p.propio ? ' · cambiado en esta línea (vacíalo para volver al de serie)' : ''}` },
+        el('span', {}, p.nombre),
+        ed ? campo(p.propio ? num(p.valor, 3) : '', (v) => put(l, { param_valores: { [p.clave]: leer(v) } }, 'Medidas cambiadas'), { class: 'p2-num', inputmode: 'decimal', placeholder: num(p.serie, 3) })
+          : el('b', {}, num(p.valor, 3)),
+        p.unidad ? el('small', {}, p.unidad) : null)));
+  }
+  /* En el banco: los parámetros de la plantilla, con su valor de serie. Las líneas los usan escribiendo en la
+     cantidad una fórmula que empiece por = («=altura / sep_montantes»). */
+  function bloqueParamsBanco(c, put) {
+    const ps = (c.parametros || []).map((p) => ({ ...p }));
+    const guardarPs = (msg) => put({ parametros: ps }, msg);
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '📐 Medidas de la plantilla', el('small', {}, ' · parámetros que se pueden cambiar en cada partida')),
+      el('p', { class: 'ayuda' }, 'En la cantidad de una línea escribe una fórmula que empiece por = con estos nombres, por ejemplo ',
+        el('code', {}, '=altura / sep_montantes'), ' o ', el('code', {}, '=arriba(altura / sep_barrotes)'),
+        '. Vale + − × ÷, paréntesis, arriba(), abajo() y redondear(). La fórmula es la medida neta: la merma de la línea se suma sola. En la partida se cambian los valores y las cantidades se recalculan.'),
+      ps.length ? el('table', { class: 'p2-tabla p2-ptab' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Nombre'), el('th', {}, 'En la fórmula'), el('th', { class: 'n' }, 'De serie'), el('th', {}, 'Unidad'), el('th', {}))),
+        el('tbody', {}, ps.map((p, i) => el('tr', {},
+          el('td', {}, campo(p.nombre, (v) => { ps[i].nombre = v; return guardarPs(); }, { class: 'p2-con' })),
+          el('td', {}, el('code', {}, p.clave)),
+          el('td', { class: 'n' }, campo(num(p.valor, 3), (v) => { ps[i].valor = leer(v); return guardarPs('Valor de serie guardado'); }, { class: 'p2-num', inputmode: 'decimal' })),
+          el('td', {}, campo(p.unidad || '', (v) => { ps[i].unidad = v; return guardarPs(); }, { class: 'p2-cod' })),
+          el('td', {}, el('button', { class: 'p2-x', title: 'Quitar el parámetro (las fórmulas que lo usan darán error)', onclick: () => { ps.splice(i, 1); guardarPs('Parámetro quitado'); } }, '✕')))))) : null,
+      el('button', { class: 'ghost mini', onclick: () => {
+        const nombre = prompt('Nombre del parámetro (p. ej. Altura, Separación de montantes):'); if (!nombre) return;
+        const valor = leer(prompt(`Valor de serie de «${nombre}»:`, '1')); if (valor == null) return;
+        const unidad = prompt('Unidad (m, cm, ud…):', 'm') || '';
+        ps.push({ nombre, valor, unidad }); guardarPs('Parámetro añadido');
+      } }, '＋ Parámetro'));
+  }
   /* Un compuesto abierto vale lo que suman sus líneas (por eso se abre: para cambiarle piezas). Si alguien le
      fija un precio a mano, se avisa con lo que suman y un botón para volver a ellas. */
   /* El precio se puede escribir en la unidad en que te lo dan (€/kg, €/barra, €/chapa…): se pasa solo a la de
@@ -716,6 +757,7 @@
         c.kg ? calc('Peso', `${num(c.kg, 2)} kg`, `de metal, por ${c.unidad}`) : null),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
+      bloqueParamsBanco(c, put),
       el('section', { class: 'p2-bloque' },
         el('h3', {}, '🧱 Descomposición', el('small', {}, ` · por ${c.unidad}`)),
         tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, kg: c.kg, enBanco: true }),
