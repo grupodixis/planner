@@ -1604,5 +1604,20 @@ que no encuentra lo deja en la nota. La partida queda como «🤖 Despiece · si
 Además, el botón <b>atrás</b> del navegador ya vuelve a la pantalla anterior del presupuesto.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 146,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '🤖 El Aparejador lee el expediente, y el Interventor y el Aparejador revisan',
+      texto: `Cada presupuesto v2 tiene su <b>📁 Expediente</b>: el encargo (pega el correo del cliente) y sus archivos
+(planos PDF, mediciones en Excel, fotos o un zip, que se abre solo). <b>🤖 Aparejador: leer el expediente</b> saca la
+lista de partidas con su medición, de qué documento sale, la plantilla que encaja, la orden para Despiece y las
+<b>preguntas</b> para el cliente. No compone ni pone precios: se para para que lo revises. Quitas lo que no va,
+corriges mediciones u órdenes y <b>✔ Aprobar y componer con Despiece</b>: crea las partidas y Despiece las compone una a
+una.
+Después, <b>🧐 Revisar con el Interventor</b>: el Interventor revisa cada partida y deja observaciones, el Aparejador
+las atiende (manda recomponer a Despiece o las descarta) y, como mucho en 2 vueltas, lo que quede te llega a ti.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

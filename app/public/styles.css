@@ -4476,3 +4476,17 @@ select.p2-pasar { font-weight: 600; }
 .p2-desp-chk { display: block; margin: 4px 0 8px; font-size: 0.88rem; }
 .p2-desp-pasos { margin: 8px 0; padding-left: 22px; font-size: 0.88rem; max-height: 300px; overflow: auto; }
 .p2-desp-res { white-space: pre-wrap; display: block; margin: 6px 0; }
+/* Expediente y Aparejador */
+.p2-exp.soltar { outline: 2px dashed #4a8fe7; }
+.p2-adj { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; }
+.p2-adj-it { display: inline-flex; gap: 4px; align-items: center; font-size: 0.86rem; }
+.p2-apa { border: 1px solid #6b4fa3; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.p2-apa h4 { margin: 0 0 6px; }
+.p2-apa-it { border-top: 1px solid #333; padding: 8px 0; }
+.p2-apa-fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.p2-apa-fila .p2-con { flex: 1; min-width: 260px; }
+.p2-apa-fila .p2-num { width: 80px; }
+.p2-apa-orden { display: block; margin-top: 4px; }
+.p2-apa-orden textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.85rem; }
+.p2-apa-dudas { margin: 4px 0 0; padding-left: 20px; font-size: 0.82rem; color: #bbb; }
+.p2-apa-preg { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #e0a63a; }

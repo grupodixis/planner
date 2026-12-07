@@ -577,12 +577,15 @@ function montar(app, asyncH) {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw fallo(400, 'Archivo vacío');
     const nombre = req.headers['x-nombre'] ? decodeURIComponent(String(req.headers['x-nombre'])).slice(0, 200) : 'archivo';
     const presupuestoId = Number(req.query.presupuesto) || null;
+    const p2 = Number(req.query.p2) || null;   // expediente de un presupuesto v2
     const id = await guardarAdjunto({ datos: req.body, nombre, tipo: req.headers['content-type'], presupuestoId, composicionId: Number(req.query.composicion) || null, usuarioId: req.usuario.id });
+    if (p2) await query('UPDATE presupuesto_adjuntos SET p2_presupuesto_id = $2 WHERE id = $1', [id, p2]);
     // un zip (lo típico al bajar un enlace de planos) se abre y sus archivos entran uno a uno
     const esZip = /\.zip$/i.test(nombre) || req.body.slice(0, 2).toString('latin1') === 'PK';
-    if (esZip && presupuestoId && req.query.descomprimir !== 'no') {
+    if (esZip && (presupuestoId || p2) && req.query.descomprimir !== 'no') {
       try {
         const r = await sacarDelZip({ datos: req.body, presupuestoId, usuarioId: req.usuario.id });
+        if (p2 && r.sacados.length) await query('UPDATE presupuesto_adjuntos SET p2_presupuesto_id = $2 WHERE id = ANY($1)', [r.sacados.map((x) => x.id), p2]);
         return res.status(201).json({ id, nombre, zip: r });
       } catch (e) { return res.status(201).json({ id, nombre, zip: { sacados: [], saltados: [`No se ha podido abrir el zip: ${e.message}`] } }); }
     }

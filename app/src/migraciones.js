@@ -2328,6 +2328,10 @@ const MIGRACIONES = [
      SELECT DISTINCT ON (l.partida_id) l.partida_id, l.compuesto_ref_id AS ref FROM p2_lineas l JOIN p2_compuestos c ON c.id = l.compuesto_ref_id
       WHERE l.padre_id IS NULL AND c.codigo ~ '^(BAR|PUE|PAS)-' AND c.codigo <> 'BAR-SUP-ESC' ORDER BY l.partida_id, l.orden, l.id) x
     WHERE pa.id = x.partida_id AND pa.compuesto_origen_id IS NULL`,
+  // expediente de un presupuesto v2: lo que pide el cliente (encargo) y sus adjuntos (la misma tabla que v1)
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS encargo text`,
+  `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS p2_presupuesto_id INT REFERENCES p2_presupuestos(id) ON DELETE CASCADE`,
+  `CREATE INDEX IF NOT EXISTS ix_adj_p2 ON presupuesto_adjuntos (p2_presupuesto_id)`,
 ];
 
 async function migrar() {

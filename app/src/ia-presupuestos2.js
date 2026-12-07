@@ -169,7 +169,8 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     descripcion: 'DESPIECE: crea y compone una partida de una vez desde una plantilla del banco. Pasos: 1) banco_buscar para elegir la tipología; 2) esta herramienta con la plantilla, sus medidas (las que difieran de las de serie), el material de destino si no es el de la plantilla y los extras (acabado distinto, motorización, suplemento de escalera). El precio lo calcula Planéalo: nunca lo inventes. Deja siempre confianza y una nota con lo que has supuesto y lo que falta. Devuelve la partida compuesta con su precio y avisos.',
     entrada: {
       capitulo_id: { type: 'number', description: 'Capítulo donde se crea la partida nueva' },
-      partida_id: { type: 'number', description: 'En vez de crear una partida: componer dentro de esta partida que ya existe (vacía o a completar)' },
+      partida_id: { type: 'number', description: 'En vez de crear una partida: componer dentro de esta partida que ya existe (vacía). Si ya tiene líneas, o rehacer=true para empezar de cero, o mejor corrígela con linea_v2_cambiar / partida_v2_pasar_a' },
+      rehacer: { type: 'boolean', description: 'Con partida_id: quitar antes todas sus líneas y componerla de nuevo' },
       resumen: { type: 'string', description: 'Nombre de la partida con el material (p. ej. «Barandilla de barrotillo vertical de acero inoxidable AISI 316L en terraza»)' },
       unidad: { type: 'string', description: 'ml, ud, m2, kg… (la de la plantilla)' },
       medicion: { type: 'number', description: 'Cantidad total de la partida (23 ml, 2 ud…)' },
@@ -203,6 +204,13 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
         presId = d.id;
         const pa = d.capitulos.flatMap((c) => c.partidas).find((x) => x.id === a.partida_id);
         pid = a.partida_id;
+        // componer encima de lo que ya hay duplicaría la barandilla: o se rehace, o se corrige línea a línea
+        const { capitulos: [cap] } = await leerPresupuesto(ctx, presId, pid);
+        const lineas = cap?.partidas?.[0]?.lineas || [];
+        if (lineas.length && pl) {
+          if (!a.rehacer) throw fallo(409, `La partida ${pa.codigo} ya tiene ${lineas.length} línea(s). Para corregirla usa linea_v2_cambiar (medidas, material, acabado) o partida_v2_pasar_a; para empezar de cero, repite con rehacer=true.`);
+          for (const l of lineas) await escribirBorrador(ctx, 'DELETE', `/api/p2/lineas/${l.id}`);
+        }
         await escribirBorrador(ctx, 'PUT', `/api/p2/partidas/${pid}`, { resumen: a.resumen, unidad: a.unidad || pa.unidad || pl?.unidad || 'ud',
           ...(a.texto || (!pa.texto && pl?.texto) ? { texto: a.texto || pl.texto } : {}) });
         if (a.medicion > 0 && !(pa.medicion > 0)) await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${pid}/mediciones`, { uds: a.medicion, comentario: a.fuente ? `según ${a.fuente}`.slice(0, 300) : null });
@@ -368,6 +376,18 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     async run(ctx, a) {
       const p = await escribirBorrador(ctx, 'PUT', `/api/p2/observaciones/${a.observacion_id}`, { estado: a.estado, respuesta: a.respuesta, para: a.para });
       return { ok: true, avisos_abiertos: p.avisos_control };
+    },
+  });
+  // el Aparejador manda recomponer una partida a Despiece (otro modelo, en Planéalo); solo en la app, no por MCP
+  herramienta({
+    nombre: 'despiece_ordenar', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'APAREJADOR: ordena a Despiece recomponer una partida con una orden concreta (qué cambiar: material, acabado, medidas, suplemento, anclaje…). Despiece la recompone ahí mismo y devuelve su resumen. Con rehacer=true vacía antes la partida. Una recomposición por partida y vuelta.',
+    entrada: { partida_id: { type: 'number' }, orden: { type: 'string', description: 'Qué tiene que hacer Despiece, concreto' }, rehacer: { type: 'boolean' }, agente: AGENTE },
+    requeridos: ['partida_id', 'orden'],
+    async run(ctx, a) {
+      const r = await require('./agentes-p2').despiecePartida(ctx.usuario, a.partida_id, a.orden, { rehacer: !!a.rehacer });
+      if (r.error) throw fallo(502, `Despiece no ha podido: ${r.error}`);
+      return { resumen_de_despiece: r.resumen };
     },
   });
   void presupuestoDePartida;

@@ -243,11 +243,95 @@
         kpi('IVA', eur(p.iva), `${nf(p.iva_pct, 0)} %`),
         kpi('Total', eur(p.total), `${p.partidas} partida(s)`),
         p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
+      bloqueExpediente(p),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}))),
         el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Empieza por un capítulo.')))),
       ),
-      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo')) : null);
+      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo'),
+        p.partidas ? el('button', { class: 'ghost', title: 'El Interventor revisa cada partida y el Aparejador atiende sus observaciones (como mucho 2 vueltas); lo que quede, para ti', onclick: async () => {
+          try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/revisar`, {}); seguirAgente(r.id, null, '🧐 Revisión: Interventor ↔ Aparejador'); } catch (e) { aviso(e.message, true); }
+        } }, `🧐 Revisar con el Interventor${p.avisos_control ? ` (${p.avisos_control})` : ''}`) : null) : null);
+  }
+
+  /* ---------- Expediente y Aparejador ----------
+     Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
+     lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
+  function bloqueExpediente(p) {
+    const caja = el('section', { class: 'p2-bloque p2-exp' });
+    const subir = async (files) => {
+      for (const f of files) {
+        try {
+          const r = await fetch(`/api/presupuestos-adjuntos?p2=${p.id}`, { method: 'POST', headers: { 'x-nombre': encodeURIComponent(f.name), 'content-type': f.type || 'application/octet-stream' }, body: f });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se ha podido subir');
+          aviso(j.zip ? `${f.name}: ${j.zip.sacados.length} archivo(s) sacados del zip` : `Subido: ${f.name}`);
+        } catch (e) { aviso(`${f.name}: ${e.message}`, true); }
+      }
+      est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto();
+    };
+    const input = el('input', { type: 'file', multiple: true, hidden: true, onchange: (ev) => subir([...ev.target.files]) });
+    const enc = campo(p.encargo || '', (v) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, { encargo: v }, 'Encargo guardado').then((r) => { est.p = r; }),
+      { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Lo que pide el cliente: pega su correo o escribe el encargo (qué, dónde, medidas, material, plazos)…' });
+    const revision = el('div');
+    caja.append(
+      el('h3', {}, '📁 Expediente', el('small', {}, ' · lo que pide el cliente y sus archivos')),
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Encargo'), enc),
+      el('div', { class: 'p2-adj' },
+        (p.adjuntos || []).map((a) => el('span', { class: 'p2-adj-it' },
+          el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, `📄 ${a.nombre}`),
+          abierto() ? el('button', { class: 'p2-x', title: 'Quitar del expediente', onclick: async () => { if (!confirm(`¿Quitar ${a.nombre}?`)) return; await api('DELETE', `/api/presupuestos-adjuntos/${a.id}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); } }, '✕') : null)),
+        abierto() ? el('button', { class: 'ghost mini', onclick: () => input.click() }, '＋ Añadir archivos') : null, input),
+      abierto() ? el('div', { class: 'p2-acc' },
+        el('button', { class: 'primario', title: 'El Aparejador lee el encargo y los archivos y propone la lista de partidas con sus preguntas. No compone ni pone precios.', onclick: async () => {
+          try {
+            const r = await api('POST', `/api/p2/presupuestos/${p.id}/aparejador`, { encargo: enc.value });
+            seguirAgente(r.id, null, '🤖 El Aparejador lee el expediente', () => verPresupuesto());
+          } catch (e) { aviso(e.message, true); }
+        } }, '🤖 Aparejador: leer el expediente')) : null,
+      revision);
+    // soltar archivos encima
+    caja.addEventListener('dragover', (ev) => { if (abierto()) { ev.preventDefault(); caja.classList.add('soltar'); } });
+    caja.addEventListener('dragleave', () => caja.classList.remove('soltar'));
+    caja.addEventListener('drop', (ev) => { ev.preventDefault(); caja.classList.remove('soltar'); if (abierto()) subir([...ev.dataTransfer.files]); });
+    // la última lectura pendiente de revisar
+    if (abierto()) api('GET', `/api/p2/presupuestos/${p.id}/aparejador`).then((j) => { if (j && j.estado === 'para_revisar' && j.resultado) revision.replaceChildren(revisionAparejador(p, j)); }).catch(() => {});
+    return caja;
+  }
+  function revisionAparejador(p, j) {
+    const d = j.resultado || {};
+    const filas = [];
+    for (const c of d.capitulos || []) for (const x of c.partidas || []) filas.push({ ...x, capitulo: c.nombre, incluir: true });
+    const lista = el('div', { class: 'p2-apa-lista' }, filas.map((x) => {
+      const chk = el('input', { type: 'checkbox', checked: true, onchange: (ev) => { x.incluir = ev.target.checked; } });
+      const med = el('input', { class: 'p2-num', value: x.medicion ?? '', inputmode: 'decimal', onchange: (ev) => { x.medicion = leer(ev.target.value); } });
+      const nom = el('input', { class: 'p2-con', value: x.resumen || '', onchange: (ev) => { x.resumen = ev.target.value; } });
+      const ord = el('textarea', { rows: 2, onchange: (ev) => { x.orden = ev.target.value; } }); ord.value = x.orden || '';
+      const dd = x.de_donde ? [x.de_donde.archivo, x.de_donde.pagina ? `pág. ${x.de_donde.pagina}` : null, x.de_donde.que_pone ? `«${x.de_donde.que_pone}»` : null].filter(Boolean).join(' · ') : '';
+      return el('div', { class: `p2-apa-it c-${x.confianza || 'media'}` },
+        el('div', { class: 'p2-apa-fila' }, chk, el('small', { class: 'ayuda' }, x.capitulo || ''), nom, med, el('span', {}, x.unidad || ''),
+          x.plantilla ? el('code', {}, x.plantilla) : el('small', { class: 'p2-rojo' }, 'sin plantilla'),
+          el('span', { class: `p2-conf c-${x.confianza || 'media'}` }, x.confianza || 'media')),
+        el('label', { class: 'p2-apa-orden' }, el('small', { class: 'ayuda' }, 'Orden a Despiece'), ord),
+        dd ? el('small', { class: 'ayuda' }, `📎 ${dd}`) : null,
+        (x.dudas || []).length ? el('ul', { class: 'p2-apa-dudas' }, x.dudas.map((t) => el('li', {}, t))) : null);
+    }));
+    const preg = (d.preguntas || []).length ? el('div', { class: 'p2-apa-preg' }, el('b', {}, `❓ ${d.preguntas.length} pregunta(s)`),
+      el('ul', {}, d.preguntas.map((q) => el('li', {}, q.pregunta, q.por_que ? el('small', { class: 'ayuda' }, ` · ${q.por_que}`) : null)))) : null;
+    return el('div', { class: 'p2-apa' },
+      el('h4', {}, '🤖 Lo que ha leído el Aparejador', el('small', { class: 'ayuda' }, ` · ${d.ambiente ? `ambiente: ${d.ambiente} · ` : ''}${j.modelo || ''}`)),
+      d.resumen ? el('p', {}, d.resumen) : null,
+      preg,
+      (d.supuestos || []).length ? el('p', { class: 'ayuda' }, `Supone: ${d.supuestos.join(' · ')}`) : null,
+      (d.no_leido || []).length ? el('p', { class: 'p2-rojo' }, `No ha podido leer: ${d.no_leido.join(' · ')}`) : null,
+      lista,
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'primario', onclick: async () => {
+          const sel = filas.filter((x) => x.incluir);
+          if (!sel.length) return aviso('Marca alguna partida', true);
+          if (!confirm(`Crear ${sel.length} partida(s) y que Despiece las componga una a una?`)) return;
+          try { const r = await api('POST', `/api/p2/agentes/${j.id}/aprobar`, { partidas: sel }); seguirAgente(r.id, null, `🤖 Despiece compone ${sel.length} partida(s)`); } catch (e) { aviso(e.message, true); }
+        } }, `✔ Aprobar y componer con Despiece (${filas.length})`),
+        el('small', { class: 'ayuda' }, ' Quita las que no van, corrige mediciones u órdenes, y aprueba.')));
   }
   const kpi = (t, v, s, clase) => el('div', { class: 'p2-kpi' }, el('small', {}, t), el('b', { class: clase || '' }, v), el('small', {}, s));
   const nuevoCap = async () => { const n = prompt('Nombre del capítulo', 'Cerrajería'); if (!n) return; est.p = await guardar('POST', `/api/p2/presupuestos/${est.p.id}/capitulos`, { nombre: n }, 'Capítulo añadido'); verPresupuesto(); };
@@ -395,11 +479,11 @@
     document.body.append(dlg); dlg.showModal();
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
   }
-  function seguirAgente(id, partidaId) {
+  function seguirAgente(id, partidaId, titulo = '🤖 Despiece trabajando', luego = null) {
     const lista = el('ol', { class: 'p2-desp-pasos' });
     const estado = el('p', { class: 'ayuda' }, 'Pensando…');
     const fin = el('div', { class: 'p2-acc' });
-    const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, '🤖 Despiece trabajando'), estado, lista, fin);
+    const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, titulo), estado, lista, fin);
     document.body.append(dlg); dlg.showModal();
     const t0 = Date.now();
     const mirar = async () => {
@@ -408,12 +492,12 @@
         `${p.ok == null ? '⏳' : p.ok ? '✔' : '✕'} ${PASO_TXT[p.herramienta] || p.herramienta}`,
         p.args?.plantilla || p.args?.codigo || p.args?.texto ? el('small', { class: 'ayuda' }, ` · ${p.args.plantilla || p.args.codigo || p.args.texto}`) : null,
         p.error ? el('small', {}, ` · ${p.error}`) : null)));
-      if (j.estado === 'trabajando') { estado.textContent = `Trabajando… ${Math.round((Date.now() - t0) / 1000)} s · ${j.modelo || ''}`; setTimeout(mirar, 2000); return; }
-      dlg.querySelector('h3').textContent = j.estado === 'hecho' ? '🤖 Despiece ha terminado' : '🤖 Despiece no ha podido terminar';
+      if (j.estado === 'trabajando') { estado.textContent = `Trabajando… ${Math.round((Date.now() - t0) / 1000)} s${j.modelo ? ` · ${j.modelo}` : ''}`; setTimeout(mirar, 2500); return; }
+      dlg.querySelector('h3').textContent = j.estado === 'error' ? `${titulo}: no ha podido terminar` : `${titulo.replace(/ trabajando$/, '')}: hecho`;
       estado.replaceChildren(j.error ? el('span', { class: 'p2-rojo' }, j.error) : el('span', { class: 'p2-desp-res' }, j.resumen || 'Hecho.'),
         el('small', { class: 'ayuda' }, ` · ${Math.round((j.ms || 0) / 1000)} s · ${j.modelo || ''} · ${((j.tokens_entrada || 0) + (j.tokens_salida || 0)).toLocaleString('es-ES')} tokens`));
       est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`);
-      fin.replaceChildren(el('button', { class: 'primario', onclick: () => { dlg.close(); if (partidaId) verPartida(partidaId); else verPresupuesto(); } }, 'Ver el resultado'));
+      fin.replaceChildren(el('button', { class: 'primario', onclick: () => { dlg.close(); if (luego) luego(); else if (partidaId) verPartida(partidaId); else verPresupuesto(); } }, 'Ver el resultado'));
     };
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
     mirar();

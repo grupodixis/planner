@@ -302,6 +302,8 @@ async function cargar(id) {
     const { rows } = await query('SELECT id, nombre, papel, email, telefono FROM cliente_contactos WHERE cliente_id = $1 AND activo ORDER BY id', [p.cliente_id]);
     p.contactos = rows;
   } else p.contactos = [];
+  // expediente: los archivos que mandó el cliente (planos, mediciones, fotos)
+  p.adjuntos = (await query('SELECT id, nombre, tipo, bytes, creado FROM presupuesto_adjuntos WHERE p2_presupuesto_id = $1 ORDER BY nombre, id', [id]).catch(() => ({ rows: [] }))).rows;
   // cuántos cambios ha hecho una persona en cada partida (para ver qué tocó Pablo encima de lo que hizo un agente)
   const { rows: tocadas } = await query(`SELECT partida_id, count(*)::int AS n FROM p2_historial
                                           WHERE presupuesto_id = $1 AND agente IS NULL AND partida_id IS NOT NULL
@@ -670,6 +672,7 @@ function montar(app, asyncH) {
     if ('obra_id' in b) poner('obra_id', num(b.obra_id));
     if ('contacto_id' in b) poner('contacto_id', num(b.contacto_id));
     if ('notas' in b) poner('notas', texto(b.notas, 4000));
+    if ('encargo' in b) poner('encargo', texto(b.encargo, 20000));
     for (const c of ['gg_pct', 'bi_pct', 'iva_pct']) if (c in b) poner(c, Math.max(0, Math.min(100, num(b[c]) ?? 0)));
     // márgenes por tipo, sobre coste (0-500 %). `por_tipo: true` pasa un presupuesto antiguo a la regla nueva.
     if (b.por_tipo === true) { poner('margen_mat', 30); poner('margen_peq', 50); poner('margen_mo', 50); poner('margen_sub', 40); }
