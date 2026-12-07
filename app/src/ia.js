@@ -404,7 +404,14 @@ async function ejecutar(usuario, canal, nombre, args, extra = {}) {
       const v = args[k];
       if (def.type === 'number') { const x = Number(v); if (!Number.isFinite(x)) throw fallo(400, `«${k}» debe ser un número`); a[k] = x; }
       else if (def.type === 'boolean') a[k] = v === true || v === 'true';
-      else a[k] = String(v).slice(0, h.riesgo === 'confirmar' || h.riesgo === 'borrador' ? 4000 : 200);
+      else if (def.type === 'object' || def.type === 'array') {
+        // una plantilla entera (Proyectista): objeto o su JSON en texto, con tope de tamaño
+        let o = v; if (typeof o === 'string') { try { o = JSON.parse(o); } catch { throw fallo(400, `«${k}» debe ser JSON válido`); } }
+        if (def.type === 'array' ? !Array.isArray(o) : (!o || typeof o !== 'object' || Array.isArray(o))) throw fallo(400, `«${k}» debe ser ${def.type === 'array' ? 'una lista' : 'un objeto'}`);
+        if (JSON.stringify(o).length > 60000) throw fallo(400, `«${k}» es demasiado grande`);
+        a[k] = o;
+      }
+      else a[k] = String(v).slice(0, def.maxLength || (h.riesgo === 'confirmar' || h.riesgo === 'borrador' ? 4000 : 200));
     }
     for (const k of h.requeridos || []) if (a[k] == null) throw fallo(400, `Falta «${k}»`);
     // el agente que trabaja (despiece, aparejador…): queda en el historial del presupuesto
@@ -476,6 +483,7 @@ async function mcp(req, res) {
           instructions: 'Herramientas de Planéalo (HAM Menorca): consulta de planificación, proyectos y OTs, personas, compras, logística e incidencias, y presupuestos v2. '
             + 'En presupuestos v2 puedes preparar BORRADORES como agente (pasa agente=despiece, aparejador o interventor): elige siempre una plantilla del banco (banco_buscar, banco_ver) y compón con partida_v2_componer; '
             + 'el precio lo calcula Planéalo, nunca lo escribas; lo que no exista déjalo en la nota con confianza baja; no marques nada como revisado (lo hace Pablo). '
+            + 'Como PROYECTISTA (agente=proyectista) diseñas plantillas nuevas del banco: tarifa_oficios y conceptos_buscar para los nombres exactos, plantilla_v2_crear (queda en borrador hasta que Pablo la aprueba), plantilla_v2_probar con varias medidas y articulo_proponer para lo que falte en la lista. '
             + 'Fechas AAAA-MM-DD. Actúas con los permisos de la persona conectada.' });
       } else if (msg.method === 'ping') ok({});
       else if (msg.method === 'tools/list') {

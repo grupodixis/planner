@@ -1400,10 +1400,15 @@ function montar(app, asyncH) {
     const oficios = [...t.mano_obra, ...t.maquinaria].filter((x) => x.activo !== false);
     /* `reemplazar`: un código que ya está en el banco se actualiza en vez de saltarse. Se conserva su id,
        así que los presupuestos que ya lo usan siguen apuntando al mismo compuesto y recogen la versión nueva. */
-    const reemplazar = !!req.body?.reemplazar;
+    /* Del Proyectista (o cualquier agente): todo entra en BORRADOR, como mucho 5 plantillas, sin dar de alta nada en la
+       lista ni en la tarifa, y solo puede rehacer sus propios borradores, nunca una plantilla aprobada. */
+    const deIA = !!req.ia;
+    if (deIA && PLANTILLAS.length > 5) throw fallo(400, 'Como mucho 5 plantillas de una vez');
+    const agenteIA = deIA ? agenteDe(req) : null;
+    const reemplazar = deIA || !!req.body?.reemplazar;
     /* `mapa`: lo que decidió la persona en la pantalla de antes, por concepto del archivo.
        { "mano_obra|Oficial 1ª soldador": { tarifa_id } | { catalogo_id } | { crear: true } | { texto: true } } */
-    const MAPA = (req.body?.mapa && typeof req.body.mapa === 'object') ? req.body.mapa : {};
+    const MAPA = (!deIA && req.body?.mapa && typeof req.body.mapa === 'object') ? req.body.mapa : {};
     const nuevos = [];   // lo que se ha dado de alta por el camino
     const { rows: caps } = await query('SELECT id, nombre FROM capacidades');
     const capIds = new Set(caps.map((c) => c.id));
@@ -1412,21 +1417,25 @@ function montar(app, asyncH) {
     const orden2 = [...PLANTILLAS.filter((p) => !llevaOtras(p)), ...PLANTILLAS.filter(llevaOtras)];
     for (const pl of orden2) {
       if (!pl?.codigo || !pl?.resumen || !Array.isArray(pl.lineas)) { huecos.push('Una plantilla del archivo no tiene código, resumen o líneas: saltada'); continue; }
-      const { rows: [ya] } = await query('SELECT id FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
+      const { rows: [ya] } = await query('SELECT id, estado FROM p2_compuestos WHERE codigo = $1', [texto(pl.codigo, 30)]);
       if (ya && !reemplazar) { saltados.push(texto(pl.codigo, 30)); continue; }
+      if (ya && deIA && ya.estado !== 'borrador') { saltados.push(texto(pl.codigo, 30)); huecos.push(`${pl.codigo}: ya está en el banco APROBADA y no se toca; usa otro código (${texto(pl.codigo, 26)}-B…)`); continue; }
       const defsPl = limpiarParams(pl.parametros);
       const varsPl = valoresParams(defsPl);
-      const campos = [texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60), defsPl.length ? JSON.stringify(defsPl) : null];
+      const fuentes = Array.isArray(pl.fuentes) ? pl.fuentes.map((f) => texto(typeof f === 'string' ? f : f?.url || f?.titulo, 300)).filter(Boolean).slice(0, 20) : null;
+      const campos = [texto(pl.resumen, 300), texto(pl.texto, 8000), texto(pl.unidad, 12) || 'ud', texto(pl.notas, 2000), texto(pl.familia, 60), defsPl.length ? JSON.stringify(defsPl) : null,
+        deIA ? 'borrador' : 'aprobada', agenteIA, deIA ? texto(pl.nota_agente || req.body?.nota, 3000) : null, fuentes?.length ? JSON.stringify(fuentes) : null];
       // «rendimiento»: un número, «superficie»/«peso» (de las piezas) o «=fórmula» con los parámetros de la plantilla
       const formulaDe = (l) => { const f = l.formula || (/^\s*=/.test(String(l.rendimiento ?? '')) ? String(l.rendimiento) : null); return f ? String(f).trim().replace(/^=\s*/, '') : null; };
       const rendDe = (l) => { const f = formulaDe(l); if (!f) return num(l.rendimiento); try { return r4(evaluar(f, varsPl) * (1 + (num(l.merma) || 0))); } catch (e) { huecos.push(`${pl.codigo}: fórmula «${f}»: ${e.message}`); return null; } };
       let c;
       if (ya) {
-        await query('UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6, parametros = $7 WHERE id = $1', [ya.id, ...campos]);
+        await query(`UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6, parametros = $7, estado = $8, agente = $9, agente_nota = $10, fuentes = $11,
+                     aprobada_por = ${deIA ? 'NULL' : 'aprobada_por'}, aprobada_en = ${deIA ? 'NULL' : 'aprobada_en'} WHERE id = $1`, [ya.id, ...campos]);
         await query('DELETE FROM p2_lineas WHERE compuesto_id = $1', [ya.id]);
         c = ya; actualizados.push(texto(pl.codigo, 30));
       } else {
-        ({ rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia, parametros) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+        ({ rows: [c] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia, parametros, estado, agente, agente_nota, fuentes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
           [texto(pl.codigo, 30), ...campos]));
       }
       let orden = 0;
@@ -1460,7 +1469,7 @@ function montar(app, asyncH) {
             const { rows: [a] } = await query('SELECT id, nombre FROM catalogo WHERE id = $1 AND tipo = $2', [num(d.catalogo_id), 'material']);
             art = a || null;
           } else if (d?.crear) {
-            art = await catalogo.crearMaterial(l.buscar, texto(d.unidad, 20) || null, req.usuario.id).catch(() => null);
+            art = await catalogo.crearMaterial({ nombre: l.buscar, unidad: texto(d.unidad, 20) || null, usuarioId: req.usuario.id }).catch(() => null);
             if (art && !art.ya_existia) nuevos.push(`Artículo nuevo: ${art.nombre}`);
           } else {
             const r = await catalogo.buscarCatalogo(l.buscar, 'material', 1).catch(() => []);
@@ -1505,6 +1514,61 @@ function montar(app, asyncH) {
       if (!ya) creados.push(texto(pl.codigo, 30));
     }
     res.json({ creados, actualizados, saltados, huecos, nuevos: [...new Set(nuevos)] });
+  }));
+
+  /* --- Proyectista: aprobar sus borradores, probarlos con varias medidas y los artículos que propone --- */
+  app.post('/api/p2/banco/:id/aprobar', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Una plantilla la aprueba una persona');
+    const { rows: [c] } = await query(`UPDATE p2_compuestos SET estado = 'aprobada', aprobada_por = $2, aprobada_en = now() WHERE id = $1 RETURNING id, codigo, estado`, [req.params.id, req.usuario.id]);
+    if (!c) throw fallo(404, 'No encontrado');
+    res.json(c);
+  }));
+  // { casos: [{ medidas: { desnivel: 1.5 } }, …] } → precio, peso, reparto y medidas calculadas de cada caso
+  app.post('/api/p2/banco/:id/probar', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [c] } = await query('SELECT id, codigo, unidad FROM p2_compuestos WHERE id = $1', [id]);
+    if (!c) throw fallo(404, 'No encontrado');
+    const casos = (Array.isArray(req.body?.casos) ? req.body.casos : [{}]).slice(0, 8);
+    const ctx = await contexto();
+    const out = [];
+    for (const k of casos) {
+      const puestos = {};
+      for (const [a, v] of Object.entries(k?.medidas || {})) { const x = Number(String(v).replace(',', '.')); if (Number.isFinite(x)) puestos[claveParam(a)] = x; }
+      const x = await precioCompuesto(id, ctx, [], Object.keys(puestos).length ? puestos : null);
+      const horas = x.lineas.filter((l) => l.tipo === 'mano_obra').reduce((t, l) => t + (Number(l.rend_ef ?? l.rendimiento) || 0), 0);
+      out.push({ medidas: x.vars, precio: x.precio == null ? null : r2(x.precio), kg: x.kg, horas: r2(horas) || null,
+        reparto: Object.fromEntries(Object.entries(x.grupos || {}).map(([g, v]) => [g, r2(v)])), sin_precio: x.sin_precio || 0,
+        lineas: x.lineas.map((l) => ({ concepto: String(l.resumen || '').slice(0, 70), cantidad: Math.round((Number(l.rend_ef ?? l.rendimiento) || 0) * 1000) / 1000, unidad: l.unidad,
+          importe: r2(l.importe), ...(l.sin_precio ? { sin_precio: true } : {}), ...(l.formula_error ? { error_formula: l.formula_error } : {}) })) });
+    }
+    res.json({ codigo: c.codigo, unidad: c.unidad, casos: out });
+  }));
+  app.get('/api/p2/articulos-propuestos', ver, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT a.*, u.nombre AS usuario FROM p2_articulos_propuestos a LEFT JOIN usuarios u ON u.id = a.usuario_id
+      WHERE ($1::boolean OR a.estado = 'propuesto') ORDER BY a.estado = 'propuesto' DESC, a.id DESC LIMIT 200`, [req.query.todos === '1']);
+    res.json(rows);
+  }));
+  app.post('/api/p2/articulos-propuestos', ver, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const nombre = texto(b.nombre, 200); if (!nombre) throw fallo(400, 'Falta el nombre del artículo');
+    const { rows: [ya] } = await query(`SELECT id FROM p2_articulos_propuestos WHERE lower(nombre) = lower($1) AND estado = 'propuesto'`, [nombre]);
+    if (ya) return res.json({ id: ya.id, ya_estaba: true });
+    const { rows: [a] } = await query(`INSERT INTO p2_articulos_propuestos (nombre, unidad, precio_ref, kg_unidad, fuente, motivo, plantilla, agente, usuario_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [nombre, texto(b.unidad, 12), num(b.precio_ref), num(b.kg_unidad), texto(b.fuente, 500), texto(b.motivo, 1000),
+      texto(b.plantilla, 30), req.ia ? agenteDe(req) : null, req.usuario.id]);
+    res.status(201).json(a);
+  }));
+  // Pablo: darlo de alta en la lista (sin precio, o con el de referencia) o descartarlo
+  app.put('/api/p2/articulos-propuestos/:id', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    const { rows: [a] } = await query('SELECT * FROM p2_articulos_propuestos WHERE id = $1', [req.params.id]);
+    if (!a) throw fallo(404, 'No encontrado');
+    const estado = req.body?.estado;
+    if (estado === 'descartado') { await query(`UPDATE p2_articulos_propuestos SET estado = 'descartado' WHERE id = $1`, [a.id]); return res.json({ ok: true }); }
+    if (estado !== 'creado') throw fallo(400, 'Estado: creado o descartado');
+    const art = await require('./catalogo').crearMaterial({ nombre: a.nombre, unidad: a.unidad || null, usuarioId: req.usuario.id });
+    await query(`UPDATE p2_articulos_propuestos SET estado = 'creado', catalogo_id = $2 WHERE id = $1`, [a.id, art?.id || null]);
+    res.json({ ok: true, catalogo_id: art?.id || null, nombre: art?.nombre, ya_existia: !!art?.ya_existia });
   }));
 
   /* --- mano de obra: categorías de la tarifa (lo que cuesta) y capacidades (lo que hay que saber hacer) ---

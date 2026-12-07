@@ -18,6 +18,7 @@ const HERRAMIENTAS = {
   despiece: ['banco_buscar', 'banco_ver', 'conceptos_buscar', 'presupuesto_v2_leer', 'partida_v2_componer', 'partida_v2_pasar_a',
     'linea_v2_cambiar', 'linea_v2_anadir', 'linea_v2_quitar', 'partida_v2_marcar', 'presupuesto_v2_controlar'],
   interventor: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_ver', 'conceptos_buscar', 'observacion_v2_crear'],
+  proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
 const REGLAS_CASA = 'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas). Montaje y transporte incluidos. Márgenes por tipo sobre coste: material 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 30-50 %. Avisar si una partida baja del 10 % de margen o se aparta más de un 10 % de lo habitual. Ambiente: costa o primera línea de mar = C5 (o inox 316); exterior urbano = C3; interior = C1/C2. CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público.';
@@ -64,6 +65,23 @@ function sistemaDespiece(donde) {
   ].join('\n');
 }
 
+function sistemaProyectista() {
+  return [
+    'Eres el PROYECTISTA de HAM Menorca (cerrajería y carpintería metálica en Menorca): diseñas PRODUCTOS nuevos para el banco de plantillas, con los que después Despiece compone los presupuestos. Investigas y resuelves: no te quedas en preguntas.',
+    'Cómo trabajar:',
+    '1. Mira qué hay ya: banco_buscar (con borradores=true) por si existe algo parecido, y banco_ver de una plantilla de la misma familia para copiar su estilo (barandillas BAR-*, puertas PUE-*, acabados ACB-*).',
+    '2. Investiga con web_investigar (varias preguntas concretas): normativa que aplica (CTE DB-SUA / DB-SE-A, UNE-EN, RD 486/1997…) con sus valores, tipologías habituales del producto, perfiles y espesores típicos, herrajes, precios de referencia. Usa solo lo que venga con página; si el aviso dice que no buscó, no lo cites.',
+    '3. Decide las TIPOLOGÍAS (una plantilla por forma de fabricar distinta, no por medida; normalmente 2-5) y sus MEDIDAS de entrada, con las calculadas (fórmula) para la geometría.',
+    '4. Comprueba los materiales con conceptos_buscar (usa el nombre exacto que devuelve) y la mano de obra con tarifa_oficios. Lo que falte: articulo_proponer, y mientras una línea auxiliar con precio de referencia y su fuente en la nota.',
+    '5. plantilla_v2_crear para cada tipología. Si devuelve huecos, líneas sin precio o errores de fórmula, corrígela y vuelve a crearla con el mismo código.',
+    '6. plantilla_v2_probar con 2-3 medidas reales (pequeña, normal, grande): el precio tiene que escalar con sentido; compáralo con las referencias que hayas encontrado y ajusta horas o cantidades si se va.',
+    'Horas: taller y montaje por unidad, con fórmula si dependen de las medidas; montaje casi siempre entre dos (Oficial + Ayudante); Oficina técnica para medir y dibujar. Acabado: ACB-GALV por peso y/o imprimación + pintura (ACB-IMP-GALV + ACB-PINT-C*) por superficie. Si es estructural, en notas: «Pre-dimensionado: requiere cálculo de técnico».',
+    REGLAS_CASA,
+    'No escribas precios de materiales de la lista ni toques plantillas aprobadas. Todo queda en BORRADOR para que lo apruebe Pablo.',
+    'Termina con un resumen en español (máx. 12 líneas): plantillas creadas con su código y para qué, precio de prueba a 2-3 medidas, artículos propuestos, supuestos y las PREGUNTAS concretas para Pablo.',
+  ].join('\n');
+}
+
 async function modeloDe(agente) {
   const prov = require('./ia-proveedores');
   const cfg = await prov.activo();
@@ -81,11 +99,15 @@ async function tablas() {
     encargo TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'trabajando', pasos JSONB NOT NULL DEFAULT '[]', resumen TEXT, error TEXT,
     proveedor TEXT, modelo TEXT, tokens_entrada INT, tokens_salida INT, ms INT, creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
   await query(`ALTER TABLE p2_agentes ADD COLUMN IF NOT EXISTS resultado JSONB, ADD COLUMN IF NOT EXISTS padre_id INT`);
+  await query(`ALTER TABLE p2_agentes ALTER COLUMN presupuesto_id DROP NOT NULL`);   // el Proyectista trabaja en el banco, no en un presupuesto
 }
 let listo = null;
 const preparar = () => (listo ||= tablas().catch((e) => { listo = null; throw e; }));
 
+const LIMITES = { proyectista: { pasos: 40, ms: 15 * 60 * 1000 } };
 async function trabajar(id, usuario, agente, sis, encargo) {
+  const PASOS_A = LIMITES[agente]?.pasos || PASOS; const LIMITE_A = LIMITES[agente]?.ms || LIMITE_MS;
+  const hechas = new Set();   // plantillas que ha dejado en borrador (Proyectista)
   const ia = require('./ia');
   const chat = require('./ia-chat');
   const pasos = []; const uso = { entrada: 0, salida: 0 }; const t0 = Date.now();
@@ -98,13 +120,13 @@ async function trabajar(id, usuario, agente, sis, encargo) {
     const herr = ia.herramientas.filter((h) => HERRAMIENTAS[agente].includes(h.nombre) && !(aj.apagadas[h.nombre] || []).includes('app'));
     const paso = chat.ADAPT[cfg.proveedor](cfg, sis, [{ rol: 'usuario', texto: encargo }], herr);
     const aviso = { texto: null };
-    for (let i = 0; i <= PASOS; i++) {
-      if (Date.now() - t0 > LIMITE_MS) throw fallo(504, 'Despiece ha tardado demasiado: lo hecho hasta aquí se queda en el presupuesto.');
+    for (let i = 0; i <= PASOS_A; i++) {
+      if (Date.now() - t0 > LIMITE_A) throw fallo(504, `${agente === 'proyectista' ? 'El Proyectista' : 'Despiece'} ha tardado demasiado: lo hecho hasta aquí se queda guardado.`);
       const r = await chat.conReintento(paso, cfg, aviso, async () => {});
       uso.entrada += r.uso.entrada; uso.salida += r.uso.salida;
       if (r.texto) resumen = r.texto;
       if (!r.llamadas.length) break;
-      if (i === PASOS) { resumen = resumen || 'He necesitado demasiados pasos: revisa lo que ha quedado.'; break; }
+      if (i === PASOS_A) { resumen = resumen || 'He necesitado demasiados pasos: revisa lo que ha quedado.'; break; }
       const res = [];
       for (const ll of r.llamadas) {
         const args = { ...ll.args, agente };   // siempre firma como el agente
@@ -112,6 +134,7 @@ async function trabajar(id, usuario, agente, sis, encargo) {
         pasos.push(p); await guardarPasos();
         try {
           const datos = await ia.ejecutar(usuario, 'app', ll.nombre, args);
+          if (ll.nombre === 'plantilla_v2_crear' && datos?.ok && datos.codigo) hechas.add(datos.codigo);
           const s = JSON.stringify(datos);
           res.push({ ...ll, datos: s.length > MAX_RESULTADO ? { aviso: 'Resultado recortado', parcial: s.slice(0, MAX_RESULTADO) } : datos });
           p.ok = true;
@@ -122,8 +145,10 @@ async function trabajar(id, usuario, agente, sis, encargo) {
     }
     if (aviso.texto) resumen = `${resumen}\n(${aviso.texto})`.trim();
   } catch (e) { error = e.message; console.error(`Agente ${agente}:`, e.message); }
-  await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, pasos = $5, tokens_entrada = $6, tokens_salida = $7, ms = $8, modelo = COALESCE($9, modelo) WHERE id = $1`,
-    [id, error ? 'error' : 'hecho', resumen || null, error, JSON.stringify(pasos), uso.entrada, uso.salida, Date.now() - t0, cfg?.modelo || null]);
+  await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, pasos = $5, tokens_entrada = $6, tokens_salida = $7, ms = $8, modelo = COALESCE($9, modelo),
+      resultado = COALESCE($10, resultado) WHERE id = $1`,
+    [id, error ? 'error' : 'hecho', resumen || null, error, JSON.stringify(pasos), uso.entrada, uso.salida, Date.now() - t0, cfg?.modelo || null,
+      hechas.size ? JSON.stringify({ plantillas: [...hechas] }) : null]);
   return { resumen, error, uso };
 }
 
@@ -365,16 +390,51 @@ function montar(app, asyncH) {
     revisar(k.id, req.usuario, id).catch((e) => console.error('Revisar:', e));
     res.status(202).json({ id: k.id });
   }));
+  // el modelo de cada agente (el Proyectista conviene que sea el más fuerte del proveedor)
+  app.get('/api/p2/agentes-modelos', ver, asyncH(async (req, res) => {
+    const prov = require('./ia-proveedores'); const cfg = await prov.activo().catch(() => null);
+    const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'ia_agentes'`).catch(() => ({ rows: [] }));
+    let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+    res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {} });
+  }));
+  app.put('/api/p2/agentes-modelos/:agente', ver, asyncH(async (req, res) => {
+    if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar el modelo de un agente');
+    const ag = String(req.params.agente); if (!HERRAMIENTAS[ag]) throw fallo(400, 'Agente desconocido');
+    const modelo = texto(req.body?.modelo, 80);
+    const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'ia_agentes'`);
+    let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+    v = v && typeof v === 'object' ? v : {};
+    if (modelo) v[ag] = { ...(v[ag] || {}), modelo }; else delete v[ag];
+    await query(`INSERT INTO ajustes (clave, valor) VALUES ('ia_agentes', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
+    res.json({ ok: true, agentes: v });
+  }));
+  // Proyectista: diseña plantillas nuevas en el banco (en borrador)
+  app.post('/api/p2/proyectista', ver, asyncH(async (req, res) => {
+    await preparar();
+    if (!auth.tiene(req.usuario, 'ia') && !auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Tu usuario no tiene permiso de IA');
+    const encargo = texto(req.body?.encargo, 6000); if (!encargo) throw fallo(400, 'Escribe qué producto hay que diseñar');
+    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND estado = 'trabajando' AND creado > now() - interval '16 minutes'`);
+    if (ya) throw fallo(409, 'El Proyectista ya está trabajando: espera a que termine');
+    const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, usuario_id, encargo) VALUES ('proyectista',$1,$2) RETURNING id`, [req.usuario.id, encargo]);
+    trabajar(j.id, req.usuario, 'proyectista', sistemaProyectista(), encargo).catch((e) => console.error('Proyectista:', e));
+    res.status(202).json({ id: j.id });
+  }));
+  app.get('/api/p2/proyectista', ver, asyncH(async (req, res) => {
+    await preparar();
+    const { rows } = await query(`SELECT a.id, a.encargo, a.estado, a.resumen, a.error, a.resultado, a.modelo, a.ms, a.creado, u.nombre AS usuario
+      FROM p2_agentes a LEFT JOIN usuarios u ON u.id = a.usuario_id WHERE a.agente = 'proyectista' ORDER BY a.id DESC LIMIT 10`);
+    res.json(rows);
+  }));
   // cómo va (la pantalla lo pregunta cada pocos segundos)
   app.get('/api/p2/agentes/:id', ver, asyncH(async (req, res) => {
     await preparar();
     const { rows: [j] } = await query(`SELECT id, agente, presupuesto_id, partida_id, capitulo_id, encargo, pasos, resumen, modelo, tokens_entrada, tokens_salida, ms, creado, resultado,
-        CASE WHEN estado = 'trabajando' AND creado < now() - (CASE WHEN agente = 'cadena' THEN interval '25 minutes' ELSE interval '${Math.ceil(LIMITE_MS / 1000) + 60} seconds' END) THEN 'error' ELSE estado END AS estado,
-        CASE WHEN estado = 'trabajando' AND creado < now() - (CASE WHEN agente = 'cadena' THEN interval '25 minutes' ELSE interval '${Math.ceil(LIMITE_MS / 1000) + 60} seconds' END) THEN 'Se interrumpió (¿reinicio del servidor?)' ELSE error END AS error
+        CASE WHEN estado = 'trabajando' AND creado < now() - (CASE WHEN agente IN ('cadena', 'proyectista') THEN interval '25 minutes' ELSE interval '${Math.ceil(LIMITE_MS / 1000) + 60} seconds' END) THEN 'error' ELSE estado END AS estado,
+        CASE WHEN estado = 'trabajando' AND creado < now() - (CASE WHEN agente IN ('cadena', 'proyectista') THEN interval '25 minutes' ELSE interval '${Math.ceil(LIMITE_MS / 1000) + 60} seconds' END) THEN 'Se interrumpió (¿reinicio del servidor?)' ELSE error END AS error
       FROM p2_agentes WHERE id = $1`, [req.params.id]);
     if (!j) throw fallo(404, 'No encontrado');
     res.json(j);
   }));
 }
 
-module.exports = { montar, despiecePartida };
+module.exports = { montar, despiecePartida, modeloDe };

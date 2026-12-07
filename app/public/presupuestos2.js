@@ -385,7 +385,7 @@
   }
   /* Lo que hizo un agente en una partida: quién, cuánto se fía, qué supuso y de dónde sale; si una persona la ha
      tocado después y si está revisada. «Revisada» solo la marca una persona. */
-  const NOMBRE_AG = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', redactor: 'Redactor' };
+  const NOMBRE_AG = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', redactor: 'Redactor', proyectista: 'Proyectista' };
   function origenChip(pa) {
     if (!pa.origen) return null;
     return el('span', { class: `p2-ag${pa.revisada ? ' ok' : ''}`, title: pa.agente_nota || '' },
@@ -450,7 +450,15 @@
      (proveedor y modelo de Recursos › IA). Trabaja en segundo plano; aquí se ven sus pasos y, al terminar, el resultado. */
   const PASO_TXT = { banco_buscar: 'Busca en el banco', banco_ver: 'Mira una plantilla', conceptos_buscar: 'Busca en la lista de artículos', presupuesto_v2_leer: 'Lee el presupuesto',
     partida_v2_componer: 'Compone la partida', partida_v2_pasar_a: 'Pasa a otro material', linea_v2_cambiar: 'Cambia una línea', linea_v2_anadir: 'Añade una línea',
-    linea_v2_quitar: 'Quita una línea', partida_v2_marcar: 'Deja su nota', presupuesto_v2_controlar: 'Revisa los avisos' };
+    linea_v2_quitar: 'Quita una línea', partida_v2_marcar: 'Deja su nota', presupuesto_v2_controlar: 'Revisa los avisos',
+    web_investigar: 'Investiga en internet', tarifa_oficios: 'Mira la tarifa de mano de obra', plantilla_v2_crear: 'Crea la plantilla (borrador)',
+    plantilla_v2_probar: 'Prueba la plantilla con medidas', articulo_proponer: 'Propone un artículo nuevo' };
+  // lo que se enseña al lado de cada paso: la pregunta, el código… (la plantilla viene entera en JSON)
+  function detallePaso(a = {}) {
+    if (typeof a.plantilla === 'string' && a.plantilla.trim().startsWith('{')) { try { return JSON.parse(a.plantilla).codigo || ''; } catch { return 'plantilla'; } }
+    const t = a.pregunta || a.plantilla || a.codigo || a.nombre || a.texto || '';
+    return String(t).slice(0, 120) + (String(t).length > 120 ? '…' : '');
+  }
   function despiece({ partida = null, capitulo = null }) {
     const tieneLineas = partida && partida.lineas?.length;
     const inicial = partida
@@ -490,13 +498,14 @@
       let j; try { j = await api('GET', `/api/p2/agentes/${id}`); } catch (e) { estado.textContent = e.message; return; }
       lista.replaceChildren(...(j.pasos || []).map((p) => el('li', { class: p.ok === false ? 'p2-rojo' : '' },
         `${p.ok == null ? '⏳' : p.ok ? '✔' : '✕'} ${PASO_TXT[p.herramienta] || p.herramienta}`,
-        p.args?.plantilla || p.args?.codigo || p.args?.texto ? el('small', { class: 'ayuda' }, ` · ${p.args.plantilla || p.args.codigo || p.args.texto}`) : null,
+        detallePaso(p.args) ? el('small', { class: 'ayuda' }, ` · ${detallePaso(p.args)}`) : null,
+        p.args?.casos ? el('small', { class: 'ayuda' }, ` (${p.args.casos})`) : null,
         p.error ? el('small', {}, ` · ${p.error}`) : null)));
       if (j.estado === 'trabajando') { estado.textContent = `Trabajando… ${Math.round((Date.now() - t0) / 1000)} s${j.modelo ? ` · ${j.modelo}` : ''}`; setTimeout(mirar, 2500); return; }
       dlg.querySelector('h3').textContent = j.estado === 'error' ? `${titulo}: no ha podido terminar` : `${titulo.replace(/ trabajando$/, '')}: hecho`;
       estado.replaceChildren(j.error ? el('span', { class: 'p2-rojo' }, j.error) : el('span', { class: 'p2-desp-res' }, j.resumen || 'Hecho.'),
         el('small', { class: 'ayuda' }, ` · ${Math.round((j.ms || 0) / 1000)} s · ${j.modelo || ''} · ${((j.tokens_entrada || 0) + (j.tokens_salida || 0)).toLocaleString('es-ES')} tokens`));
-      est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`);
+      if (est.p) est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`);
       fin.replaceChildren(el('button', { class: 'primario', onclick: () => { dlg.close(); if (luego) luego(); else if (partidaId) verPartida(partidaId); else verPresupuesto(); } }, 'Ver el resultado'));
     };
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
@@ -809,13 +818,14 @@
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: () => (est.p ? verPresupuesto() : verLista()) }, '← Volver'),
         el('h2', {}, '📚 Banco de conceptos'),
+        el('button', { class: 'ghost', title: 'El Proyectista investiga y diseña plantillas nuevas (quedan en borrador hasta que las apruebes)', onclick: proyectista }, '📐 Proyectista'),
         el('button', { class: 'ghost', title: 'Importar un archivo de plantillas (.json) con borradores de producto para adaptarlos', onclick: traerPlantillas }, '📥 Importar plantillas'),
         el('button', { class: 'primario', onclick: nuevoCompuesto }, '+ Nuevo compuesto')),
       el('p', { class: 'ayuda' }, 'Los productos compuestos de la casa: se componen una vez y se usan en todos los presupuestos. Los materiales son la lista de precios y la mano de obra y la maquinaria son la tarifa, que ya existen y no se duplican aquí.'),
       cs.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Resumen'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Precio'), el('th', { class: 'n' }, 'Peso'), el('th', { class: 'n' }, 'Líneas'), el('th', {}))),
         el('tbody', {}, conFamilias(cs).map((c) => c.cabecera ? el('tr', { class: 'p2-cap' }, el('td', { colspan: 7 }, c.familia)) : el('tr', { class: 'p2-fila', onclick: () => verCompuesto(c.id) },
-          el('td', {}, c.codigo || '—'), el('td', {}, el('b', {}, c.resumen)), el('td', {}, c.unidad),
+          el('td', {}, c.codigo || '—'), el('td', {}, el('b', {}, c.resumen), c.estado === 'borrador' ? el('span', { class: 'p2-borr', title: 'Hecha por el Proyectista: no se usa en presupuestos hasta que la apruebes' }, '📐 borrador') : null), el('td', {}, c.unidad),
           el('td', { class: 'n' }, c.precio == null ? el('small', { class: 'p2-rojo' }, 'sin precio') : el('b', { class: 'p2-verde' }, eur(c.precio))),
           el('td', { class: 'n' }, c.kg ? `${num(c.kg, 2)} kg` : '—'),
           el('td', { class: 'n' }, c.lineas, c.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${c.sin_precio}`) : null),
@@ -823,7 +833,84 @@
             el('button', { class: 'ghost mini', title: 'Duplicarlo para hacer una variante sin tocar el original', onclick: async (ev) => { ev.stopPropagation(); const n = await guardar('POST', `/api/p2/banco/${c.id}/duplicar`, {}, 'Duplicado'); verCompuesto(n.id); } }, '⧉'),
             el('button', { class: 'ghost mini peligro', title: 'Borrarlo del banco', onclick: async (ev) => { ev.stopPropagation(); if (!confirm(`¿Borrar «${c.resumen}» del banco?`)) return; try { await guardar('DELETE', `/api/p2/banco/${c.id}`, null, 'Borrado'); verBanco(); } catch (e) { aviso(e.message, true); } } }, '✕'),
             el('button', { class: 'ghost mini' }, '→')))))))
-        : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'));
+        : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'),
+      await bloquePropuestos());
+  }
+  /* Artículos que el Proyectista echa en falta en la lista: se dan de alta (sin precio; el precio se pone en la lista) o se descartan */
+  async function bloquePropuestos() {
+    const ps = await api('GET', '/api/p2/articulos-propuestos').catch(() => []);
+    if (!ps.length) return null;
+    const accion = async (a, estado) => {
+      try { const r = await guardar('PUT', `/api/p2/articulos-propuestos/${a.id}`, { estado }, estado === 'creado' ? 'Dado de alta en la lista' : 'Descartado'); if (r?.ya_existia) aviso(`Ya estaba en la lista: ${r.nombre}`); verBanco(); } catch (e) { aviso(e.message, true); }
+    };
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '🧾 Artículos propuestos', el('small', {}, ' · los echa en falta el Proyectista; al darlos de alta entran en la lista sin precio')),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Artículo'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Ref. €'), el('th', {}, 'Para'), el('th', {}, 'Por qué / fuente'), el('th', {}))),
+        el('tbody', {}, ps.map((a) => el('tr', {},
+          el('td', {}, el('b', {}, a.nombre)), el('td', {}, a.unidad || '—'),
+          el('td', { class: 'n' }, a.precio_ref != null ? nf(a.precio_ref) : '—'), el('td', {}, a.plantilla || '—'),
+          el('td', {}, el('small', {}, a.motivo || ''), a.fuente ? el('small', { class: 'ayuda' }, ' · ', /^https?:/.test(a.fuente) ? el('a', { href: a.fuente, target: '_blank', rel: 'noopener' }, 'fuente') : a.fuente) : null),
+          el('td', { class: 'n' },
+            el('button', { class: 'ghost mini', onclick: () => accion(a, 'creado') }, '＋ Dar de alta'),
+            el('button', { class: 'ghost mini peligro', onclick: () => accion(a, 'descartado') }, '✕'))))))));
+  }
+  async function proyectista() {
+    const m = await api('GET', '/api/p2/agentes-modelos').catch(() => null);
+    const actual = m?.agentes?.proyectista?.modelo || '';
+    const inpM = el('input', { value: actual, placeholder: m?.por_defecto ? `${m.por_defecto} (el del proveedor)` : 'modelo', 'aria-label': 'Modelo del Proyectista', class: 'p2-busca' });
+    const ta = el('textarea', { rows: 7, class: 'p2-desp-ta', placeholder: 'Qué producto hay que diseñar y lo que sepas. Ej.:\nEscaleras metálicas: rectas de dos zancas, de zanca central, peldaños volados y escala de gato. Normalmente galvanizadas, peldaño de rejilla o chapa lagrimada. Uso en vivienda y en industria.' });
+    const dlg = el('dialog', { class: 'p2-desp' },
+      el('h3', {}, '📐 Proyectista', el('small', { class: 'ayuda' }, ' · diseña plantillas nuevas para el banco')),
+      el('p', { class: 'ayuda' }, 'Investiga en internet (normativa, fabricantes, precios de referencia), mira la lista de materiales y la tarifa, crea las plantillas con sus medidas y fórmulas, las prueba con varias medidas y propone los artículos que faltan. Todo queda en BORRADOR: no se usa en presupuestos hasta que lo apruebes. Puede tardar varios minutos.'),
+      ta,
+      el('label', { class: 'p2-desp-chk', title: 'Conviene el modelo más fuerte del proveedor: diseña y razona más. Vacío = el del proveedor activo.' },
+        el('span', {}, `Modelo${m?.proveedor ? ` (${m.proveedor})` : ''}: `), inpM),
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          const encargo = ta.value.trim(); if (!encargo) return;
+          try {
+            if (inpM.value.trim() !== actual) await api('PUT', '/api/p2/agentes-modelos/proyectista', { modelo: inpM.value.trim() });
+            const r = await api('POST', '/api/p2/proyectista', { encargo }); dlg.close(); seguirAgente(r.id, null, '📐 Proyectista trabajando', () => { bancoCache = null; verBanco(); }); }
+          catch (e) { aviso(e.message, true); }
+        } }, 'Diseñar')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
+  // probar una plantilla con varias medidas: «desnivel=1,5 | desnivel=3,5»
+  function bloqueProbar(c) {
+    if (!(c.parametros || []).length) return null;
+    const inp = el('input', { class: 'p2-busca', placeholder: `${c.parametros.filter((p) => !p.formula).slice(0, 2).map((p) => `${p.clave}=${num(p.valor, 3)}`).join('; ')} | …`, 'aria-label': 'Medidas a probar' });
+    const out = el('div', {});
+    const medidas = (t) => Object.fromEntries(t.split(';').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x[0] && x[1]).map(([k, v]) => [k, Number(v.replace(',', '.'))]));
+    const probar = async () => {
+      const casos = inp.value.split('|').map((x) => x.trim()).filter(Boolean).map((x) => ({ medidas: medidas(x) }));
+      try {
+        const r = await api('POST', `/api/p2/banco/${c.id}/probar`, { casos: casos.length ? casos : [{}] });
+        const claves = c.parametros.map((p) => p.clave);
+        out.replaceChildren(el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+          el('thead', {}, el('tr', {}, ...claves.map((k) => el('th', { class: 'n' }, k)), el('th', { class: 'n' }, 'Coste'), el('th', { class: 'n' }, 'kg'), el('th', { class: 'n' }, 'Horas propias'))),
+          el('tbody', {}, r.casos.map((k) => el('tr', {}, ...claves.map((q) => el('td', { class: 'n' }, num(k.medidas[q], 3))),
+            el('td', { class: 'n' }, k.precio == null ? '—' : el('b', {}, eur(k.precio)), k.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${k.sin_precio}`) : null),
+            el('td', { class: 'n' }, k.kg ? num(k.kg, 1) : '—'), el('td', { class: 'n' }, k.horas ? num(k.horas, 1) : '—')))))));
+      } catch (e) { aviso(e.message, true); }
+    };
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') probar(); });
+    return el('section', { class: 'p2-bloque' },
+      el('h3', {}, '🧪 Probar con otras medidas', el('small', {}, ' · coste sin margen; separa los casos con |')),
+      el('div', { class: 'p2-acc' }, inp, el('button', { class: 'ghost', onclick: probar }, 'Calcular')), out);
+  }
+  // una plantilla del Proyectista sin aprobar: qué ha supuesto, de dónde lo ha sacado y aprobarla
+  function bloqueBorrador(c, id) {
+    if (c.estado !== 'borrador') return null;
+    return el('section', { class: 'p2-bloque p2-borr-bloque' },
+      el('h3', {}, '📐 Borrador del Proyectista', el('small', {}, ' · no se usa en presupuestos hasta que la apruebes')),
+      c.agente_nota ? el('p', { class: 'p2-pre' }, c.agente_nota) : null,
+      (c.fuentes || []).length ? el('p', { class: 'ayuda' }, 'Fuentes: ', ...c.fuentes.flatMap((f, i) => [i ? ' · ' : '', /^https?:/.test(f) ? el('a', { href: f, target: '_blank', rel: 'noopener' }, (() => { try { return new URL(f).hostname.replace(/^www\./, ''); } catch { return f; } })()) : f])) : null,
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'primario', onclick: async () => { try { await guardar('POST', `/api/p2/banco/${id}/aprobar`, {}, 'Plantilla aprobada'); bancoCache = null; verCompuesto(id); } catch (e) { aviso(e.message, true); } } }, '✔ Aprobar plantilla'),
+        el('small', { class: 'ayuda' }, ' Revisa antes la descomposición y pruébala con varias medidas. Si no sirve, bórrala desde el banco.')));
   }
   /* Borradores de producto para empezar: se traen, se adaptan y se aprueban. No pisan nada: lo que ya está en
      el banco con ese código se salta, y lo que no se encuentra en la lista o en la tarifa se dice. */
@@ -997,7 +1084,9 @@
         c.kg ? calc('Peso', `${num(c.kg, 2)} kg`, `de metal, por ${c.unidad}`) : null),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
+      bloqueBorrador(c, id),
       bloqueParamsBanco(c, put),
+      bloqueProbar(c),
       el('section', { class: 'p2-bloque' },
         el('h3', {}, '🧱 Descomposición', el('small', {}, ` · por ${c.unidad}`)),
         tablaLineas(c.lineas, { tras, borrar: (l) => guardar('DELETE', `/api/p2/lineas/${l.id}`, null, 'Línea quitada').then(tras), unidad: c.unidad, total: c.precio, kg: c.kg, enBanco: true }),

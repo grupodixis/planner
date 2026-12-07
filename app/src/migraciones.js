@@ -2330,6 +2330,14 @@ const MIGRACIONES = [
     WHERE pa.id = x.partida_id AND pa.compuesto_origen_id IS NULL`,
   // expediente de un presupuesto v2: lo que pide el cliente (encargo) y sus adjuntos (la misma tabla que v1)
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS encargo text`,
+  // Proyectista: plantillas en borrador hasta que Pablo las aprueba, con sus fuentes; y los artículos que propone
+  `ALTER TABLE p2_compuestos ADD COLUMN IF NOT EXISTS estado text NOT NULL DEFAULT 'aprobada',
+     ADD COLUMN IF NOT EXISTS agente text, ADD COLUMN IF NOT EXISTS agente_nota text, ADD COLUMN IF NOT EXISTS fuentes jsonb,
+     ADD COLUMN IF NOT EXISTS aprobada_por int REFERENCES usuarios(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS aprobada_en timestamptz`,
+  `CREATE TABLE IF NOT EXISTS p2_articulos_propuestos (
+     id SERIAL PRIMARY KEY, nombre text NOT NULL, unidad text, precio_ref numeric, kg_unidad numeric, fuente text, motivo text,
+     plantilla text, estado text NOT NULL DEFAULT 'propuesto', agente text, usuario_id int REFERENCES usuarios(id) ON DELETE SET NULL,
+     catalogo_id int, creado timestamptz NOT NULL DEFAULT now())`,
   `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS p2_presupuesto_id INT REFERENCES p2_presupuestos(id) ON DELETE CASCADE`,
   `CREATE INDEX IF NOT EXISTS ix_adj_p2 ON presupuesto_adjuntos (p2_presupuesto_id)`,
 ];

@@ -1630,5 +1630,18 @@ huella y la contrahuella máxima salen solos el nº de peldaños, el largo y el 
 raiz(largo × largo + altura × altura)).`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 148,
+      fecha: '2026-12-07',
+      si: ['presupuestos'],
+      titulo: '📐 El Proyectista diseña plantillas nuevas',
+      texto: `En el <b>📚 Banco de conceptos</b>, <b>📐 Proyectista</b>: le dices qué producto hace falta (escaleras,
+pérgolas, rejas…) y él investiga en internet (normativa, fabricantes, precios de referencia), mira la lista de materiales
+y la tarifa, crea las plantillas con sus medidas y fórmulas, las prueba con varias medidas y propone los artículos que
+faltan. Todo queda en <b>borrador</b>: Despiece no lo usa hasta que lo apruebas con <b>✔ Aprobar plantilla</b>, después
+de ver sus supuestos y fuentes. Los artículos que propone salen al final del banco para darlos de alta o descartarlos.
+Además, cada plantilla con medidas tiene <b>🧪 Probar con otras medidas</b>: el coste con varios juegos de medidas a la vez.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

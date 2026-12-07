@@ -7,7 +7,7 @@
    · Todo lleva confianza y nota; una persona revisa antes de enviar. */
 module.exports = function registrar({ herramienta, get, escribirBorrador, fallo, norm, cortar }) {
   const GRUPO = 'Presupuestos v2';
-  const AGENTE = { type: 'string', description: 'Quién trabaja: despiece, aparejador o interventor (queda en el historial)' };
+  const AGENTE = { type: 'string', description: 'Quién trabaja: despiece, aparejador, interventor o proyectista (queda en el historial)' };
   const lee = (h) => herramienta({ grupo: GRUPO, permiso: 'presupuestos', ...h });
   const borrador = (h) => herramienta({ grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app', 'mcp'], ...h,
     entrada: { ...h.entrada, agente: AGENTE } });
@@ -61,10 +61,11 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     };
   }
   async function banco(ctx) { return get(ctx, '/api/p2/banco'); }
-  async function plantillaPorCodigo(ctx, codigo) {
+  async function plantillaPorCodigo(ctx, codigo, { borradores = false } = {}) {
     const cod = String(codigo || '').trim().toUpperCase();
     const c = (await banco(ctx)).find((x) => String(x.codigo || '').toUpperCase() === cod);
     if (!c) throw fallo(404, `No hay ninguna plantilla «${codigo}» en el banco: búscala con banco_buscar`);
+    if (c.estado === 'borrador' && !borradores && ctx.agente !== 'proyectista') throw fallo(409, `La plantilla ${c.codigo} está en BORRADOR (la hizo el Proyectista) y Pablo aún no la ha aprobado: no se usa en presupuestos. Déjalo en la nota.`);
     return c;
   }
   async function presupuestoDePartida(ctx, partidaId) {
@@ -97,13 +98,15 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   lee({
     nombre: 'banco_buscar',
     descripcion: 'Plantillas del banco (tipologías: barandillas, puertas, acabados ACB-*, motorizaciones MOT-*, suplementos): código, nombre, unidad, precio con sus medidas de serie y las MEDIDAS que se pueden cambiar (altura, separación…). Elige siempre una plantilla de aquí antes de componer a mano.',
-    entrada: { texto: { type: 'string', description: 'Palabras del nombre o el código (barandilla, puerta corredera, ACB-PINT…)' }, familia: { type: 'string', description: 'Barandillas, Puertas, Acabados y tratamientos, Automatismos…' } },
+    entrada: { texto: { type: 'string', description: 'Palabras del nombre o el código (barandilla, puerta corredera, ACB-PINT…)' }, familia: { type: 'string', description: 'Barandillas, Puertas, Acabados y tratamientos, Automatismos…' },
+      borradores: { type: 'boolean', description: 'Incluir también las plantillas en borrador del Proyectista (sin aprobar)' } },
     async run(ctx, a) {
       const palabras = norm(a.texto || '').split(/\s+/).filter(Boolean);
-      const r = (await banco(ctx)).filter((c) => c.activo !== false)
+      const r = (await banco(ctx)).filter((c) => c.activo !== false && (c.estado !== 'borrador' || a.borradores))
         .filter((c) => !a.familia || norm(c.familia).includes(norm(a.familia)))
         .filter((c) => palabras.every((w) => norm(`${c.codigo} ${c.resumen} ${c.familia}`).includes(w)));
       return cortar(r.map((c) => ({ codigo: c.codigo, nombre: c.resumen, familia: c.familia, unidad: c.unidad, precio: r2(c.precio), kg: c.kg || undefined,
+        ...(c.estado === 'borrador' ? { borrador: true } : {}),
         medidas: (c.parametros || []).map((p) => `${p.clave} (${p.nombre}) = ${p.valor} ${p.unidad || ''}`.trim()),
         sin_precio: c.sin_precio || undefined, notas: c.notas ? String(c.notas).slice(0, 300) : undefined })));
     },
@@ -114,7 +117,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     entrada: { codigo: { type: 'string', description: 'Código de la plantilla (BAR-BARROTILLO, PUE-CORREDERA…)' } },
     requeridos: ['codigo'],
     async run(ctx, a) {
-      const c = await plantillaPorCodigo(ctx, a.codigo);
+      const c = await plantillaPorCodigo(ctx, a.codigo, { borradores: true });
       const d = await get(ctx, `/api/p2/banco/${c.id}`);
       return { codigo: d.codigo, nombre: d.resumen, unidad: d.unidad, precio: r2(d.precio), kg: d.kg, texto: d.texto, notas: d.notas,
         medidas: d.parametros || [], lineas: d.lineas.map(lineaCorta) };
@@ -388,6 +391,96 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       const r = await require('./agentes-p2').despiecePartida(ctx.usuario, a.partida_id, a.orden, { rehacer: !!a.rehacer });
       if (r.error) throw fallo(502, `Despiece no ha podido: ${r.error}`);
       return { resumen_de_despiece: r.resumen };
+    },
+  });
+
+  /* ---------- PROYECTISTA: diseña plantillas nuevas para el banco ----------
+     Investiga (web_investigar), mira lo que hay (banco, lista de materiales, tarifa), crea la plantilla en BORRADOR,
+     la prueba con varias medidas y propone los artículos que faltan. Pablo la aprueba; hasta entonces nadie la usa. */
+  const FORMATO = [
+    'Formato de la plantilla (objeto JSON):',
+    '{ "codigo": "ESC-ZANCAS" (MAYÚSCULAS, prefijo de familia: BAR- PUE- ESC- EST- PER- CUB- REJ-…), "familia": "Escaleras", "unidad": "ud|ml|m2|kg",',
+    '  "resumen": "nombre corto con el material", "texto": "texto para el cliente: qué es, perfiles y medidas, acabado, anclaje, norma",',
+    '  "notas": "para quien presupuesta: cuándo usarla, qué medidas cambiar, límites, «requiere cálculo de técnico» si es estructural",',
+    '  "nota_agente": "qué has supuesto y qué tiene que decidir Pablo", "fuentes": ["https://… (lo que has consultado)"],',
+    '  "parametros": [ {"clave":"desnivel","nombre":"Altura a salvar","valor":2.8,"unidad":"m"},',
+    '                  {"clave":"peldanos","nombre":"Nº de peldaños","valor":0,"unidad":"ud","formula":"arriba(desnivel / 0,175) - 1"} ],  // las calculadas, después de las que usan',
+    '  "lineas": [',
+    '    {"tipo":"material","buscar":"<nombre EXACTO de conceptos_buscar>","rendimiento":"=2 * (zanca + 0,2)","unidad":"ml","merma":0.06,"pieza":"Zanca","nota":"…"},',
+    '    {"tipo":"mano_obra","buscar":"Oficial|Ayudante|Oficina técnica (de tarifa_oficios)","rendimiento":"=3 + 0,8 * peldanos","unidad":"h","capacidad":"Soldadura MIG/MAG (acero)","nota":"taller: …"},',
+    '    {"tipo":"auxiliar","resumen":"Anclaje químico M12","rendimiento":8,"unidad":"ud","precio":2.8,"nota":"precio de referencia: fuente"},',
+    '    {"tipo":"subcontrata","resumen":"Forro de madera","rendimiento":"=peldanos","unidad":"ud","precio":null},',
+    '    {"tipo":"compuesto","buscar":"ACB-GALV","rendimiento":"peso"}, {"tipo":"compuesto","buscar":"ACB-PINT-C3","rendimiento":"superficie"},',
+    '    {"tipo":"compuesto","buscar":"BAR-BARROTILLO","rendimiento":"=zanca * lados"} ] }',
+    'Reglas: «rendimiento» es por UNIDAD de la plantilla: número, "=fórmula" con las medidas (+ − * / paréntesis, arriba(), abajo(), redondear(), raiz(); decimales con coma o punto) o "peso"/"superficie" para los acabados. La fórmula da la medida NETA y la merma se suma aparte.',
+    'Materiales y oficios: SOLO con el nombre exacto de la lista (conceptos_buscar) o la tarifa (tarifa_oficios). Lo que no exista: articulo_proponer y, mientras, una línea auxiliar con precio de referencia citando la fuente en la nota. Nunca inventes el precio de un material de la lista: lo pone Planéalo.',
+  ].join('\n');
+  lee({
+    nombre: 'tarifa_oficios',
+    descripcion: 'PROYECTISTA: las categorías de mano de obra y maquinaria de la tarifa (con su €/h) y las capacidades (qué hay que saber hacer). Usa estos nombres exactos en las líneas mano_obra de una plantilla.',
+    entrada: {},
+    async run(ctx) {
+      const d = await get(ctx, '/api/p2/mano-obra');
+      return { categorias: d.categorias.map((c) => ({ nombre: c.nombre, unidad: c.unidad, coste: r2(c.coste) })), capacidades: d.capacidades.map((c) => c.nombre) };
+    },
+  });
+  herramienta({
+    nombre: 'web_investigar', grupo: GRUPO, permiso: 'presupuestos', canales: ['app'],
+    descripcion: 'PROYECTISTA: busca en internet y devuelve un resumen con las páginas consultadas: normativa (CTE, UNE-EN, RD), fichas técnicas, catálogos de fabricantes, precios de referencia (generadordeprecios.info), formas de fabricar. Pregunta concreto y en español; una pregunta por llamada.',
+    entrada: { pregunta: { type: 'string', maxLength: 1500, description: 'Qué quieres saber, concreto (p. ej. «CTE DB-SUA 1: huella y contrahuella mínimas en escaleras de uso general y restringido»)' } },
+    requeridos: ['pregunta'],
+    async run(ctx, a) {
+      const cfg = await require('./agentes-p2').modeloDe('proyectista');
+      const op = { buscar: true, pensarAlto: true, textoLibre: true, maxTokens: 6000, ms: 120000 };
+      const sis = 'Eres el ayudante de investigación de un taller de cerrajería y carpintería metálica en Menorca (España). Busca en internet y responde con datos concretos (medidas, valores de la norma, perfiles, precios con su fecha), en español y en menos de 400 palabras. Cita al final las páginas de donde sale cada dato. Si no lo encuentras, dilo: no inventes.';
+      const r = await require('./correo-ia').llamarIA(cfg, sis, a.pregunta, [], op);
+      return { respuesta: String(r.texto || '').slice(0, 6000), paginas: op.webs || [], busquedas: op.busquedas || undefined,
+        ...(op.busco === false ? { aviso: 'El modelo NO ha buscado en internet: lo que dice sale de su memoria; no lo cites como fuente.' } : {}),
+        ...(op.sinBuscar ? { aviso: op.sinBuscar } : {}) };
+    },
+  });
+  borrador({
+    nombre: 'plantilla_v2_crear',
+    descripcion: 'PROYECTISTA: crea (o rehace, con el mismo código) una plantilla del banco en BORRADOR. No se usa en presupuestos hasta que Pablo la aprueba. Nunca toca una plantilla aprobada: para variarla, otro código. Devuelve lo que no encontró (huecos) y el precio con las medidas de serie: corrige y vuelve a llamar hasta que no queden huecos.\n' + FORMATO,
+    entrada: { plantilla: { type: 'string', maxLength: 60000, description: 'La plantilla entera en JSON (ver formato)' } },
+    requeridos: ['plantilla'],
+    async run(ctx, a) {
+      let pl = a.plantilla;
+      if (typeof pl === 'string') { try { pl = JSON.parse(pl); } catch (e) { throw fallo(400, `La plantilla no es JSON válido: ${e.message}`); } }
+      if (!pl || typeof pl !== 'object' || Array.isArray(pl)) throw fallo(400, 'La plantilla debe ser un objeto JSON');
+      if (!pl.codigo || !pl.resumen || !Array.isArray(pl.lineas) || !pl.lineas.length) throw fallo(400, 'La plantilla necesita codigo, resumen y lineas');
+      pl.codigo = String(pl.codigo).trim().toUpperCase();
+      const r = await escribirBorrador(ctx, 'POST', '/api/p2/banco/plantillas', { plantillas: [pl] });
+      if (r.saltados?.includes(pl.codigo)) return { ok: false, huecos: r.huecos };
+      const c = (await banco(ctx)).find((x) => x.codigo === pl.codigo);
+      const p = c ? await escribirBorrador(ctx, 'POST', `/api/p2/banco/${c.id}/probar`, { casos: [{}] }) : null;
+      const k = p?.casos?.[0];
+      return { ok: true, codigo: pl.codigo, estado: 'borrador', creada: r.creados?.includes(pl.codigo), huecos: r.huecos?.length ? r.huecos : undefined,
+        de_serie: k ? { medidas: k.medidas, precio: k.precio, kg: k.kg, horas_propias: k.horas, reparto: k.reparto, sin_precio: k.sin_precio,
+          lineas: k.lineas.filter((l) => l.sin_precio || l.error_formula || !(l.cantidad > 0)).slice(0, 20) } : undefined };
+    },
+  });
+  borrador({
+    nombre: 'plantilla_v2_probar',
+    descripcion: 'PROYECTISTA: calcula una plantilla con varias medidas (precio de coste, kg, horas propias, reparto material / mano de obra / subcontrata y líneas) para comprobar que escala bien y compararla con referencias.',
+    entrada: { codigo: { type: 'string' }, casos: { type: 'string', maxLength: 1500, description: 'Juegos de medidas separados por |: «desnivel=1,5; ancho_paso=0,8 | desnivel=3,5». Vacío: las de serie.' } },
+    requeridos: ['codigo'],
+    async run(ctx, a) {
+      const c = await plantillaPorCodigo(ctx, a.codigo, { borradores: true });
+      const casos = String(a.casos || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 6).map((x) => ({ medidas: medidasDe(x) }));
+      const r = await escribirBorrador(ctx, 'POST', `/api/p2/banco/${c.id}/probar`, { casos: casos.length ? casos : [{}] });
+      return { codigo: r.codigo, unidad: r.unidad, casos: r.casos.map((k) => ({ ...k, lineas: k.lineas.map((l) => `${l.concepto}: ${l.cantidad} ${l.unidad} = ${l.importe} €${l.sin_precio ? ' (SIN PRECIO)' : ''}${l.error_formula ? ` (ERROR: ${l.error_formula})` : ''}`) })) };
+    },
+  });
+  borrador({
+    nombre: 'articulo_proponer',
+    descripcion: 'PROYECTISTA: propone dar de alta un artículo que falta en la lista de materiales (chapa, perfil, herraje…). Pablo lo revisa y lo da de alta o lo descarta. Pon el nombre como los de la lista («Chapa lagrimada 3/5 mm 1250×2500 galvanizada»), la unidad, un precio y peso de referencia si los tienes, y la fuente.',
+    entrada: { nombre: { type: 'string' }, unidad: { type: 'string', description: 'ml, m2, ud, kg, barra…' }, precio_ref: { type: 'number', description: '€ por unidad, de referencia' },
+      kg_unidad: { type: 'number' }, fuente: { type: 'string', description: 'URL o proveedor' }, motivo: { type: 'string', description: 'Para qué plantilla y por qué' }, plantilla: { type: 'string', description: 'Código de la plantilla que lo necesita' } },
+    requeridos: ['nombre'],
+    async run(ctx, a) {
+      const r = await escribirBorrador(ctx, 'POST', '/api/p2/articulos-propuestos', a);
+      return { ok: true, id: r.id, ya_estaba: r.ya_estaba || undefined };
     },
   });
   void presupuestoDePartida;
