@@ -23,8 +23,9 @@ async function siguienteCodigo(c) {
 
 async function solicitud(id, c = { query }) {
   const { rows } = await c.query(
-    `SELECT s.*, u.nombre AS creado_por_nombre, pz.codigo AS presupuesto_codigo, pz.titulo AS presupuesto_titulo
-       FROM solicitudes_precio s LEFT JOIN usuarios u ON u.id = s.creado_por LEFT JOIN presupuestos pz ON pz.id = s.presupuesto_id WHERE s.id = $1`, [id]);
+    `SELECT s.*, u.nombre AS creado_por_nombre, COALESCE(pz.codigo, p2.codigo) AS presupuesto_codigo, COALESCE(pz.titulo, p2.titulo) AS presupuesto_titulo
+       FROM solicitudes_precio s LEFT JOIN usuarios u ON u.id = s.creado_por LEFT JOIN presupuestos pz ON pz.id = s.presupuesto_id
+       LEFT JOIN p2_presupuestos p2 ON p2.id = s.p2_presupuesto_id WHERE s.id = $1`, [id]);
   if (!rows.length) return null;
   const s = rows[0];
   // en secuencia: dentro de una transacción el cliente no admite consultas a la vez

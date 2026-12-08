@@ -1677,5 +1677,19 @@ respuesta</b> (la lista del Aparejador, observaciones del Interventor, plantilla
 propuestos, partidas listas para componer). Al pulsarla ves quién trabaja, qué te espera y lo último que ha terminado;
 cada línea te lleva a la pantalla donde se atiende.`,
     },
+    {
+      id: 152,
+      fecha: '2026-12-08',
+      si: ['presupuestos'],
+      titulo: '▶ La acción siguiente: lo que encuentran los agentes trae su botón',
+      texto: `Cada aviso del Interventor, cada nota de Despiece o del Aparejador y cada control de Planéalo trae ahora el
+<b>botón de lo que hay que hacer</b>: <b>📨 Pedir precio al proveedor</b> (la partida entera o líneas sueltas, a los
+proveedores que elijas; la petición sale en Compras y, cuando contestan, la oferta se ve en la partida con
+<b>Aplicar</b>), <b>❓ Anotar pregunta al cliente</b> (quedan en «Preguntas al cliente» del presupuesto, con
+📋 Copiar para mandarlas), <b>🤖 Que lo corrija Despiece</b> (con la orden ya escrita), corregir el texto, pasar a otro
+material o encargar al Proyectista. Al hacerlo desde una observación, queda resuelta. Las preguntas del Aparejador se
+apuntan solas al aprobar su lista, y las ofertas sin aplicar y las preguntas sin contestar salen en la 🤖.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

@@ -21,7 +21,7 @@ const HERRAMIENTAS = {
   proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
-const REGLAS_CASA = 'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas). Montaje y transporte incluidos. Márgenes por tipo sobre coste: material 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 30-50 %. Avisar si una partida baja del 10 % de margen o se aparta más de un 10 % de lo habitual. Ambiente: costa o primera línea de mar = C5 (o inox 316); exterior urbano = C3; interior = C1/C2. CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público.';
+const REGLAS_CASA = 'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas). Montaje y transporte incluidos. Márgenes por tipo sobre coste: material 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 30-50 %. Avisar si una partida baja del 10 % de margen o se aparta más de un 10 % de lo habitual. Ambiente: costa o primera línea de mar = C5 (o inox 316); exterior urbano = C3; interior = C1/C2. CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público. ACCIÓN SIGUIENTE: cuando dejes algo pendiente (en la nota de la partida con partida_v2_marcar o en una observación), di también qué hay que hacer con accion y accion_dato: pedir_precio si falta la oferta de un proveedor o fabricante, preguntar_cliente si hay que aclarar algo con el cliente (la pregunta, concreta, en accion_dato), despiece si hay que recomponer (la orden en accion_dato), pasar_a, corregir_texto, poner_precio o proyectista. Pablo la verá como un botón.';
 
 function sistemaInterventor(presId, vuelta) {
   return [
@@ -513,6 +513,15 @@ function montar(app, asyncH) {
     const lista = (Array.isArray(req.body?.partidas) ? req.body.partidas : []).filter((x) => x && x.incluir !== false && x.resumen).slice(0, 60);
     if (!lista.length) throw fallo(400, 'No hay ninguna partida marcada');
     await query(`UPDATE p2_agentes SET estado = 'aprobado' WHERE id = $1`, [j.id]);
+    // las preguntas del Aparejador quedan apuntadas en el presupuesto («❓ Preguntas al cliente»)
+    const pregs = (j.resultado?.preguntas || []).map((q) => (typeof q === 'string' ? q : q?.pregunta)).filter(Boolean);
+    if (pregs.length) {
+      const { rows: [pp] } = await query('SELECT preguntas FROM p2_presupuestos WHERE id = $1', [j.presupuesto_id]);
+      const ps = Array.isArray(pp?.preguntas) ? pp.preguntas : [];
+      for (const t of pregs) if (!ps.some((x) => x.texto === t)) ps.push({ texto: String(t).slice(0, 1000), de: 'aparejador', estado: 'abierta', creado: new Date() });
+      await query('UPDATE p2_presupuestos SET preguntas = $2 WHERE id = $1', [j.presupuesto_id, JSON.stringify(ps.slice(-100))]);
+    }
+
     const { rows: [k] } = await query(`INSERT INTO p2_agentes (agente, presupuesto_id, usuario_id, encargo) VALUES ('cadena',$1,$2,$3) RETURNING id`, [j.presupuesto_id, req.usuario.id, `Componer ${lista.length} partidas aprobadas`]);
     componerAprobado(k.id, req.usuario, j.presupuesto_id, lista).catch((e) => console.error('Componer aprobado:', e));
     res.status(202).json({ id: k.id });
@@ -584,6 +593,15 @@ function montar(app, asyncH) {
       url: bo.length === 1 ? `/presupuestos2.html?c=${bo[0].id}` : '/presupuestos2.html?banco=1' });
     const { rows: [{ n: art }] } = await query(`SELECT count(*)::int AS n FROM p2_articulos_propuestos WHERE estado = 'propuesto'`).catch(() => ({ rows: [{ n: 0 }] }));
     if (art) tuyo.push({ tipo: 'articulo', icono: '🧾', texto: `${art} artículo(s) propuesto(s) para dar de alta en la lista`, url: '/presupuestos2.html?banco=1' });
+    // ofertas de proveedores que han llegado y aún no se han aplicado al presupuesto
+    const { rows: ofs } = await query(`SELECT p.id, p.codigo, count(DISTINCT sl.id)::int AS n, min(sl.p2_partida_id) AS pa FROM solicitud_lineas sl
+        JOIN solicitudes_precio s ON s.id = sl.solicitud_id JOIN p2_presupuestos p ON p.id = s.p2_presupuesto_id
+       WHERE sl.p2_aplicado IS NULL AND p.estado = 'preparacion' AND EXISTS (SELECT 1 FROM solicitud_precios sp2 WHERE sp2.linea_id = sl.id AND sp2.precio IS NOT NULL)
+       GROUP BY p.id, p.codigo ORDER BY p.id DESC LIMIT 10`).catch(() => ({ rows: [] }));
+    for (const o of ofs) tuyo.push({ tipo: 'oferta', icono: '📨', texto: `${o.codigo}: ${o.n} oferta(s) de proveedor recibidas, sin aplicar al precio`, url: url(o.id, o.pa) });
+    const { rows: pq } = await query(`SELECT id, codigo, (SELECT count(*)::int FROM jsonb_array_elements(COALESCE(preguntas, '[]'::jsonb)) q WHERE q->>'estado' IS DISTINCT FROM 'contestada') AS n
+       FROM p2_presupuestos WHERE estado = 'preparacion'`).catch(() => ({ rows: [] }));
+    for (const q of pq.filter((x) => x.n > 0)) tuyo.push({ tipo: 'preguntas', icono: '❓', texto: `${q.codigo}: ${q.n} pregunta(s) al cliente sin contestar`, url: url(q.id) });
     const { rows: pe } = await query(`SELECT DISTINCT c.presupuesto_id, p.codigo FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id JOIN p2_capitulos c ON c.id = pa.capitulo_id
       JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE e.estado = 'esperando' AND p.estado = 'preparacion'`);
     for (const x of pe) {

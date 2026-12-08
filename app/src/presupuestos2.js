@@ -384,7 +384,20 @@ async function cargar(id) {
   // observaciones del Interventor (abiertas y las últimas resueltas)
   const { rows: obs } = await query(`SELECT o.*, u.nombre AS usuario FROM p2_observaciones o LEFT JOIN usuarios u ON u.id = o.usuario_id
                                       WHERE o.presupuesto_id = $1 ORDER BY (o.estado = 'abierta') DESC, o.creado DESC LIMIT 300`, [id]).catch(() => ({ rows: [] }));
-  for (const c of p.capitulos) for (const pa of c.partidas) pa.observaciones = obs.filter((o) => o.partida_id === pa.id);
+  for (const o of obs) { const g = accionGuardada(o.accion); o.acciones = g ? [g] : accionesDe(`${o.texto}. ${o.propuesta || ''}`); }
+  for (const c of p.capitulos) for (const pa of c.partidas) {
+    pa.observaciones = obs.filter((o) => o.partida_id === pa.id);
+    // lo siguiente que dejó el agente en la partida (o lo que se deduce de su nota)
+    const g = accionGuardada(pa.siguiente); pa.acciones = g ? [g] : pa.agente_nota && !/^⏳/.test(pa.agente_nota) ? accionesDe(pa.agente_nota) : [];
+  }
+  // peticiones de precio hechas desde este presupuesto: estado y la mejor oferta, por partida y por línea
+  const { rows: pedidos } = await query(`SELECT sl.id, sl.p2_partida_id, sl.p2_linea_id, sl.p2_aplicado::float AS aplicado, sl.descripcion, sl.cantidad::float AS cantidad, sl.unidad, s.id AS solicitud_id, s.codigo, s.estado,
+      (SELECT count(*)::int FROM solicitud_proveedores sp WHERE sp.solicitud_id = s.id) AS proveedores,
+      (SELECT json_agg(x ORDER BY x.precio) FROM (SELECT sp2.precio::float AS precio, sp.id AS sp_id, pr.nombre AS proveedor FROM solicitud_precios sp2
+         JOIN solicitud_proveedores sp ON sp.id = sp2.sp_id JOIN proveedores pr ON pr.id = sp.proveedor_id WHERE sp2.linea_id = sl.id AND sp2.precio IS NOT NULL) x) AS ofertas
+    FROM solicitud_lineas sl JOIN solicitudes_precio s ON s.id = sl.solicitud_id WHERE s.p2_presupuesto_id = $1 ORDER BY sl.id DESC`, [id]).catch(() => ({ rows: [] }));
+  for (const c of p.capitulos) for (const pa of c.partidas) pa.pedidos = pedidos.filter((x) => x.p2_partida_id === pa.id);
+  p.preguntas = Array.isArray(p.preguntas) ? p.preguntas : [];
   p.observaciones_generales = obs.filter((o) => !o.partida_id);
   p.avisos_control = p.capitulos.reduce((t, c) => t + c.partidas.reduce((u, pa) => u + pa.control.filter((x) => x.gravedad !== 'info').length + pa.observaciones.filter((o) => o.estado === 'abierta').length, 0), 0);
   p.margen_pct_coste = p.coste ? r2((p.venta / p.coste - 1) * 100) : null;   // lo que se gana sobre lo que cuesta
@@ -495,29 +508,66 @@ async function horasDe(lineas, ctx, pila = 0) {
   }
   return h;
 }
+/* ---------- La acción siguiente ----------
+   Lo que encuentra un agente (o Planéalo) viene con lo que hay que hacer y un botón que lo hace o lleva a hacerlo.
+   El agente la propone (accion + dato); si no la propone, se deduce del texto («pedir oferta al fabricante»…). */
+const ACCIONES = {
+  pedir_precio: '📨 Pedir precio al proveedor',
+  poner_precio: '✏️ Poner el precio',
+  despiece: '🤖 Que lo corrija Despiece',
+  pasar_a: '🔁 Pasar a otro material',
+  corregir_texto: '✍️ Corregir el texto',
+  aprobar_plantilla: '📐 Revisar la plantilla',
+  proyectista: '📐 Encargar al Proyectista',
+  preguntar_cliente: '❓ Anotar pregunta al cliente',
+};
+function accion(tipo, dato = null) {
+  if (!ACCIONES[tipo]) return null;
+  return { tipo, etiqueta: ACCIONES[tipo], ...(dato ? { dato: String(dato).slice(0, 600) } : {}) };
+}
+// guardada por el agente ({ tipo, dato }) → con su etiqueta
+const accionGuardada = (a) => (a && typeof a === 'object' && ACCIONES[a.tipo] ? accion(a.tipo, a.dato) : null);
+const frases = (t) => String(t || '').split(/(?<=[.;:])\s+|\n+|\s(?=\d\)\s)/).map((x) => x.trim()).filter(Boolean);
+function accionesDe(t) {
+  const out = []; const vistos = new Set();
+  for (const f of frases(t)) {
+    const n = f.toLowerCase();
+    if (!vistos.has('pedir_precio') && /(pedir|solicitar|confirmar|falta|pendiente|cotizar)[^.]{0,60}(oferta|precio|cotizaci)|oferta (firme )?(de|del|al) (fabricante|proveedor|instalador)|precio (real |de suministro )?(de|del|con) (el )?fabricante|subcontrata en rojo/.test(n)) {
+      vistos.add('pedir_precio'); out.push(accion('pedir_precio', f));
+    } else if (!vistos.has('preguntar_cliente') && /(preguntar|confirmar|aclarar|consultar|validar)[^.]{0,80}(cliente|direcci[oó]n facultativa|\bdf\b|propiedad|arquitect|planos?|medida|acabado|ral\b|si )|contradicci[oó]n/.test(n)) {
+      vistos.add('preguntar_cliente'); out.push(accion('preguntar_cliente', f));
+    }
+  }
+  return out;
+}
+
 async function controlPartida(pa, ctx, refs) {
   const out = [];
-  const add = (clave, gravedad, texto, propuesta = null) => out.push({ clave, gravedad, texto, propuesta });
+  const add = (clave, gravedad, texto, propuesta = null, acciones = []) => out.push({ clave, gravedad, texto, propuesta, acciones: acciones.filter(Boolean) });
+  const desp = (orden) => accion('despiece', orden);
   const pl = pa.compuesto_origen_id ? ctx.plantillas?.get(pa.compuesto_origen_id) : null;
   if (!(pa.medicion > 0)) add('medicion', 'error', 'Sin medición: la partida no suma nada', 'Añade la medición');
-  if (pa.sin_precio) add('sin_precio', 'error', `${pa.sin_precio} línea(s) sin precio: el total no las incluye`, 'Pon el precio o pide oferta');
+  if (pa.sin_precio) add('sin_precio', 'error', `${pa.sin_precio} línea(s) sin precio: el total no las incluye`, 'Pon el precio o pide oferta',
+    [accion('pedir_precio'), accion('poner_precio')]);
   const errF = []; const mira = (ls) => { for (const l of ls || []) { if (l.formula_error) errF.push(l.resumen); mira(l.hijos); } }; mira(pa.lineas);
   if (errF.length) add('formula', 'error', `Fórmula con error en: ${errF.slice(0, 3).join(', ')}`, 'Revisa la fórmula o escribe la cantidad');
   if (pa.margen_pct_coste != null && pa.coste > 0 && pa.margen_pct_coste < CONTROL.margen_min) {
     add('margen', 'aviso', `Margen del ${String(pa.margen_pct_coste).replace('.', ',')} % sobre coste, por debajo del ${CONTROL.margen_min} %`, 'Justificarlo (importe, cliente, carga de taller) o subir el precio');
   }
-  if (pa.texto_material) add('texto', 'aviso', `El texto dice ${pa.texto_material.dice.join(', ')} y las piezas son de ${pa.texto_material.es}`, 'Corregir el texto');
+  if (pa.texto_material) add('texto', 'aviso', `El texto dice ${pa.texto_material.dice.join(', ')} y las piezas son de ${pa.texto_material.es}`, 'Corregir el texto', [accion('corregir_texto')]);
   // lo habitual: la venta por unidad de otras partidas de la misma plantilla (en otros presupuestos)
   const ref = pa.compuesto_origen_id ? refs.get(pa.compuesto_origen_id) : null;
   if (ref && ref.n >= 2 && pa.venta_ud > 0) {
     const d = (pa.venta_ud / ref.mediana - 1) * 100;
     if (Math.abs(d) > CONTROL.desviacion) add('desviacion', 'aviso', `${d > 0 ? 'Un' : 'Un'} ${Math.abs(Math.round(d))} % ${d > 0 ? 'más caro' : 'más barato'} que lo habitual de ${pl?.codigo || 'esta plantilla'} (${String(r2(ref.mediana)).replace('.', ',')} €/${pa.unidad}, ${ref.n} partidas)`,
-      d > 0 ? 'Comprobar medidas, material y horas' : 'Comprobar que no falte nada');
+      d > 0 ? 'Comprobar medidas, material y horas' : 'Comprobar que no falte nada',
+      [desp(d > 0 ? `Sale un ${Math.abs(Math.round(d))} % más caro que lo habitual de esta plantilla: revisa medidas, material y horas y corrige lo que sobre.` : `Sale un ${Math.abs(Math.round(d))} % más barato que lo habitual: comprueba que no falte nada (acabado, anclajes, horas) y añádelo.`)]);
   }
   // horas: la regla de las barandillas (3 + 2 h por ml)
   if (pl && /^BAR-/.test(pl.codigo) && !/^BAR-(PROVISIONAL|SUP-ESC)$/.test(pl.codigo) && ['ml', 'm'].includes(String(pa.unidad).toLowerCase())) {
     const h = await horasDe(pa.lineas, ctx);
-    if (h < CONTROL.horas_barandilla * 0.9) add('horas', 'aviso', `${String(r2(h)).replace('.', ',')} h por ml, menos que tu regla de ${CONTROL.horas_barandilla} h (3 de taller + 2 de montaje)`, 'Revisar las horas');
+    if (h < CONTROL.horas_barandilla * 0.9) add('horas', 'aviso', `${String(r2(h)).replace('.', ',')} h por ml, menos que tu regla de ${CONTROL.horas_barandilla} h (3 de taller + 2 de montaje)`, 'Revisar las horas',
+      [desp('Ajusta las horas a la regla de la casa: 3 h de taller + 2 h de montaje por ml.')]);
   }
   // lo que suele faltar
   const todas = []; const junta = (ls) => { for (const l of ls || []) { todas.push(l); junta(l.hijos); } }; junta(pa.lineas);
@@ -525,10 +575,11 @@ async function controlPartida(pa, ctx, refs) {
   const tieneAcabado = todas.some((l) => l.pieza === 'Acabado' || /^(Imprimaci|Sistema de pintura|Galvanizado en caliente|Pulido)/.test(l.resumen || ''))
     || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
   const metal = todas.some((l) => l.tipo === 'material' && /(S235|S275|galvaniz|INOX)/i.test(l.resumen || ''));
-  if (metal && !tieneAcabado) add('acabado', 'aviso', 'Lleva acero pero ningún acabado (pintura, galvanizado o pulido)', 'Añadir el acabado que corresponda');
+  if (metal && !tieneAcabado) add('acabado', 'aviso', 'Lleva acero pero ningún acabado (pintura, galvanizado o pulido)', 'Añadir el acabado que corresponda',
+    [desp('Añade el acabado que corresponda según el ambiente (ACB-GALV por peso y/o ACB-IMP-* + ACB-PINT-C* por superficie).')]);
   const fija = todas.some((l) => l.pieza === 'Anclaje' || l.pieza === 'Fijación' || /anclaje|taco qu[ií]mico|fijaci[oó]n/i.test(l.resumen || ''))
     || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
-  if (pl && /^(BAR|PUE)-/.test(pl.codigo) && !fija) add('anclaje', 'aviso', 'No lleva anclajes ni fijación a obra', 'Añadir anclajes');
+  if (pl && /^(BAR|PUE)-/.test(pl.codigo) && !fija) add('anclaje', 'aviso', 'No lleva anclajes ni fijación a obra', 'Añadir anclajes', [desp('Añade los anclajes y la fijación a obra.')]);
   if (pl && /^BAR-(HORIZONTALES|CABLE)$/.test(pl.codigo) && !/no apta|escalable/i.test(pa.texto || '')) add('cte', 'info', 'Horizontales escalables: el texto no avisa de que no es apta para vivienda ni uso público (CTE DB-SUA 1)', 'Añadirlo al texto o cambiar de tipología');
   return out;
 }
@@ -650,12 +701,153 @@ function montar(app, asyncH) {
     if (num(b.partida_id)) { const pa = await dePartida(num(b.partida_id)); if (pa.presupuesto_id !== pid) throw fallo(400, 'La partida no es de este presupuesto'); }
     const t = texto(b.texto, 2000); if (!t) throw fallo(400, 'Falta el texto de la observación');
     const { rows: [v] } = await query(`SELECT COALESCE(max(vuelta), 0)::int AS n FROM p2_observaciones WHERE presupuesto_id = $1 AND partida_id IS NOT DISTINCT FROM $2`, [pid, num(b.partida_id)]);
-    await query(`INSERT INTO p2_observaciones (presupuesto_id, partida_id, agente, usuario_id, gravedad, texto, propuesta, para, vuelta)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    const acc = b.accion && ACCIONES[b.accion] ? JSON.stringify({ tipo: b.accion, dato: texto(b.accion_dato, 600) || null }) : null;
+    await query(`INSERT INTO p2_observaciones (presupuesto_id, partida_id, agente, usuario_id, gravedad, texto, propuesta, para, vuelta, accion)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [pid, num(b.partida_id), agenteDe(req), req.usuario.id, ['error', 'aviso', 'info'].includes(b.gravedad) ? b.gravedad : 'aviso', t, texto(b.propuesta, 1000),
-        ['aparejador', 'despiece', 'pablo'].includes(b.para) ? b.para : 'aparejador', Math.max(1, Number(b.vuelta) || v.n || 1)]);
+        ['aparejador', 'despiece', 'pablo'].includes(b.para) ? b.para : 'aparejador', Math.max(1, Number(b.vuelta) || v.n || 1), acc]);
     await anotar(req, pid, num(b.partida_id), 'observación', t);
     res.status(201).json(await cargar(pid));
+  }));
+  /* --- 📨 Pedir precio a proveedores desde una partida (la acción siguiente más habitual) ---
+     Se pide la partida entera (lo comprado: puertas homologadas, ventanas, mamparas… con su descripción) o líneas
+     sueltas (materiales, auxiliares, subcontratas). La petición sale en Compras ligada a este presupuesto; cuando el
+     proveedor contesta, la oferta se ve en la partida y «Aplicar» pone el precio donde faltaba. */
+  const PEDIBLE = new Set(['material', 'auxiliar', 'subcontrata', 'otro']);
+  const pedibles = (pa) => {
+    const out = [];
+    const anda = (ls, mult, ruta) => { for (const l of ls || []) {
+      const m = mult * (Number(l.rendimiento) || 0);
+      if (PEDIBLE.has(l.tipo)) out.push({ tipo: 'linea', id: l.id, descripcion: l.resumen, cantidad: Math.round(m * pa.medicion * 1000) / 1000, unidad: l.unidad, sin_precio: !!l.sin_precio, ruta });
+      if (l.hijos?.length) anda(l.hijos, m, [...ruta, l.resumen]);
+    } };
+    anda(pa.lineas, 1, []);
+    return out;
+  };
+  app.get('/api/p2/partidas/:id/para-pedir', ver, asyncH(async (req, res) => {
+    const r = await dePartida(Number(req.params.id));
+    const p = await cargar(r.presupuesto_id);
+    const pa = p.capitulos.flatMap((c) => c.partidas).find((x) => x.id === r.id);
+    const ls = pedibles(pa);
+    // ¿hay algo comprado sin precio dentro de un compuesto cerrado? entonces se pide la partida entera
+    let compradoDentro = false;
+    const ctx = await contexto();
+    for (const l of pa.lineas) if (l.tipo === 'compuesto' && !l.abierto && l.compuesto_ref_id) {
+      const x = await precioCompuesto(l.compuesto_ref_id, ctx, [], l.param_valores || null);
+      if (x.lineas.some((h) => ['subcontrata', 'otro'].includes(h.tipo) && h.precio == null)) compradoDentro = true;
+    }
+    const subSin = ls.some((l) => ['subcontrata', 'otro'].includes(l.tipo) && l.sin_precio);
+    res.json({ partida: { id: pa.id, codigo: pa.codigo, descripcion: [pa.resumen, pa.texto].filter(Boolean).join('. ').slice(0, 1500), cantidad: pa.medicion, unidad: pa.unidad,
+      marcada: compradoDentro || subSin || !ls.some((l) => l.sin_precio) }, lineas: ls });
+  }));
+  app.post('/api/p2/presupuestos/:id/pedir-precio', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const b = req.body || {};
+    const p = await cargar(id); if (!p) throw fallo(404, 'No encontrado'); editable(p);
+    const provs = [...new Set((b.proveedor_ids || []).map(Number).filter(Number.isInteger))].slice(0, 20);
+    if (!provs.length) throw fallo(400, 'Elige al menos un proveedor');
+    const todas = p.capitulos.flatMap((c) => c.partidas);
+    const items = [];
+    for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 50)) {
+      if (it.tipo === 'partida') {
+        const pa = todas.find((x) => x.id === Number(it.id)); if (!pa) continue;
+        items.push({ partida: pa.id, linea: null, descripcion: texto(it.descripcion, 1500) || pa.resumen, cantidad: pa.medicion, unidad: pa.unidad });
+      } else if (it.tipo === 'linea') {
+        for (const pa of todas) { const l = pedibles(pa).find((x) => x.id === Number(it.id)); if (l) { items.push({ partida: pa.id, linea: l.id, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad }); break; } }
+      }
+    }
+    if (!items.length) throw fallo(400, 'Marca qué hay que pedir');
+    const cero = items.filter((x) => !(x.cantidad > 0));
+    if (cero.length) throw fallo(400, `No se puede pedir precio con cantidad 0: ${cero.map((x) => `«${String(x.descripcion).slice(0, 50)}»`).join(', ')}. Pon la medición de la partida.`);
+    const Sol = require('./solicitudes');
+    const sid = await tx(async (c) => {
+      const codigo = await Sol.siguienteCodigo(c);
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.responder_antes || '') ? b.responder_antes : null;
+      const { rows: [sol] } = await c.query(`INSERT INTO solicitudes_precio (codigo, responder_antes, notas, creado_por, motivo, p2_presupuesto_id) VALUES ($1,$2,$3,$4,'presupuesto',$5) RETURNING id`,
+        [codigo, fecha, texto(b.notas, 2000) || `Precio para el presupuesto ${p.codigo}${p.obra ? ` · ${p.obra}` : ''}`, req.usuario.id, id]);
+      let i = 0;
+      for (const x of items) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_partida_id, p2_linea_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.partida, x.linea]);
+      for (const pv of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [sol.id, pv]);
+      return sol.id;
+    });
+    for (const x of items) await anotar(req, id, x.partida, 'precio pedido', String(x.descripcion).slice(0, 120));
+    const envio = { enviados: [], sin_correo: [], errores: [] };
+    if (b.enviar) {
+      const s = await Sol.solicitud(sid);
+      for (const pv of s.proveedores) {
+        if (!pv.email) { envio.sin_correo.push(pv.proveedor); continue; }
+        try { envio.enviados.push(await Sol.enviarAProveedor(sid, pv.id, {}, req)); } catch (e) { envio.errores.push(`${pv.proveedor}: ${e.message}`); }
+      }
+    }
+    await tocar(id);
+    const { rows: [sol] } = await query('SELECT codigo FROM solicitudes_precio WHERE id = $1', [sid]);
+    res.status(201).json({ presupuesto: await cargar(id), solicitud_id: sid, codigo: sol.codigo, envio });
+  }));
+  /* Aplicar la oferta: en la línea pedida, o —si se pidió la partida entera— en lo comprado que no tenía precio (si está
+     dentro de un compuesto cerrado del banco, se abre: su precio pasa a ser el de sus líneas). */
+  app.post('/api/p2/sol-lineas/:id/aplicar', ver, asyncH(async (req, res) => {
+    const { rows: [sl] } = await query(`SELECT sl.*, s.p2_presupuesto_id FROM solicitud_lineas sl JOIN solicitudes_precio s ON s.id = sl.solicitud_id WHERE sl.id = $1`, [req.params.id]);
+    if (!sl?.p2_partida_id) throw fallo(404, 'No es una petición de un presupuesto v2');
+    const spId = num(req.body?.sp_id);
+    const { rows: [of] } = await query(`SELECT sp2.precio::float AS precio, pr.nombre AS proveedor, s.codigo FROM solicitud_precios sp2 JOIN solicitud_proveedores sp ON sp.id = sp2.sp_id
+      JOIN proveedores pr ON pr.id = sp.proveedor_id JOIN solicitudes_precio s ON s.id = sp.solicitud_id
+      WHERE sp2.linea_id = $1 AND sp2.precio IS NOT NULL ${spId ? 'AND sp.id = $2' : ''} ORDER BY sp2.precio LIMIT 1`, spId ? [sl.id, spId] : [sl.id]);
+    if (!of) throw fallo(400, 'Todavía no hay ninguna oferta con precio');
+    const pa0 = await dePartida(sl.p2_partida_id);
+    const presId = pa0.presupuesto_id;
+    const nota = `Oferta ${of.codigo} de ${of.proveedor}`;
+    if (sl.p2_linea_id) {
+      await query('UPDATE p2_lineas SET precio = $2, precio_cot = NULL, unidad_cot = NULL WHERE id = $1', [sl.p2_linea_id, of.precio]);
+      await anotar(req, presId, pa0.id, 'precio de oferta', `${nota}: ${of.precio} €/${sl.unidad}`);
+    } else {
+      const busca = (ls, mult) => { for (const l of ls || []) {
+        const m = mult * (Number(l.rendimiento) || 0);
+        if (['subcontrata', 'otro'].includes(l.tipo) && l.sin_precio) return { l, m };
+        const r = busca(l.hijos, m); if (r) return r;
+      } return null; };
+      const partida = async () => (await cargar(presId)).capitulos.flatMap((c) => c.partidas).find((x) => x.id === pa0.id);
+      let pa = await partida(); let hit = busca(pa.lineas, 1);
+      if (!hit) {
+        // lo comprado está dentro de un compuesto cerrado: se abre
+        const ctx = await contexto();
+        for (const l of pa.lineas) if (l.tipo === 'compuesto' && !l.abierto && l.compuesto_ref_id) {
+          const x = await precioCompuesto(l.compuesto_ref_id, ctx, [], l.param_valores || null);
+          if (!x.lineas.some((h) => ['subcontrata', 'otro'].includes(h.tipo) && h.precio == null)) continue;
+          await copiarLineas(l.compuesto_ref_id, { partidaId: pa.id, padreId: l.id });
+          const { rows: [cr] } = await query('SELECT parametros FROM p2_compuestos WHERE id = $1', [l.compuesto_ref_id]);
+          await query('UPDATE p2_lineas SET abierto = true, compuesto_ref_id = NULL, precio = NULL, parametros = COALESCE($2, parametros) WHERE id = $1',
+            [l.id, cr?.parametros ? JSON.stringify(limpiarParams(cr.parametros)) : null]);
+          break;
+        }
+        pa = await partida(); hit = busca(pa.lineas, 1);
+      }
+      if (!hit || !(hit.m > 0)) throw fallo(400, 'No encuentro en la partida lo comprado sin precio: pon el precio a mano en la línea que corresponda');
+      await query('UPDATE p2_lineas SET precio = $2, precio_cot = NULL, unidad_cot = NULL WHERE id = $1', [hit.l.id, Math.round((of.precio / hit.m) * 10000) / 10000]);
+      await anotar(req, presId, pa0.id, 'precio de oferta', `${nota}: ${of.precio} €/${sl.unidad} → «${String(hit.l.resumen).slice(0, 60)}»`);
+    }
+    await query('UPDATE solicitud_lineas SET p2_aplicado = $2 WHERE id = $1', [sl.id, of.precio]);
+    await tocar(presId);
+    res.json({ presupuesto: await cargar(presId), aplicado: of });
+  }));
+  /* --- ❓ Preguntas al cliente: las dejan los agentes (o tú) y se contestan aquí; el Redactor las usará --- */
+  app.post('/api/p2/presupuestos/:id/preguntas', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const t = texto(req.body?.texto, 1000); if (!t) throw fallo(400, 'Escribe la pregunta');
+    const { rows: [p] } = await query('SELECT preguntas FROM p2_presupuestos WHERE id = $1', [id]); if (!p) throw fallo(404, 'No encontrado');
+    const ps = Array.isArray(p.preguntas) ? p.preguntas : [];
+    if (!ps.some((x) => x.texto === t)) ps.push({ texto: t, partida_id: num(req.body?.partida_id), de: req.ia ? agenteDe(req) : req.usuario.nombre, estado: 'abierta', creado: new Date() });
+    await query('UPDATE p2_presupuestos SET preguntas = $2 WHERE id = $1', [id, JSON.stringify(ps.slice(-100))]);
+    await anotar(req, id, num(req.body?.partida_id), 'pregunta al cliente', t);
+    res.status(201).json(await cargar(id));
+  }));
+  app.put('/api/p2/presupuestos/:id/preguntas/:i', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const i = Number(req.params.i);
+    const { rows: [p] } = await query('SELECT preguntas FROM p2_presupuestos WHERE id = $1', [id]); if (!p) throw fallo(404, 'No encontrado');
+    const ps = Array.isArray(p.preguntas) ? p.preguntas : []; if (!ps[i]) throw fallo(404, 'No encontrada');
+    if (req.body?.borrar) ps.splice(i, 1);
+    else { if ('respuesta' in req.body) ps[i].respuesta = texto(req.body.respuesta, 2000); if (['abierta', 'contestada'].includes(req.body?.estado)) ps[i].estado = req.body.estado; }
+    await query('UPDATE p2_presupuestos SET preguntas = $2 WHERE id = $1', [id, JSON.stringify(ps)]);
+    res.json(await cargar(id));
   }));
   app.put('/api/p2/observaciones/:id', ver, asyncH(async (req, res) => {
     const { rows: [o] } = await query('SELECT * FROM p2_observaciones WHERE id = $1', [req.params.id]);
@@ -753,6 +945,7 @@ function montar(app, asyncH) {
     if ('confianza' in b) poner('confianza', ['alta', 'media', 'baja'].includes(b.confianza) ? b.confianza : null);
     if ('agente_nota' in b) poner('agente_nota', texto(b.agente_nota, 2000));
     if ('fuente' in b) poner('fuente', texto(b.fuente, 300));
+    if ('siguiente' in b) poner('siguiente', b.siguiente && ACCIONES[b.siguiente] ? JSON.stringify({ tipo: b.siguiente, dato: texto(b.siguiente_dato, 600) || null }) : null);
     if (req.ia && b.origen && !pa.origen) poner('origen', agenteDe(req));   // el que la hizo; el Interventor que la anota no la «firma»
     // «revisada» la marca una persona (un agente no puede darse por revisado)
     if ('revisada' in b && !req.ia) { poner('revisada', !!b.revisada); poner('revisada_por', b.revisada ? req.usuario.id : null); poner('revisada_en', b.revisada ? new Date() : null); }

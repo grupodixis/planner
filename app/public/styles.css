@@ -4514,3 +4514,14 @@ select.p2-pasar { font-weight: 600; }
 .agm-error .agm-txt { color: #e0645a; }
 .agm-vacio { margin: 2px 8px; opacity: .6; }
 .agm-pie { display: block; margin-top: 8px; padding: 6px; font-size: 12px; opacity: .8; }
+/* La acción siguiente de los agentes */
+.p2-acciones { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.p2-accion { border-color: rgba(90, 160, 255, .6); }
+.p2-ag-sig { margin-top: 6px; }
+.p2-pedidos { border-left-color: #5aa0ff; }
+.p2-provs { display: block; flex: none; max-height: 200px; overflow: auto; margin: 6px 0; border: 1px solid rgba(128,128,128,.3); border-radius: 6px; padding: 4px 8px; }
+.p2-resalta { outline: 2px solid #e8833a; outline-offset: 4px; transition: outline-color .4s; }
+.p2-preg ol { margin: 6px 0 0 18px; }
+.p2-preg li { margin: 4px 0; }
+.p2-preg-ok { opacity: .65; }
+.p2-preg-r { margin-left: 8px; font-style: italic; }

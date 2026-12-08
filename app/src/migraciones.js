@@ -2334,6 +2334,13 @@ const MIGRACIONES = [
   `ALTER TABLE p2_compuestos ADD COLUMN IF NOT EXISTS estado text NOT NULL DEFAULT 'aprobada',
      ADD COLUMN IF NOT EXISTS agente text, ADD COLUMN IF NOT EXISTS agente_nota text, ADD COLUMN IF NOT EXISTS fuentes jsonb,
      ADD COLUMN IF NOT EXISTS aprobada_por int REFERENCES usuarios(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS aprobada_en timestamptz`,
+  // la acción siguiente que propone un agente (o Planéalo): pedir precio, recomponer, preguntar al cliente…
+  `ALTER TABLE p2_observaciones ADD COLUMN IF NOT EXISTS accion jsonb`,
+  `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS siguiente jsonb`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS preguntas jsonb`,
+  // peticiones de precio desde presupuestos v2: a qué presupuesto, partida o línea vuelve la oferta
+  `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
+  `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS p2_partida_id int, ADD COLUMN IF NOT EXISTS p2_linea_id int, ADD COLUMN IF NOT EXISTS p2_aplicado numeric`,
   `CREATE TABLE IF NOT EXISTS p2_articulos_propuestos (
      id SERIAL PRIMARY KEY, nombre text NOT NULL, unidad text, precio_ref numeric, kg_unidad numeric, fuente text, motivo text,
      plantilla text, estado text NOT NULL DEFAULT 'propuesto', agente text, usuario_id int REFERENCES usuarios(id) ON DELETE SET NULL,

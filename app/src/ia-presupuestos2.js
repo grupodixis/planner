@@ -7,6 +7,9 @@
    · Todo lleva confianza y nota; una persona revisa antes de enviar. */
 module.exports = function registrar({ herramienta, get, escribirBorrador, fallo, norm, cortar }) {
   const GRUPO = 'Presupuestos v2';
+  // la acción siguiente: lo que hay que hacer con lo que encuentra un agente (Pablo la ve como un botón)
+  const ACCION = { type: 'string', description: 'Acción siguiente (opcional pero recomendada): pedir_precio (oferta a proveedor/fabricante), poner_precio, despiece (recomponer: pon la orden en accion_dato), pasar_a (otro material: el destino en accion_dato), corregir_texto, proyectista (diseñar plantilla: el producto en accion_dato), preguntar_cliente (la pregunta en accion_dato)' };
+  const ACCION_DATO = { type: 'string', description: 'El dato de la acción: la orden para Despiece, la pregunta al cliente, el material destino o qué pedir' };
   const AGENTE = { type: 'string', description: 'Quién trabaja: despiece, aparejador, interventor o proyectista (queda en el historial)' };
   const lee = (h) => herramienta({ grupo: GRUPO, permiso: 'presupuestos', ...h });
   const borrador = (h) => herramienta({ grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app', 'mcp'], ...h,
@@ -329,10 +332,12 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   borrador({
     nombre: 'partida_v2_marcar',
     descripcion: 'Deja en una partida la confianza (alta, media, baja), la nota del agente (qué supuso, qué falta, qué observa) y de dónde sale. El Interventor la usa para dejar sus observaciones. No la marca como revisada: eso solo lo hace una persona.',
-    entrada: { partida_id: { type: 'number' }, confianza: { type: 'string' }, nota: { type: 'string' }, fuente: { type: 'string' }, resumen: { type: 'string', description: 'Nombre nuevo de la partida (opcional)' }, texto: { type: 'string', description: 'Texto para el cliente nuevo (opcional)' } },
+    entrada: { partida_id: { type: 'number' }, confianza: { type: 'string' }, nota: { type: 'string' }, fuente: { type: 'string' }, resumen: { type: 'string', description: 'Nombre nuevo de la partida (opcional)' }, texto: { type: 'string', description: 'Texto para el cliente nuevo (opcional)' },
+      accion: ACCION, accion_dato: ACCION_DATO },
     requeridos: ['partida_id'],
     async run(ctx, a) {
       const b = { origen: true };
+      if (a.accion) { b.siguiente = a.accion; b.siguiente_dato = a.accion_dato; }
       if (a.confianza) b.confianza = a.confianza;
       if (a.nota != null) b.agente_nota = a.nota;
       if (a.fuente != null) b.fuente = a.fuente;
@@ -363,11 +368,12 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     descripcion: 'INTERVENTOR: deja una observación en una partida (o en el presupuesto entero, sin partida_id): qué falla, gravedad (error, aviso, info), qué propones y para quién (aparejador: que reordene a Despiece; despiece: un arreglo directo; pablo: una decisión de negocio o falta información). Una observación por problema. No cambia nada de la partida. Máximo 2 vueltas por partida: en la tercera, para=pablo.',
     entrada: { presupuesto_id: { type: 'number' }, partida_id: { type: 'number' }, gravedad: { type: 'string', description: 'error, aviso o info' },
       texto: { type: 'string', description: 'Qué falla, con su número (p. ej. «Pintura C3 en primera línea de mar: debería ser C5»)' },
-      propuesta: { type: 'string', description: 'Qué harías' }, para: { type: 'string', description: 'aparejador, despiece o pablo' }, vuelta: { type: 'number', description: '1 o 2' } },
+      propuesta: { type: 'string', description: 'Qué harías' }, para: { type: 'string', description: 'aparejador, despiece o pablo' }, vuelta: { type: 'number', description: '1 o 2' },
+      accion: ACCION, accion_dato: ACCION_DATO },
     requeridos: ['presupuesto_id', 'texto'],
     async run(ctx, a) {
       const p = await escribirBorrador(ctx, 'POST', `/api/p2/presupuestos/${a.presupuesto_id}/observaciones`,
-        { partida_id: a.partida_id, gravedad: a.gravedad, texto: a.texto, propuesta: a.propuesta, para: a.para, vuelta: a.vuelta });
+        { partida_id: a.partida_id, gravedad: a.gravedad, texto: a.texto, propuesta: a.propuesta, para: a.para, vuelta: a.vuelta, accion: a.accion, accion_dato: a.accion_dato });
       return { ok: true, avisos_abiertos: p.avisos_control };
     },
   });
