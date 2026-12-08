@@ -84,13 +84,70 @@ async function enviarAProveedor(id, sp, { para, asunto, texto: txt, enlace = tru
   if (url && !cuerpo.includes(url)) cuerpo += `\n\n— Puede responder directamente en nuestra plataforma, sin registrarse, poniendo sus precios línea a línea:\n${url}`;
   await correo.enviarOFallar({
     para, asunto: String(asunto || '').slice(0, 200) || `${recordar ? 'Recordatorio: ' : ''}[${s.codigo}] Petición de oferta · ${aj.empresa.nombre}`,
-    texto: cuerpo, adjuntos: [{ nombre: `${s.codigo}.pdf`, datos: pdf, tipo: 'application/pdf' }],
+    texto: cuerpo, html: htmlSolicitud(s, aj, prov, url, cuerpo.split('\n\n— Puede responder directamente')[0]),
+    adjuntos: [{ nombre: `${s.codigo}.pdf`, datos: pdf, tipo: 'application/pdf' }],
     ref: { tipo: 'solicitud', id: sp, proveedor_id: prov.proveedor_id },
   });
   if (recordar) await query('UPDATE solicitud_proveedores SET recordado_en = now() WHERE id = $1', [sp]);
   else await query(`UPDATE solicitud_proveedores SET enviado_en = now(), enviado_correo = TRUE, enviado_a = $2,
                           estado = CASE WHEN estado = 'pendiente' THEN 'enviada' ELSE estado END WHERE id = $1`, [sp, para]);
   return { proveedor: prov.proveedor, para };
+}
+
+/* Correo visual de la petición: la empresa, lo que se pide en una tabla y tres maneras de contestar, de la más rápida
+   a la más cómoda para él: los precios en el propio correo (formulario: funciona en Apple Mail, Thunderbird y otros;
+   Gmail y Outlook lo esconden), «Poner precios» en la web o mandar su presupuesto (PDF o foto) en la web o
+   respondiendo al correo, que también se lee solo. Va con el PDF adjunto, como siempre. */
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function htmlSolicitud(s, aj, prov, url, cuerpo) {
+  const azul = '#1f6feb'; const gris = '#5b6470';
+  const uTxt = (u) => String(u || '').replace(/^m2$/, 'm²');
+  const accion = url ? url.replace('/oferta.html?t=', '/api/oferta/') + '/correo' : null;
+  const boton = (href, txt, fondo, color = '#fff') => `<a href="${esc(href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:12px 18px;border-radius:8px;background:${fondo};color:${color};font-weight:600;text-decoration:none;font-size:15px">${txt}</a>`;
+  const filas = s.lineas.map((l, i) => {
+    const entero = l.pedido_cantidad > 0 && l.pedido_unidad ? (l.pedido_texto || `${cantTxt(l.pedido_cantidad)} ${l.pedido_unidad}`) : null;
+    const cant = entero || `${cantTxt(l.cantidad)} ${uTxt(l.unidad)}`;
+    const ref = REF.enDocumento(l, s.lineas);
+    return `<tr style="background:${i % 2 ? '#f7f8fa' : '#fff'}">
+      <td style="padding:10px 8px;border-bottom:1px solid #e6e8eb;font-size:14px;color:#111">${esc(l.descripcion)}${ref ? `<div style="font-size:12px;color:${gris}">Ref.: ${esc(ref)}</div>` : ''}</td>
+      <td style="padding:10px 8px;border-bottom:1px solid #e6e8eb;font-size:14px;white-space:nowrap;text-align:right">${esc(cant)}</td>
+      ${accion ? `<td style="padding:6px 8px;border-bottom:1px solid #e6e8eb;text-align:right;white-space:nowrap"><input name="p_${l.id}" inputmode="decimal" placeholder="€ / ${esc(uTxt(l.pedido_unidad || l.unidad) || 'ud')}" style="width:110px;padding:7px;border:1px solid #c9ced6;border-radius:6px;font-size:14px;text-align:right"></td>` : ''}
+    </tr>`;
+  }).join('');
+  const fecha = fechaTxt(s.responder_antes);
+  const parrafos = esc(cuerpo).split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#111">${p.replace(/\n/g, '<br>')}</p>`).join('');
+  return `<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#eef1f4;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<div style="max-width:680px;margin:0 auto;padding:20px 12px">
+ <div style="background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e5e9">
+  <div style="padding:18px 22px;background:#111827;color:#fff">
+   <div style="font-size:19px;font-weight:700">${esc(aj.empresa.nombre)}</div>
+   <div style="font-size:13px;opacity:.8">Petición de oferta <b>${esc(s.codigo)}</b>${fecha ? ` · responder antes del <b>${esc(fecha)}</b>` : ''}</div>
+  </div>
+  <div style="padding:20px 22px">
+   ${parrafos}
+   ${url ? `<div style="margin:6px 0 16px">${boton(url, '💶 Poner mis precios', azul)}${boton(`${url}#adjuntar`, '📎 Enviar mi presupuesto', '#e8eef9', azul)}</div>` : ''}
+   ${accion ? `<form action="${esc(accion)}" method="post" target="_blank">` : ''}
+   <table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;border:1px solid #e6e8eb;border-radius:8px">
+    <tr style="background:#f0f3f7"><th style="padding:8px;text-align:left;font-size:12px;color:${gris};text-transform:uppercase">Qué</th>
+     <th style="padding:8px;text-align:right;font-size:12px;color:${gris};text-transform:uppercase">Cantidad</th>
+     ${accion ? `<th style="padding:8px;text-align:right;font-size:12px;color:${gris};text-transform:uppercase">Su precio</th>` : ''}</tr>
+    ${filas}
+   </table>
+   ${accion ? `<div style="margin-top:12px;font-size:13px;color:${gris}">
+     Plazo de entrega <input name="fecha_entrega" type="date" style="padding:6px;border:1px solid #c9ced6;border-radius:6px">
+     &nbsp; Portes (€, 0 si incluidos) <input name="portes" inputmode="decimal" style="width:80px;padding:6px;border:1px solid #c9ced6;border-radius:6px">
+     <div style="margin-top:8px"><input name="notas" placeholder="Notas (plazo, alternativa, condiciones…)" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9ced6;border-radius:6px"></div>
+     <div style="margin-top:10px"><button type="submit" style="padding:12px 18px;border:0;border-radius:8px;background:${azul};color:#fff;font-weight:600;font-size:15px">Enviar precios</button>
+     <span style="font-size:12px;color:${gris}">&nbsp; Si su correo no deja escribir aquí, use «Poner mis precios».</span></div>
+   </div></form>` : ''}
+   <div style="margin-top:18px;padding:12px 14px;background:#f5f7fa;border-radius:8px;font-size:13px;color:${gris};line-height:1.5">
+    También puede <b>responder a este correo adjuntando su presupuesto</b> (PDF o foto): lo leemos y lo pasamos al comparativo. Mantenga <b>${esc(s.codigo)}</b> en el asunto.<br>
+    Entrega en: ${esc(aj.entregar_en || '')}. Indiquen si los portes están incluidos.${s.notas ? `<br>${esc(s.notas)}` : ''}
+   </div>
+  </div>
+  <div style="padding:12px 22px;border-top:1px solid #eef0f3;font-size:12px;color:${gris}">${esc([aj.empresa.nombre, aj.empresa.cif && `CIF ${aj.empresa.cif}`, aj.empresa.direccion, aj.empresa.telefono, aj.empresa.email].filter(Boolean).join(' · '))}<br>Adjuntamos la petición en PDF.</div>
+ </div>
+</div></body></html>`;
 }
 
 function pdfSolicitud(s, aj, prov, url) {
@@ -377,4 +434,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, solicitud, pdfSolicitud, siguienteCodigo, enviarAProveedor };
+module.exports = { montar, solicitud, pdfSolicitud, htmlSolicitud, siguienteCodigo, enviarAProveedor };

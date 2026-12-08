@@ -151,13 +151,13 @@ async function enviar({ para, asunto, texto }) {
 
 // Para lo que no puede fallar en silencio (pedidos a proveedores): lanza con el motivo
 // ref = { tipo: 'solicitud' | 'pedido', id, proveedor_id }: se guarda su Message-ID para reconocer la respuesta
-async function enviarOFallar({ para, cc, asunto, texto, adjuntos, ref }) {
+async function enviarOFallar({ para, cc, asunto, texto, html, adjuntos, ref }) {
   const t = crear();
   if (!t) throw Object.assign(new Error('El correo de salida no está configurado (Compras › Ajustes)'), { status: 400 });
   let info;
   try {
     info = await t.sendMail({
-      from: remitente(), to: para, cc: cc || undefined, subject: asunto, text: texto,
+      from: remitente(), to: para, cc: cc || undefined, subject: asunto, text: texto, html: html || undefined,
       attachments: (adjuntos || []).map((a) => ({ filename: a.nombre, content: a.datos, contentType: a.tipo })),
     });
   } catch (e) {

@@ -103,10 +103,29 @@ function montar(app, asyncH) {
 
   // { precios: {linea_id: n|null}, lineas: {linea_id: {no, alt}}, fecha_entrega, portes, ref_oferta, notas, contacto, no_oferta }
   app.put('/api/oferta/:t', asyncH(async (req, res) => {
-    const b = req.body || {};
+    await guardarOferta(req.params.t, req.body || {});
+    res.json(await vista(await porToken(req.params.t)));
+  }));
+
+  /* Desde el propio correo: el formulario del correo (los programas que lo permiten: Apple Mail, Thunderbird…) manda
+     aquí los precios. Se guarda igual que en la web y se le lleva a su página, con lo que ha puesto y para adjuntar su PDF. */
+  app.post('/api/oferta/:t/correo', express.urlencoded({ extended: false, limit: '50kb' }), asyncH(async (req, res) => {
+    const f = req.body || {};
+    const b = { precios: {}, lineas: {}, fecha_entrega: f.fecha_entrega || null, portes: f.portes || null, notas: f.notas || null, ref_oferta: f.ref_oferta || null };
+    for (const [k, v] of Object.entries(f)) {
+      const m = /^p_(\d+)$/.exec(k); if (m && String(v).trim() !== '') b.precios[m[1]] = String(v).replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+      const n = /^no_(\d+)$/.exec(k); if (n) b.lineas[n[1]] = { no: true };
+    }
+    if (f.no_oferta) b.no_oferta = true;
+    const t = encodeURIComponent(req.params.t);
+    try { await guardarOferta(req.params.t, b); res.redirect(303, `/oferta.html?t=${t}&ok=1`); }
+    catch (e) { res.redirect(303, `/oferta.html?t=${t}&error=${encodeURIComponent(e.message || 'No se ha podido guardar')}`); }
+  }));
+
+  async function guardarOferta(token, b) {
     let r;
     await tx(async (c) => {
-      r = await porToken(req.params.t, c);
+      r = await porToken(token, c);
       if (r.sol_estado !== 'abierta') throw fallo(409, 'Esta petición ya está cerrada; si quiere cambiar algo, contacte con nosotros.');
       const { rows: ls } = await c.query(`SELECT sl.id, sl.unidad, COALESCE(sl.catalogo_id, e.catalogo_id) AS catalogo_id FROM solicitud_lineas sl
         LEFT JOIN partida_escandallo e ON e.id = sl.escandallo_id WHERE sl.solicitud_id = $1`, [r.sol_id]);
@@ -149,8 +168,8 @@ function montar(app, asyncH) {
       cuerpo: b.no_oferta ? 'No puede ofertar.' : 'Ha puesto sus precios en la plataforma. Ya está en el comparativo.',
       url: `/compras.html?vista=precios&sol=${r.sol_id}`, tag: `oferta-${r.id}`,
     });
-    res.json(await vista(await porToken(req.params.t)));
-  }));
+    return r;
+  }
 
   // «Enviar solo con mi PDF»: no rellena el formulario; la IA lee su PDF y Compras lo revisa
   app.post('/api/oferta/:t/solo-pdf', express.json({ limit: '20kb' }), asyncH(async (req, res) => {

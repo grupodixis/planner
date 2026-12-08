@@ -114,7 +114,7 @@
     notas.value = r.notas || '';
 
     // ---- archivos
-    const cajaArch = el('div', { class: 'archivos' });
+    const cajaArch = el('div', { class: 'archivos', id: 'adjuntar' });
     const pintarArch = () => cajaArch.replaceChildren(...archivos.map((a) => el('span', { class: 'archivo' },
       el('a', { href: `${API}/archivos/${a.id}`, target: '_blank', rel: 'noopener' }, `📎 ${a.nombre || 'archivo'}`),
       abierta ? el('button', { type: 'button', 'aria-label': `Quitar ${a.nombre || 'archivo'}`, onclick: async () => { try { archivos = await api('DELETE', `${API}/archivos/${a.id}`); pintarArch(); } catch (e) { err.textContent = e.message; } } }, '×') : null)),
@@ -211,7 +211,13 @@
   }
 
   (async () => {
-    try { pintar(await api('GET', API)); }
+    // vuelve del formulario del correo (?ok=1 o ?error=…) o viene a adjuntar su presupuesto (#adjuntar)
+    const q = new URLSearchParams(location.search);
+    try {
+      pintar(await api('GET', API), q.get('ok') ? 'Hemos recibido sus precios. Puede revisarlos aquí y, si quiere, adjuntar su presupuesto.' : null);
+      if (q.get('error')) { const e = document.querySelector('.error'); if (e) e.textContent = q.get('error'); }
+      if (location.hash === '#adjuntar') document.getElementById('adjuntar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     catch (e) { app.replaceChildren(el('div', { class: 'hoja' }, el('h1', { style: 'font-size:20px;margin-top:0' }, 'Enlace no válido'), el('p', {}, e.message))); }
   })();
 })();

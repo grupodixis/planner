@@ -1691,5 +1691,17 @@ material o encargar al Proyectista. Al hacerlo desde una observación, queda res
 apuntan solas al aprobar su lista, y las ofertas sin aplicar y las preguntas sin contestar salen en la 🤖.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 153,
+      fecha: '2026-12-08',
+      si: ['compras', 'presupuestos'],
+      titulo: '📨 Peticiones de precio: un correo más fácil de contestar',
+      texto: `El correo de petición de precio a proveedores ya no es solo texto con un PDF: lleva la tabla de lo que se pide y
+tres maneras de contestar. <b>Los precios en el propio correo</b> (casillas y «Enviar precios»: funciona en Apple Mail,
+Thunderbird y otros; Gmail y Outlook las esconden), <b>💶 Poner mis precios</b> en la web, o <b>📎 Enviar mi
+presupuesto</b> (PDF o foto) en la web o respondiendo al correo, que también se lee solo y pasa al comparativo.
+Sigue yendo el PDF adjunto.`,
+      ir: '/compras.html?vista=precios',
+    },
   ],
 };
