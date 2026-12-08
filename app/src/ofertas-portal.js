@@ -109,18 +109,23 @@ function montar(app, asyncH) {
 
   /* Desde el propio correo: el formulario del correo (los programas que lo permiten: Apple Mail, Thunderbird…) manda
      aquí los precios. Se guarda igual que en la web y se le lleva a su página, con lo que ha puesto y para adjuntar su PDF. */
-  app.post('/api/oferta/:t/correo', express.urlencoded({ extended: false, limit: '50kb' }), asyncH(async (req, res) => {
-    const f = req.body || {};
+  /* Algunos programas de correo mandan el formulario por GET, o abren la dirección tal cual al pulsar: entonces llegan
+     los precios en la dirección (o nada, y se le lleva a su página). */
+  const desdeCorreo = asyncH(async (req, res) => {
+    const f = { ...(req.query || {}), ...(req.method === 'POST' ? req.body || {} : {}) };
+    const t = encodeURIComponent(req.params.t);
+    if (!Object.keys(f).some((k) => /^(p|no)_\d+$/.test(k) || k === 'no_oferta')) return res.redirect(303, `/oferta.html?t=${t}`);
     const b = { precios: {}, lineas: {}, fecha_entrega: f.fecha_entrega || null, portes: f.portes || null, notas: f.notas || null, ref_oferta: f.ref_oferta || null };
     for (const [k, v] of Object.entries(f)) {
       const m = /^p_(\d+)$/.exec(k); if (m && String(v).trim() !== '') b.precios[m[1]] = String(v).replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
       const n = /^no_(\d+)$/.exec(k); if (n) b.lineas[n[1]] = { no: true };
     }
     if (f.no_oferta) b.no_oferta = true;
-    const t = encodeURIComponent(req.params.t);
     try { await guardarOferta(req.params.t, b); res.redirect(303, `/oferta.html?t=${t}&ok=1`); }
     catch (e) { res.redirect(303, `/oferta.html?t=${t}&error=${encodeURIComponent(e.message || 'No se ha podido guardar')}`); }
-  }));
+  });
+  app.post('/api/oferta/:t/correo', express.urlencoded({ extended: false, limit: '50kb' }), desdeCorreo);
+  app.get('/api/oferta/:t/correo', desdeCorreo);
 
   async function guardarOferta(token, b) {
     let r;
