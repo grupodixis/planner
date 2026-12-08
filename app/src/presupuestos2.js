@@ -1469,7 +1469,10 @@ function montar(app, asyncH) {
   app.delete('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
     const { rows: [u] } = await query('SELECT count(*)::int AS n FROM p2_lineas WHERE compuesto_ref_id = $1', [req.params.id]);
     if (u.n) throw fallo(409, `Este compuesto se está usando en ${u.n} línea(s): quítalo de ahí primero`);
-    await query('DELETE FROM p2_compuestos WHERE id = $1', [req.params.id]); res.json({ ok: true });
+    const { rows: [del] } = await query('DELETE FROM p2_compuestos WHERE id = $1 RETURNING codigo, estado', [req.params.id]);
+    // un borrador del Proyectista descartado: si era el último que faltaba, Despiece compone lo que esperaba
+    if (del?.estado === 'borrador') await require('./agentes-p2').alAprobarPlantilla(req.usuario, del.codigo).catch((e) => console.error('Esperas:', e.message));
+    res.json({ ok: true });
   }));
 
   /* --- plantillas: borradores de producto que se importan de un archivo --- */

@@ -505,7 +505,7 @@
       aprobar_plantilla: () => verBanco(),
       aplicar_oferta: async (a) => { const r = await guardar('POST', `/api/p2/sol-lineas/${a.dato}/aplicar`, {}, 'Oferta aplicada'); est.p = r.presupuesto; await resolver(`Aplicada la oferta de ${r.aplicado.proveedor}`); verPartida(pa.id); },
       ver_peticion: (a) => { location.href = `/compras.html?vista=precios&sol=${a.dato}`; },
-      proyectista: (a) => proyectista(a.dato || [`Plantilla para: ${pa.resumen}`, pa.medicion ? `Medición de esta obra: ${num(pa.medicion)} ${pa.unidad}` : '', pa.texto || '', pa.agente_nota ? `Lo que dice el agente: ${pa.agente_nota.replace(/^⏳[^\n]*\n?/, '')}` : ''].filter(Boolean).join('\n')),
+      proyectista: (a) => proyectista(a.dato || [`Plantilla para: ${pa.resumen}`, pa.medicion ? `Medición de esta obra: ${num(pa.medicion)} ${pa.unidad}` : '', pa.texto || '', pa.agente_nota ? `Lo que dice el agente: ${pa.agente_nota.replace(/^⏳[^\n]*\n?/, '')}` : ''].filter(Boolean).join('\n'), pa),
       preguntar_cliente: async (a) => {
         const t = prompt('Pregunta para el cliente (queda en «❓ Preguntas al cliente» del presupuesto):', a.dato || ''); if (!t) return;
         est.p = await guardar('POST', `/api/p2/presupuestos/${est.p.id}/preguntas`, { texto: t, partida_id: pa.id }, 'Pregunta anotada'); await resolver('Anotada como pregunta al cliente'); verPartida(pa.id);
@@ -1055,13 +1055,14 @@
             el('button', { class: 'ghost mini', onclick: () => accion(a, 'creado') }, '＋ Dar de alta'),
             el('button', { class: 'ghost mini peligro', onclick: () => accion(a, 'descartado') }, '✕'))))))));
   }
-  async function proyectista(inicial = '') {
+  async function proyectista(inicial = '', partida = null) {
     const m = await api('GET', '/api/p2/agentes-modelos').catch(() => null);
     const actual = m?.agentes?.proyectista?.modelo || m?.por_defecto || '—';
     const ta = el('textarea', { rows: 7, class: 'p2-desp-ta', placeholder: 'Qué producto hay que diseñar y lo que sepas. Ej.:\nEscaleras metálicas: rectas de dos zancas, de zanca central, peldaños volados y escala de gato. Normalmente galvanizadas, peldaño de rejilla o chapa lagrimada. Uso en vivienda y en industria.' });
     const dlg = el('dialog', { class: 'p2-desp' },
       el('h3', {}, '📐 Proyectista', el('small', { class: 'ayuda' }, ' · diseña plantillas nuevas para el banco')),
       el('p', { class: 'ayuda' }, 'Investiga en internet (normativa, fabricantes, precios de referencia), mira la lista de materiales y la tarifa, crea las plantillas con sus medidas y fórmulas, las prueba con varias medidas y propone los artículos que faltan. Todo queda en BORRADOR: no se usa en presupuestos hasta que lo apruebes. Puede tardar varios minutos.'),
+      partida ? el('p', { class: 'p2-pre' }, `Para la partida ${partida.codigo}: quedará esperando y, cuando apruebes en el banco sus plantillas (o borres las que no quieras), Despiece la compondrá sola con la que encaje. No hace falta pulsar «Que lo corrija Despiece».`) : null,
       ta,
       el('p', { class: 'ayuda' }, `Modelo: ${actual}${m?.sugerido?.proyectista && m.sugerido.proyectista !== actual ? ` (el recomendado es ${m.sugerido.proyectista})` : ''} · `,
         el('a', { href: '/presupuestos2.html?agentes=1' }, 'cambiar en Ajustes › Agentes de presupuestos')),
@@ -1070,7 +1071,10 @@
         el('button', { class: 'primario', onclick: async () => {
           const encargo = ta.value.trim(); if (!encargo) return;
           try {
-            const r = await api('POST', '/api/p2/proyectista', { encargo }); dlg.close(); seguirAgente(r.id, null, '📐 Proyectista trabajando', () => { bancoCache = null; verBanco(); }); }
+            const r = await api('POST', '/api/p2/proyectista', { encargo, partida_id: partida?.id || null }); dlg.close();
+            if (partida) { aviso('El Proyectista se pone a ello. La partida queda esperando: cuando apruebes su plantilla en el banco, Despiece la compondrá sola.'); est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`); verPartida(partida.id); }
+            else seguirAgente(r.id, null, '📐 Proyectista trabajando', () => { bancoCache = null; verBanco(); });
+          }
           catch (e) { aviso(e.message, true); }
         } }, 'Diseñar')));
     if (inicial) ta.value = inicial;

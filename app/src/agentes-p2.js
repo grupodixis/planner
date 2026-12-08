@@ -144,25 +144,35 @@ function asignar(e, pls) {
   for (const pl of pls) { const v = parecido(`${e.resumen} ${e.orden}`, pl, df); if (v > max) { max = v; mejor = pl; } }
   return max >= 1.5 ? mejor : null;
 }
+/* Cómo está una partida en espera: lista (y con qué plantilla, o entre cuáles elige Despiece) o qué borradores faltan.
+   Encargada desde la propia partida: lista cuando ya no queda ningún borrador de ese encargo (aprobados o borrados) y
+   hay alguno aprobado. Si no, la suya es la que más se parece. */
+function estadoEspera(e, pls) {
+  const aprob = pls.filter((x) => x.estado === 'aprobada'); const borr = pls.filter((x) => x.estado === 'borrador');
+  if (e.propia) return !borr.length && aprob.length ? { lista: true, pl: aprob.length === 1 ? aprob[0] : null, otras: aprob.map((x) => x.codigo) } : { lista: false, borradores: borr.map((x) => x.codigo) };
+  const pl = asignar(e, pls);
+  return pl?.estado === 'aprobada' ? { lista: true, pl } : { lista: false, borradores: pl ? [pl.codigo] : [] };
+}
 /* Suelta las esperas indicadas (en segundo plano: Despiece tarda). `cuales`: 'aprobadas' (las que ya tienen su plantilla
    aprobada) o 'todas' (las que no tengan, se componen con lo que haya). Devuelve cuántas se ponen en marcha. */
 async function liberar(usuario, { proyId = null, presId = null, cuales = 'aprobadas' } = {}) {
   await preparar();
-  const { rows: es } = await query(`SELECT e.id, e.partida_id, e.orden, e.proyectista_id, pa.resumen FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id
+  const { rows: es } = await query(`SELECT e.id, e.partida_id, e.orden, e.proyectista_id, e.propia, pa.resumen FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id
     WHERE e.estado = 'esperando' AND ($1::int IS NULL OR e.proyectista_id = $1) AND ($2::int IS NULL OR pa.capitulo_id IN (SELECT id FROM p2_capitulos WHERE presupuesto_id = $2))`, [proyId, presId]);
   const cache = {}; const van = [];
   for (const e of es) {
     const pls = cache[e.proyectista_id] ||= await plantillasDe(e.proyectista_id);
-    const pl = asignar(e, pls);
-    if (pl && pl.estado === 'aprobada') van.push({ e, pl });
+    const x = estadoEspera(e, pls);
+    if (x.lista) van.push({ e, pl: x.pl || null, otras: x.otras, elige: !x.pl && e.propia });
     else if (cuales === 'todas') van.push({ e, pl: null, otras: pls.filter((x) => x.estado === 'aprobada').map((x) => x.codigo) });
   }
   if (!van.length) return 0;
   await query(`UPDATE p2_esperas SET estado = 'componiendo' WHERE id = ANY($1)`, [van.map((x) => x.e.id)]);
   (async () => {
-    for (const { e, pl, otras } of van) {
+    for (const { e, pl, otras, elige } of van) {
       await query(`UPDATE p2_partidas SET agente_nota = NULLIF(regexp_replace(COALESCE(agente_nota, ''), '^⏳[^\n]*\n?', ''), '') WHERE id = $1`, [e.partida_id]);
       const orden = `${e.orden || ''} ${pl ? `Usa la plantilla nueva ${pl.codigo} («${pl.resumen}»), ya aprobada.`
+        : elige ? `El Proyectista diseñó para esta partida estas plantillas, ya aprobadas: ${otras.join(', ')}. Elige la que encaje con lo pedido (míralas con banco_ver) y compón con ella.`
         : (otras || []).length ? `Plantillas nuevas aprobadas: ${otras.join(', ')} (usa una solo si encaja); si no, compón con lo que haya o déjalo en la nota.` : 'No hay plantilla aprobada: compón con lo que haya o déjalo en la nota con confianza baja.'}`.trim();
       const r = await despiecePartida(usuario, e.partida_id, orden).catch((x) => ({ error: x.message }));
       await query(`UPDATE p2_esperas SET estado = $2 WHERE id = $1`, [e.id, r?.error ? 'error' : 'compuesta']);
@@ -185,13 +195,13 @@ async function alAprobarPlantilla(usuario, codigo) {
 // lo que espera en un presupuesto: cuántas y cuántas ya tienen su plantilla aprobada
 async function esperasDe(presId) {
   await preparar();
-  const { rows: es } = await query(`SELECT e.id, e.orden, e.proyectista_id, pa.resumen FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id
+  const { rows: es } = await query(`SELECT e.id, e.orden, e.proyectista_id, e.propia, pa.resumen FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id
     WHERE e.estado = 'esperando' AND pa.capitulo_id IN (SELECT id FROM p2_capitulos WHERE presupuesto_id = $1)`, [presId]);
   const cache = {}; let listas = 0; const borradores = new Set();
   for (const e of es) {
     const pls = cache[e.proyectista_id] ||= await plantillasDe(e.proyectista_id);
-    const pl = asignar(e, pls);
-    if (pl?.estado === 'aprobada') listas++; else if (pl) borradores.add(pl.codigo);
+    const x = estadoEspera(e, pls);
+    if (x.lista) listas++; else for (const c of x.borradores || []) borradores.add(c);
   }
   return { esperando: es.length, listas, borradores: [...borradores] };
 }
@@ -216,7 +226,9 @@ async function tablas() {
   await query(`ALTER TABLE p2_agentes ALTER COLUMN presupuesto_id DROP NOT NULL`);
   // partidas que esperan a que el Proyectista diseñe (y Pablo apruebe) su plantilla para que Despiece las componga
   await query(`CREATE TABLE IF NOT EXISTS p2_esperas (id SERIAL PRIMARY KEY, partida_id INT NOT NULL REFERENCES p2_partidas(id) ON DELETE CASCADE,
-    proyectista_id INT NOT NULL, orden TEXT, estado TEXT NOT NULL DEFAULT 'esperando', creado TIMESTAMPTZ NOT NULL DEFAULT now())`);   // el Proyectista trabaja en el banco, no en un presupuesto
+    proyectista_id INT NOT NULL, orden TEXT, estado TEXT NOT NULL DEFAULT 'esperando', creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  // propia: el Proyectista se encargó desde esta misma partida; vale cualquiera de sus plantillas (elige Despiece)
+  await query(`ALTER TABLE p2_esperas ADD COLUMN IF NOT EXISTS propia BOOLEAN NOT NULL DEFAULT FALSE`);   // el Proyectista trabaja en el banco, no en un presupuesto
 }
 let listo = null;
 const preparar = () => (listo ||= tablas().catch((e) => { listo = null; throw e; }));
@@ -640,8 +652,25 @@ function montar(app, asyncH) {
     const encargo = texto(req.body?.encargo, 6000); if (!encargo) throw fallo(400, 'Escribe qué producto hay que diseñar');
     const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND estado = 'trabajando' AND creado > now() - interval '16 minutes'`);
     if (ya) throw fallo(409, 'El Proyectista ya está trabajando: espera a que termine');
-    const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, usuario_id, encargo) VALUES ('proyectista',$1,$2) RETURNING id`, [req.usuario.id, encargo]);
-    trabajar(j.id, req.usuario, 'proyectista', sistemaProyectista(), encargo).catch((e) => console.error('Proyectista:', e));
+    /* Encargado desde una partida: la partida queda esperando y, cuando apruebes (o borres) sus plantillas, Despiece
+       la compone solo con la que encaje. */
+    const paId = Number(req.body?.partida_id) || null;
+    let pa = null;
+    if (paId) {
+      ({ rows: [pa] } = await query(`SELECT pa.id, pa.resumen, pa.unidad, c.presupuesto_id, p.estado FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id
+        JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE pa.id = $1`, [paId]));
+      if (!pa) throw fallo(404, 'Partida no encontrada');
+      if (pa.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación');
+    }
+    const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, usuario_id, encargo, presupuesto_id, partida_id, resultado) VALUES ('proyectista',$1,$2,$3,$4,$5) RETURNING id`,
+      [req.usuario.id, encargo, pa?.presupuesto_id || null, pa?.id || null, pa ? JSON.stringify({ partida_id: pa.id }) : null]);
+    if (pa) {
+      await query(`UPDATE p2_esperas SET estado = 'reemplazada' WHERE partida_id = $1 AND estado = 'esperando'`, [pa.id]);
+      await query(`INSERT INTO p2_esperas (partida_id, proyectista_id, orden, propia) VALUES ($1,$2,$3,TRUE)`, [pa.id, j.id, `${pa.resumen} (medida en ${pa.unidad}; la medición ya está en la partida).`]);
+      await query(`UPDATE p2_partidas SET agente_nota = concat_ws(E'\n', '⏳ Espera la plantilla del Proyectista: Despiece la compondrá cuando la apruebes en el banco.', NULLIF(regexp_replace(COALESCE(agente_nota, ''), '^⏳[^\n]*\n?', ''), '')) WHERE id = $1`, [pa.id]);
+    }
+    trabajar(j.id, req.usuario, 'proyectista', sistemaProyectista(), encargo)
+      .then(() => (pa ? liberarSiNoHay(j.id, req.usuario) : null)).catch((e) => console.error('Proyectista:', e));
     res.status(202).json({ id: j.id });
   }));
   app.get('/api/p2/proyectista', ver, asyncH(async (req, res) => {
@@ -663,3 +692,4 @@ function montar(app, asyncH) {
 }
 
 module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla };
+// (también al borrar una plantilla del banco: puede ser el último borrador que faltaba de un encargo)

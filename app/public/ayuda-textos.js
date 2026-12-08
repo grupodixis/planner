@@ -1714,5 +1714,15 @@ Y una partida sin plantilla o sin descomposición trae <b>📐 Encargar al Proye
 agente ya escritas en el encargo.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 155,
+      fecha: '2026-12-08',
+      si: ['presupuestos'],
+      titulo: '📐 Encargar al Proyectista desde una partida: luego se compone sola',
+      texto: `Si encargas la plantilla al Proyectista desde el botón de una partida, la partida queda <b>esperando</b>.
+Cuando apruebas en el banco las plantillas que ha hecho (o borras las que no quieras), <b>Despiece la compone solo</b>
+con la que encaje: no hace falta pulsar «Que lo corrija Despiece».`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
