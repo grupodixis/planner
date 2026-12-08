@@ -396,7 +396,20 @@ async function cargar(id) {
       (SELECT json_agg(x ORDER BY x.precio) FROM (SELECT sp2.precio::float AS precio, sp.id AS sp_id, pr.nombre AS proveedor FROM solicitud_precios sp2
          JOIN solicitud_proveedores sp ON sp.id = sp2.sp_id JOIN proveedores pr ON pr.id = sp.proveedor_id WHERE sp2.linea_id = sl.id AND sp2.precio IS NOT NULL) x) AS ofertas
     FROM solicitud_lineas sl JOIN solicitudes_precio s ON s.id = sl.solicitud_id WHERE s.p2_presupuesto_id = $1 ORDER BY sl.id DESC`, [id]).catch(() => ({ rows: [] }));
-  for (const c of p.capitulos) for (const pa of c.partidas) pa.pedidos = pedidos.filter((x) => x.p2_partida_id === pa.id);
+  for (const c of p.capitulos) for (const pa of c.partidas) {
+    pa.pedidos = pedidos.filter((x) => x.p2_partida_id === pa.id);
+    /* Con el precio ya pedido, «Pedir precio» deja de ser lo siguiente: pasa a ser aplicar la oferta que ha llegado
+       (la mejor), o esperar la respuesta (ver la petición). Ya aplicada, no queda nada que hacer con ella. */
+    if (!pa.pedidos.length) continue;
+    const conOferta = pa.pedidos.find((x) => x.aplicado == null && (x.ofertas || []).length);
+    const esperando = pa.pedidos.find((x) => x.aplicado == null && !(x.ofertas || []).length && x.estado === 'abierta');
+    const sig = conOferta ? { ...accion('aplicar_oferta', String(conOferta.id)), etiqueta: `✔ Aplicar la oferta: ${String(conOferta.ofertas[0].precio).replace('.', ',')} €/${conOferta.unidad || 'ud'} de ${conOferta.ofertas[0].proveedor}` }
+      : esperando ? { ...accion('ver_peticion', String(esperando.solicitud_id)), etiqueta: `📨 Esperando oferta (${esperando.codigo})` } : null;
+    const cambia = (as) => { const out = (as || []).filter((a) => a.tipo !== 'pedir_precio'); return (as || []).some((a) => a.tipo === 'pedir_precio') && sig ? [sig, ...out] : out; };
+    pa.acciones = cambia(pa.acciones);
+    for (const o of pa.observaciones) o.acciones = cambia(o.acciones);
+    for (const k of pa.control || []) k.acciones = cambia(k.acciones);
+  }
   p.preguntas = Array.isArray(p.preguntas) ? p.preguntas : [];
   p.observaciones_generales = obs.filter((o) => !o.partida_id);
   p.avisos_control = p.capitulos.reduce((t, c) => t + c.partidas.reduce((u, pa) => u + pa.control.filter((x) => x.gravedad !== 'info').length + pa.observaciones.filter((o) => o.estado === 'abierta').length, 0), 0);
@@ -520,6 +533,8 @@ const ACCIONES = {
   aprobar_plantilla: '📐 Revisar la plantilla',
   proyectista: '📐 Encargar al Proyectista',
   preguntar_cliente: '❓ Anotar pregunta al cliente',
+  aplicar_oferta: '✔ Aplicar la oferta',
+  ver_peticion: '📨 Ver la petición',
 };
 function accion(tipo, dato = null) {
   if (!ACCIONES[tipo]) return null;
@@ -532,6 +547,11 @@ function accionesDe(t) {
   const out = []; const vistos = new Set();
   for (const f of frases(t)) {
     const n = f.toLowerCase();
+    // no hay plantilla para esto: que el Proyectista la diseñe (va primero: sin plantilla no hay desglose ni precio)
+    if (!vistos.has('proyectista') && /sin plantilla|no hay (ninguna )?plantilla|falta (la |una )?plantilla|ninguna plantilla|sin desglose|no est[aá] en el banco/.test(n)) {
+      vistos.add('proyectista'); out.push(accion('proyectista'));
+      continue;
+    }
     if (!vistos.has('pedir_precio') && /(pedir|solicitar|confirmar|falta|pendiente|cotizar)[^.]{0,60}(oferta|precio|cotizaci)|oferta (firme )?(de|del|al) (fabricante|proveedor|instalador)|precio (real |de suministro )?(de|del|con) (el )?fabricante|subcontrata en rojo/.test(n)) {
       vistos.add('pedir_precio'); out.push(accion('pedir_precio', f));
     } else if (!vistos.has('preguntar_cliente') && /(preguntar|confirmar|aclarar|consultar|validar)[^.]{0,80}(cliente|direcci[oó]n facultativa|\bdf\b|propiedad|arquitect|planos?|medida|acabado|ral\b|si )|contradicci[oó]n/.test(n)) {
@@ -547,6 +567,8 @@ async function controlPartida(pa, ctx, refs) {
   const desp = (orden) => accion('despiece', orden);
   const pl = pa.compuesto_origen_id ? ctx.plantillas?.get(pa.compuesto_origen_id) : null;
   if (!(pa.medicion > 0)) add('medicion', 'error', 'Sin medición: la partida no suma nada', 'Añade la medición');
+  if (!(pa.lineas || []).length) add('vacia', 'error', 'Sin descomposición: la partida está a 0 €', 'Componerla con una plantilla del banco o, si no hay, encargar la plantilla al Proyectista',
+    [accion('proyectista'), accion('despiece', 'Compón esta partida con la plantilla del banco que encaje; si no hay, con los artículos de la lista, y deja en la nota lo que falte.')]);
   if (pa.sin_precio) add('sin_precio', 'error', `${pa.sin_precio} línea(s) sin precio: el total no las incluye`, 'Pon el precio o pide oferta',
     [accion('pedir_precio'), accion('poner_precio')]);
   const errF = []; const mira = (ls) => { for (const l of ls || []) { if (l.formula_error) errF.push(l.resumen); mira(l.hijos); } }; mira(pa.lineas);

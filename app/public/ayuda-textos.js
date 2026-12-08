@@ -1703,5 +1703,16 @@ presupuesto</b> (PDF o foto) en la web o respondiendo al correo, que también se
 Sigue yendo el PDF adjunto.`,
       ir: '/compras.html?vista=precios',
     },
+    {
+      id: 154,
+      fecha: '2026-12-08',
+      si: ['presupuestos'],
+      titulo: '▶ La acción siguiente se pone al día',
+      texto: `Cuando ya has pedido precio, «📨 Pedir precio» deja de salir: si el proveedor ha contestado sale
+<b>✔ Aplicar la oferta</b> (con el precio y quién), y si no, <b>📨 Esperando oferta</b> (lleva a la petición en Compras).
+Y una partida sin plantilla o sin descomposición trae <b>📐 Encargar al Proyectista</b>, con la partida y la nota del
+agente ya escritas en el encargo.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

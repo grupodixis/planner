@@ -503,7 +503,9 @@
       pasar_a: () => { const sel = document.querySelector('.p2-pasar'); sel?.scrollIntoView({ behavior: 'smooth', block: 'center' }); sel?.focus(); },
       corregir_texto: async () => { const r = await guardar('POST', `/api/p2/partidas/${pa.id}/texto-material`, {}); est.p = r.presupuesto; await resolver('Texto corregido'); verPartida(pa.id); avisarTextos(r.cambios); },
       aprobar_plantilla: () => verBanco(),
-      proyectista: (a) => proyectista(a.dato || pa.resumen),
+      aplicar_oferta: async (a) => { const r = await guardar('POST', `/api/p2/sol-lineas/${a.dato}/aplicar`, {}, 'Oferta aplicada'); est.p = r.presupuesto; await resolver(`Aplicada la oferta de ${r.aplicado.proveedor}`); verPartida(pa.id); },
+      ver_peticion: (a) => { location.href = `/compras.html?vista=precios&sol=${a.dato}`; },
+      proyectista: (a) => proyectista(a.dato || [`Plantilla para: ${pa.resumen}`, pa.medicion ? `Medición de esta obra: ${num(pa.medicion)} ${pa.unidad}` : '', pa.texto || '', pa.agente_nota ? `Lo que dice el agente: ${pa.agente_nota.replace(/^⏳[^\n]*\n?/, '')}` : ''].filter(Boolean).join('\n')),
       preguntar_cliente: async (a) => {
         const t = prompt('Pregunta para el cliente (queda en «❓ Preguntas al cliente» del presupuesto):', a.dato || ''); if (!t) return;
         est.p = await guardar('POST', `/api/p2/presupuestos/${est.p.id}/preguntas`, { texto: t, partida_id: pa.id }, 'Pregunta anotada'); await resolver('Anotada como pregunta al cliente'); verPartida(pa.id);
