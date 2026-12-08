@@ -249,6 +249,7 @@
       bloqueExpediente(p),
       bloqueEsperas(p),
       bloquePreguntas(p),
+      bloqueDocumento(p),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}))),
         el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Empieza por un capítulo.')))),
@@ -262,11 +263,148 @@
   /* ---------- Expediente y Aparejador ----------
      Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
      lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
+  /* ---------- 📄 El documento para el cliente: ✍️ Redactor, marca, formato, condiciones, PDF, envío y aceptación ---------- */
+  function bloqueDocumento(p) {
+    const caja = el('details', { class: 'p2-bloque p2-doc' }, el('summary', {}, el('b', {}, '📄 Documento para el cliente'), el('small', { class: 'ayuda' }, ' · cargando…')));
+    (async () => {
+      const d = await api('GET', `/api/p2/presupuestos/${p.id}/documento`).catch(() => null);
+      if (!d) return;
+      const R = d.redaccion || {}; const C = R.condiciones || {}; const D = R.datos || {};
+      const guardarDoc = async (b, msg = 'Guardado') => { await guardar('PUT', `/api/p2/presupuestos/${p.id}/documento`, b, msg); };
+      const guardarR = (camino, v) => {
+        const r = JSON.parse(JSON.stringify(R)); let o = r;
+        for (const k of camino.slice(0, -1)) o = (o[k] ||= {});
+        o[camino[camino.length - 1]] = v;
+        Object.assign(R, r); return guardarDoc({ redaccion: r });
+      };
+      const lineasDe = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const formatoSel = el('select', { 'aria-label': 'Formato', onchange: (ev) => guardarDoc({ formato: ev.target.value || null }, 'Formato guardado') },
+        el('option', { value: '' }, '— formato —'), Object.entries(d.formatos).map(([k, t]) => el('option', { value: k, selected: d.formato === k }, t)));
+      const marcaSel = el('select', { 'aria-label': 'Marca', onchange: (ev) => guardarDoc({ marca: ev.target.value }, 'Marca guardada') },
+        d.marcas.map((m) => el('option', { value: m.clave, selected: d.marca === m.clave }, m.nombre)));
+      const red = d.redactor;
+      const ac = d.aceptacion || {};
+      const estadoAc = ac.decision ? (ac.decision.estado === 'aceptado'
+        ? el('span', { class: 'p2-ok' }, `✍ Aceptado y firmado por ${ac.decision.nombre} el ${new Date(ac.decision.fecha).toLocaleDateString('es-ES')} `, el('a', { href: `/api/p2/presupuestos/${p.id}/aceptacion/${ac.decision.id}/pdf`, target: '_blank' }, 'certificado'))
+        : el('span', { class: 'p2-rojo' }, `✕ Rechazado: ${ac.decision.motivo || ''}`))
+        : ac.enviado_en ? el('span', { class: 'ayuda' }, `📨 Enviado el ${new Date(ac.enviado_en).toLocaleDateString('es-ES')}${ac.visto_en ? ` · 👁 abierto por el cliente el ${new Date(ac.visto_en).toLocaleDateString('es-ES')}` : ' · aún no lo ha abierto'}`) : null;
+      const verPdf = () => window.open(`/api/p2/presupuestos/${p.id}/pdf${formatoSel.value ? `?formato=${formatoSel.value}` : ''}`, '_blank');
+      const fotos = (p.adjuntos || []).filter((a) => /^image\/(jpeg|png)$|^application\/pdf$/.test(a.tipo));
+      caja.replaceChildren(...[
+        el('summary', {}, el('b', {}, '📄 Documento para el cliente'),
+          el('small', { class: 'ayuda' }, ` · ${d.formato ? d.formatos[d.formato] : 'sin formato'}${R.resumen ? ' · redactado' : ' · sin redactar'}`), estadoAc ? ' · ' : null, estadoAc),
+        el('div', { class: 'p2-acc' },
+          abierto() ? el('button', { class: 'primario', title: 'Propone formato, resumen, textos de las partidas, condiciones y el correo; lo revisas antes', onclick: () => redactor(p) }, '✍️ Redactor') : null,
+          red && red.estado === 'para_revisar' ? el('button', { class: 'mini p2-accion', onclick: () => revisarRedactor(red.id, p) }, '👀 Revisar la propuesta del Redactor') : null,
+          red && red.estado === 'trabajando' ? el('button', { class: 'ghost mini', onclick: () => seguirAgente(red.id, null, '✍️ Redactor trabajando', () => revisarRedactor(red.id, p)) }, '⏳ Redactor trabajando…') : null,
+          el('label', {}, 'Marca ', marcaSel), el('label', {}, 'Formato ', formatoSel),
+          el('button', { class: 'ghost', onclick: verPdf }, '👁 Ver PDF'),
+          el('button', { class: 'ghost', onclick: () => enviarCliente(p, d, formatoSel.value) }, '📨 Enviar al cliente')),
+        el('div', { class: 'p2-doc-grid' },
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Resumen'), campo(R.resumen || '', (v) => guardarR(['resumen'], v), { multilinea: true, rows: 3, placeholder: 'Qué se hace, dónde y con qué (lo escribe el Redactor)' })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Por qué recomendamos esta solución'), campo(R.recomendacion || '', (v) => guardarR(['recomendacion'], v), { multilinea: true, rows: 3 })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Forma de pago'), campo(C.forma_pago || '', (v) => guardarR(['condiciones', 'forma_pago'], v), { multilinea: true, rows: 2 })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Plazo'), campo(C.plazo || '', (v) => guardarR(['condiciones', 'plazo'], v), { multilinea: true, rows: 2 })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Garantías (una por línea)'), campo((C.garantias || []).join('\n'), (v) => guardarR(['condiciones', 'garantias'], lineasDe(v)), { multilinea: true, rows: 3 })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'No incluye (una por línea)'), campo((C.exclusiones || []).join('\n'), (v) => guardarR(['condiciones', 'exclusiones'], lineasDe(v)), { multilinea: true, rows: 3 })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Validez (días)'), campo(C.validez_dias ?? '', (v) => guardarR(['condiciones', 'validez_dias'], Number(v) || null), { inputmode: 'numeric' })),
+          el('label', { class: 'p2-texto' }, el('span', {}, 'Condiciones técnicas (licitación, una por línea)'), campo((C.tecnicas || []).join('\n'), (v) => guardarR(['condiciones', 'tecnicas'], lineasDe(v)), { multilinea: true, rows: 3 }))),
+        el('details', {}, el('summary', {}, 'Datos de licitación, parámetros y normativa'),
+          el('div', { class: 'p2-doc-grid' },
+            ...[['expediente', 'Expediente'], ['promotor', 'Promotor'], ['emplazamiento', 'Emplazamiento'], ['documento', 'Documento base (de dónde salen las mediciones)']]
+              .map(([k, t]) => el('label', { class: 'p2-texto' }, el('span', {}, t), campo(D[k] || '', (v) => guardarR(['datos', k], v)))),
+            el('label', { class: 'p2-texto' }, el('span', {}, 'Parámetros técnicos (Clave: valor, uno por línea)'),
+              campo((R.parametros || []).map((x) => `${x.clave}: ${x.valor}`).join('\n'), (v) => guardarR(['parametros'], lineasDe(v).map((l) => { const [k, ...r] = l.split(':'); return { clave: k.trim(), valor: r.join(':').trim() }; }).filter((x) => x.clave && x.valor)), { multilinea: true, rows: 4 })),
+            el('label', { class: 'p2-texto' }, el('span', {}, 'Normativa (una por línea)'), campo((R.normativa || []).join('\n'), (v) => guardarR(['normativa'], lineasDe(v)), { multilinea: true, rows: 4 })))),
+        fotos.length ? el('details', {}, el('summary', {}, `Fotos y planos en el PDF (${fotos.filter((a) => a.en_pdf).length} de ${fotos.length})`),
+          fotos.map((a) => el('label', { class: 'p2-desp-chk' }, el('input', { type: 'checkbox', checked: !!a.en_pdf, onchange: async (ev) => {
+            try { await api('PUT', `/api/presupuestos-adjuntos/${a.id}`, { en_pdf: ev.target.checked }); a.en_pdf = ev.target.checked; } catch (e) { aviso(e.message, true); ev.target.checked = !ev.target.checked; }
+          } }), ` ${a.nombre}`, el('small', { class: 'ayuda' }, ' (sale en el formato técnico-comercial)')))) : null,
+        ac.enlace ? el('p', { class: 'ayuda' }, '🔗 Enlace de aceptación: ', el('a', { href: ac.enlace, target: '_blank' }, 'abrir'), ' · ',
+          el('button', { class: 'ghost mini', onclick: () => navigator.clipboard.writeText(ac.enlace).then(() => aviso('Enlace copiado')) }, 'Copiar')) : null].filter(Boolean));
+      if (red?.estado === 'para_revisar') caja.open = true;
+    })();
+    return caja;
+  }
+  async function redactor(p) {
+    const ind = prompt('✍️ Redactor: ¿alguna indicación? (opcional: tono, formato, algo que destacar…)', '');
+    if (ind === null) return;
+    try {
+      const r = await api('POST', `/api/p2/presupuestos/${p.id}/redactor`, { indicaciones: ind || null });
+      seguirAgente(r.id, null, '✍️ Redactor trabajando', () => revisarRedactor(r.id, p));
+    } catch (e) { aviso(e.message, true); }
+  }
+  // la propuesta del Redactor: qué te quedas (formato, resumen, condiciones, correo, datos y cada texto de partida)
+  async function revisarRedactor(jobId, p) {
+    const j = await api('GET', `/api/p2/agentes/${jobId}`);
+    const r = j.resultado || {};
+    if (j.estado === 'error' || !j.resultado) return aviso(j.error || 'El Redactor no ha dejado propuesta', true);
+    const partes = new Set(['formato', 'resumen', 'condiciones', 'correo', 'datos']); const textos = new Set((r.textos || []).map((t) => t.partida_id));
+    const chk = (set, k) => el('input', { type: 'checkbox', checked: set.has(k), onchange: (ev) => { if (ev.target.checked) set.add(k); else set.delete(k); } });
+    const todas = p.capitulos.flatMap((c) => c.partidas);
+    const C = r.condiciones || {};
+    const sec = (k, t, ...cont) => el('section', { class: 'p2-red-sec' }, el('label', { class: 'p2-desp-chk' }, chk(partes, k), el('b', {}, ` ${t}`)), ...cont);
+    const pre = (t) => (t ? el('div', { class: 'p2-pre' }, t) : null);
+    const dlg = el('dialog', { class: 'p2-desp p2-red' },
+      el('h3', {}, '✍️ Propuesta del Redactor', el('small', { class: 'ayuda' }, ` · ${p.codigo}`)),
+      (r.avisos || []).length ? el('div', { class: 'p2-int' }, el('b', {}, '⚠ Antes de enviar'), el('ul', {}, r.avisos.map((a) => el('li', {}, a)))) : null,
+      sec('formato', `Formato: ${({ licitacion: 'Licitación / constructora', tecnico: 'Técnico-comercial', resumido: 'Resumido' })[r.formato] || r.formato}`, pre(r.motivo_formato)),
+      sec('resumen', 'Resumen, por qué, parámetros y normativa', pre(r.resumen), pre(r.recomendacion ? `Por qué: ${r.recomendacion}` : ''),
+        (r.parametros || []).length ? pre(r.parametros.map((x) => `${x.clave}: ${x.valor}`).join(' · ')) : null, (r.normativa || []).length ? pre(r.normativa.join('\n')) : null),
+      sec('condiciones', 'Condiciones', pre([`Validez: ${C.validez_dias || 30} días`, C.forma_pago && `Pago: ${C.forma_pago}`, C.plazo && `Plazo: ${C.plazo}`,
+        (C.garantias || []).length && `Garantías: ${C.garantias.join('; ')}`, (C.exclusiones || []).length && `No incluye: ${C.exclusiones.join('; ')}`,
+        (C.tecnicas || []).length && `Técnicas: ${C.tecnicas.join('; ')}`].filter(Boolean).join('\n'))),
+      Object.values(r.datos || {}).some(Boolean) ? sec('datos', 'Datos de licitación', pre(Object.entries(r.datos).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n'))) : null,
+      sec('correo', 'Correo al cliente', pre(r.correo?.asunto ? `Asunto: ${r.correo.asunto}` : ''), pre(r.correo?.cuerpo)),
+      (r.textos || []).length ? el('section', { class: 'p2-red-sec' }, el('b', {}, `Textos de las partidas (${r.textos.length})`),
+        el('p', { class: 'ayuda' }, 'Marcados = sustituyen al texto actual de la partida.'),
+        r.textos.map((t) => { const pa = todas.find((x) => x.id === t.partida_id); return el('div', { class: 'p2-red-txt' },
+          el('label', { class: 'p2-desp-chk' }, chk(textos, t.partida_id), el('b', {}, ` ${pa?.codigo || ''} ${pa?.resumen || ''}`)),
+          el('div', { class: 'p2-red-cmp' }, el('div', {}, el('small', { class: 'ayuda' }, 'Ahora'), el('div', { class: 'p2-pre' }, pa?.texto || '—')),
+            el('div', {}, el('small', { class: 'ayuda' }, 'Propuesto'), el('div', { class: 'p2-pre' }, t.texto)))); })) : null,
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cerrar'),
+        el('button', { class: 'primario', onclick: async () => {
+          try {
+            const x = await api('POST', `/api/p2/agentes/${jobId}/redaccion`, { partes: [...partes], textos: [...textos] });
+            dlg.close(); aviso(`Redacción aplicada${x.textos ? ` · ${x.textos} texto(s) de partida` : ''}`);
+            est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto();
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Quedarme con lo marcado')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
+  // 📨 enviar al cliente: el correo del Redactor, el PDF y el enlace para aceptar y firmar
+  function enviarCliente(p, d, formato) {
+    const co = d.redaccion?.correo || {};
+    const para = el('input', { class: 'p2-busca', value: p.contacto_email || p.cliente_email || '', placeholder: 'correo del cliente', 'aria-label': 'Para' });
+    const cc = el('input', { class: 'p2-busca', placeholder: 'CC (opcional)', 'aria-label': 'CC' });
+    const asunto = el('input', { class: 'p2-busca', value: co.asunto || `Presupuesto ${p.codigo} · ${p.titulo}`, 'aria-label': 'Asunto' });
+    const cuerpo = el('textarea', { rows: 10, class: 'p2-desp-ta', 'aria-label': 'Cuerpo' }); cuerpo.value = co.cuerpo || `Buenos días:\n\nLe adjuntamos el presupuesto ${p.codigo}.\n\nUn saludo.`;
+    const enlace = el('input', { type: 'checkbox', checked: true });
+    const dlg = el('dialog', { class: 'p2-desp' },
+      el('h3', {}, '📨 Enviar al cliente', el('small', { class: 'ayuda' }, ` · ${p.codigo}`)),
+      p.sin_precio ? el('p', { class: 'p2-rojo' }, `⚠ Hay ${p.sin_precio} línea(s) sin precio: no se puede enviar hasta ponerlas.`) : null,
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Para'), para), cc,
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Asunto'), asunto), cuerpo,
+      el('label', { class: 'p2-desp-chk' }, enlace, ' Con el enlace para que lo acepte y firme en línea (congela el PDF que se envía)'),
+      el('p', { class: 'ayuda' }, `Se adjunta el PDF en formato ${d.formatos[formato || d.formato] || 'técnico-comercial'}. `, el('a', { href: `/api/p2/presupuestos/${p.id}/pdf${formato ? `?formato=${formato}` : ''}`, target: '_blank' }, 'verlo antes')),
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          try {
+            const r = await api('POST', `/api/p2/presupuestos/${p.id}/enviar`, { para: para.value, cc: cc.value, asunto: asunto.value, cuerpo: cuerpo.value, formato: formato || null, enlace: enlace.checked });
+            dlg.close(); aviso(`Enviado a ${r.para}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto();
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Enviar')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
   /* ❓ Preguntas al cliente: las del Aparejador al aprobar su lista y las que se anotan desde una partida; se contestan
      aquí (la respuesta queda para el Redactor y para quien recomponga). */
   function bloquePreguntas(p) {
     const ps = p.preguntas || [];
-    if (!ps.length) return null;
+    if (!ps.length) return el('span', { hidden: true });
     const abiertas = ps.filter((x) => x.estado !== 'contestada').length;
     const put = async (i, b, msg) => { est.p = await guardar('PUT', `/api/p2/presupuestos/${p.id}/preguntas/${i}`, b, msg); verPresupuesto(); };
     return el('details', { class: 'p2-bloque p2-preg', open: abiertas > 0 },
@@ -978,7 +1116,8 @@
     const [m, op] = await Promise.all([api('GET', '/api/p2/agentes-modelos'), api('GET', '/api/p2/agentes-opciones')]);
     const admin = window.s360.tiene('usuarios');
     const AG = [['aparejador', '🤖 Aparejador', 'Lee el expediente y dirige'], ['despiece', '🤖 Despiece', 'Compone cada partida'],
-      ['interventor', '🧐 Interventor', 'Revisa rentabilidad y adecuación'], ['proyectista', '📐 Proyectista', 'Diseña plantillas nuevas: conviene el más fuerte']];
+      ['interventor', '🧐 Interventor', 'Revisa rentabilidad y adecuación'], ['proyectista', '📐 Proyectista', 'Diseña plantillas nuevas: conviene el más fuerte'],
+      ['redactor', '✍️ Redactor', 'Escribe el documento para el cliente y el correo']];
     const selModelo = (ag) => {
       const actual = m.agentes?.[ag]?.modelo || '';
       const sug = m.sugerido?.[ag] || null;
@@ -1001,7 +1140,7 @@
         el('table', { class: 'p2-tabla' }, el('tbody', {}, AG.map(([k, t, d]) => el('tr', {}, el('td', {}, el('b', {}, t)), el('td', {}, el('small', { class: 'ayuda' }, d)), el('td', {}, selModelo(k)),
           el('td', {}, admin && m.sugerido?.[k] && m.agentes?.[k]?.modelo !== m.sugerido[k]
             ? el('button', { class: 'ghost mini', onclick: async () => { await guardar('PUT', `/api/p2/agentes-modelos/${k}`, { modelo: m.sugerido[k] }, 'Modelo guardado'); verAjustesAgentes(); } }, `Usar ${m.sugerido[k]}`) : null))))),
-        el('p', { class: 'ayuda' }, 'Recomendado: el más fuerte para quien lee expedientes y diseña (Aparejador, Proyectista); uno equilibrado para quien hace muchas llamadas cortas (Despiece, Interventor). Los fuertes gastan más por consulta.')),
+        el('p', { class: 'ayuda' }, 'Recomendado: el más fuerte para quien lee expedientes, diseña o escribe para el cliente (Aparejador, Proyectista, Redactor); uno equilibrado para quien hace muchas llamadas cortas (Despiece, Interventor). Los fuertes gastan más por consulta.')),
       el('section', { class: 'p2-bloque' },
         el('h3', {}, 'Productos que no están en el banco'),
         el('p', { class: 'ayuda' }, 'Cuando el Aparejador lee un expediente y algún producto no encaja con ninguna plantilla:'),

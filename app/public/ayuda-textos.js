@@ -1724,5 +1724,19 @@ Cuando apruebas en el banco las plantillas que ha hecho (o borras las que no qui
 con la que encaje: no hace falta pulsar «Que lo corrija Despiece».`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 156,
+      fecha: '2026-12-09',
+      si: ['presupuestos'],
+      titulo: '✍️ El Redactor: el presupuesto para el cliente, en PDF y con firma',
+      texto: `Cada presupuesto v2 tiene ahora <b>📄 Documento para el cliente</b>. El <b>✍️ Redactor</b> lee el presupuesto
+compuesto (partidas y sus piezas, sin precios; cliente, obra, preguntas pendientes) y propone el <b>formato</b>
+(licitación / constructora, técnico-comercial o resumido de una página), el <b>resumen</b> y «por qué recomendamos esta
+solución», los parámetros y la normativa, las <b>condiciones</b> (validez, forma de pago, plazo, garantías, exclusiones,
+condiciones técnicas), el <b>texto de cada partida</b> y el <b>correo</b>. Lo revisas y te quedas con lo que marques. Eliges
+la <b>marca</b> (HAM Menorca o Alufac), ves el PDF y lo <b>envías</b>: con el enlace para que el cliente lo acepte y firme en
+línea, como en los presupuestos de siempre. El modelo del Redactor se elige en Ajustes › Agentes de presupuestos.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

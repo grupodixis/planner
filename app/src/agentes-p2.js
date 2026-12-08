@@ -18,6 +18,7 @@ const HERRAMIENTAS = {
   despiece: ['banco_buscar', 'banco_ver', 'conceptos_buscar', 'presupuesto_v2_leer', 'partida_v2_componer', 'partida_v2_pasar_a',
     'linea_v2_cambiar', 'linea_v2_anadir', 'linea_v2_quitar', 'partida_v2_marcar', 'presupuesto_v2_controlar'],
   interventor: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_ver', 'conceptos_buscar', 'observacion_v2_crear'],
+  redactor: [],   // una sola llamada (redactor-p2.js): no usa herramientas
   proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
@@ -556,7 +557,7 @@ function montar(app, asyncH) {
     const fuerte = prov.masFuerte(modelos) || cfg?.modelo || null; const medio = prov.equilibrado(modelos) || cfg?.modelo || null;
     // recomendado: los que leen y razonan mucho (Aparejador, Proyectista), el más fuerte; los que hacen muchas llamadas, el equilibrado
     res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {}, modelos,
-      sugerido: { aparejador: fuerte, proyectista: fuerte, despiece: medio, interventor: medio } });
+      sugerido: { aparejador: fuerte, proyectista: fuerte, redactor: fuerte, despiece: medio, interventor: medio } });
   }));
   app.put('/api/p2/agentes-modelos/:agente', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar el modelo de un agente');
@@ -582,7 +583,7 @@ function montar(app, asyncH) {
   app.get('/api/p2/agentes-monitor', ver, asyncH(async (req, res) => {
     await preparar();
     const url = (presId, paId) => presId ? `/presupuestos2.html?p=${presId}${paId ? `&pa=${paId}` : ''}` : '/presupuestos2.html?banco=1';
-    const NOMBRE = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', proyectista: 'Proyectista', cadena: 'Despiece (lista)' };
+    const NOMBRE = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', proyectista: 'Proyectista', redactor: 'Redactor', cadena: 'Despiece (lista)' };
     const { rows: tr } = await query(`SELECT a.id, a.agente, a.encargo, a.creado, a.presupuesto_id, a.partida_id, p.codigo, pa.codigo AS pcod,
         COALESCE(jsonb_array_length(a.pasos), 0) AS pasos,
         (SELECT count(*)::int FROM p2_agentes h WHERE h.padre_id = a.id AND h.estado = 'trabajando') AS hijos
@@ -597,6 +598,9 @@ function montar(app, asyncH) {
       const n = (a.resultado?.capitulos || []).reduce((t, c) => t + (c.partidas || []).length, 0); const q = (a.resultado?.preguntas || []).length;
       tuyo.push({ tipo: 'lista', icono: '🤖', texto: `${a.codigo}: el Aparejador espera que revises su lista (${n} partidas${q ? `, ${q} pregunta(s)` : ''})`, url: url(a.presupuesto_id) });
     }
+    const { rows: rd } = await query(`SELECT a.presupuesto_id, p.codigo FROM p2_agentes a JOIN p2_presupuestos p ON p.id = a.presupuesto_id
+      WHERE a.agente = 'redactor' AND a.estado = 'para_revisar' AND p.estado = 'preparacion' AND a.creado > now() - interval '30 days' ORDER BY a.id DESC LIMIT 10`).catch(() => ({ rows: [] }));
+    for (const x of rd) tuyo.push({ tipo: 'redactor', icono: '✍️', texto: `${x.codigo}: el Redactor ha preparado el documento para el cliente; revísalo`, url: url(x.presupuesto_id) });
     const { rows: ob } = await query(`SELECT o.presupuesto_id, p.codigo, count(*)::int AS n, min(o.partida_id) AS pa FROM p2_observaciones o JOIN p2_presupuestos p ON p.id = o.presupuesto_id
       WHERE o.estado = 'abierta' AND o.para = 'pablo' AND p.estado = 'preparacion' GROUP BY o.presupuesto_id, p.codigo ORDER BY o.presupuesto_id DESC LIMIT 10`).catch(() => ({ rows: [] }));
     for (const o of ob) tuyo.push({ tipo: 'observacion', icono: '🧐', texto: `${o.codigo}: ${o.n} observación(es) del Interventor para ti`, url: url(o.presupuesto_id, o.pa) });

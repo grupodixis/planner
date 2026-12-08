@@ -309,7 +309,7 @@ async function cargar(id) {
     p.contactos = rows;
   } else p.contactos = [];
   // expediente: los archivos que mandó el cliente (planos, mediciones, fotos)
-  p.adjuntos = (await query('SELECT id, nombre, tipo, bytes, creado FROM presupuesto_adjuntos WHERE p2_presupuesto_id = $1 ORDER BY nombre, id', [id]).catch(() => ({ rows: [] }))).rows;
+  p.adjuntos = (await query('SELECT id, nombre, tipo, bytes, creado, en_pdf, pie, pagina FROM presupuesto_adjuntos WHERE p2_presupuesto_id = $1 ORDER BY nombre, id', [id]).catch(() => ({ rows: [] }))).rows;
   // cuántos cambios ha hecho una persona en cada partida (para ver qué tocó Pablo encima de lo que hizo un agente)
   const { rows: tocadas } = await query(`SELECT partida_id, count(*)::int AS n FROM p2_historial
                                           WHERE presupuesto_id = $1 AND agente IS NULL AND partida_id IS NOT NULL

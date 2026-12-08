@@ -2338,6 +2338,13 @@ const MIGRACIONES = [
   `ALTER TABLE p2_observaciones ADD COLUMN IF NOT EXISTS accion jsonb`,
   `ALTER TABLE p2_partidas ADD COLUMN IF NOT EXISTS siguiente jsonb`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS preguntas jsonb`,
+  // Redactor: marca y formato del documento, lo redactado (resumen, condiciones, correo…) y el envío/aceptación
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS marca text, ADD COLUMN IF NOT EXISTS formato text, ADD COLUMN IF NOT EXISTS redaccion jsonb,
+     ADD COLUMN IF NOT EXISTS acept_nonce text, ADD COLUMN IF NOT EXISTS acept_pdf text, ADD COLUMN IF NOT EXISTS acept_sha text, ADD COLUMN IF NOT EXISTS acept_datos jsonb,
+     ADD COLUMN IF NOT EXISTS acept_en timestamptz, ADD COLUMN IF NOT EXISTS acept_visto_en timestamptz, ADD COLUMN IF NOT EXISTS enviado_en timestamptz,
+     ADD COLUMN IF NOT EXISTS decidido_en timestamptz, ADD COLUMN IF NOT EXISTS decision_nota text`,
+  `ALTER TABLE presupuesto_aceptaciones ALTER COLUMN presupuesto_id DROP NOT NULL`,
+  `ALTER TABLE presupuesto_aceptaciones ADD COLUMN IF NOT EXISTS p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE CASCADE`,
   // peticiones de precio desde presupuestos v2: a qué presupuesto, partida o línea vuelve la oferta
   `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
   `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS p2_partida_id int, ADD COLUMN IF NOT EXISTS p2_linea_id int, ADD COLUMN IF NOT EXISTS p2_aplicado numeric`,

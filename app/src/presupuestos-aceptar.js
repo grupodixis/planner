@@ -31,6 +31,12 @@ function baseUrl(req) {
 }
 const firma = (id, nonce) => correo.firmar(`presupuesto:${id}:${nonce}`);
 const urlDe = (id, nonce, req) => `${baseUrl(req)}/aceptar.html?t=${id}.${firma(id, nonce)}`;
+/* Presupuestos v2 (p2_presupuestos): el mismo enlace, la misma firma electrónica y el mismo certificado. El token
+   lleva «p2-» delante y la firma, otro prefijo. Lo que cambia es la tabla y dónde se apunta lo que pasa. */
+const firma2 = (id, nonce) => correo.firmar(`presupuesto2:${id}:${nonce}`);
+const urlDe2 = (id, nonce, req) => `${baseUrl(req)}/aceptar.html?t=p2-${id}.${firma2(id, nonce)}`;
+const T = (p) => (p.v2 ? { tabla: 'p2_presupuestos', col: 'p2_presupuesto_id', cambiado: 'actualizado', rechazado: 'perdido', url: `/presupuestos2.html?p=${p.id}` }
+  : { tabla: 'presupuestos', col: 'presupuesto_id', cambiado: 'cambiado', rechazado: 'rechazado', url: `/presupuestos.html?id=${p.id}` });
 
 async function pdfBuffer(doc) { const t = []; for await (const x of doc) t.push(x); return Buffer.concat(t); }
 
@@ -72,13 +78,14 @@ async function congelar(id, req, { nuevo = false } = {}) {
 
 // Token → presupuesto (o 404 igual para todo lo que no cuadre)
 async function porToken(t) {
-  const m = /^(\d{1,9})\.([A-Za-z0-9_-]{32})$/.exec(String(t || ''));
+  const m = /^(p2-)?(\d{1,9})\.([A-Za-z0-9_-]{32})$/.exec(String(t || ''));
   const noVale = fallo(404, 'Este enlace no es válido o ya no está activo. Pídanos uno nuevo respondiendo a nuestro correo.');
   if (!m) throw noVale;
-  const id = Number(m[1]);
-  const { rows: [p] } = await query('SELECT id, codigo, estado, acept_nonce, acept_pdf, acept_sha, acept_datos, acept_en, acept_visto_en, creado_por FROM presupuestos WHERE id = $1', [id]);
+  const v2 = !!m[1]; const id = Number(m[2]);
+  const { rows: [p] } = await query(`SELECT id, codigo, estado, acept_nonce, acept_pdf, acept_sha, acept_datos, acept_en, acept_visto_en${v2 ? '' : ', creado_por'} FROM ${v2 ? 'p2_presupuestos' : 'presupuestos'} WHERE id = $1`, [id]);
   if (!p || !p.acept_nonce || !p.acept_datos) throw noVale;
-  const a = Buffer.from(firma(id, p.acept_nonce)); const b = Buffer.from(m[2]);
+  p.v2 = v2;
+  const a = Buffer.from((v2 ? firma2 : firma)(id, p.acept_nonce)); const b = Buffer.from(m[3]);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw noVale;
   return p;
 }
@@ -103,18 +110,23 @@ function combinacionElegida(d, b) {
 
 const vencido = (p) => p.acept_datos?.vence && new Date().toISOString().slice(0, 10) > p.acept_datos.vence;
 // la respuesta del cliente a lo último que se le envió (si se le vuelve a enviar, puede volver a responder)
-async function decidida(pid, desde = null) {
+async function decidida(pid, desde = null, col = 'presupuesto_id') {
   const { rows: [a] } = await query(`SELECT id, estado, nombre, dni, cargo, email, motivo, decidido_en, pdf_sha, importes FROM presupuesto_aceptaciones
-      WHERE presupuesto_id = $1 AND estado IN ('aceptado', 'rechazado') AND ($2::timestamptz IS NULL OR decidido_en >= $2) ORDER BY id DESC LIMIT 1`, [pid, desde]);
+      WHERE ${col} = $1 AND estado IN ('aceptado', 'rechazado') AND ($2::timestamptz IS NULL OR decidido_en >= $2) ORDER BY id DESC LIMIT 1`, [pid, desde]);
   return a || null;
 }
-async function evento(pid, txt) { await query(`INSERT INTO presupuesto_eventos (presupuesto_id, clase, texto) VALUES ($1, 'aceptacion', $2)`, [pid, txt]); }
-const avisar = (p, titulo, cuerpo) => notif.avisarLuego(notif.conPermiso('presupuestos', 'componer'), 'presupuesto_aceptado', { titulo, cuerpo, url: `/presupuestos.html?id=${p.id}`, tag: `pz-acept-${p.id}` });
+async function evento(pid, txt, v2 = false) {
+  if (v2) await query(`INSERT INTO p2_historial (presupuesto_id, accion, detalle) VALUES ($1, 'cliente', $2)`, [pid, String(txt).slice(0, 500)]);
+  else await query(`INSERT INTO presupuesto_eventos (presupuesto_id, clase, texto) VALUES ($1, 'aceptacion', $2)`, [pid, txt]);
+}
+const avisar = (p, titulo, cuerpo) => notif.avisarLuego(notif.conPermiso('presupuestos', 'componer'), 'presupuesto_aceptado', { titulo, cuerpo, url: T(p).url, tag: `pz-acept-${p.v2 ? 'v2-' : ''}${p.id}` });
 const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 60);
 
 /* ---------- certificado de aceptación (PDF) ---------- */
 async function certificado(aid) {
-  const { rows: [a] } = await query(`SELECT a.*, p.codigo, p.titulo, p.acept_datos, p.marca FROM presupuesto_aceptaciones a JOIN presupuestos p ON p.id = a.presupuesto_id WHERE a.id = $1 AND a.estado = 'aceptado'`, [aid]);
+  const { rows: [a] } = await query(`SELECT a.*, COALESCE(p.codigo, q.codigo) AS codigo, COALESCE(p.titulo, q.titulo) AS titulo, COALESCE(p.acept_datos, q.acept_datos) AS acept_datos,
+      COALESCE(p.marca, q.marca) AS marca FROM presupuesto_aceptaciones a LEFT JOIN presupuestos p ON p.id = a.presupuesto_id LEFT JOIN p2_presupuestos q ON q.id = a.p2_presupuesto_id
+      WHERE a.id = $1 AND a.estado = 'aceptado'`, [aid]);
   if (!a) throw fallo(404, 'No hay aceptación');
   const U = require('./presupuestos-pdf').util; const L = U.latin;
   const aj = await require('./compras').ajustes(); const E = U.empresa(aj, a.marca);
@@ -204,10 +216,10 @@ function montarPublico(app, asyncH, express) {
   app.get('/api/aceptar/:t', asyncH(async (req, res) => {
     const p = await porToken(req.params.t);
     if (!p.acept_visto_en) {
-      await query('UPDATE presupuestos SET acept_visto_en = now() WHERE id = $1', [p.id]);
-      await evento(p.id, '👁 El cliente ha abierto el enlace de aceptación');
+      await query(`UPDATE ${T(p).tabla} SET acept_visto_en = now() WHERE id = $1`, [p.id]);
+      await evento(p.id, '👁 El cliente ha abierto el enlace de aceptación', p.v2);
     }
-    const d = await decidida(p.id, p.acept_en);
+    const d = await decidida(p.id, p.acept_en, T(p).col);
     res.json({ ...p.acept_datos, estado: p.estado, vencido: vencido(p), huella: p.acept_sha,
       decision: d ? { estado: d.estado, nombre: d.nombre, fecha: d.decidido_en, motivo: d.motivo, importes: d.importes || null } : null });
   }));
@@ -218,7 +230,7 @@ function montarPublico(app, asyncH, express) {
     res.end(fs.readFileSync(path.join(DIR, p.acept_pdf)));
   }));
   const abierto = async (p) => {
-    if (await decidida(p.id, p.acept_en) || ['aceptado', 'rechazado', 'anulado'].includes(p.estado)) throw fallo(409, 'Este presupuesto ya tiene respuesta. Si necesita cambiar algo, escríbanos.');
+    if (await decidida(p.id, p.acept_en, T(p).col) || ['aceptado', 'rechazado', 'anulado', 'perdido'].includes(p.estado)) throw fallo(409, 'Este presupuesto ya tiene respuesta. Si necesita cambiar algo, escríbanos.');
     if (vencido(p)) throw fallo(409, 'La validez de esta oferta ha caducado. Escríbanos y se la actualizamos.');
   };
   // 1) datos del firmante → código por correo
@@ -229,11 +241,11 @@ function montarPublico(app, asyncH, express) {
     if (!nombre || nombre.length < 4) throw fallo(400, 'Escriba su nombre y apellidos');
     if (!dni || !/^[A-Za-z0-9-]{6,15}$/.test(dni.replace(/\s/g, ''))) throw fallo(400, 'Escriba su DNI, NIE o NIF');
     if (!email || !EMAIL.test(email)) throw fallo(400, 'Escriba un correo válido');
-    const { rows: [n] } = await query(`SELECT count(*)::int AS n FROM presupuesto_aceptaciones WHERE presupuesto_id = $1 AND codigo_en > now() - interval '1 hour'`, [p.id]);
+    const { rows: [n] } = await query(`SELECT count(*)::int AS n FROM presupuesto_aceptaciones WHERE ${T(p).col} = $1 AND codigo_en > now() - interval '1 hour'`, [p.id]);
     if (n.n >= 5) throw fallo(429, 'Demasiados códigos en poco tiempo: espere un rato y vuelva a intentarlo');
     const codigo = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const { rows: [a] } = await query(
-      `INSERT INTO presupuesto_aceptaciones (presupuesto_id, nombre, dni, cargo, email, codigo_hash, codigo_en, ip, ua) VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8) RETURNING id`,
+      `INSERT INTO presupuesto_aceptaciones (${T(p).col}, nombre, dni, cargo, email, codigo_hash, codigo_en, ip, ua) VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8) RETURNING id`,
       [p.id, nombre, dni.replace(/\s/g, '').toUpperCase(), texto(b.cargo, 80), email, sha(`${p.id}:${codigo}:${p.acept_nonce}`), ip(req), texto(req.headers['user-agent'], 300)]);
     const emp = p.acept_datos.empresa?.nombre || 'nosotros';
     try {
@@ -254,7 +266,7 @@ function montarPublico(app, asyncH, express) {
     if (!m) throw fallo(400, 'Firme en el recuadro');
     const png = Buffer.from(m[1], 'base64');
     if (png.length < 300 || png.length > 400000) throw fallo(400, 'La firma no es válida: vuelva a firmar');
-    const { rows: [a] } = await query(`SELECT * FROM presupuesto_aceptaciones WHERE presupuesto_id = $1 AND estado = 'codigo' ORDER BY id DESC LIMIT 1`, [p.id]);
+    const { rows: [a] } = await query(`SELECT * FROM presupuesto_aceptaciones WHERE ${T(p).col} = $1 AND estado = 'codigo' ORDER BY id DESC LIMIT 1`, [p.id]);
     if (!a || new Date(a.codigo_en) < new Date(Date.now() - 30 * 60000)) throw fallo(400, 'El código ha caducado: pida otro');
     if (a.intentos >= 5) throw fallo(429, 'Demasiados intentos: pida otro código');
     const cod = String(b.codigo || '').replace(/\D/g, '');
@@ -273,15 +285,15 @@ function montarPublico(app, asyncH, express) {
     [a.id, rel, p.acept_sha, p.acept_pdf, JSON.stringify(d.clausulas || []),
       JSON.stringify({ base: elegida.base, iva: elegida.iva, total: elegida.total, opcion: elegida.opcion, suplementos: elegida.suplementos }),
       ip(req), texto(req.headers['user-agent'], 300), texto(b.cargo, 80)]);
-    if (elegida.opcion_id || elegida.suplementos.length) {
+    if (!p.v2 && (elegida.opcion_id || elegida.suplementos.length)) {
       await query('UPDATE presupuestos SET opcion_elegida_id = $2, suplementos_elegidos = $3 WHERE id = $1',
         [p.id, elegida.opcion_id, elegida.suplementos.map((x) => x.id)]);
     }
-    await query(`UPDATE presupuesto_aceptaciones SET estado = 'caducado' WHERE presupuesto_id = $1 AND estado = 'codigo'`, [p.id]);
-    await query(`UPDATE presupuestos SET estado = 'aceptado', decidido_en = now(), decision_nota = $2, cambiado = now() WHERE id = $1`,
+    await query(`UPDATE presupuesto_aceptaciones SET estado = 'caducado' WHERE ${T(p).col} = $1 AND estado = 'codigo'`, [p.id]);
+    await query(`UPDATE ${T(p).tabla} SET estado = 'aceptado', decidido_en = now(), decision_nota = $2, ${T(p).cambiado} = now() WHERE id = $1`,
       [p.id, `Aceptado y firmado en línea por ${a.nombre} (${a.dni})`]);
     const quePidio = [elegida.opcion, ...elegida.suplementos.map((x) => `+ ${x.nombre}`)].filter(Boolean).join(' ');
-    await evento(p.id, `✍ Aceptado y firmado por el cliente: ${a.nombre} (${a.dni}${a.cargo ? `, ${a.cargo}` : ''}) · correo verificado ${a.email}${quePidio ? ` · ha elegido: ${quePidio}` : ''}`);
+    await evento(p.id, `✍ Aceptado y firmado por el cliente: ${a.nombre} (${a.dni}${a.cargo ? `, ${a.cargo}` : ''}) · correo verificado ${a.email}${quePidio ? ` · ha elegido: ${quePidio}` : ''}`, p.v2);
     avisar(p, `✍ ${p.codigo} aceptado por el cliente`, `${a.nombre} lo ha aceptado y firmado (${new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(elegida.base)} + IVA)${quePidio ? ` · ${quePidio}` : ''}`);
     // su copia: el certificado de aceptación
     certificado(a.id).then(({ buf, nombre }) => correo.enviarDesde({ buzon: null, para: a.email, asunto: `Presupuesto ${p.codigo} aceptado`,
@@ -295,13 +307,13 @@ function montarPublico(app, asyncH, express) {
     const b = req.body || {};
     const motivo = texto(b.motivo, 1000); if (!motivo) throw fallo(400, 'Cuéntenos el motivo, nos ayuda a mejorar');
     const nombre = texto(b.nombre, 120);
-    await query(`INSERT INTO presupuesto_aceptaciones (presupuesto_id, estado, nombre, email, motivo, ip, ua, decidido_en) VALUES ($1,'rechazado',$2,$3,$4,$5,$6,now())`,
+    await query(`INSERT INTO presupuesto_aceptaciones (${T(p).col}, estado, nombre, email, motivo, ip, ua, decidido_en) VALUES ($1,'rechazado',$2,$3,$4,$5,$6,now())`,
       [p.id, nombre, texto(b.email, 160), motivo, ip(req), texto(req.headers['user-agent'], 300)]);
-    await query(`UPDATE presupuestos SET estado = 'rechazado', decidido_en = now(), decision_nota = $2, cambiado = now() WHERE id = $1`, [p.id, `Rechazado por el cliente${nombre ? ` (${nombre})` : ''}: ${motivo}`]);
-    await evento(p.id, `✕ Rechazado por el cliente${nombre ? ` (${nombre})` : ''}: «${motivo}»`);
+    await query(`UPDATE ${T(p).tabla} SET estado = '${T(p).rechazado}', decidido_en = now(), decision_nota = $2, ${T(p).cambiado} = now() WHERE id = $1`, [p.id, `Rechazado por el cliente${nombre ? ` (${nombre})` : ''}: ${motivo}`]);
+    await evento(p.id, `✕ Rechazado por el cliente${nombre ? ` (${nombre})` : ''}: «${motivo}»`, p.v2);
     avisar(p, `✕ ${p.codigo} rechazado por el cliente`, motivo);
     res.json({ ok: true });
   }));
 }
 
-module.exports = { montar, montarPublico, congelar, certificado };
+module.exports = { montar, montarPublico, congelar, certificado, urlDe2, decidida };

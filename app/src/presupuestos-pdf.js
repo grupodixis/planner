@@ -45,14 +45,14 @@ const DIR_ADJ = process.env.ARCHIVOS_DIR || require('path').join(__dirname, '..'
    PDFKit solo dibuja JPEG y PNG; de un PDF (un plano) se rasteriza la página elegida con MuPDF,
    igual que en pdf-leer.js, así que un plano en PDF también se puede enseñar. */
 const MAX_IMG = 6;
-async function imagenesDe(presupuestoId) {
+async function imagenesDe(presupuestoId, col = 'presupuesto_id') {
   if (!presupuestoId) return [];
   const fs = require('fs'); const path = require('path');
   let rows = [];
   try {
     ({ rows } = await require('./db').query(
       `SELECT id, nombre, tipo, ruta, pie, pagina FROM presupuesto_adjuntos
-        WHERE presupuesto_id = $1 AND en_pdf ORDER BY orden, id`, [presupuestoId]));
+        WHERE ${col === 'p2_presupuesto_id' ? 'p2_presupuesto_id' : 'presupuesto_id'} = $1 AND en_pdf ORDER BY orden, id`, [presupuestoId]));
   } catch { return []; }
   const out = [];
   for (const a2 of rows.slice(0, MAX_IMG)) {
@@ -604,4 +604,4 @@ async function interno(p, aj) {
   return doc;
 }
 
-module.exports = { cliente, interno, util: { C, num, eur, cant, ud, latin, empresa, cabecera, pies, alto, fechaLarga, rico } };
+module.exports = { cliente, interno, util: { C, num, eur, cant, ud, latin, empresa, cabecera, pies, alto, fechaLarga, rico, logoDe, imagenesDe, lineas } };

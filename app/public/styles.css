@@ -4525,3 +4525,11 @@ select.p2-pasar { font-weight: 600; }
 .p2-preg li { margin: 4px 0; }
 .p2-preg-ok { opacity: .65; }
 .p2-preg-r { margin-left: 8px; font-style: italic; }
+/* Redactor y documento para el cliente */
+.p2-doc .p2-acc { flex-wrap: wrap; align-items: center; gap: 8px; }
+.p2-doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 16px; margin: 8px 0; }
+.p2-red { width: min(980px, 96vw); }
+.p2-red-sec { margin: 10px 0; padding: 8px 10px; border: 1px solid rgba(128,128,128,.25); border-radius: 8px; }
+.p2-red-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 8px 24px; }
+.p2-red-txt { border-top: 1px solid rgba(128,128,128,.2); padding-top: 6px; margin-top: 6px; }
+.p2-ok { color: #3fb950; }
