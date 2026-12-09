@@ -1770,5 +1770,16 @@ Compositor; al crear el proyecto queda enlazado. En la ficha del proyecto, <b>Pr
 <b>Vincular</b> trabajan ya con estos presupuestos.`,
       ir: '/presupuestos2.html?vista=leads',
     },
+    {
+      id: 159,
+      fecha: '2026-12-09',
+      si: ['componer'],
+      titulo: '🏗 El Compositor trocea los proyectos grandes',
+      texto: `Con más de 4 partidas (o mucho detalle), el Compositor ya no lo manda todo de una vez a la IA: lo compone
+<b>por partes</b> (hasta 4 partidas por parte, sin partir un capítulo si cabe entero), de dos en dos, y las junta en un solo
+borrador. Mientras trabaja verás «N de M partes hechas». Si una parte falla, se reintenta una vez y, si sigue fallando, el
+resto del borrador queda listo y te avisa de qué partidas faltan. Revisa el orden entre partidas de partes distintas.`,
+      ir: '/compositor.html',
+    },
   ],
 };

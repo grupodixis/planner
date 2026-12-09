@@ -300,8 +300,8 @@ function construir(d, ctx) {
         }
         if (mats.length) t.materiales = mats;
         const n = texto(dt.notas, 4000); if (n) t.notas = n;
-        if (dt.clave) clave2ref.set(String(dt.clave), tref);
-        if (Array.isArray(dt.despues_de) && dt.despues_de.length) pendientesDep.push([t, dt.despues_de]);
+        if (dt.clave) { clave2ref.set(String(dt.clave), tref); clave2ref.set(`${cod}|${dt.clave}`, tref); }
+        if (Array.isArray(dt.despues_de) && dt.despues_de.length) pendientesDep.push([t, dt.despues_de, cod]);
         ot.tareas.push(t);
       }
       if (ot.tareas.length) part.ots.push(ot);
@@ -311,10 +311,11 @@ function construir(d, ctx) {
     P.partidas.push(part);
   }
   // dependencias (por clave de tarea)
-  for (const [t, deps] of pendientesDep) {
+  for (const [t, deps, cod] of pendientesDep) {
     const out = [];
     for (const x of deps) {
-      const k = String(typeof x === 'string' ? x : x?.tarea || x?.ref || ''); const r = clave2ref.get(k);
+      // si la IA repite claves entre partidas, manda la de la misma partida
+      const k = String(typeof x === 'string' ? x : x?.tarea || x?.ref || ''); const r = clave2ref.get(`${cod}|${k}`) || clave2ref.get(k);
       if (!r || r === t.ref_externa || out.some((o) => (o.ref || o) === r)) continue;
       const e = num(x?.espera_h); out.push(e > 0 ? { ref: r, espera_h: Math.min(720, arriba05(e)) } : r);
     }
@@ -359,6 +360,33 @@ function paraImportar(datos) {
 }
 
 /* ---------- generar con IA (en segundo plano) ---------- */
+// lotes de partidas: hasta 4 por lote o ~14 000 caracteres de presupuesto, sin partir un capítulo si cabe entero
+function lotesDe(partidas, max = 4, chars = 14000) {
+  const tam = (pa) => JSON.stringify(pa.lineas || []).length / 3 + String(pa.descripcion || '').length + 400;
+  const total = partidas.reduce((a, pa) => a + tam(pa), 0);
+  if (partidas.length <= max && total <= chars * 1.5) return [partidas];
+  const out = []; let cur = []; let t = 0;
+  for (const pa of partidas) {
+    const n = tam(pa);
+    const cambiaCap = cur.length && cur[cur.length - 1].capitulo !== pa.capitulo && cur.length >= Math.ceil(max / 2);
+    if (cur.length && (cur.length >= max || t + n > chars || cambiaCap)) { out.push(cur); cur = []; t = 0; }
+    cur.push(pa); t += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+function prefijarClaves(d, pre) {
+  for (const pa of Array.isArray(d.partidas) ? d.partidas : []) {
+    for (const ot of Array.isArray(pa.ots) ? pa.ots : []) {
+      for (const t of Array.isArray(ot.tareas) ? ot.tareas : []) {
+        if (t.clave) t.clave = pre + t.clave;
+        if (Array.isArray(t.despues_de)) t.despues_de = t.despues_de.map((x) => (typeof x === 'string' ? pre + x : { ...x, tarea: x?.tarea ? pre + x.tarea : x?.tarea }));
+      }
+    }
+  }
+  return d;
+}
+
 async function generar(id) {
   const t0 = Date.now();
   const fase = (f) => query('UPDATE composiciones SET ia_fase = $2 WHERE id = $1', [id, f]).catch(() => {});
@@ -384,16 +412,16 @@ async function generar(id) {
     const skills = PIA.elegirSkills(todasSk, [], [c.titulo, c.prompt, p?.titulo, p?.prompt, ...partidas.map((x) => `${x.nombre} ${x.descripcion || ''}`)].join(' '));
     const parecidas = await parecidos(c, p).catch(() => []);
     const rend = await require('./rendimientos').paraIA().catch(() => null);
-    const contenido = JSON.stringify({
+    const partidaIA = (pa) => ({
+      partida: pa.codigo, capitulo: pa.capitulo, nombre: pa.nombre, descripcion: pa.descripcion, unidad: pa.unidad, medicion: pa.medicion,
+      kg: pa.kg || undefined, m2_pintura: pa.m2 || undefined,
+      horas_presupuestadas: pa.lineas.filter((l) => l.tipo === 'mano_obra').map((l) => ({ categoria: l.concepto, horas: r2(Number(l.cantidad_total) || 0) })),
+      maquinaria_y_subcontratas: pa.lineas.filter((l) => ['maquinaria', 'subcontrata'].includes(l.tipo)).map((l) => `${l.concepto}: ${r2(Number(l.cantidad_total) || 0)} ${l.unidad}`),
+      escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
+    });
+    const comun = {
       proyecto: { titulo: c.titulo, cliente: p?.cliente || null, obra: p?.obra_direccion || p?.obra || null, lo_que_se_pide: String(c.prompt || p?.prompt || '').slice(0, 6000),
         alcance: p?.alcance || null, plazo: p?.plazo || null, exclusiones: p?.exclusiones || null, condiciones: p?.condiciones || null },
-      presupuesto: p ? partidas.map((pa) => ({
-        partida: pa.codigo, capitulo: pa.capitulo, nombre: pa.nombre, descripcion: pa.descripcion, unidad: pa.unidad, medicion: pa.medicion,
-        kg: pa.kg || undefined, m2_pintura: pa.m2 || undefined,
-        horas_presupuestadas: pa.lineas.filter((l) => l.tipo === 'mano_obra').map((l) => ({ categoria: l.concepto, horas: r2(Number(l.cantidad_total) || 0) })),
-        maquinaria_y_subcontratas: pa.lineas.filter((l) => ['maquinaria', 'subcontrata'].includes(l.tipo)).map((l) => `${l.concepto}: ${r2(Number(l.cantidad_total) || 0)} ${l.unidad}`),
-        escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
-      })) : null,
       skills_del_compositor: skills.map((s) => ({ nombre: s.nombre, contenido: s.contenido })),
       rendimientos_reales: rend || undefined,
       catalogo: {
@@ -405,13 +433,59 @@ async function generar(id) {
       proyectos_parecidos_ya_compuestos: parecidas,
       proveedores: (await proveedoresTaller()).map((x) => ({ nombre: x.nombre, zona: x.zona, ...(x.transportista ? { transportista: true } : {}), ...(x.sirve ? { sirve: x.sirve } : {}) })),
       adjuntos_leidos: archivos.map((a) => a.nombre), hojas_de_calculo: textos, adjuntos_no_leidos: otros,
-    });
-    await fase('la IA está componiendo el proyecto');
-    const r = await Promise.race([
-      require('./correo-ia').llamarIA({ ...cfg }, instrucciones(), contenido, archivos, { maxTokens: 20000, ms: 240000 }),
-      new Promise((_, no) => setTimeout(() => no(fallo(504, 'La IA tardó demasiado (más de 5 min)')), LIMITE_MS)),
-    ]);
-    const d = r.datos || {};
+    };
+    /* Proyectos grandes: por lotes de partidas. Cada lote es una llamada con el contexto común (catálogo, Skills,
+       proveedores…) y solo sus partidas; así ni la entrada ni la respuesta revientan el límite del modelo. Las claves
+       de tarea se prefijan por lote para que no choquen; las dependencias entre lotes se ponen a mano. */
+    const lotes = lotesDe(partidas);
+    const llamar = async (contenido, etiqueta) => {
+      let ultimo;
+      for (let intento = 0; intento < 2; intento++) {
+        try {
+          return await Promise.race([
+            require('./correo-ia').llamarIA({ ...cfg }, instrucciones(), contenido, archivos, { maxTokens: 20000, ms: 240000 }),
+            new Promise((_, no) => setTimeout(() => no(fallo(504, `La IA tardó demasiado en ${etiqueta} (más de 5 min)`)), LIMITE_MS)),
+          ]);
+        } catch (e) { ultimo = e; }
+      }
+      throw ultimo;
+    };
+    let r; let d;
+    if (lotes.length <= 1) {
+      await fase('la IA está componiendo el proyecto');
+      r = await llamar(JSON.stringify({ ...comun, presupuesto: p ? partidas.map(partidaIA) : null }), 'componer el proyecto');
+      d = r.datos || {};
+    } else {
+      const todas = partidas.map((pa) => `${pa.codigo} ${pa.nombre}`);
+      const res = new Array(lotes.length); let hechos = 0;
+      const uno = async (i) => {
+        const lote = lotes[i];
+        const contenido = JSON.stringify({ ...comun, ...(i ? { proyectos_parecidos_ya_compuestos: undefined } : {}),
+          lote: { numero: i + 1, de: lotes.length, aviso: `El proyecto es grande y se compone por partes. Compón SOLO las ${lote.length} partidas de «presupuesto»; las demás (lista «todas_las_partidas») se componen en otras llamadas. «condiciones» y «notas_proyecto» solo si afectan a estas partidas.`, todas_las_partidas: todas },
+          presupuesto: lote.map(partidaIA) });
+        try {
+          const x = await llamar(contenido, `el lote ${i + 1}`);
+          res[i] = { d: prefijarClaves(x.datos || {}, `L${i + 1}-`), modelo: x.modelo };
+        } catch (e) { res[i] = { error: e.message, lote }; }
+        hechos++;
+        await fase(`la IA compone por partes: ${hechos} de ${lotes.length} hechas`);
+      };
+      await fase(`la IA compone por partes: 0 de ${lotes.length} (${partidas.length} partidas)`);
+      // de dos en dos, para no saturar al proveedor
+      for (let i = 0; i < lotes.length; i += 2) await Promise.all([uno(i), i + 1 < lotes.length ? uno(i + 1) : null]);
+      const ok = res.filter((x) => x.d);
+      if (!ok.length) throw fallo(502, `No se pudo componer ninguna parte: ${res[0]?.error || 'error de la IA'}`);
+      d = {
+        nombre_proyecto: ok[0].d.nombre_proyecto, notas_proyecto: ok.map((x) => x.d.notas_proyecto).filter(Boolean).join('\n\n'),
+        condiciones: [...new Set(ok.flatMap((x) => (Array.isArray(x.d.condiciones) ? x.d.condiciones : [])))],
+        partidas: ok.flatMap((x) => (Array.isArray(x.d.partidas) ? x.d.partidas : [])),
+        resumen: `Compuesto en ${lotes.length} partes. ${ok.map((x) => x.d.resumen).filter(Boolean).join(' ')}`,
+        dudas: [...ok.flatMap((x) => (Array.isArray(x.d.dudas) ? x.d.dudas : [])),
+          ...res.filter((x) => x.error).map((x) => `No se pudo componer la parte con ${x.lote.map((pa) => pa.codigo).join(', ')} (${x.error}): vuelve a generar o añádelas a mano.`),
+          'Por partes, la IA no ve las dependencias entre partidas de partes distintas: revisa el orden entre ellas.'],
+      };
+      r = { modelo: ok[0].modelo };
+    }
     await fase('montando el borrador');
     const { archivo, avisos } = construir(d, { base, titulo: c.titulo, p, partidas, escandallos });
     if (!archivo.proyecto.partidas.length) throw fallo(502, 'La IA no ha devuelto ninguna partida con tareas');
