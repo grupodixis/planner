@@ -283,8 +283,12 @@
   const refCorta = (r) => esc(String(r).split('/').slice(-2).join('/'));
   function cabPartida(p) {
     const hp = hpPart(p); const pr = presupDe(p);
+    // compuestas frente a lo vendido: pasarse es perder dinero (rojo); quedarse muy corto puede ser que falte algo (ámbar)
     const dif = pr ? Math.round(((hp - pr) / pr) * 100) : null;
-    return `<div class="phoras">${coma(hp)} h-persona compuestas${pr != null ? ` · ${coma(pr)} h presupuestadas <b class="${Math.abs(dif) > 25 ? 'w' : 'ok'}">${dif > 0 ? '+' : ''}${dif} %</b>` : ''} · ${p.ots.length} OT · ${p.ots.reduce((s, o) => s + o.tareas.length, 0)} tareas</div>`;
+    const delta = pr ? hp - pr : 0;
+    const veredicto = pr == null ? '' : dif > 5 ? `<b class="mal">se pasa ${coma(delta)} h (+${dif} %)</b>`
+      : dif < -15 ? `<b class="w">${coma(-delta)} h menos (${dif} %): ¿falta alguna tarea?</b>` : `<b class="ok">cuadra (${dif > 0 ? '+' : ''}${dif} %)</b>`;
+    return `<div class="phoras">${coma(hp)} h-persona compuestas${pr != null ? ` · ${coma(pr)} h-persona presupuestadas · ${veredicto}` : ' · sin horas de mano de obra en el presupuesto'} · ${p.ots.length} OT · ${p.ots.reduce((s, o) => s + o.tareas.length, 0)} tareas</div>`;
   }
   function cabOT(ot, pi, oi, plegable = true) {
     const otOpen = !open.has(`otc:${ot.ref_externa}`);
@@ -588,7 +592,7 @@
       el('tbody', {}, c.cuadre.map((q) => {
         const dif = q.h_presupuesto ? Math.round(((q.h_persona - q.h_presupuesto) / q.h_presupuesto) * 100) : null;
         return el('tr', {}, el('td', {}, `${q.partida} ${q.nombre}`), el('td', { class: 'n' }, coma(q.h_persona)), el('td', { class: 'n' }, q.h_presupuesto == null ? '—' : coma(q.h_presupuesto)),
-          el('td', { class: `n ${dif != null && Math.abs(dif) > 25 ? 'w' : ''}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %`));
+          el('td', { class: `n ${dif == null ? '' : dif > 5 ? 'mal' : dif < -15 ? 'w' : 'ok'}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %${dif > 5 ? ' (se pasa)' : ''}`));
       }))) : null;
     const bot = (t, f, cls = 'ghost', attrs = {}) => el('button', { type: 'button', class: cls, onclick: f, ...attrs }, t);
     det.replaceChildren(el('div', { class: 'panel cmp-ficha' },

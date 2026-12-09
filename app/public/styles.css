@@ -4595,3 +4595,4 @@ select.p2-pasar { font-weight: 600; }
 @media (max-width: 1100px) { #cmp .cmp-split { grid-template-columns: 1fr; } #cmp .cmp-lado { position: static; max-height: none; } }
 #cmp tr.go .ot { flex-wrap: nowrap; } #cmp tr.go .ot .otn { min-width: 160px; } #cmp tr.go .ot label.hint input { width: 130px; }
 #cmp tr.gp .esc { margin: 4px 0 0; }
+#cmp .phoras b.mal, .cmp-cuadre td.mal { color: #f87171; font-weight: 600; } .cmp-cuadre td.ok { color: #22c55e; }

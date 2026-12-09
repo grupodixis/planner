@@ -213,7 +213,7 @@ Devuelve SOLO este JSON:
 Reglas:
 - Una partida por cada partida del presupuesto, con su mismo código. No inventes partidas comerciales.
 - Las HORAS no las pones tú: salen del desglose (h-persona = cantidad × rendimiento). Con «operarios» > 1, la duración se reparte.
-- Compara con las horas de mano de obra presupuestadas de cada partida («horas_presupuestadas»): si tu total se aleja más de un 25 %, explícalo en «dudas».
+- Compara con las horas de mano de obra presupuestadas de cada partida («horas_presupuestadas», en h-persona): son las que se han vendido. No te pases de ellas; si de verdad hacen falta más, explica en «dudas» de dónde salen. Si te quedas muy por debajo (más de un 15 %), revisa que no falte ninguna tarea.
 - La obra (montaje, anclajes, replanteo) va con area_tipo "obra". El transporte, en el área «Transporte».
 - Máquinas fijas → la tarea en su área; no las pidas como equipo.
 - Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores» para taller_externo y subcontrata_obra. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
@@ -491,7 +491,10 @@ async function generar(id) {
     if (!archivo.proyecto.partidas.length) throw fallo(502, 'La IA no ha devuelto ninguna partida con tareas');
     const dudas = (Array.isArray(d.dudas) ? d.dudas : []).map((x) => texto(typeof x === 'string' ? x : x?.texto, 600)).filter(Boolean);
     for (const q of cuadre(archivo, partidas)) {
-      if (q.h_presupuesto && Math.abs(q.h_persona - q.h_presupuesto) / q.h_presupuesto > 0.25) avisos.push(`Partida ${q.partida}: ${q.h_persona} h-persona compuestas frente a ${q.h_presupuesto} h presupuestadas.`);
+      if (!q.h_presupuesto) continue;
+      const dif = (q.h_persona - q.h_presupuesto) / q.h_presupuesto;
+      if (dif > 0.05) avisos.push(`Partida ${q.partida}: se pasa de lo vendido · ${q.h_persona} h-persona compuestas frente a ${q.h_presupuesto} presupuestadas (+${Math.round(dif * 100)} %).`);
+      else if (dif < -0.15) avisos.push(`Partida ${q.partida}: ${q.h_persona} h-persona compuestas frente a ${q.h_presupuesto} presupuestadas (${Math.round(dif * 100)} %): ¿falta alguna tarea?`);
     }
     await query(`UPDATE composiciones SET datos = $2, ia_borrador = $2, ia_estado = 'listo', ia_fase = NULL, ia_error = NULL, ia_resumen = $3, ia_dudas = $4, ia_avisos = $5, ia_skills = $6, ia_modelo = $7, ia_ms = $8, cambiado = now() WHERE id = $1`,
       [id, JSON.stringify(archivo), texto(d.resumen, 2000), JSON.stringify(dudas), JSON.stringify(avisos), skills.map((s) => s.nombre), r.modelo || cfg.modelo || null, Date.now() - t0]);
