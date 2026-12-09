@@ -498,6 +498,7 @@
         bot('✔ Comprobar', comprobar, 'ghost', { disabled: creando || !DATA, title: 'Vista previa de la importación sin crear nada' }),
         bot('🤖 Componer con IA…', rehacer, 'ghost', { disabled: creando, title: 'Elige qué partidas compone (o rehace) la IA' }),
         el('a', { class: 'boton ghost', href: `/api/composiciones/${c.id}/archivo?descargar=1` }, '⬇ JSON'),
+        c.p2_presupuesto_id || c.proyecto_id ? el('a', { class: 'boton ghost', href: c.proyecto_id ? `/expediente.html?proyecto=${c.proyecto_id}` : `/expediente.html?p2=${c.p2_presupuesto_id}`, title: 'Documentos y notas: aquí deja el compositor sus dudas por partida' }, '📁 Expediente') : null,
         c.estado !== 'creada' ? bot(c.estado === 'descartada' ? '↺ Recuperar' : '✕ Descartar', async () => { await api('PUT', `/api/composiciones/${c.id}`, { estado: c.estado === 'descartada' ? 'borrador' : 'descartada' }); abrir(c.id); cargarLista(); }) : null),
       ia, cuadre),
     creando || !DATA ? null : el('div', { class: 'panel cmp-ed', id: 'cmp' },

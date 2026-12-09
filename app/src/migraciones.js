@@ -2374,6 +2374,26 @@ const MIGRACIONES = [
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS proyecto_id int REFERENCES proyectos(id) ON DELETE SET NULL`,
   // Compositor: las partidas que se mandaron a componer en la última petición (vacío = todas)
   `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS ia_partidas int[]`,
+  /* 2026-12 · Expediente del presupuesto y del proyecto (src/expediente.js): las notas de agentes y personas y lo que
+     la IA ha leído de cada documento (para no volver a leerlo). Los documentos no se copian: se reúnen de cada módulo. */
+  `CREATE TABLE IF NOT EXISTS expediente_notas (
+     id SERIAL PRIMARY KEY,
+     p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE CASCADE,
+     proyecto_id int REFERENCES proyectos(id) ON DELETE CASCADE,
+     p2_partida_id int REFERENCES p2_partidas(id) ON DELETE SET NULL,
+     doc_origen text, doc_id int, pagina int,
+     tipo text NOT NULL DEFAULT 'nota' CHECK (tipo IN ('lectura', 'supuesto', 'duda', 'decision', 'respuesta_cliente', 'aviso', 'nota')),
+     texto text NOT NULL, agente text, usuario_id int REFERENCES usuarios(id) ON DELETE SET NULL,
+     vigente boolean NOT NULL DEFAULT true, respuesta text,
+     resuelta_por int REFERENCES usuarios(id) ON DELETE SET NULL, resuelta_en timestamptz,
+     creado timestamptz NOT NULL DEFAULT now(),
+     CHECK (p2_presupuesto_id IS NOT NULL OR proyecto_id IS NOT NULL))`,
+  `CREATE INDEX IF NOT EXISTS ix_exp_notas_p2 ON expediente_notas (p2_presupuesto_id, p2_partida_id)`,
+  `CREATE INDEX IF NOT EXISTS ix_exp_notas_proy ON expediente_notas (proyecto_id)`,
+  `CREATE INDEX IF NOT EXISTS ix_exp_notas_doc ON expediente_notas (doc_origen, doc_id)`,
+  `CREATE TABLE IF NOT EXISTS expediente_lecturas (
+     origen text NOT NULL, origen_id int NOT NULL, resumen text, paginas jsonb, agente text, modelo text,
+     creado timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (origen, origen_id))`,
 ];
 
 async function migrar() {

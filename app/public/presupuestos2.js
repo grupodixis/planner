@@ -215,6 +215,7 @@
         !p.proyecto_id && (p.composicion_id || p.estado === 'aceptado') && window.s360.tiene('componer')
           ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', title: 'El Compositor convierte las partidas, horas y material de este presupuesto en el plan de trabajo (partidas › OTs › tareas)', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` },
             p.composicion_id ? '🏗 Ver la composición' : '🏗 Componer el proyecto') : null,
+        el('a', { class: 'boton ghost', href: p.proyecto_id ? `/expediente.html?proyecto=${p.proyecto_id}` : `/expediente.html?p2=${p.id}`, title: 'Documentos de la obra y notas de las personas y de los agentes' }, '📁 Expediente'),
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco')),
       el('div', { class: 'p2-cab p2-cab-ficha' },
         fichaCampo({
@@ -1342,7 +1343,7 @@
       const lista = [...new Set([...(m.modelos || []), actual, sug].filter(Boolean))];
       return el('select', { disabled: !admin, 'aria-label': `Modelo de ${ag}`, onchange: async (ev) => {
         try { await guardar('PUT', `/api/p2/agentes-modelos/${ag}`, { modelo: ev.target.value }, 'Modelo guardado'); } catch (e) { aviso(e.message, true); }
-      } }, el('option', { value: '', selected: !actual }, `El del proveedor (${m.por_defecto || '—'})${sug && sug !== m.por_defecto ? ' · no es el recomendado' : ''}`),
+      } }, el('option', { value: '', selected: !actual }, ag === 'compositor' ? `Sin elegir: el más fuerte del proveedor (${sug || m.por_defecto || '—'})` : `El del proveedor (${m.por_defecto || '—'})${sug && sug !== m.por_defecto ? ' · no es el recomendado' : ''}`),
       lista.map((x) => el('option', { value: x, selected: x === actual }, `${x}${x === sug ? ' · recomendado' : ''}`)));
     };
     const radio = (valor, titulo, detalle) => el('label', { class: 'p2-opc' },

@@ -154,6 +154,9 @@
     let dp = $('#proyecto-planos');
     if (!dp) { dp = el('div', { id: 'proyecto-planos' }); $('#proyecto-condiciones').after(dp); }
     window.s360planos?.montar(dp, { proyecto_id: p.id, editar: puedePlanos(), toast });
+    let de = $('#proyecto-expediente');
+    if (!de) { de = el('p', { id: 'proyecto-expediente', class: 'ayuda' }); dp.before(de); }
+    de.replaceChildren(el('a', { href: `/expediente.html?proyecto=${p.id}` }, '📁 Expediente del proyecto'), ' · todos sus documentos (presupuesto, planos, talleres, incidencias, albaranes, facturas) y las notas de personas y agentes');
     let dpp = $('#proyecto-presupuesto');
     if (!dpp) { dpp = el('div', { id: 'proyecto-presupuesto' }); dp.after(dpp); }
     window.s360presProyecto?.montar(dpp, { proyecto_id: p.id, toast });

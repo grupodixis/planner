@@ -438,7 +438,8 @@ Una entrada en «por_partida» por cada partida de la que los documentos digan a
 const instruccionesPartida = () => `${instrucciones()}
 - EN ESTA LLAMADA COMPONES UNA SOLA PARTIDA: la de «partida». Devuelve «partidas» con un único elemento, con su mismo código. Deja «nombre_proyecto», «notas_proyecto» y «condiciones» vacíos.
 - Las claves de tarea (T1, T2…) y los «despues_de» son solo de esta partida. «otras_partidas» es contexto: no las compongas.
-- Los planos y documentos ya se han leído: lo que dicen de esta partida está en «trabajo_previo» (Aparejador y Despiece) y en «notas_de_los_documentos».`;
+- Los planos y documentos ya se han leído: lo que dicen de esta partida está en «trabajo_previo» (Aparejador y Despiece) y en «notas_de_los_documentos».
+- «notas_del_expediente»: lo que han dejado escrito las personas y los demás agentes (decisiones, respuestas del cliente, avisos del Interventor). Lo marcado [PERSONA, manda] tiene prioridad sobre todo lo demás.`;
 
 // Llama a la IA y, si no cabe, la repite con menos adjuntos (mitad, mitad… ninguno) y al final con las hojas recortadas
 async function llamarCabiendo(cfg, sis, contenidoDe, archivos, textos, op, avisos) {
@@ -526,6 +527,12 @@ async function generar(id) {
       escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
     });
     const avisos = []; const dudas = []; const modelos = new Set();
+    // Expediente (v2): lo que ya han dejado escrito las personas y los demás agentes, y las lecturas guardadas
+    const EXP = require('./expediente');
+    const notasExp = c.p2_presupuesto_id ? await EXP.contexto({ p2: c.p2_presupuesto_id }).then((x) => EXP.notas(x, { vigentes: true })).catch((e) => { console.warn('Expediente:', e.message); return []; }) : [];
+    const lecturasPrevias = new Map(notasExp.filter((n) => n.de === 'expediente' && n.tipo === 'lectura' && n.partida_id).map((n) => [Number(n.partida_id), n.texto]));
+    const notasPara = (pa) => EXP.paraIA(notasExp.filter((n) => n.de !== 'partida' && n.agente !== 'compositor' && (!n.partida_id || Number(n.partida_id) === Number(pa.id))), 25);
+    const nuevasNotas = [];   // lo que deja el compositor en el expediente al terminar
     let d;
 
     if (!partidas.length) {
@@ -544,8 +551,8 @@ async function generar(id) {
       // 1. Lectura de los documentos (solo si hay algo que leer)
       let lectura = {}; let leidos = false;
       // v2: el Aparejador y Despiece ya leyeron los documentos; solo se vuelve a ellos para las partidas flojas
-      const aLeer = p?.v2 ? partidas.filter(floja) : partidas;
-      if (p?.v2 && (archivos.length || textos.length) && !aLeer.length) avisos.push('No se han vuelto a leer los documentos: todas las partidas tienen el trabajo previo del Aparejador y Despiece.');
+      const aLeer = (p?.v2 ? partidas.filter(floja) : partidas).filter((pa) => !lecturasPrevias.has(Number(pa.id)));
+      if (p?.v2 && (archivos.length || textos.length) && !aLeer.length) avisos.push(lecturasPrevias.size ? 'No se han vuelto a leer los documentos: lo que dicen de cada partida ya estaba en el trabajo previo o en el expediente.' : 'No se han vuelto a leer los documentos: todas las partidas tienen el trabajo previo del Aparejador y Despiece.');
       if ((archivos.length || textos.length) && aLeer.length) {
         await fase(`la IA está leyendo ${archivos.length + textos.length} documento(s)`);
         try {
@@ -555,12 +562,18 @@ async function generar(id) {
           }), archivos, textos, { maxTokens: 16000, ms: 240000 }, avisos);
           if (r.modelo) modelos.add(r.modelo);
           lectura = r.datos || {}; leidos = true;
+          for (const x of Array.isArray(lectura.por_partida) ? lectura.por_partida : []) {
+            const pa = aLeer.find((y) => String(y.codigo || '') === String(x?.partida || '')); const t = texto(x?.notas, 1500);
+            if (pa && t) nuevasNotas.push({ partida: pa.id, tipo: 'lectura', texto: t });
+          }
+          for (const t of Array.isArray(lectura.dudas) ? lectura.dudas : []) if (texto(t, 600)) nuevasNotas.push({ partida: null, tipo: 'duda', texto: texto(t, 600) });
           dudas.push(...(Array.isArray(lectura.dudas) ? lectura.dudas : []));
         } catch (e) {
           avisos.push(`No se han podido leer los documentos (${String(e.message).slice(0, 160)}): las partidas se han compuesto solo con el presupuesto.`);
         }
       } else if (otros.length) avisos.push(`Documentos que no se han leído: ${otros.join(', ')}.`);
       const notasDe = new Map((Array.isArray(lectura.por_partida) ? lectura.por_partida : []).map((x) => [String(x?.partida || ''), texto(x?.notas, 1500)]));
+      for (const pa of partidas) if (lecturasPrevias.has(Number(pa.id)) && !notasDe.get(String(pa.codigo || ''))) notasDe.set(String(pa.codigo || ''), lecturasPrevias.get(Number(pa.id)));
 
       // 2. Una llamada por partida
       let hechas = 0;
@@ -570,6 +583,7 @@ async function generar(id) {
           proyecto: { ...proyecto, notas_proyecto: texto(lectura.notas_proyecto, 4000) },
           partida: datosPartida(pa),
           trabajo_previo: pa.previo || undefined,
+          notas_del_expediente: notasPara(pa),
           notas_de_los_documentos: notasDe.get(String(pa.codigo || '')) || null,
           otras_partidas: todas.filter((x) => x.id !== pa.id).map((x) => `${x.codigo} ${x.nombre}`).slice(0, 60),
           skills_del_compositor: skills.map((s) => ({ nombre: s.nombre, contenido: s.contenido })),
@@ -582,18 +596,19 @@ async function generar(id) {
         const dp = (Array.isArray(dd.partidas) ? dd.partidas : []).find((x) => String(x?.partida || '') === String(pa.codigo || '')) || (Array.isArray(dd.partidas) ? dd.partidas[0] : null);
         if (!dp) throw fallo(502, 'la IA no ha devuelto la partida');
         dp.partida = pa.codigo;
-        return { dp: prefijarClaves(dp, String(pa.codigo || pa.id)), dudas: (Array.isArray(dd.dudas) ? dd.dudas : []).map((x) => `${pa.codigo}: ${typeof x === 'string' ? x : x?.texto || ''}`) };
+        const propias = (Array.isArray(dd.dudas) ? dd.dudas : []).map((x) => texto(typeof x === 'string' ? x : x?.texto, 600)).filter(Boolean);
+        return { dp: prefijarClaves(dp, String(pa.codigo || pa.id)), propias, dudas: propias.map((x) => `${pa.codigo}: ${x}`) };
       });
       await fase('montando el borrador');
       const compuestas = [];
       res.forEach((x, k) => {
         const pa = partidas[k];
-        if (x.ok) { compuestas.push(x.v.dp); dudas.push(...x.v.dudas); } else avisos.push(`La partida ${pa.codigo || ''} «${pa.nombre}» no se ha podido componer (${String(x.e?.message || x.e).slice(0, 160)}). Añádela a mano o vuelve a pedirlo.`);
+        if (x.ok) { compuestas.push(x.v.dp); dudas.push(...x.v.dudas); nuevasNotas.push({ partida: pa.id, tipo: 'duda', retirar: true, lista: x.v.propias }); } else avisos.push(`La partida ${pa.codigo || ''} «${pa.nombre}» no se ha podido componer (${String(x.e?.message || x.e).slice(0, 160)}). Añádela a mano o vuelve a pedirlo.`);
       });
       if (!compuestas.length) throw fallo(502, `No se ha podido componer ninguna partida. ${avisos.slice(-1)[0] || ''}`.trim());
       d = { nombre_proyecto: lectura.nombre_proyecto || p?.titulo, notas_proyecto: lectura.notas_proyecto || [p?.alcance, p?.exclusiones && `Exclusiones: ${p.exclusiones}`].filter(Boolean).join('\n'),
         condiciones: lectura.condiciones || [], partidas: compuestas,
-        resumen: `Compuesto partida a partida: ${compuestas.length} de ${partidas.length} partida(s)${parcial ? ` (tanda de ${partidas.length} de las ${todas.length} del presupuesto)` : ''}${leidos ? ', tras leer antes los documentos de la obra' : p?.v2 ? ', con el trabajo previo del Aparejador y Despiece' : ''}.` };
+        resumen: `Compuesto partida a partida: ${compuestas.length} de ${partidas.length} partida(s)${parcial ? ` (tanda de ${partidas.length} de las ${todas.length} del presupuesto)` : ''}${leidos ? ', tras leer antes los documentos de la obra' : p?.v2 ? ', con el trabajo previo del Aparejador y Despiece y el expediente' : ''}.` };
     }
 
     const { archivo, avisos: av2 } = construir(d, { base, titulo: c.titulo, p, partidas, escandallos });
@@ -616,6 +631,21 @@ async function generar(id) {
     const skillsUsadas = skillsDe(partidas.map((x) => `${x.nombre} ${x.descripcion || ''}`).join(' ')).map((s) => s.nombre);
     await query(`UPDATE composiciones SET datos = $2, ia_borrador = $2, ia_estado = 'listo', ia_fase = NULL, ia_error = NULL, ia_resumen = $3, ia_dudas = $4, ia_avisos = $5, ia_skills = $6, ia_modelo = $7, ia_ms = $8, cambiado = now() WHERE id = $1`,
       [id, JSON.stringify(archivo), texto(d.resumen, 2000), JSON.stringify(dudasTxt), JSON.stringify(avisos), skillsUsadas, [...modelos][0] || cfg.modelo || null, Date.now() - t0]);
+    // Al expediente: las dudas del compositor por partida (sustituyen a las suyas anteriores) y lo que ha leído
+    if (c.p2_presupuesto_id) {
+      try {
+        const p2 = c.p2_presupuesto_id;
+        for (const n of nuevasNotas) {
+          if (n.retirar) {
+            await EXP.retirarDeAgente({ p2, partida: n.partida, agente: 'compositor', tipos: ['duda'] });
+            for (const t of n.lista) await EXP.anotar({ p2, partida: n.partida, tipo: 'duda', texto: t, agente: 'compositor' });
+          } else {
+            if (n.tipo === 'lectura') await EXP.retirarDeAgente({ p2, partida: n.partida, agente: 'compositor', tipos: ['lectura'] });
+            await EXP.anotar({ p2, partida: n.partida, tipo: n.tipo, texto: n.texto, agente: 'compositor' });
+          }
+        }
+      } catch (e) { console.warn('Expediente (compositor):', e.message); }
+    }
     await query(`INSERT INTO ia_registro (usuario_id, canal, herramienta, riesgo, args, ok, ms, resumen) VALUES ($1, 'app', 'componer_proyecto', 'borrador', $2, TRUE, $3, $4)`,
       [c.creado_por, JSON.stringify({ composicion: id, presupuesto: p?.codigo || null }), Date.now() - t0, `${base}: ${archivo.proyecto.partidas.length} partida(s)`]).catch(() => {});
     if (c.creado_por) require('./notificaciones').avisarLuego([c.creado_por], 'presupuesto_correo', { titulo: `Borrador de proyecto listo · ${c.titulo}`, cuerpo: 'Revísalo en el compositor antes de crear el proyecto', url: `/compositor.html?id=${id}`, tag: `comp-${id}` });
@@ -770,6 +800,7 @@ function montar(app, asyncH) {
       await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [c.p2_presupuesto_id, req.usuario.id, 'proyecto creado', `Desde el Compositor (composición ${id})`]).catch(() => {});
     }
     await query(`UPDATE composiciones SET estado = 'creada', proyecto_id = COALESCE($2, proyecto_id), al_crear = datos, creada_en = now() WHERE id = $1`, [id, pid]);
+    if (c.p2_presupuesto_id && pid) await require('./expediente').alCrearProyecto(c.p2_presupuesto_id, pid).catch((e) => console.warn('Expediente:', e.message));
     res.json({ ok: true });
   }));
 }
