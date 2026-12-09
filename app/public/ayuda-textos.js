@@ -1873,5 +1873,16 @@ y, al crear el proyecto, cada línea pasa a ser una <b>pieza</b> enlazada con su
 certificación.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 167,
+      fecha: '2026-12-09',
+      si: ['presupuestos'],
+      titulo: '🧱 Tramos en la medición del presupuesto',
+      texto: `En cada partida, el bloque <b>📏 Mediciones y tramos</b>: si se entrega por partes, pon una línea por tramo con
+dónde va. Con dos o más líneas se ven como <b>T1, T2…</b> y el contador «🧱 N tramos». Con una sola línea, el desplegable
+<b>➗ Partir en tramos…</b> reparte la medición en tramos iguales; luego corriges dónde va y la medida de cada uno.
+En el proyecto, cada tramo será una pieza que se planifica, se monta y se certifica por separado.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

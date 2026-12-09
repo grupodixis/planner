@@ -4617,3 +4617,5 @@ select.p2-pasar { font-weight: 600; }
 .md-pz li { display: flex; align-items: center; gap: 6px; } .md-pz li label { flex: 1; } .md-pz-foto { flex: none; width: 44px; height: 40px; font-size: 18px; }
 .tp-piezas { margin: 6px 0; font-size: 13px; } .tp-pz-hoy small { color: var(--suave); } .sv-pz { display: block; margin: 4px 0; color: #86efac; }
 #cmp .pill.pz { background: rgba(34,197,94,.14); color: #86efac; }
+.p2-tramos-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(34,197,94,.14); color: #86efac; }
+td > .p2-tramos-chip { margin-left: 0; }

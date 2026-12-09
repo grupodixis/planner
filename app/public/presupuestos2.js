@@ -1062,19 +1062,27 @@
   function bloqueMediciones(pa, tras) {
     const med = (m, b, msg) => guardar('PUT', `/api/p2/mediciones/${m.id}`, b, msg).then(tras);
     const col = (m, k, ph) => el('td', { class: 'n' }, campo(m[k] == null ? '' : num(m[k], 4), (v) => med(m, { [k]: leer(v) }), { class: 'p2-num', inputmode: 'decimal', placeholder: ph, disabled: !abierto() }));
+    const tramos = pa.mediciones.length >= 2;
     return el('section', { class: 'p2-bloque' },
-      el('h3', {}, '📏 Mediciones', el('small', {}, ' · de dónde sale la cantidad')),
-      el('p', { class: 'ayuda' }, 'Uds × largo × ancho × alto, como el estado de mediciones de siempre. Deja vacío lo que no aplique. Si pones kg, manda el kg (partidas de estructura).'),
+      el('h3', {}, '📏 Mediciones y tramos', el('small', {}, ' · de dónde sale la cantidad'),
+        tramos ? el('span', { class: 'p2-tramos-chip', title: 'En el proyecto, cada tramo será una pieza que se planifica, se monta y se certifica por separado' }, `🧱 ${pa.mediciones.length} tramos`) : null),
+      el('p', { class: 'ayuda' }, 'Uds × largo × ancho × alto, como el estado de mediciones de siempre. Deja vacío lo que no aplique. Si pones kg, manda el kg (partidas de estructura). ',
+        el('b', {}, 'Tramos: '), 'si se entrega por partes (tramos de barandilla, ventanas, paños), pon una línea por tramo con dónde va. En el proyecto cada línea será una pieza 🧱 que se planifica, se monta y se certifica por separado.'),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Comentario'), el('th', { class: 'n' }, 'Uds'), el('th', { class: 'n' }, 'Largo'), el('th', { class: 'n' }, 'Ancho'), el('th', { class: 'n' }, 'Alto'), el('th', { class: 'n' }, 'Kg'), el('th', { class: 'n' }, 'Parcial'), el('th', {}))),
-        el('tbody', {}, pa.mediciones.map((m) => el('tr', {},
+        el('thead', {}, el('tr', {}, tramos ? el('th', {}, 'Tramo') : null, el('th', {}, tramos ? 'Dónde va' : 'Comentario'), el('th', { class: 'n' }, 'Uds'), el('th', { class: 'n' }, 'Largo'), el('th', { class: 'n' }, 'Ancho'), el('th', { class: 'n' }, 'Alto'), el('th', { class: 'n' }, 'Kg'), el('th', { class: 'n' }, 'Parcial'), el('th', {}))),
+        el('tbody', {}, pa.mediciones.map((m, i) => el('tr', {},
+          tramos ? el('td', {}, el('span', { class: 'p2-tramos-chip' }, `T${i + 1}`)) : null,
           el('td', {}, campo(m.comentario || '', (v) => med(m, { comentario: v }), { placeholder: 'dónde va', disabled: !abierto() })),
           col(m, 'uds', '1'), col(m, 'largo', '—'), col(m, 'ancho', '—'), col(m, 'alto', '—'), col(m, 'kg', '—'),
           el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, num(m.parcial, 4))),
           el('td', {}, abierto() ? el('button', { class: 'p2-x', onclick: () => guardar('DELETE', `/api/p2/mediciones/${m.id}`, null, 'Línea quitada').then(tras) }, '✕') : null)))),
-        el('tfoot', {}, el('tr', {}, el('td', { colspan: 6, class: 'n' }, 'Medición de la partida'),
+        el('tfoot', {}, el('tr', {}, el('td', { colspan: tramos ? 7 : 6, class: 'n' }, 'Medición de la partida'),
           el('td', { class: 'n' }, el('b', { class: 'p2-verde' }, `${num(pa.medicion)} ${pa.unidad}`)), el('td', {}))))),
-      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost mini', onclick: () => guardar('POST', `/api/p2/partidas/${pa.id}/mediciones`, { uds: 1 }, 'Línea añadida').then(tras) }, '+ Línea de medición')) : null);
+      abierto() ? el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost mini', onclick: () => guardar('POST', `/api/p2/partidas/${pa.id}/mediciones`, { uds: 1 }, tramos ? 'Tramo añadido' : 'Línea añadida').then(tras) }, tramos ? '+ Tramo' : '+ Línea de medición'),
+        pa.mediciones.length === 1 && Number(pa.medicion) > 0 ? el('select', { class: 'ghost mini', title: 'Reparte la medición en tramos iguales; luego corrige dónde va y la medida de cada uno',
+          onchange: (ev) => { const n = Number(ev.target.value); if (n) guardar('POST', `/api/p2/partidas/${pa.id}/tramos`, { n }, `Partida en ${n} tramos`).then(tras); } },
+          el('option', { value: '' }, '➗ Partir en tramos…'), [2, 3, 4, 5, 6, 8, 10].map((n) => el('option', { value: String(n) }, `${n} tramos de ${num(Number(pa.medicion) / n, 2)} ${pa.unidad}`))) : null) : null);
   }
 
   function bloqueDescomposicion(pa, tras) {

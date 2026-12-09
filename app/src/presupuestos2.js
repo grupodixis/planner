@@ -1014,6 +1014,28 @@ function montar(app, asyncH) {
     await anotar(req, pa.presupuesto_id, pa.id, 'medición añadida', [c.comentario, c.uds, c.largo, c.ancho, c.alto, c.kg].filter((x) => x != null).join(' · '));
     await tocar(pa.presupuesto_id); res.status(201).json(await cargar(pa.presupuesto_id));
   }));
+  // partir la medición en tramos iguales (luego se corrige cada uno): cada línea será una pieza del proyecto
+  app.post('/api/p2/partidas/:id/tramos', ver, asyncH(async (req, res) => {
+    const pa = await dePartida(Number(req.params.id));
+    const n = Math.round(Number(req.body?.n));
+    if (!(n >= 2 && n <= 30)) throw fallo(400, 'Entre 2 y 30 tramos');
+    const { rows: ms } = await query('SELECT * FROM p2_mediciones WHERE partida_id = $1 ORDER BY orden, id', [pa.id]);
+    if (ms.length > 1) throw fallo(400, 'La medición ya tiene varias líneas: edítalas una a una');
+    const m = ms[0];
+    const total = m ? [m.uds, m.largo, m.ancho, m.alto].filter((x) => x != null).reduce((s, x) => s * Number(x), 1) : 0;
+    if (!(total > 0) || m?.kg != null) throw fallo(400, 'Pon primero la medición total (sin kg)');
+    const base = String(m.comentario || '').replace(/^según .*/i, '').trim();
+    const parte = Math.floor((total / n) * 100) / 100;
+    await tx(async (c) => {
+      await c.query('DELETE FROM p2_mediciones WHERE partida_id = $1', [pa.id]);
+      for (let i = 0; i < n; i++) {
+        const v = i === n - 1 ? Math.round((total - parte * (n - 1)) * 100) / 100 : parte;
+        await c.query('INSERT INTO p2_mediciones (partida_id, comentario, uds, largo, orden) VALUES ($1,$2,1,$3,$4)', [pa.id, `${base ? `${base} · ` : ''}Tramo ${i + 1}`, v, i]);
+      }
+    });
+    await anotar(req, pa.presupuesto_id, pa.id, 'medición en tramos', `${total} en ${n} tramos`);
+    await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
+  }));
   app.put('/api/p2/mediciones/:id', ver, asyncH(async (req, res) => {
     const { rows: [m] } = await query(`SELECT m.*, c.presupuesto_id, p.estado FROM p2_mediciones m JOIN p2_partidas pa ON pa.id = m.partida_id
                                          JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE m.id = $1`, [req.params.id]);
