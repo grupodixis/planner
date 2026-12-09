@@ -22,7 +22,8 @@ const HERRAMIENTAS = {
   proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
-const REGLAS_CASA = 'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas). Montaje y transporte incluidos: toda partida que se monta en obra lleva AUX-TRANSPORTE-OBRA (por viaje; en partidas por ml o m², rendimiento = viajes / medición). Márgenes por tipo sobre coste: material 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 30-50 %. Avisar si una partida baja del 10 % de margen o se aparta más de un 10 % de lo habitual. Ambiente: costa o primera línea de mar = C5 (o inox 316); exterior urbano = C3; interior = C1/C2. CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público. ACCIÓN SIGUIENTE: cuando dejes algo pendiente (en la nota de la partida con partida_v2_marcar o en una observación), di también qué hay que hacer con accion y accion_dato: pedir_precio si falta la oferta de un proveedor o fabricante, preguntar_cliente si hay que aclarar algo con el cliente (la pregunta, concreta, en accion_dato), despiece si hay que recomponer (la orden en accion_dato), pasar_a, corregir_texto, poner_precio o proyectista. Pablo la verá como un botón.';
+const REGLAS_TRAMOS = 'PIEZAS (TRAMOS): lo que se entrega por partes —los tramos de una barandilla o un pasamanos, las ventanas de una carpintería, los paños de una fachada— se mide con UNA LÍNEA DE MEDICIÓN POR TRAMO y su ubicación en el comentario («Escalera A: 18», «Rellano: 25»), nunca todo junto en una línea. Cada línea será en el proyecto una pieza que se fabrica, se monta y se certifica por separado. Una pieza única (una escalera, una puerta) es una sola línea.';
+const REGLAS_CASA = 'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas). Montaje y transporte incluidos: toda partida que se monta en obra lleva AUX-TRANSPORTE-OBRA (por viaje; en partidas por ml o m², rendimiento = viajes / medición). Márgenes por tipo sobre coste: material 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 30-50 %. Avisar si una partida baja del 10 % de margen o se aparta más de un 10 % de lo habitual. ' + REGLAS_TRAMOS + ' Ambiente: costa o primera línea de mar = C5 (o inox 316); exterior urbano = C3; interior = C1/C2. CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público. ACCIÓN SIGUIENTE: cuando dejes algo pendiente (en la nota de la partida con partida_v2_marcar o en una observación), di también qué hay que hacer con accion y accion_dato: pedir_precio si falta la oferta de un proveedor o fabricante, preguntar_cliente si hay que aclarar algo con el cliente (la pregunta, concreta, en accion_dato), despiece si hay que recomponer (la orden en accion_dato), pasar_a, corregir_texto, poner_precio o proyectista. Pablo la verá como un botón.';
 
 function sistemaInterventor(presId, vuelta) {
   return [
@@ -60,6 +61,7 @@ function sistemaDespiece(donde) {
     '5. Siempre: confianza (alta, media, baja), una nota corta con lo que has supuesto y lo que hay que confirmar, y la fuente («encargo escrito» si no hay documento).',
     '6. Al terminar, presupuesto_v2_controlar para ver los avisos del sistema de lo que has hecho y corrige lo que sea tuyo (sin precio, texto que no cuadra, falta de acabado o anclaje).',
     'Reglas de la casa: barandillas 3 h de taller + 2 h de montaje por ml (ya en las plantillas; no las cambies). Montaje y transporte van incluidos: si la partida se monta en obra, añade AUX-TRANSPORTE-OBRA (un viaje por entrega; en ml o m², rendimiento = viajes / medición; personas=3 si pasa de ~300 kg sin grúa). Normativa CTE DB-SUA: altura 1,10 m (0,90 si la caída es < 6 m), paso libre < 10 cm, horizontales escalables no aptas en vivienda ni uso público.',
+    `${REGLAS_TRAMOS} No juntes ni cambies las líneas de medición que ya vienen por tramos: tu trabajo es la descomposición por unidad, no la medición.`,
     'Pasa SIEMPRE agente="despiece" en las herramientas que escriben. No marques nada como revisado: eso lo hace Pablo.',
     donde,
     'Termina con un resumen de 2-4 líneas en español: qué partidas has compuesto, con qué plantilla y medidas, y qué queda por confirmar.',
@@ -105,7 +107,7 @@ async function encargarProyectista(usuario, presId, partidas, { aparejadorId = n
   if (!lista.length) throw fallo(400, 'No hay productos sin plantilla');
   const encargo = [
     `Productos que el Aparejador NO ha encontrado en el banco al leer el presupuesto ${p.codigo} («${p.titulo || ''}»):`,
-    ...lista.map((x) => `- ${x.resumen}${x.medicion ? ` · ${x.medicion} ${x.unidad || ''}` : ''}${x.material ? ` · material: ${x.material}` : ''}${x.orden ? ` · ${x.orden}` : ''}${(x.dudas || []).length ? ` · dudas: ${x.dudas.join('; ')}` : ''}`),
+    ...lista.map((x) => `- ${x.resumen}${x.medicion ? ` · ${x.medicion} ${x.unidad || ''}` : ''}${(x.tramos || []).length >= 2 ? ` (${x.tramos.map((t) => `${t.donde} ${t.medida}`).join(' + ')})` : ''}${x.material ? ` · material: ${x.material}` : ''}${x.orden ? ` · ${x.orden}` : ''}${(x.dudas || []).length ? ` · dudas: ${x.dudas.join('; ')}` : ''}`),
     p.encargo ? `Contexto (encargo del cliente, recortado): ${String(p.encargo).slice(0, 1500)}` : '',
     'Diseña las plantillas que hagan falta para presupuestar estos productos: GENÉRICAS, por tipología, con medidas de entrada (no a la medida de esta obra). Antes de crear, mira bien con banco_buscar si alguna plantilla existente sirve con otras medidas o con «Pasar a»: en ese caso no crees nada y dilo en el resumen.',
   ].filter(Boolean).join('\n');
@@ -322,6 +324,7 @@ Formato:
       "resumen": "nombre corto de la partida con el material (p. ej. «Barandilla de barrotillo de acero inoxidable AISI 316L en terraza»)",
       "unidad": "ml | ud | m2 | kg",
       "medicion": número (la cantidad total; suma los tramos que veas),
+      "tramos": [ { "donde": "Escalera A", "medida": 18 } ] (solo si se entrega por partes: tramos, ventanas, paños; la suma = medicion. Si es una sola pieza, []),
       "plantilla": "código del banco que encaja (de banco_de_plantillas) o null si ninguna",
       "medidas": { "altura": 1.1, … solo las que difieran de las de serie, con las claves de la plantilla },
       "material": "s235 | galvanizado | inox304 | inox316 | inox316p | otro",
@@ -334,7 +337,7 @@ Formato:
   "supuestos": [ "lo que das por hecho para toda la obra" ],
   "no_leido": [ "adjuntos o partes que no has podido interpretar" ]
 }
-Reglas: una partida por cosa distinta (no juntes barandilla de terraza y de escalera: la de escalera lleva BAR-SUP-ESC). Si una medición no se puede leer, pon tu mejor estimación con confianza baja y una pregunta. Si algo no encaja con ninguna plantilla, plantilla null y explícalo en la orden.`;
+Reglas: si el expediente distingue tramos, zonas, plantas o unidades (ventana V1, V2…), ponlos en «tramos» con su medida: cada uno será una pieza que se planifica, se monta y se certifica por separado. Una partida por cosa distinta (no juntes barandilla de terraza y de escalera: la de escalera lleva BAR-SUP-ESC). Si una medición no se puede leer, pon tu mejor estimación con confianza baja y una pregunta. Si algo no encaja con ninguna plantilla, plantilla null y explícalo en la orden.`;
 }
 
 async function leerExpediente(jobId, usuario, presId) {
@@ -402,7 +405,11 @@ async function componerAprobado(jobId, usuario, presId, lista) {
         [c.id, `${c.codigo || ''}.${String(k + 1).padStart(2, '0')}`, String(x.resumen || 'Partida').slice(0, 300), String(x.unidad || 'ud').slice(0, 12), k,
           ['alta', 'media', 'baja'].includes(x.confianza) ? x.confianza : 'media',
           [x.orden ? `Orden a Despiece: ${x.orden}` : null, ...(x.dudas || []).map((d) => `· ${d}`)].filter(Boolean).join('\n').slice(0, 2000), fuente.slice(0, 300)]);
-      if (Number(x.medicion) > 0) await query(`INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1,$2,$3,0)`, [pa.id, `según ${fuente}`.slice(0, 300), Number(x.medicion)]);
+      // por tramos (una línea de medición por tramo, con dónde va): cada una será una pieza del proyecto
+      const tramos = (Array.isArray(x.tramos) ? x.tramos : []).map((t) => ({ donde: String(t?.donde || '').trim().slice(0, 200), medida: Number(t?.medida) })).filter((t) => t.medida > 0);
+      if (tramos.length >= 2) {
+        for (const [i, t] of tramos.entries()) await query(`INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1,$2,$3,$4)`, [pa.id, t.donde || `Tramo ${i + 1}`, t.medida, i]);
+      } else if (Number(x.medicion) > 0) await query(`INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1,$2,$3,0)`, [pa.id, `según ${fuente}`.slice(0, 300), Number(x.medicion)]);
       await query(`INSERT INTO p2_historial (presupuesto_id, partida_id, usuario_id, agente, accion, detalle) VALUES ($1,$2,$3,'aparejador','partida creada',$4)`, [presId, pa.id, usuario.id, x.resumen]);
       hechas.push({ pa, x });
     }

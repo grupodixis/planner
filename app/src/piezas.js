@@ -443,6 +443,12 @@ async function partirPorPiezas(tareaId, piezaIds, usuario) {
   });
 }
 
+// enlaza piezas a una tarea (el paso sale de la tarea: planos, taller, pintura o montaje)
+async function enlazar(tareaId, piezaIds) {
+  const { rows: [t] } = await query('SELECT t.nombre, o.titulo AS ot_titulo FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [tareaId]);
+  if (!t) return;
+  await query(`INSERT INTO tarea_piezas (tarea_id, pieza_id, paso) SELECT $1, unnest($2::int[]), $3 ON CONFLICT DO NOTHING`, [tareaId, piezaIds, pasoDe(t)]);
+}
 async function alReabrirCert(certId) { await query('UPDATE piezas SET cert_id = NULL WHERE cert_id = $1', [certId]); }
 
 function montar(app, asyncH) {
@@ -743,4 +749,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { migrar, montar, ficha, fichaEntrega, datosEtiquetas, dePartida, alAprobarCert, alReabrirCert, ESTADOS, NOMBRE_ESTADO, TRATAMIENTOS };
+module.exports = { migrar, montar, ficha, fichaEntrega, datosEtiquetas, dePartida, crearEnPartida, enlazar, alAprobarCert, alReabrirCert, ESTADOS, NOMBRE_ESTADO, TRATAMIENTOS };

@@ -276,6 +276,7 @@
       out.push(`<span class="pill h">${coma(t.horas)} h × ${t.operarios ?? 1}</span>`);
     }
     if (!corto) out.push(`<span class="pill">${t._cap.length} cap · ${t._eq.length + t._sub.length} rec · ${t._her.length} herr · ${(t._mat || []).length} mat</span>`);
+    if (t.piezas?.length) out.push(`<span class="pill pz" title="Piezas (tramos) que cubre: se crean en el proyecto al crearlo">🧱 ${esc(t.piezas.join(', '))}</span>`);
     if (t.despues_de?.length) out.push(`<span class="pill d" title="Va después de ${t.despues_de.length} tarea(s)">⤷ ${t.despues_de.length}</span>`);
     if (w.length) out.push(`<span class="pill w">${w.length} aviso${w.length > 1 ? 's' : ''}</span>`);
     return out.join('');

@@ -604,6 +604,11 @@ async function controlPartida(pa, ctx, refs) {
   const fija = todas.some((l) => l.pieza === 'Anclaje' || l.pieza === 'Fijación' || /anclaje|taco qu[ií]mico|fijaci[oó]n/i.test(l.resumen || ''))
     || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
   if (pl && /^(BAR|PUE)-/.test(pl.codigo) && !fija) add('anclaje', 'aviso', 'No lleva anclajes ni fijación a obra', 'Añadir anclajes', [desp('Añade los anclajes y la fijación a obra.')]);
+  // se entrega por partes (tramos, ventanas, paños) pero la medición es una sola línea: el proyecto no podrá seguirlas ni certificarlas por separado
+  const meds = pa.mediciones || [];
+  const porPartes = /\btramos?\b|plantas|zonas|ventanas|paños/i.test(`${pa.resumen} ${pa.texto || ''} ${pa.agente_nota || ''} ${pa.fuente || ''}`);
+  if (meds.length === 1 && ((pa.unidad === 'ml' && Number(pa.medicion) >= 30) || porPartes) && /ml|m2|ud/.test(pa.unidad || ''))
+    add('tramos', 'info', 'La medición va en una sola línea: si se entrega por partes (tramos, ventanas, paños), desglósala en una línea por tramo con dónde va', 'Una línea de medición por tramo («Escalera A: 18»): cada una será una pieza que se monta y se certifica por separado', []);
   // montaje en obra sin transporte: el Compositor lo encontraba sin horas vendidas (P2-2026-0005)
   const montaEnObra = todas.some((l) => l.tipo === 'mano_obra' && /montaje|obra|colocaci/i.test(l.resumen || ''));
   const llevaTransporte = todas.some((l) => /transporte|carga y descarga/i.test(l.resumen || ''))

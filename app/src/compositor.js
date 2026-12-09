@@ -138,6 +138,8 @@ async function datosPresupuestoV2(pid) {
   const partidas = p.capitulos.flatMap((c) => c.partidas.map((pa) => ({
     id: pa.id, codigo: pa.codigo, capitulo: c.nombre, nombre: pa.resumen, descripcion: pa.texto, unidad: pa.unidad, medicion: Number(pa.medicion) || 0,
     venta: pa.venta, venta_ud: pa.venta_ud, kg: pa.kg || null, m2: null,
+    // una línea de medición por tramo → piezas T1, T2… del proyecto
+    tramos: (pa.mediciones || []).length >= 2 ? pa.mediciones.filter((m) => Number(m.parcial) > 0).map((m, i) => ({ pieza: `T${i + 1}`, donde: m.comentario || null, medida: Number(m.parcial) })) : [],
     lineas: [],
     _l: pa.lineas,
   })));
@@ -216,6 +218,7 @@ Devuelve SOLO este JSON:
               "materiales": [ { "ref": "M01 (del escandallo que te paso) o N1 (de materiales_nuevos)", "cantidad": 1 } ],
               "despues_de": [ { "tarea": "T…", "espera_h": 0 } ],
               "desglose": [ { "concepto": "", "fase": "preparacion|fabricacion|soldadura|montaje|acabado|control|transporte|otros", "cantidad": 0, "unidad": "cortes|nudos|m²|ud…", "rendimiento": 0.25, "horas_persona": 0 } ],
+              "piezas": ["T1", "T2"] (solo si la partida trae «tramos»: los que cubre esta tarea),
               "notas": "medidas, cuidados, cotas" } ] } ] } ],
   "resumen": "2-3 frases: cómo lo has organizado",
   "dudas": ["lo que has supuesto o falta saber"]
@@ -226,6 +229,7 @@ Reglas:
 - «horas_presupuestadas» son las horas-persona que se han VENDIDO en cada partida, línea a línea, y cada línea dice qué trabajo incluye («Taller: corte, plegado, armado, soldadura y repasado»; «Montaje: izado, nivelación, anclaje»; «Sistema de pintura › aplicación a pistola»). Las tareas REPARTEN esas horas, no se suman a ellas: si la línea de taller incluye el corte, la tarea «Cortar» sale de esas mismas horas y lo que queda es para armar y soldar. Las horas-persona de una tarea son horas × operarios: dos operarios 20,5 h son 41 h-persona.
 - La suma de horas-persona de las tareas de una partida no debe pasar de la vendida. Si un trabajo no tiene horas vendidas (transporte, carga, una segunda persona en montaje…), no lo inventes encima: ponlo con las horas mínimas razonables y explícalo en «dudas» como trabajo NO presupuestado, con las horas que le has puesto. Si te quedas más de un 15 % por debajo, revisa que no falte ninguna tarea.
 - La obra (montaje, anclajes, replanteo) va con area_tipo "obra". El transporte, en el área «Transporte».
+- PIEZAS: si una partida trae «tramos» (T1, T2… con dónde va y su medida), son piezas que se fabrican, se montan y se certifican por separado. En cada tarea de fabricación, pintura y montaje pon en «piezas» los tramos que cubre. Agrupa en una tarea los tramos que se hacen seguidos o el mismo día (misma zona, misma planta) y separa los que van en momentos distintos; las horas de cada tarea, en proporción a los metros que cubre. La oficina técnica puede cubrirlos todos. Usa solo los códigos que te paso.
 - Máquinas fijas → la tarea en su área; no las pidas como equipo.
 - Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores» para taller_externo y subcontrata_obra. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
 }
@@ -249,6 +253,7 @@ function construir(d, ctx) {
     const cod = texto(src?.codigo || dp.partida, 30) || String(nPart).padStart(2, '0');
     const ref = `${base}/${cod.replace(/\s+/g, '')}`.slice(0, 80);
     const part = { ref_externa: ref, codigo: cod, nombre: texto(dp.nombre, 120) || texto(src?.nombre, 120) || `Partida ${cod}`, materiales: [...(src ? ctx.escandallos.get(src.id) || [] : [])], ots: [] };
+    if (src?.tramos?.length) part.piezas = src.tramos.map((tr) => ({ pieza: tr.pieza, donde: tr.donde, medida: tr.medida }));
     const fab = dp.fabricacion && dp.fabricacion.donde === 'externo' ? { donde: 'externo', taller: texto(dp.fabricacion.taller, 120), material: dp.fabricacion.material === 'nosotros' ? 'nosotros' : 'taller' } : null;
     if (src) {
       part.pvp = r2(src.venta || 0);
@@ -294,6 +299,8 @@ function construir(d, ctx) {
         if (taller) t.taller_externo = taller; else if (subObra) t.subcontrata_obra = subObra;
         if (texto(dt.area, 120)) t.area = texto(dt.area, 120); else if (TIPOS_AREA.includes(dt.area_tipo)) t.area_tipo = dt.area_tipo;
         if (des.length && !taller) t.desglose = des;
+        const pzs = (Array.isArray(dt.piezas) ? dt.piezas : []).map((x) => String(x).trim().toUpperCase()).filter((x) => /^T\d{1,3}$/.test(x) && (src?.tramos || []).some((tr) => tr.pieza === x));
+        if (pzs.length) t.piezas = [...new Set(pzs)];
         const lst = (v, f) => (Array.isArray(v) ? v : []).map(f).filter(Boolean);
         const caps = lst(dt.capacidades, (c) => { const n = texto(typeof c === 'string' ? c : c?.capacidad, 120); if (!n) return null; const q = Math.min(Math.max(1, Math.round(num(c?.cantidad) || 1)), Math.max(1, op)); return q > 1 ? { capacidad: n, cantidad: q } : n; });
         if (caps.length && !taller && !subObra) t.capacidades = caps;
@@ -366,6 +373,8 @@ function paraImportar(datos) {
   if (fuera.size) for (const p of d.proyecto.partidas) for (const o of p.ots || []) for (const t of o.tareas || []) {
     if (t.materiales) { t.materiales = t.materiales.filter((m) => !fuera.has(m.ref)); if (!t.materiales.length) delete t.materiales; }
   }
+  // las piezas (tramos) no van al importador: se crean al terminar, en «creada»
+  for (const p of d.proyecto?.partidas || []) { delete p.piezas; for (const o of p.ots || []) for (const t of o.tareas || []) delete t.piezas; }
   d.generado = new Date().toISOString();
   return d;
 }
@@ -429,6 +438,7 @@ async function generar(id) {
       horas_presupuestadas: pa.lineas.filter((l) => l.tipo === 'mano_obra').map((l) => ({ categoria: l.concepto, horas: r2(Number(l.cantidad_total) || 0) })),
       maquinaria_y_subcontratas: pa.lineas.filter((l) => ['maquinaria', 'subcontrata'].includes(l.tipo)).map((l) => `${l.concepto}: ${r2(Number(l.cantidad_total) || 0)} ${l.unidad}`),
       escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
+      ...(pa.tramos?.length ? { tramos: pa.tramos } : {}),
     });
     const comun = {
       proyecto: { titulo: c.titulo, cliente: p?.cliente || null, obra: p?.obra_direccion || p?.obra || null, lo_que_se_pide: String(c.prompt || p?.prompt || '').slice(0, 6000),
@@ -646,7 +656,28 @@ function montar(app, asyncH) {
       await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [c.p2_presupuesto_id, req.usuario.id, 'proyecto creado', `Desde el Compositor (composición ${id})`]).catch(() => {});
     }
     await query(`UPDATE composiciones SET estado = 'creada', proyecto_id = COALESCE($2, proyecto_id), al_crear = datos, creada_en = now() WHERE id = $1`, [id, pid]);
-    res.json({ ok: true });
+    // 🧱 los tramos de cada partida pasan a piezas del proyecto, y cada tarea queda enlazada con los suyos
+    let nPiezas = 0;
+    if (pid) for (const p of c.datos?.proyecto?.partidas || []) {
+      if (!p.piezas?.length) continue;
+      try {
+        const { rows: [pa] } = await query('SELECT id FROM partidas WHERE proyecto_id = $1 AND (ref_externa = $2 OR codigo = $3) ORDER BY ref_externa = $2 DESC LIMIT 1', [pid, p.ref_externa, p.codigo]);
+        if (!pa) continue;
+        const { rows: ya } = await query('SELECT 1 FROM piezas WHERE partida_id = $1 AND activa AND medida > 0 LIMIT 1', [pa.id]);
+        if (ya.length) continue;
+        const r = await require('./piezas').crearEnPartida(pa.id, p.piezas.map((z) => ({ ubicacion: z.donde, medida: z.medida })), req.usuario);
+        const nuevas = r.piezas.filter((z) => z.medida > 0);
+        const porCodigo = new Map(p.piezas.map((z, i) => [z.pieza, nuevas[i]?.id]).filter(([, v]) => v));
+        nPiezas += nuevas.length;
+        for (const o of p.ots || []) for (const t of o.tareas || []) {
+          if (!t.piezas?.length) continue;
+          const { rows: [tt] } = await query('SELECT t.id FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE o.proyecto_id = $1 AND t.ref_externa = $2', [pid, t.ref_externa]);
+          const ids = t.piezas.map((x) => porCodigo.get(x)).filter(Boolean);
+          if (tt && ids.length) await require('./piezas').enlazar(tt.id, ids);
+        }
+      } catch (e) { console.error('compositor piezas', p.codigo, e.message); }
+    }
+    res.json({ ok: true, piezas: nPiezas });
   }));
 }
 

@@ -1861,5 +1861,17 @@ móvil), cada tramo de trabajo enseña sus piezas: cuántas van hechas, cuáles 
 cuáles se hicieron antes y cuáles faltan.`,
       ir: '/parte.html',
     },
+    {
+      id: 166,
+      fecha: '2026-12-09',
+      si: ['presupuestos', 'proyectos'],
+      titulo: '🧱 Los agentes ya trabajan con tramos',
+      texto: `El <b>Aparejador</b> mide por tramos cuando el expediente los distingue (una línea de medición por tramo, con
+dónde va). El <b>Despiece</b> respeta esas líneas y el <b>Interventor</b> avisa si una partida que va por partes tiene
+la medición en una sola línea. El <b>Compositor</b> recibe los tramos, agrupa las tareas por tramos (chip 🧱 en cada tarea)
+y, al crear el proyecto, cada línea pasa a ser una <b>pieza</b> enlazada con sus tareas: lista para Mi día, el parte y la
+certificación.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };
