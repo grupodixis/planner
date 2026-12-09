@@ -604,6 +604,12 @@ async function controlPartida(pa, ctx, refs) {
   const fija = todas.some((l) => l.pieza === 'Anclaje' || l.pieza === 'Fijación' || /anclaje|taco qu[ií]mico|fijaci[oó]n/i.test(l.resumen || ''))
     || cerrados.some((l) => /^(BAR|PUE)-/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
   if (pl && /^(BAR|PUE)-/.test(pl.codigo) && !fija) add('anclaje', 'aviso', 'No lleva anclajes ni fijación a obra', 'Añadir anclajes', [desp('Añade los anclajes y la fijación a obra.')]);
+  // montaje en obra sin transporte: el Compositor lo encontraba sin horas vendidas (P2-2026-0005)
+  const montaEnObra = todas.some((l) => l.tipo === 'mano_obra' && /montaje|obra|colocaci/i.test(l.resumen || ''));
+  const llevaTransporte = todas.some((l) => /transporte|carga y descarga/i.test(l.resumen || ''))
+    || cerrados.some((l) => /^AUX-TRANSPORTE/.test(ctx.plantillas?.get(l.compuesto_ref_id)?.codigo || ''));
+  if (montaEnObra && !llevaTransporte) add('transporte', 'aviso', 'Se monta en obra pero no lleva transporte (carga, viaje y descarga): esas horas no están vendidas', 'Añadir AUX-TRANSPORTE-OBRA (por viaje; en ml o m², viajes / medición)',
+    [desp('Añade AUX-TRANSPORTE-OBRA: un viaje por entrega (en partidas por ml o m², rendimiento = viajes / medición); 3 personas si la pieza pasa de ~300 kg sin grúa.')]);
   if (pl && /^BAR-(HORIZONTALES|CABLE)$/.test(pl.codigo) && !/no apta|escalable/i.test(pa.texto || '')) add('cte', 'info', 'Horizontales escalables: el texto no avisa de que no es apta para vivienda ni uso público (CTE DB-SUA 1)', 'Añadirlo al texto o cambiar de tipología');
   return out;
 }
