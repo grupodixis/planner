@@ -2372,6 +2372,8 @@ const MIGRACIONES = [
   `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
   `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE SET NULL`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS proyecto_id int REFERENCES proyectos(id) ON DELETE SET NULL`,
+  // Compositor: las partidas que se mandaron a componer en la última petición (vacío = todas)
+  `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS ia_partidas int[]`,
 ];
 
 async function migrar() {
