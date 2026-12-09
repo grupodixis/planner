@@ -1738,5 +1738,19 @@ la <b>marca</b> (HAM Menorca o Alufac), ves el PDF y lo <b>envías</b>: con el e
 línea, como en los presupuestos de siempre. El modelo del Redactor se elige en Ajustes › Agentes de presupuestos.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 157,
+      fecha: '2026-12-09',
+      si: ['presupuestos'],
+      titulo: '✉ Los presupuestos v2 reciben correo y hablan con el cliente',
+      texto: `Las peticiones que llegan a la cuenta de presupuestos crean ya un <b>presupuesto v2</b> (P2-…): cliente buscado o
+creado, adjuntos al expediente, <b>acuse de recibo</b> pidiendo los datos que falten y, si quieres, el <b>Aparejador</b> lo lee
+solo. Cuando el cliente <b>contesta</b> (en el mismo hilo o con el código en el asunto), su respuesta se añade al encargo, sus
+adjuntos al expediente y la IA apunta qué preguntas contesta. En cada presupuesto, <b>✉ Conversación con el cliente</b> muestra
+todo el hilo y permite <b>escribirle</b>: la IA deja el borrador (preguntarle lo pendiente, recordatorio, seguimiento o lo que
+le digas) y lo envías tú. El monitor 🤖 avisa cuando el cliente ha contestado o lleva días sin hacerlo. Se ajusta en
+Ajustes › Agentes de presupuestos.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

@@ -89,7 +89,8 @@ function sistemaProyectista() {
 async function opciones() {
   const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'p2_agentes_opciones'`).catch(() => ({ rows: [] }));
   let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-  return { proyectista_auto: false, ...(v && typeof v === 'object' ? v : {}) };
+  // correo_v2: las peticiones que llegan a presupuestos@ crean un presupuesto v2; aparejador_correo: y el Aparejador lo lee solo
+  return { proyectista_auto: false, correo_v2: true, aparejador_correo: true, ...(v && typeof v === 'object' ? v : {}) };
 }
 
 /* El Proyectista por encargo de un presupuesto: los productos que el Aparejador no ha encontrado en el banco.
@@ -369,7 +370,7 @@ async function leerExpediente(jobId, usuario, presId) {
   // productos que no están en el banco: si así está en Ajustes, el Proyectista se pone a ello sin esperar
   if (!error) {
     const sin = (resultado?.capitulos || []).flatMap((c) => (c.partidas || []).filter((x) => !x.plantilla));
-    if (sin.length && (await opciones()).proyectista_auto) await encargarProyectista(usuario, presId, sin, { aparejadorId: jobId, auto: true }).catch((e) => console.error('Proyectista auto:', e.message));
+    if (sin.length && usuario && (await opciones()).proyectista_auto) await encargarProyectista(usuario, presId, sin, { aparejadorId: jobId, auto: true }).catch((e) => console.error('Proyectista auto:', e.message));
   }
 }
 
@@ -574,7 +575,8 @@ function montar(app, asyncH) {
   app.get('/api/p2/agentes-opciones', ver, asyncH(async (req, res) => res.json(await opciones())));
   app.put('/api/p2/agentes-opciones', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar esto');
-    const v = { ...(await opciones()), ...('proyectista_auto' in (req.body || {}) ? { proyectista_auto: !!req.body.proyectista_auto } : {}) };
+    const v = { ...(await opciones()) };
+    for (const k of ['proyectista_auto', 'correo_v2', 'aparejador_correo']) if (k in (req.body || {})) v[k] = !!req.body[k];
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('p2_agentes_opciones', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));
@@ -598,6 +600,12 @@ function montar(app, asyncH) {
       const n = (a.resultado?.capitulos || []).reduce((t, c) => t + (c.partidas || []).length, 0); const q = (a.resultado?.preguntas || []).length;
       tuyo.push({ tipo: 'lista', icono: '🤖', texto: `${a.codigo}: el Aparejador espera que revises su lista (${n} partidas${q ? `, ${q} pregunta(s)` : ''})`, url: url(a.presupuesto_id) });
     }
+    // el cliente ha contestado, o lleva días sin contestar
+    const { rows: ce } = await query(`SELECT id, codigo, cliente_estado, cliente_estado_en, extract(day from now() - cliente_estado_en)::int AS dias FROM p2_presupuestos
+      WHERE estado IN ('preparacion', 'enviado') AND (cliente_estado = 'contestado' OR (cliente_estado = 'esperando' AND cliente_estado_en < now() - interval '4 days')) ORDER BY cliente_estado_en DESC LIMIT 15`).catch(() => ({ rows: [] }));
+    for (const x of ce) tuyo.push(x.cliente_estado === 'contestado'
+      ? { tipo: 'cliente', icono: '📧', texto: `${x.codigo}: el cliente ha contestado`, url: url(x.id) }
+      : { tipo: 'esperando', icono: '⏰', texto: `${x.codigo}: ${x.dias} días esperando respuesta del cliente (¿recordatorio?)`, url: url(x.id) });
     const { rows: rd } = await query(`SELECT a.presupuesto_id, p.codigo FROM p2_agentes a JOIN p2_presupuestos p ON p.id = a.presupuesto_id
       WHERE a.agente = 'redactor' AND a.estado = 'para_revisar' AND p.estado = 'preparacion' AND a.creado > now() - interval '30 days' ORDER BY a.id DESC LIMIT 10`).catch(() => ({ rows: [] }));
     for (const x of rd) tuyo.push({ tipo: 'redactor', icono: '✍️', texto: `${x.codigo}: el Redactor ha preparado el documento para el cliente; revísalo`, url: url(x.presupuesto_id) });
@@ -695,5 +703,13 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla };
+// El Aparejador sin persona delante (una petición que llega por correo): deja su lista para revisar
+async function lanzarAparejador(presId, usuario = null) {
+  await preparar();
+  const { rows: [p] } = await query('SELECT encargo FROM p2_presupuestos WHERE id = $1', [presId]);
+  const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, presupuesto_id, usuario_id, encargo) VALUES ('aparejador',$1,$2,$3) RETURNING id`, [presId, usuario?.id || null, p?.encargo || '(expediente)']);
+  leerExpediente(j.id, usuario, presId).catch((e) => console.error('Aparejador:', e));
+  return j.id;
+}
+module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla, opciones, lanzarAparejador };
 // (también al borrar una plantilla del banco: puede ser el último borrador que faltaba de un encargo)

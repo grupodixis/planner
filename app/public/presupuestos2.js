@@ -248,6 +248,7 @@
         p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
       bloqueExpediente(p),
       bloqueEsperas(p),
+      bloqueConversacion(p),
       bloquePreguntas(p),
       bloqueDocumento(p),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
@@ -263,6 +264,81 @@
   /* ---------- Expediente y Aparejador ----------
      Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
      lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
+  /* ---------- ✉ La conversación con el cliente: lo que ha llegado por correo y lo que le hemos escrito, y escribirle ---------- */
+  const fechaCorta = (f) => (f ? new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  function bloqueConversacion(p) {
+    const caja = el('details', { class: 'p2-bloque p2-conv' }, el('summary', {}, el('b', {}, '✉ Conversación con el cliente'), el('small', { class: 'ayuda' }, ' · cargando…')));
+    (async () => {
+      const cv = await api('GET', `/api/p2/presupuestos/${p.id}/conversacion`).catch(() => null);
+      if (!cv) return;
+      const pend = (p.preguntas || []).filter((x) => x.estado !== 'contestada');
+      const dias = p.cliente_estado_en ? Math.floor((Date.now() - new Date(p.cliente_estado_en)) / 86400000) : 0;
+      const aviso2 = p.cliente_estado === 'contestado'
+        ? el('div', { class: 'p2-conv-aviso' }, el('b', {}, `📧 El cliente ha contestado (${fechaCorta(p.cliente_estado_en)}). `),
+          el('span', { class: 'ayuda' }, 'Su respuesta está en el encargo y, si contestaba alguna pregunta, apuntada en «Preguntas al cliente». '),
+          abierto() ? el('button', { class: 'mini p2-accion', title: 'El Aparejador vuelve a leer el expediente con lo que ha contestado', onclick: async () => {
+            try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/aparejador`, {}); await api('PUT', `/api/p2/presupuestos/${p.id}/cliente-estado`, { estado: null }); seguirAgente(r.id, null, '🤖 El Aparejador relee el expediente', () => verPresupuesto()); } catch (e) { aviso(e.message, true); }
+          } }, '🤖 Que el Aparejador lo relea') : null,
+          el('button', { class: 'ghost mini', onclick: async () => { await api('PUT', `/api/p2/presupuestos/${p.id}/cliente-estado`, { estado: null }); est.p.cliente_estado = null; verPresupuesto(); } }, 'Visto'))
+        : p.cliente_estado === 'esperando' ? el('div', { class: 'p2-conv-esp' }, `⏳ Esperando al cliente desde ${fechaCorta(p.cliente_estado_en)}${dias ? ` (${dias} día${dias > 1 ? 's' : ''})` : ''}. `,
+          dias >= 3 ? el('button', { class: 'mini p2-accion', onclick: () => escribirCliente(p, 'recordatorio') }, '⏰ Mandar un recordatorio') : null) : null;
+      caja.replaceChildren(...[
+        el('summary', {}, el('b', {}, '✉ Conversación con el cliente'), el('small', { class: 'ayuda' }, ` · ${cv.n} correo(s)${p.cliente_estado === 'contestado' ? ' · 📧 ha contestado' : p.cliente_estado === 'esperando' ? ' · ⏳ esperando' : ''}`)),
+        aviso2,
+        el('div', { class: 'p2-acc' },
+          el('button', { class: 'ghost', onclick: () => escribirCliente(p, 'libre') }, '✉ Escribir al cliente'),
+          pend.length ? el('button', { class: 'ghost', onclick: () => escribirCliente(p, 'preguntas') }, `❓ Preguntarle lo pendiente (${pend.length})`) : null,
+          p.estado === 'enviado' ? el('button', { class: 'ghost', onclick: () => escribirCliente(p, 'seguimiento') }, '📨 Seguimiento del presupuesto') : null),
+        cv.n ? el('div', { class: 'p2-conv-lista' }, cv.mensajes.map((m) => el('div', { class: `p2-msg ${m.clase === 'enviado' ? 'p2-msg-env' : 'p2-msg-rec'}` },
+          el('div', { class: 'p2-msg-cab' }, el('b', {}, m.clase === 'enviado' ? `Nosotros${m.usuario && m.usuario !== 'el sistema' ? ` (${m.usuario})` : m.usuario === 'el sistema' ? ' (automático)' : ''}` : m.de),
+            el('small', { class: 'ayuda' }, ` · ${fechaCorta(m.fecha)}${m.adjuntos ? ` · 📎 ${m.adjuntos}` : ''}`)),
+          m.asunto ? el('div', { class: 'p2-msg-as' }, m.asunto) : null,
+          el('details', { open: m === cv.mensajes[cv.mensajes.length - 1] }, el('summary', {}, String(m.texto || '').replace(/\s+/g, ' ').slice(0, 140) + (String(m.texto || '').length > 140 ? '…' : '')),
+            el('div', { class: 'p2-pre' }, String(m.texto || '').slice(0, 6000)))))) : el('p', { class: 'ayuda' }, 'Aún no hay correos. Lo que llegue del cliente por correo (respondiendo a algo nuestro o con el código del presupuesto en el asunto) aparecerá aquí.'),
+      ].filter(Boolean));
+      if (p.cliente_estado === 'contestado') caja.open = true;
+    })();
+    return caja;
+  }
+  // escribir al cliente: la IA deja el borrador (preguntas, recordatorio, seguimiento o libre) y lo envía una persona
+  async function escribirCliente(p, modo = 'libre') {
+    const para = el('input', { class: 'p2-busca', placeholder: 'correo del cliente', 'aria-label': 'Para' });
+    const cc = el('input', { class: 'p2-busca', placeholder: 'CC (opcional)', 'aria-label': 'CC' });
+    const asunto = el('input', { class: 'p2-busca', 'aria-label': 'Asunto' });
+    const cuerpo = el('textarea', { rows: 12, class: 'p2-desp-ta', 'aria-label': 'Texto' });
+    const instr = el('input', { class: 'p2-busca', placeholder: 'Qué quieres decirle (opcional): la IA rehace el borrador con esto', 'aria-label': 'Indicación' });
+    const porque = el('p', { class: 'ayuda' });
+    const marcar = el('input', { type: 'checkbox', checked: modo === 'preguntas' || modo === 'recordatorio' });
+    const TIT = { libre: '✉ Escribir al cliente', preguntas: '❓ Preguntar al cliente', recordatorio: '⏰ Recordatorio', seguimiento: '📨 Seguimiento' };
+    const generar = async () => {
+      cuerpo.value = 'La IA está escribiendo el borrador…'; cuerpo.disabled = true;
+      try {
+        const d = await api('POST', `/api/p2/presupuestos/${p.id}/correo/borrador`, { modo, instruccion: instr.value });
+        if (!para.value) para.value = d.para || '';
+        asunto.value = d.asunto; cuerpo.value = d.texto; porque.textContent = d.por_que ? `Por qué: ${d.por_que} · ${d.modelo}` : d.modelo || '';
+      } catch (e) { cuerpo.value = ''; aviso(e.message, true); }
+      cuerpo.disabled = false;
+    };
+    const dlg = el('dialog', { class: 'p2-desp' },
+      el('h3', {}, TIT[modo] || TIT.libre, el('small', { class: 'ayuda' }, ` · ${p.codigo}`)),
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Para'), para), cc,
+      el('label', { class: 'p2-texto' }, el('span', {}, 'Asunto'), asunto), cuerpo, porque,
+      el('div', { class: 'p2-acc' }, instr, el('button', { class: 'ghost', onclick: generar }, '↻ Rehacer borrador')),
+      (p.preguntas || []).some((x) => x.estado !== 'contestada') ? el('label', { class: 'p2-desp-chk' }, marcar, ' Marcar las preguntas pendientes como enviadas') : null,
+      el('p', { class: 'ayuda' }, 'Sale desde la cuenta de presupuestos (o dentro del hilo si el cliente ya nos escribió), con el código en el asunto: cuando conteste, su respuesta vuelve a este presupuesto sola.'),
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          try {
+            const r = await api('POST', `/api/p2/presupuestos/${p.id}/correo`, { para: para.value, cc: cc.value, asunto: asunto.value, texto: cuerpo.value, marcar_preguntas: marcar.checked });
+            dlg.close(); aviso(`Enviado a ${r.para}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto();
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Enviar')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+    para.value = p.contacto_email || p.cliente_email || '';
+    generar();
+  }
   /* ---------- 📄 El documento para el cliente: ✍️ Redactor, marca, formato, condiciones, PDF, envío y aceptación ---------- */
   function bloqueDocumento(p) {
     const caja = el('details', { class: 'p2-bloque p2-doc' }, el('summary', {}, el('b', {}, '📄 Documento para el cliente'), el('small', { class: 'ayuda' }, ' · cargando…')));
@@ -412,9 +488,11 @@
         el('button', { class: 'ghost mini', title: 'Copiar las preguntas sin contestar para mandarlas por correo', onclick: (ev) => {
           ev.preventDefault();
           navigator.clipboard.writeText(ps.filter((x) => x.estado !== 'contestada').map((x, i) => `${i + 1}. ${x.texto}`).join('\n')).then(() => aviso('Preguntas copiadas'));
-        } }, '📋 Copiar')),
+        } }, '📋 Copiar'),
+        abiertas ? el('button', { class: 'mini p2-accion', onclick: (ev) => { ev.preventDefault(); escribirCliente(p, 'preguntas'); } }, '✉ Preguntárselas por correo') : null),
       el('ol', {}, ps.map((x, i) => el('li', { class: x.estado === 'contestada' ? 'p2-preg-ok' : '' },
         x.texto, x.de ? el('small', { class: 'ayuda' }, ` · ${NOMBRE_AG[x.de] || x.de}`) : null,
+        x.estado === 'enviada' ? el('small', { class: 'ayuda' }, ` · ✉ preguntada${x.enviada_en ? ` el ${new Date(x.enviada_en).toLocaleDateString('es-ES')}` : ''}`) : null,
         x.respuesta ? el('div', { class: 'p2-preg-r' }, `→ ${x.respuesta}`) : null,
         abierto() ? el('span', { class: 'p2-int-b' },
           x.estado !== 'contestada' ? el('button', { class: 'ghost mini', onclick: () => { const r = prompt('¿Qué ha contestado el cliente?', x.respuesta || ''); if (r) put(i, { respuesta: r, estado: 'contestada' }, 'Respuesta guardada'); } }, '✔ Contestada') : null,
@@ -1146,7 +1224,15 @@
         el('p', { class: 'ayuda' }, 'Cuando el Aparejador lee un expediente y algún producto no encaja con ninguna plantilla:'),
         radio(false, 'Botón «📐 Encargar al Proyectista»', 'sale en la lista del Aparejador y decides tú (predeterminado)'),
         radio(true, 'Automático', 'el Aparejador lanza al Proyectista en cuanto termina de leer; gasta más, porque lo hace siempre'),
-        el('p', { class: 'ayuda' }, 'En los dos casos las plantillas quedan en borrador. Las partidas de esos productos se crean al aprobar la lista y esperan: Despiece las compone cuando apruebas sus plantillas en el banco.'))].filter(Boolean));
+        el('p', { class: 'ayuda' }, 'En los dos casos las plantillas quedan en borrador. Las partidas de esos productos se crean al aprobar la lista y esperan: Despiece las compone cuando apruebas sus plantillas en el banco.')),
+      el('section', { class: 'p2-bloque' },
+        el('h3', {}, 'Peticiones de presupuesto que llegan por correo'),
+        el('p', { class: 'ayuda' }, 'A la cuenta de presupuestos (Cuentas de correo con uso «presupuestos»). Siempre se busca o crea el cliente, se guardan sus adjuntos y se le envía el acuse de recibo pidiendo los datos que falten.'),
+        ...[['correo_v2', 'Crear un presupuesto v2 (este)', 'si no, se crea en Presupuestos de antes'], ['aparejador_correo', 'Que el Aparejador lo lea solo', 'deja su lista para revisar en cuanto llega']]
+          .map(([k, t, d2]) => el('label', { class: 'p2-opc' }, el('input', { type: 'checkbox', checked: op[k] !== false, disabled: !admin, onchange: async (ev) => {
+            try { await guardar('PUT', '/api/p2/agentes-opciones', { [k]: ev.target.checked }, 'Guardado'); } catch (e) { aviso(e.message, true); }
+          } }), el('span', {}, el('b', {}, t), el('small', { class: 'ayuda' }, ` · ${d2}`)))),
+        el('p', { class: 'ayuda' }, 'Cuando el cliente contesta (en el mismo hilo o con el código P2- en el asunto), su respuesta se añade al encargo, sus adjuntos al expediente y se apuntan las preguntas que contesta. Sale en «✉ Conversación con el cliente» y en la 🤖.'))].filter(Boolean));
   }
 
   /* ---------- banco de conceptos ---------- */

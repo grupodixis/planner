@@ -157,6 +157,86 @@ async function conversacionPresupuesto(presupuestoId) {
   return { presupuesto_id: presupuestoId, mensajes, n: mensajes.length, responder_a: ultimo?.id || cs[cs.length - 1].id };
 }
 
+/* ---------- presupuestos v2: la conversación con el cliente y escribirle ----------
+   Lo que ha llegado por correo (la petición, sus respuestas) y lo que hemos enviado desde el presupuesto (acuse,
+   preguntas, el presupuesto, recordatorios), en orden. Se escribe desde aquí: dentro del hilo si ya hay correos, o
+   uno nuevo al contacto si el presupuesto se hizo a mano. La IA deja el borrador; lo envía una persona. */
+const TIPOS_V2 = ['presupuesto2', 'p2_acuse', 'p2_cliente', 'p2_reenvio'];
+async function conversacionP2(presId) {
+  const { rows: cs } = await query('SELECT id FROM correos WHERE p2_presupuesto_id = $1 ORDER BY fecha', [presId]);
+  const vistos = new Map();
+  for (const c of cs) {
+    const h = await hilo(c.id).catch(() => null);
+    for (const m of h?.mensajes || []) vistos.set(m.message_id || `${m.clase}:${m.fecha}`, m);
+  }
+  // lo enviado desde el presupuesto aunque no haya correo de entrada (un presupuesto escrito a mano)
+  const { rows: env } = await query(`SELECT e.message_id, e.tipo, e.para, e.asunto, e.texto, e.adjuntos, e.enviado, u.nombre AS usuario
+      FROM correo_enviados e LEFT JOIN usuarios u ON u.id = e.usuario_id WHERE e.ref_id = $1 AND e.tipo = ANY($2)`, [presId, TIPOS_V2]);
+  for (const e of env) if (!vistos.has(e.message_id)) vistos.set(e.message_id || `enviado:${e.enviado}`, { clase: 'enviado', message_id: e.message_id, fecha: e.enviado, de: 'nosotros', para: e.para,
+    asunto: e.asunto, texto: e.texto, adjuntos: Array.isArray(e.adjuntos) ? e.adjuntos.length : 0, nombres_adjuntos: e.adjuntos || [], tipo: e.tipo, usuario: e.usuario || 'el sistema' });
+  const mensajes = [...vistos.values()].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+  const ultimo = [...mensajes].reverse().find((m) => m.clase === 'recibido' && m.id);
+  return { presupuesto_id: presId, mensajes, n: mensajes.length, responder_a: ultimo?.id || null };
+}
+async function datosP2(presId) {
+  const { rows: [p] } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, p.preguntas, p.cliente_estado, p.cliente_estado_en, p.marca, c.nombre AS cliente, c.email AS cliente_email,
+      k.nombre AS contacto, k.email AS contacto_email FROM p2_presupuestos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN cliente_contactos k ON k.id = p.contacto_id WHERE p.id = $1`, [presId]);
+  if (!p) throw fallo(404, 'Presupuesto no encontrado');
+  return p;
+}
+const MODOS = {
+  preguntas: 'Escribe el correo para preguntarle al cliente lo pendiente (la lista «preguntas pendientes»), agrupado, numerado y en lenguaje de cliente, explicando en una frase para qué lo necesitamos (preparar bien su presupuesto).',
+  recordatorio: 'Escribe un recordatorio breve y amable: le preguntamos hace unos días y aún no ha contestado. Recuerda lo pendiente (numerado) sin reprochar nada.',
+  libre: 'Escribe nuestro siguiente correo según lo que pida quien escribe.',
+  seguimiento: 'El presupuesto ya se le envió. Escribe un seguimiento breve: si lo ha podido revisar, si tiene dudas o quiere ajustar algo. Sin presionar.',
+};
+async function borradorP2({ presId, modo = 'libre', instruccion = '' }) {
+  const p = await datosP2(presId);
+  const conv = await conversacionP2(presId);
+  const cfg = await require('./agentes-p2').modeloDe('redactor').catch(() => null) || await require('./ia-proveedores').activo();
+  if (!cfg?.clave && !cfg?.proveedor) throw fallo(400, 'No hay ningún proveedor de IA configurado (⚙ Ajustes › IA)');
+  const pendientes = (Array.isArray(p.preguntas) ? p.preguntas : []).filter((x) => x.estado !== 'contestada').map((x) => x.texto);
+  const conversacion = conv.mensajes.slice(-12).map((m) => `--- ${m.clase === 'enviado' ? 'NOSOTROS' : m.de} · ${new Date(m.fecha).toLocaleString('es-ES')}\nAsunto: ${m.asunto || ''}\n${String(m.texto || '').slice(0, 3000)}`).join('\n\n');
+  const r = await require('./correo-ia').llamarIA({ ...cfg }, INSTRUCCIONES, [
+    `Presupuesto ${p.codigo} («${p.titulo}») para ${p.cliente || 'el cliente'}${p.contacto ? ` (contacto: ${p.contacto})` : ''}, estado ${p.estado}.`,
+    `Preguntas pendientes:\n${pendientes.length ? pendientes.map((t, i) => `${i + 1}. ${t}`).join('\n') : '(ninguna)'}`,
+    conversacion ? `Conversación hasta ahora:\n\n${conversacion}` : 'Aún no hay correos con este cliente.',
+    `Tarea: ${MODOS[modo] || MODOS.libre}${instruccion.trim() ? `\n\nLo que quiere decir quien escribe (es lo importante):\n${instruccion.trim()}` : ''}`,
+    `Pon el código ${p.codigo} en el asunto.`].join('\n\n'), [], { ms: 90000, maxTokens: 2000 });
+  const d = r.datos || {};
+  const ult = [...conv.mensajes].reverse().find((m) => m.clase === 'recibido');
+  const para = ult ? String(ult.de || '').match(/<([^>]+)>/)?.[1] || ult.de : p.contacto_email || p.cliente_email || '';
+  let asunto = texto(d.asunto, 300) || `${p.codigo} · ${p.titulo}`;
+  if (!asunto.includes(p.codigo)) asunto = `${asunto} [${p.codigo}]`;
+  return { para, asunto, texto: texto(d.texto, 8000) || '', por_que: texto(d.por_que, 300), pendientes, modelo: `${cfg.proveedor} · ${cfg.modelo}` };
+}
+async function escribirP2({ presId, para, cc, asunto, cuerpo, marcarPreguntas = false, usuario }) {
+  const p = await datosP2(presId);
+  const a = texto(asunto, 300); const t = texto(cuerpo, 20000); const to = texto(para, 300);
+  if (!to || !/@/.test(to)) throw fallo(400, 'Falta el correo del cliente');
+  if (!a) throw fallo(400, 'Falta el asunto');
+  if (!t) throw fallo(400, 'El correo está vacío');
+  const conv = await conversacionP2(presId);
+  // dentro del hilo si ya hay correos suyos (y sale por la misma cuenta); si no, desde la cuenta de presupuestos
+  let buzon; let enRespuestaA; let referencias;
+  if (conv.responder_a) {
+    buzon = await buzonDe(conv.responder_a);
+    const { rows: [c] } = await query('SELECT message_id, referencias FROM correos WHERE id = $1', [conv.responder_a]);
+    enRespuestaA = c?.message_id; referencias = [...(c?.referencias || []), c?.message_id].filter(Boolean);
+  } else buzon = await require('./presupuestos-enviar').cuenta().catch(() => null);
+  const aj = await require('./compras').ajustes().catch(() => null);
+  const emp = aj ? require('./presupuestos-pdf').util.empresa(aj, p.marca).marca : 'HAM Menorca';
+  const firmado = new RegExp(`${String(emp).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i').test(t);
+  await require('./correo').enviarDesde({ buzon, para: to, cc: texto(cc, 300), asunto: a, texto: firmado ? t : `${t}\n\nUn saludo,\n${emp}`,
+    enRespuestaA, referencias, ref: { tipo: 'p2_cliente', id: presId }, usuarioId: usuario?.id || null, correoId: conv.responder_a || null });
+  // las preguntas pendientes quedan como enviadas, y el presupuesto, esperando al cliente
+  const ps = Array.isArray(p.preguntas) ? p.preguntas : [];
+  if (marcarPreguntas) for (const q of ps) if (q.estado !== 'contestada') { q.estado = 'enviada'; q.enviada_en = new Date(); }
+  await query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'esperando', cliente_estado_en = now() WHERE id = $1`, [presId, JSON.stringify(ps)]);
+  await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [presId, usuario?.id || null, 'correo al cliente', `${a} → ${to}`]).catch(() => {});
+  return { enviado: true, para: to, asunto: a };
+}
+
 function montar(app, asyncH) {
   // quien ve el correo puede ver el hilo; para contestar hace falta además poder tocar compras o presupuestos
   const ver = auth.permiso('compras', 'usuarios', 'presupuestos', 'costes');
@@ -170,8 +250,22 @@ function montar(app, asyncH) {
   app.post('/api/correo/:id(\\d+)/responder', contestar, asyncH(async (req, res) =>
     res.json(await responder({ correoId: Number(req.params.id), asunto: req.body?.asunto, cuerpo: req.body?.texto, usuario: req.usuario }))));
 
+  const p2 = auth.permiso('presupuestos', 'costes');
+  app.get('/api/p2/presupuestos/:id(\\d+)/conversacion', p2, asyncH(async (req, res) => res.json(await conversacionP2(Number(req.params.id)))));
+  app.post('/api/p2/presupuestos/:id(\\d+)/correo/borrador', p2, asyncH(async (req, res) =>
+    res.json(await borradorP2({ presId: Number(req.params.id), modo: String(req.body?.modo || 'libre'), instruccion: String(req.body?.instruccion || '') }))));
+  app.post('/api/p2/presupuestos/:id(\\d+)/correo', p2, asyncH(async (req, res) => {
+    const b = req.body || {};
+    res.json(await escribirP2({ presId: Number(req.params.id), para: b.para, cc: b.cc, asunto: b.asunto, cuerpo: b.texto, marcarPreguntas: !!b.marcar_preguntas, usuario: req.usuario }));
+  }));
+  // «ya lo he visto»: quita el aviso de que el cliente ha contestado
+  app.put('/api/p2/presupuestos/:id(\\d+)/cliente-estado', p2, asyncH(async (req, res) => {
+    const e = ['esperando', 'contestado'].includes(req.body?.estado) ? req.body.estado : null;
+    await query('UPDATE p2_presupuestos SET cliente_estado = $2, cliente_estado_en = now() WHERE id = $1', [Number(req.params.id), e]);
+    res.json({ ok: true });
+  }));
   app.get('/api/presupuestos/:id(\\d+)/conversacion', auth.permiso('presupuestos', 'costes', 'usuarios'),
     asyncH(async (req, res) => res.json(await conversacionPresupuesto(Number(req.params.id)))));
 }
 
-module.exports = { montar, hilo, borrador, responder, conversacionPresupuesto };
+module.exports = { montar, hilo, borrador, responder, conversacionPresupuesto, conversacionP2, borradorP2, escribirP2 };

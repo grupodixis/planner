@@ -4533,3 +4533,12 @@ select.p2-pasar { font-weight: 600; }
 .p2-red-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 8px 24px; }
 .p2-red-txt { border-top: 1px solid rgba(128,128,128,.2); padding-top: 6px; margin-top: 6px; }
 .p2-ok { color: #3fb950; }
+/* Conversación con el cliente */
+.p2-conv-aviso { margin: 8px 0; padding: 8px 10px; border-left: 4px solid #3fb950; background: rgba(63, 185, 80, .08); border-radius: 6px; }
+.p2-conv-esp { margin: 8px 0; padding: 6px 10px; border-left: 4px solid #f0c040; background: rgba(240, 192, 64, .07); border-radius: 6px; }
+.p2-conv-lista { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-height: 520px; overflow: auto; }
+.p2-msg { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(128,128,128,.25); max-width: 88%; }
+.p2-msg-rec { align-self: flex-start; background: rgba(128,128,128,.07); }
+.p2-msg-env { align-self: flex-end; background: rgba(90,160,255,.08); border-color: rgba(90,160,255,.35); }
+.p2-msg-as { font-size: 12px; opacity: .8; margin: 2px 0; }
+.p2-msg summary { cursor: pointer; font-size: 13px; }

@@ -184,13 +184,13 @@ const tipoDe = (tipo, nombre) => {
   const e = extension(nombre);
   return POR_EXTENSION[e] || t || 'application/octet-stream';
 };
-async function guardarAdjunto({ datos, nombre, tipo, presupuestoId = null, origen = 'pantalla', usuarioId = null, composicionId = null }) {
+async function guardarAdjunto({ datos, nombre, tipo, presupuestoId = null, origen = 'pantalla', usuarioId = null, composicionId = null, p2PresupuestoId = null }) {
   const mes = new Date().toISOString().slice(0, 7);
   const rel = path.join('presupuestos', mes, `${crypto.randomBytes(10).toString('hex')}_${String(nombre || 'archivo').replace(/[^\w.\-]+/g, '_').slice(-80)}`);
   await fs.promises.mkdir(path.join(DIR, path.dirname(rel)), { recursive: true });
   await fs.promises.writeFile(path.join(DIR, rel), datos);
-  const { rows: [r] } = await query(`INSERT INTO presupuesto_adjuntos (presupuesto_id, nombre, tipo, bytes, ruta, origen, creado_por, composicion_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [presupuestoId, String(nombre || 'archivo').slice(0, 200), tipoDe(tipo, nombre), datos.length, rel, origen, usuarioId, composicionId]);
+  const { rows: [r] } = await query(`INSERT INTO presupuesto_adjuntos (presupuesto_id, nombre, tipo, bytes, ruta, origen, creado_por, composicion_id, p2_presupuesto_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [presupuestoId, String(nombre || 'archivo').slice(0, 200), tipoDe(tipo, nombre), datos.length, rel, origen, usuarioId, composicionId, p2PresupuestoId]);
   return r.id;
 }
 /* Un enlace de descarga (SwissTransfer, WeTransfer, Mega...) se baja como UN zip con los planos

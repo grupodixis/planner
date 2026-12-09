@@ -2344,6 +2344,9 @@ const MIGRACIONES = [
      ADD COLUMN IF NOT EXISTS acept_en timestamptz, ADD COLUMN IF NOT EXISTS acept_visto_en timestamptz, ADD COLUMN IF NOT EXISTS enviado_en timestamptz,
      ADD COLUMN IF NOT EXISTS decidido_en timestamptz, ADD COLUMN IF NOT EXISTS decision_nota text`,
   `ALTER TABLE presupuesto_aceptaciones ALTER COLUMN presupuesto_id DROP NOT NULL`,
+  // correo y presupuestos v2: a qué presupuesto v2 va un correo, y si estamos esperando al cliente o ya ha contestado
+  `ALTER TABLE correos ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS cliente_estado text, ADD COLUMN IF NOT EXISTS cliente_estado_en timestamptz, ADD COLUMN IF NOT EXISTS datos_pedidos jsonb`,
   `ALTER TABLE presupuesto_aceptaciones ADD COLUMN IF NOT EXISTS p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE CASCADE`,
   // peticiones de precio desde presupuestos v2: a qué presupuesto, partida o línea vuelve la oferta
   `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,

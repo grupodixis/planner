@@ -466,7 +466,7 @@ function montar(app, asyncH) {
     const buzon = await require('./presupuestos-enviar').cuenta().catch(() => null);
     await require('./correo').enviarDesde({ buzon, para, cc: texto(b.cc, 300), asunto: texto(b.asunto, 200) || p.redaccion?.correo?.asunto || `Presupuesto ${p.codigo} · ${p.titulo}`,
       texto: cuerpo, adjuntos: [{ nombre: `${p.codigo}.pdf`, datos: buf, tipo: 'application/pdf' }], ref: { tipo: 'presupuesto2', id: p.id }, usuarioId: req.usuario.id });
-    await query(`UPDATE p2_presupuestos SET enviado_en = now(), estado = CASE WHEN estado = 'preparacion' THEN 'enviado' ELSE estado END WHERE id = $1`, [p.id]);
+    await query(`UPDATE p2_presupuestos SET enviado_en = now(), cliente_estado = 'esperando', cliente_estado_en = now(), estado = CASE WHEN estado = 'preparacion' THEN 'enviado' ELSE estado END WHERE id = $1`, [p.id]);
     await anotar(p.id, req.usuario, 'enviado al cliente', `a ${para}${url ? ' con enlace de aceptación' : ''}`);
     res.json({ ok: true, para, enlace: url });
   }));
