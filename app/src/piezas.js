@@ -55,12 +55,16 @@ const MIGRACIONES = [
   `CREATE TABLE IF NOT EXISTS tarea_piezas (tarea_id INT NOT NULL REFERENCES tareas(id) ON DELETE CASCADE,
      pieza_id INT NOT NULL REFERENCES piezas(id) ON DELETE CASCADE, paso TEXT NOT NULL DEFAULT 'montada', PRIMARY KEY (tarea_id, pieza_id))`,
   `CREATE INDEX IF NOT EXISTS tarea_piezas_p ON tarea_piezas (pieza_id)`,
+  // cada tramo se marca hecho en su tarea (desde el móvil); antes: el estado que tenía la pieza, para poder desmarcar
+  `ALTER TABLE tarea_piezas ADD COLUMN IF NOT EXISTS hecho_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS hecho_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS antes TEXT`,
   `UPDATE tarea_piezas tp SET paso = 'planos' FROM tareas t WHERE t.id = tp.tarea_id AND tp.paso = 'soldada'
      AND lower(t.nombre) ~ '(plano|dibuj|diseñ|toma de (cotas|medidas)|oficina t[eé]cnica|despiece|modelad)'`,
   `CREATE OR REPLACE FUNCTION piezas_al_terminar_tarea() RETURNS trigger AS $$
    DECLARE r RECORD; orden TEXT[] := ARRAY['pendiente','cortada','soldada','tratada','en_obra','montada'];
    BEGIN
      IF NEW.estado = 'hecha' AND COALESCE(OLD.estado, '') <> 'hecha' THEN
+       UPDATE tarea_piezas SET hecho_en = now(), hecho_por = NEW.hecha_por WHERE tarea_id = NEW.id AND hecho_en IS NULL;
        FOR r IN SELECT tp.paso, pz.id, pz.estado, pr.exc FROM tarea_piezas tp JOIN piezas pz ON pz.id = tp.pieza_id JOIN proyectos pr ON pr.id = pz.proyecto_id
                  WHERE tp.tarea_id = NEW.id AND pz.activa AND pz.cert_id IS NULL LOOP
          CONTINUE WHEN array_position(orden, r.paso) IS NULL OR array_position(orden, r.estado) >= array_position(orden, r.paso);
@@ -307,9 +311,10 @@ async function dePartida(partidaId) {
   const { rows: tps } = await query(`SELECT t.id, t.codigo, t.nombre, t.estado, t.duracion_h::float AS horas, o.codigo AS ot, o.titulo AS ot_titulo,
       (SELECT min(x.fecha)::text FROM tramos x WHERE x.tarea_id = t.id) AS desde, (SELECT max(x.fecha)::text FROM tramos x WHERE x.tarea_id = t.id) AS hasta
       FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE o.partida_id = $1 AND NOT t.baja_presupuesto ORDER BY o.codigo, t.orden_en_of, t.id`, [partidaId]);
-  const { rows: enl } = await query('SELECT tarea_id, pieza_id, paso FROM tarea_piezas WHERE pieza_id = ANY($1)', [rows.map((p) => p.id)]);
+  const { rows: enl } = await query(`SELECT tp.tarea_id, tp.pieza_id, tp.paso, tp.hecho_en, u.nombre AS hecho_por FROM tarea_piezas tp LEFT JOIN usuarios u ON u.id = tp.hecho_por
+      WHERE tp.pieza_id = ANY($1)`, [rows.map((p) => p.id)]);
   for (const p of rows) {
-    p.tareas = enl.filter((e) => e.pieza_id === p.id).map((e) => ({ ...tps.find((t) => t.id === e.tarea_id), paso: e.paso })).filter((t) => t.id);
+    p.tareas = enl.filter((e) => e.pieza_id === p.id).map((e) => ({ ...tps.find((t) => t.id === e.tarea_id), paso: e.paso, hecho_en: e.hecho_en, hecho_por: e.hecho_por })).filter((t) => t.id);
     const mont = p.tareas.filter((t) => t.paso === 'montada' && t.desde);
     p.prevista = mont.length ? mont.map((t) => t.desde).sort()[0] : null;
   }
@@ -481,6 +486,41 @@ function montar(app, asyncH) {
       if (ids.length) await c.query(`INSERT INTO tarea_piezas (tarea_id, pieza_id, paso) SELECT $1, id, $3 FROM piezas WHERE id = ANY($2) AND activa AND partida_id = $4`, [id, ids, paso, t.partida_id]);
     });
     res.json(t.partida_id ? await dePartida(t.partida_id) : { ok: true });
+  }));
+  /* El operario marca un tramo hecho en su tarea (Mi día): queda quién y cuándo y la pieza avanza al paso de la tarea
+     (montaje → montada, taller → soldada, pintura → tratada; planos solo se apunta). Desmarcar lo deja como estaba. */
+  app.post('/api/tareas/:id(\\d+)/piezas/:pid(\\d+)/hecho', auth.permiso('mi_dia', 'proyectos', 'planificar', 'supervisar'), asyncH(async (req, res) => {
+    const tid = Number(req.params.id); const pid = Number(req.params.pid); const hecho = req.body?.hecho !== false;
+    const u = req.usuario;
+    const ok = ['proyectos', 'planificar', 'supervisar'].some((k) => auth.tiene(u, k))
+      || (u.recurso_id && (await query(`SELECT 1 FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id WHERE x.tarea_id = $1 AND a.recurso_id = $2 LIMIT 1`, [tid, u.recurso_id])).rows.length);
+    if (!ok) throw fallo(403, 'Solo quien hace la tarea (o su encargado) marca sus piezas');
+    const out = await tx(async (c) => {
+      const { rows: [l] } = await c.query(`SELECT tp.*, pz.estado AS pieza_estado, pz.cert_id, pz.marca, pr.exc, t.codigo AS tarea_codigo
+          FROM tarea_piezas tp JOIN piezas pz ON pz.id = tp.pieza_id JOIN proyectos pr ON pr.id = pz.proyecto_id JOIN tareas t ON t.id = tp.tarea_id
+         WHERE tp.tarea_id = $1 AND tp.pieza_id = $2 FOR UPDATE OF tp`, [tid, pid]);
+      if (!l) throw fallo(404, 'Esa pieza no está en esta tarea');
+      if (l.cert_id) throw fallo(409, 'Ya está certificada');
+      const orden = ESTADOS; const avanza = orden.includes(l.paso) && orden.indexOf(l.pieza_estado) < orden.indexOf(l.paso);
+      if (hecho) {
+        if (l.paso === 'montada' && l.exc && l.pieza_estado !== 'en_obra' && avanza) throw fallo(409, 'Proyecto con EN 1090: la pieza tiene que llegar a obra con su albarán antes de marcarla montada');
+        await c.query('UPDATE tarea_piezas SET hecho_en = now(), hecho_por = $3, antes = $4 WHERE tarea_id = $1 AND pieza_id = $2', [tid, pid, u.id, avanza ? l.pieza_estado : null]);
+        if (avanza) {
+          await c.query(`UPDATE piezas SET estado = $2, montada_en = CASE WHEN $2 = 'montada' THEN current_date ELSE montada_en END WHERE id = $1`, [pid, l.paso]);
+          await c.query('INSERT INTO pieza_eventos (pieza_id, estado, que, nota, usuario_id) VALUES ($1,$2,$3,$4,$5)', [pid, l.paso, NOMBRE_ESTADO[l.paso], `Marcada en el móvil (tarea ${l.tarea_codigo})`, u.id]);
+        } else if (l.paso === 'planos') {
+          await c.query('INSERT INTO pieza_eventos (pieza_id, estado, que, nota, usuario_id) VALUES ($1,$2,$3,$4,$5)', [pid, l.pieza_estado, 'Planos hechos', `Tarea ${l.tarea_codigo}`, u.id]);
+        }
+      } else {
+        await c.query('UPDATE tarea_piezas SET hecho_en = NULL, hecho_por = NULL, antes = NULL WHERE tarea_id = $1 AND pieza_id = $2', [tid, pid]);
+        if (l.antes && l.pieza_estado === l.paso) {
+          await c.query(`UPDATE piezas SET estado = $2, montada_en = CASE WHEN $2 = 'montada' THEN montada_en ELSE NULL END WHERE id = $1`, [pid, l.antes]);
+          await c.query('INSERT INTO pieza_eventos (pieza_id, estado, que, nota, usuario_id) VALUES ($1,$2,$3,$4,$5)', [pid, l.antes, 'Desmarcada', `Tarea ${l.tarea_codigo}`, u.id]);
+        }
+      }
+      return { ok: true };
+    });
+    res.json(out);
   }));
   app.post('/api/tareas/:id(\\d+)/por-piezas', definir, asyncH(async (req, res) => {
     const r = await partirPorPiezas(Number(req.params.id), (req.body?.piezas || []).map(Number).filter(Boolean), req.usuario);

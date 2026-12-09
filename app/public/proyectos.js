@@ -373,8 +373,8 @@
               el('td', {}, campo(z, 'medida', 'number', '0')),
               el('td', {}, estSel(z)),
               el('td', { class: 'pz-tareas' },
-                (z.tareas || []).map((t) => el('span', { class: `pz-t ${t.estado}`, title: `${t.codigo} ${t.nombre}\nAl terminarla: ${t.paso === 'planos' ? 'planos hechos (no cambia el estado)' : D.estados[t.paso] || t.paso}${t.desde ? `\nPlanificada: ${fechaCorta(t.desde)}${t.hasta && t.hasta !== t.desde ? ` → ${fechaCorta(t.hasta)}` : ''}` : '\nSin planificar'}` },
-                  `${t.paso === 'montada' ? '🔧' : t.paso === 'tratada' ? '🎨' : t.paso === 'planos' ? '📐' : '🏭'} ${t.codigo}${t.desde ? ` · ${fechaCorta(t.desde).slice(0, 5)}` : ''}`,
+                (z.tareas || []).map((t) => el('span', { class: `pz-t ${t.estado}`, title: `${t.codigo} ${t.nombre}${t.hecho_en ? `\n✔ Hecho el ${fechaCorta(String(t.hecho_en).slice(0, 10))}${t.hecho_por ? ` por ${t.hecho_por}` : ''}` : ''}\nAl terminarla: ${t.paso === 'planos' ? 'planos hechos (no cambia el estado)' : D.estados[t.paso] || t.paso}${t.desde ? `\nPlanificada: ${fechaCorta(t.desde)}${t.hasta && t.hasta !== t.desde ? ` → ${fechaCorta(t.hasta)}` : ''}` : '\nSin planificar'}` },
+                  `${t.hecho_en ? '✔ ' : ''}${t.paso === 'montada' ? '🔧' : t.paso === 'tratada' ? '🎨' : t.paso === 'planos' ? '📐' : '🏭'} ${t.codigo}${t.desde ? ` · ${fechaCorta(t.desde).slice(0, 5)}` : ''}`,
                   z.cert_id ? null : el('button', { type: 'button', class: 'x', title: 'Quitar esta pieza de la tarea', onclick: async () => {
                     const r = await hacer(() => api('PUT', `/api/tareas/${t.id}/piezas`, { ids: (D.tareas.find((x) => x.id === t.id)?.pieza_ids || []).filter((x) => x !== z.id) })); if (r) pintar(r);
                   } }, '×'))),

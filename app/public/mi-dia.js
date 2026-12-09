@@ -175,6 +175,35 @@
   // lo asignado que no es operario ni máquina (subcontratas…): las máquinas van en «Necesitas»
   const otrosEquipos = (t) => t.equipos.filter((n) => !(t.maquinas || []).some((m) => m.nombre === n) && !(t.area_maquinas || []).includes(n));
 
+  // 🧱 Las piezas (tramos, ventanas…) de la tarea: el operario marca cuáles ha dejado hechas hoy
+  const PASO_TXT = { montada: ['🔧', 'colocado'], soldada: ['🏭', 'fabricado'], tratada: ['🎨', 'pintado'], planos: ['📐', 'planos hechos'] };
+  function bloquePiezas(t, editar) {
+    const ps = t.piezas || [];
+    if (!ps.length) return null;
+    const corto = (m) => String(m).replace(/^[0-9A-Z]+-(?=[A-Z]+\d+$)/, '');
+    const [ico, verbo] = PASO_TXT[ps[0].paso] || PASO_TXT.soldada;
+    const cuenta = el('span', { class: 'md-pz-n' });
+    const contar = () => { const n = ps.filter((z) => z.hecho_en).length; cuenta.textContent = `${n}/${ps.length}`; cuenta.classList.toggle('ok', n === ps.length); };
+    const lista = el('ul', { class: 'md-pz' }, ps.map((z) => {
+      const caja = el('input', { type: 'checkbox', checked: !!z.hecho_en, disabled: !editar || z.cert, 'aria-label': `${corto(z.marca)} ${verbo}` });
+      caja.onchange = async () => {
+        caja.disabled = true;
+        try {
+          await api('POST', `/api/tareas/${t.tarea_id}/piezas/${z.id}/hecho`, { hecho: caja.checked });
+          z.hecho_en = caja.checked ? new Date().toISOString() : null; contar();
+          toast(caja.checked ? `${corto(z.marca)}: ${verbo}` : `${corto(z.marca)} desmarcada`);
+        } catch (e) { toast(e.message, true); caja.checked = !caja.checked; }
+        caja.disabled = !editar || z.cert;
+      };
+      return el('li', {}, el('label', {}, caja, el('b', {}, corto(z.marca)), z.ubicacion ? ` ${z.ubicacion}` : '',
+        z.medida ? el('span', { class: 'md-pz-m' }, ` · ${String(z.medida).replace('.', ',')} ${z.unidad || ''}`) : null,
+        z.cert ? el('span', { class: 'md-pz-m' }, ' · certificada') : null));
+    }));
+    contar();
+    return el('details', { class: 'md-piezas', open: ps.some((z) => !z.hecho_en) && t.tarea_estado !== 'hecha' },
+      el('summary', {}, `${ico} Piezas de esta tarea · marca las que quedan ${verbo === 'planos hechos' ? 'con planos' : verbo + 's'} `, cuenta), lista);
+  }
+
   function tarjeta(t) {
     const x = t.declaracion;
     const cerrado = !!t.cierre;
@@ -208,6 +237,7 @@
         t.companeros.length ? `con ${t.companeros.join(', ')}` : null,
         otrosEquipos(t).length ? el('span', {}, `${t.companeros.length ? ' · ' : ''}${otrosEquipos(t).join(', ')}`) : null) : null,
       bloqueLlevar(t, estado.d.fecha),
+      estado.d.fecha > estado.d.hoy ? null : bloquePiezas(t, editar),
       t.tarea_notas ? el('details', { class: 'md-t-notas' }, el('summary', {}, 'Notas de la tarea'), el('p', {}, t.tarea_notas)) : null,
       cerrado ? el('p', { class: 'md-ok' }, '✔ Confirmado por el encargado') : null,
       estado.d.fecha === estado.d.hoy ? el('button', { type: 'button', class: 'md-inc-link', onclick: () => window.midiaMas.incidencia(t.id) }, '＋ Capturar algo de este trabajo') : null,
@@ -226,7 +256,7 @@
     }
     if (est === 'hecho' || est === 'parcial') {
       det.append(el('div', { class: 'md-terminada' },
-        el('span', {}, '¿Queda terminada la tarea?'),
+        el('span', {}, '¿Queda terminada la tarea?', (t.piezas || []).length ? el('small', { class: 'md-pz-m' }, (t.piezas || []).every((z) => z.hecho_en) ? ' (todas las piezas marcadas)' : ' (al terminarla se marcan las piezas que falten)') : null),
         el('div', { class: 'md-sino' },
           el('button', { type: 'button', class: `md-si${x.terminada === true ? ' activo' : ''}`, 'aria-pressed': x.terminada === true ? 'true' : 'false', disabled: !editar, onclick: () => guardar({ terminada: true }) }, 'Sí, terminada'),
           el('button', { type: 'button', class: `md-si${x.terminada === false ? ' activo' : ''}`, 'aria-pressed': x.terminada === false ? 'true' : 'false', disabled: !editar, onclick: () => guardar({ terminada: false }) }, 'No, sigue'))));

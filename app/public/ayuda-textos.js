@@ -1837,5 +1837,18 @@ en el cuadrante o el Gantt. Al terminar una tarea en el parte, sus piezas pasan 
 lista de tareas de la OT se ve «🧱 T1, T2» en las que tienen piezas.`,
       ir: '/proyectos.html',
     },
+    {
+      id: 164,
+      fecha: '2026-12-09',
+      si: ['mi_dia', 'proyectos', 'planificar'],
+      titulo: '📱 Mi día: marca las piezas (tramos) que dejas hechas',
+      texto: `Si tu tarea tiene piezas (tramos de barandilla, ventanas…), en su tarjeta de <b>Mi día</b> sale la lista
+«🔧 Piezas de esta tarea» con una casilla por pieza: marca las que dejas colocadas (o fabricadas, pintadas, con planos,
+según la tarea). La pieza avanza en el momento (montaje → montada, taller → soldada, pintura → tratada; los planos solo se
+apuntan) y queda quién y cuándo; si te equivocas, desmárcala. Al terminar la tarea se marcan las que falten. En la oficina,
+en «🧱 Piezas» de la partida, cada tarea de la pieza sale con ✔ y la fecha. Las tareas de oficina técnica (medir, planos,
+diseño) ya no cambian el estado de las piezas.`,
+      ir: '/mi-dia.html',
+    },
   ],
 };
