@@ -357,6 +357,7 @@ require('./presupuestos-aprender').montar(app, asyncH);
 require('./presupuestos-enviar').montar(app, asyncH);
 require('./presupuestos-clausulas').montar(app, asyncH);   // cláusulas: biblioteca y las de cada presupuesto
 require('./presupuestos-aceptar').montar(app, asyncH);   // aceptación con firma del cliente por enlace (oficina)
+require('./expediente').montar(app, asyncH);   // Expediente del presupuesto / proyecto: documentos, lecturas de la IA y notas
 require('./compositor').montar(app, asyncH);   // Compositor: presupuesto → borrador de proyecto editable → importación   // Escribir al cliente y enviar el presupuesto (borrador con IA, lo envía la persona)   // Aprender de los presupuestos corregidos → propuestas para las Skills   // Leads capturados desde el móvil
 require('./presupuestos-ia').montar(app, asyncH);   // Presupuestos con IA (texto + adjuntos) y Skills de presupuestación
 require('./incidencias').montar(app, asyncH);   // incidencias: material, transporte, calidad… con reclamación y cierre

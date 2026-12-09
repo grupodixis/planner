@@ -4563,8 +4563,30 @@ select.p2-pasar { font-weight: 600; }
 @media (max-width: 640px) { .p2-lead-gest { grid-template-columns: 1fr; } .p2-leads { grid-template-columns: 1fr; } }
 
 /* Compositor · elegir las partidas que se componen */
-.cmp-psel { border: 1px solid var(--borde, #ddd); border-radius: 8px; padding: 6px; margin: 6px 0; }
+.cmp-psel { border: 1px solid var(--borde); border-radius: 8px; padding: 6px; margin: 6px 0; }
 .cmp-psel-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
 .cmp-psel-tabla { max-height: 46vh; overflow: auto; }
-.cmp-psel-tabla td { padding: 3px 6px; vertical-align: top; } .cmp-pcap td { background: var(--fondo-suave, #f4f4f4); }
-.cmp-psel .w, .cmp-dlg small.w { color: #b45309; }
+.cmp-psel-tabla td { padding: 3px 6px; vertical-align: top; } .cmp-pcap td { background: #ffffff0d; }
+.cmp-psel .w, .cmp-dlg small.w { color: var(--naranja); }
+
+/* ---------- Expediente del presupuesto / proyecto ---------- */
+.exp-pant { padding: 0 20px 20px; max-width: 1500px; margin: 0 auto; }
+.exp-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 14px 0 6px; } .exp-cab h2 { margin: 0; }
+.exp-dos { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.exp-docs { flex: 1 1 380px; min-width: 0; } .exp-notas { flex: 2 1 560px; min-width: 0; }
+.exp-docs h3, .exp-notas h3 { margin: 4px 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.exp-etapa { font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 4px; }
+.exp-doc { border: 1px solid var(--linea); border-radius: 8px; padding: 7px 9px; margin: 5px 0; }
+.exp-doc a { color: var(--texto); font-weight: 600; } .exp-doc small { color: var(--suave); }
+.exp-chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #ffffff12; color: var(--suave); margin-right: 4px; }
+.exp-chip.lei { background: var(--verde-bg); color: var(--verde); }
+.exp-doc details { margin-top: 4px; } .exp-doc details p { white-space: pre-wrap; margin: 4px 0 0; font-size: 13px; }
+.exp-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.exp-filtros select, .exp-nueva select, .exp-nueva textarea { background: #1a1a1a; border: 1px solid var(--borde); border-radius: 8px; color: var(--texto); font: inherit; padding: 5px 8px; }
+.exp-nueva { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-bottom: 10px; } .exp-nueva textarea { flex: 1 1 100%; min-height: 54px; }
+.exp-nota { border: 1px solid var(--linea); border-left: 4px solid var(--borde); border-radius: 8px; padding: 7px 10px; margin: 6px 0; }
+.exp-nota.persona { border-left-color: var(--azul); } .exp-nota.aviso { border-left-color: var(--naranja); } .exp-nota.duda { border-left-color: #c9a227; }
+.exp-nota.decision { border-left-color: var(--verde); } .exp-nota.cerrada { opacity: .55; }
+.exp-nota .meta { font-size: 12px; color: var(--suave); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.exp-nota .txt { margin: 3px 0; white-space: pre-wrap; } .exp-nota .resp { margin: 3px 0 0; font-size: 13px; color: var(--verde); }
+.exp-nota .acc { display: flex; gap: 6px; margin-top: 4px; }
