@@ -71,6 +71,7 @@
   async function cargar() {
     if (!est.id) { $('#pz-det').replaceChildren(el('p', { class: 'ayuda' }, 'Elige un presupuesto o crea uno nuevo.')); return; }
     try { est.p = await api('GET', `/api/presupuestos/${est.id}`); } catch (e) { $('#pz-det').replaceChildren(el('p', { class: 'ayuda' }, e.message)); return; }
+    setTimeout(bannerV2, 0);
     if (est.p.estado === 'lead') {
       pintarLead();
       if (est.p.lead_datos?.leyendo) { clearTimeout(est.sondeo); est.sondeo = setTimeout(async () => { await cargar(); if (!est.p?.lead_datos?.leyendo) cargarLista(); }, 2500); }
@@ -92,6 +93,29 @@
     if (!r || !r.cambiados) return;
     est.p = r; pintar(); cargarLista();
     aviso(`${r.cambiados} precio(s) que faltaban ya estaban en la lista: rellenados`);
+  }
+  /* ---------- archivo: este módulo ya solo guarda los presupuestos antiguos; los abiertos pasan a v2 ---------- */
+  function bannerV2() {
+    const p = est.p; if (!p) return;
+    const caja = $('#pz-det'); if (!caja || caja.querySelector('.pz-v2')) return;
+    const puede = !p.p2_id && ['lead', 'preparacion'].includes(p.estado);
+    caja.prepend(el('div', { class: 'pz-nuevos pz-v2' },
+      p.p2_id ? ['Este presupuesto ya está en Presupuestos (v2). ', el('a', { class: 'boton primario mini', href: `/presupuestos2.html?p=${p.p2_id}` }, 'Abrirlo en v2 →')]
+        : puede ? ['📦 Presupuestos antiguos: para seguir trabajándolo, pásalo a v2 (se copia; esto no se borra). ',
+          el('button', { type: 'button', class: 'primario mini', onclick: async () => {
+            try { const r = await api('POST', `/api/presupuestos/${p.id}/a-v2`, {}); location.href = `/presupuestos2.html?p=${r.id}`; } catch (e) { aviso(e.message); }
+          } }, '↪ Pasar a v2')]
+          : `📦 Presupuestos antiguos (archivo): ${p.estado}. Su enlace de aceptación sigue funcionando.`));
+  }
+  async function pasarTodos() {
+    try {
+      const r = await api('POST', '/api/presupuestos/a-v2', { simular: true });
+      if (!r.lista.length) { aviso('No queda ningún lead ni presupuesto en preparación por pasar'); return; }
+      if (!confirm(`Se copiarán a Presupuestos (v2) ${r.lista.length} presupuesto(s) antiguos:\n\n${r.lista.map((x) => `${x.codigo} · ${x.estado} · ${x.titulo}`).join('\n').slice(0, 1500)}\n\nLos antiguos no se borran. ¿Seguir?`)) return;
+      const h = await api('POST', '/api/presupuestos/a-v2', {});
+      aviso(`Pasados ${h.hechos.length}${h.errores.length ? ` · ${h.errores.length} con error: ${h.errores.map((x) => `${x.v1} (${x.error})`).join(', ')}` : ''}`);
+      cargarLista(); cargar();
+    } catch (e) { aviso(e.message); }
   }
   /* ---------- lead (capturado desde el móvil) ---------- */
   function pintarLead() {
@@ -1379,8 +1403,15 @@
     try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
     window.s360.iniciar(yo);
     const q = new URLSearchParams(location.search);
+    // Presupuestos (v2) es el módulo único: aquí solo se viene a consultar uno antiguo, al archivo o a los ajustes
+    if (!['id', 'skills', 'ajustes', 'clausulas', 'archivo'].some((k) => q.get(k))) { location.replace(`/presupuestos2.html${q.get('vista') === 'leads' ? '?vista=leads' : ''}`); return; }
     est.id = Number(q.get('id')) || null; est.partida = Number(q.get('partida')) || null;
-    $('#pz-nuevo').onclick = dialogoNuevo;
+    $('#pz-nuevo').hidden = true; $('#pz-leads').hidden = true;
+    const cab = document.querySelector('.pz-lista-cab h2'); if (cab) cab.textContent = 'Archivo (antiguos)';
+    const bot = document.querySelector('.pz-lista-bot');
+    if (bot && (window.s360.tiene('usuarios') || window.s360.tiene('presupuestos'))) bot.prepend(el('button', { type: 'button', class: 'ghost', title: 'Copia a Presupuestos (v2) los leads y los presupuestos en preparación que queden aquí', onclick: pasarTodos }, '↪ Pasar abiertos a v2'));
+    bot?.prepend(el('a', { class: 'boton ghost', href: '/presupuestos2.html' }, '← Presupuestos'));
+    $('#pz-nuevo').onclick = () => { location.href = '/presupuestos2.html'; };
     $('#pz-skills').onclick = dialogoSkills;
     if ($('#pz-ajustes')) $('#pz-ajustes').onclick = dialogoAjustes;
     if (q.get('skills')) dialogoSkills();

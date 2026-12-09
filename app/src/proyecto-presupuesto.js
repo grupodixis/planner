@@ -31,6 +31,14 @@ function preparar() {
        por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await query('CREATE INDEX IF NOT EXISTS partida_presupuesto_proy ON partida_presupuesto (proyecto_id)');
     await query('ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS proyecto_id INT REFERENCES proyectos(id) ON DELETE SET NULL');
+    // lo mismo con los presupuestos v2 (el módulo de ahora)
+    await query(`CREATE TABLE IF NOT EXISTS partida_presupuesto2 (
+       p2_partida_id INT PRIMARY KEY REFERENCES p2_partidas(id) ON DELETE CASCADE,
+       p2_presupuesto_id INT NOT NULL REFERENCES p2_presupuestos(id) ON DELETE CASCADE,
+       proyecto_id INT NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+       partida_id INT REFERENCES partidas(id) ON DELETE CASCADE,
+       por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    await query('CREATE INDEX IF NOT EXISTS partida_presupuesto2_proy ON partida_presupuesto2 (proyecto_id)');
   })().catch((e) => { esquema = null; throw e; }));
 }
 
@@ -65,14 +73,46 @@ async function resumenPresupuesto(presId) {
   return { id: pr.id, codigo: pr.codigo, titulo: pr.titulo, estado: pr.estado, cliente: pr.cliente, obra: pr.obra, venta: pr.venta, partidas };
 }
 
+// lo mismo de un presupuesto v2 (las líneas aplanadas con el adaptador del Compositor)
+async function resumenPresupuesto2(presId) {
+  const { p, partidas } = await require('./compositor').datosPresupuestoV2(presId);
+  return { id: p.id, v2: true, codigo: p.codigo, titulo: p.titulo, estado: p.estado, cliente: p.cliente, obra: p.obra_nombre || p.obra, venta: p.venta, iva_pct: p.iva_pct,
+    partidas: partidas.map((pa) => {
+      const coste = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 };
+      let horas = 0; const materiales = [];
+      for (const l of pa.lineas) {
+        coste[TIPO_COSTE[l.tipo] || 'otros'] += l.importe;
+        if (l.tipo === 'mano_obra' && l.unidad === 'h') horas += l.cantidad_total;
+        if (l.tipo === 'material' && l.catalogo_id) materiales.push({ catalogo_id: l.catalogo_id, concepto: l.concepto, cantidad: l.cantidad_total, unidad: l.unidad });
+      }
+      for (const k of Object.keys(coste)) coste[k] = r2(coste[k]);
+      return { id: pa.id, codigo: pa.codigo, nombre: pa.nombre, unidad: pa.unidad, medicion: pa.medicion, venta: r2(pa.venta), coste, horas: +horas.toFixed(1), materiales };
+    }) };
+}
+// los vínculos de un proyecto con los presupuestos antiguos y con los v2, en una sola lista (k = clave de la partida del presupuesto)
+async function vinculosDe(c, proyectoId, soloConDestino = true) {
+  const f = soloConDestino ? ' AND v.partida_id IS NOT NULL' : '';
+  const { rows: a } = await c.query(`SELECT v.pres_partida_id, v.presupuesto_id, v.partida_id, false AS v2, p.codigo AS pres_codigo, p.titulo AS pres_titulo, p.estado AS pres_estado
+    FROM partida_presupuesto v JOIN presupuestos p ON p.id = v.presupuesto_id WHERE v.proyecto_id = $1${f}`, [proyectoId]);
+  const { rows: b } = await c.query(`SELECT v.p2_partida_id AS pres_partida_id, v.p2_presupuesto_id AS presupuesto_id, v.partida_id, true AS v2, p.codigo AS pres_codigo, p.titulo AS pres_titulo, p.estado AS pres_estado
+    FROM partida_presupuesto2 v JOIN p2_presupuestos p ON p.id = v.p2_presupuesto_id WHERE v.proyecto_id = $1${f}`, [proyectoId]);
+  return [...a, ...b].map((v) => ({ ...v, k: `${v.v2 ? 2 : 1}:${v.pres_partida_id}` }));
+}
+async function resumenes(vs) {
+  const res = new Map();
+  for (const [pid, v2] of new Map(vs.map((v) => [`${v.v2 ? 2 : 1}:${v.presupuesto_id}`, v.v2])).entries()) {
+    const id = Number(pid.split(':')[1]);
+    for (const pa of (await (v2 ? resumenPresupuesto2(id) : resumenPresupuesto(id))).partidas) res.set(`${v2 ? 2 : 1}:${pa.id}`, pa);
+  }
+  return res;
+}
+
 // lo que pasa a las partidas del proyecto (se rehace entero con los vínculos de ahora)
 async function aplicar(c, proyectoId) {
-  const { rows: vs } = await c.query('SELECT * FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL', [proyectoId]);
-  const presIds = [...new Set(vs.map((v) => v.presupuesto_id))];
-  const res = new Map();
-  for (const id of presIds) for (const pa of (await resumenPresupuesto(id)).partidas) res.set(pa.id, pa);
+  const vs = await vinculosDe(c, proyectoId);
+  const res = await resumenes(vs);
   const porPartida = new Map();
-  for (const v of vs) { const pa = res.get(v.pres_partida_id); if (pa) (porPartida.get(v.partida_id) || porPartida.set(v.partida_id, []).get(v.partida_id)).push(pa); }
+  for (const v of vs) { const pa = res.get(v.k); if (pa) (porPartida.get(v.partida_id) || porPartida.set(v.partida_id, []).get(v.partida_id)).push(pa); }
   for (const [partidaId, ps] of porPartida) {
     const coste = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 };
     for (const pa of ps) for (const k of Object.keys(coste)) coste[k] = r2(coste[k] + pa.coste[k]);
@@ -90,14 +130,13 @@ async function aplicar(c, proyectoId) {
 // horas y material: presupuesto frente a lo compuesto (escandallo y tareas)
 async function comparar(proyectoId) {
   const U = require('./unidades');
-  const { rows: vs } = await query('SELECT * FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL', [proyectoId]);
+  const vs = await vinculosDe({ query }, proyectoId);
   if (!vs.length) return [];
   const { partidas } = await datosProyecto(proyectoId);
-  const res = new Map();
-  for (const id of new Set(vs.map((v) => v.presupuesto_id))) for (const pa of (await resumenPresupuesto(id)).partidas) res.set(pa.id, pa);
+  const res = await resumenes(vs);
   const avisos = [];
   for (const pa of partidas) {
-    const ps = vs.filter((v) => v.partida_id === pa.id).map((v) => res.get(v.pres_partida_id)).filter(Boolean);
+    const ps = vs.filter((v) => v.partida_id === pa.id).map((v) => res.get(v.k)).filter(Boolean);
     if (!ps.length) continue;
     const hP = ps.reduce((s, x) => s + x.horas, 0);
     if (hP && pa.horas && Math.abs(pa.horas - hP) / hP > 0.2) avisos.push({ partida_id: pa.id, texto: `el presupuesto lleva ${hP} h y las tareas suman ${+pa.horas.toFixed(1)} h (${pa.horas > hP ? '+' : ''}${Math.round((pa.horas / hP - 1) * 100)} %)` });
@@ -119,62 +158,63 @@ async function comparar(proyectoId) {
 
 async function estado(proyectoId) {
   await preparar();
-  const { rows: vs } = await query(`SELECT v.*, p.codigo AS pres_codigo, p.titulo AS pres_titulo, p.estado AS pres_estado FROM partida_presupuesto v JOIN presupuestos p ON p.id = v.presupuesto_id WHERE v.proyecto_id = $1`, [proyectoId]);
-  const presupuestos = [...new Map(vs.map((v) => [v.presupuesto_id, { id: v.presupuesto_id, codigo: v.pres_codigo, titulo: v.pres_titulo, estado: v.pres_estado }])).values()];
+  const vs = await vinculosDe({ query }, proyectoId, false);
+  const presupuestos = [...new Map(vs.map((v) => [`${v.v2}:${v.presupuesto_id}`, { id: v.presupuesto_id, v2: v.v2, codigo: v.pres_codigo, titulo: v.pres_titulo, estado: v.pres_estado }])).values()];
   const { partidas } = await datosProyecto(proyectoId);
-  return { presupuestos, vinculos: vs.map((v) => ({ pres_partida_id: v.pres_partida_id, presupuesto_id: v.presupuesto_id, partida_id: v.partida_id })),
+  return { presupuestos, vinculos: vs.map((v) => ({ pres_partida_id: v.pres_partida_id, presupuesto_id: v.presupuesto_id, v2: v.v2, partida_id: v.partida_id })),
     partidas: partidas.map((pa) => ({ id: pa.id, codigo: pa.codigo, nombre: pa.nombre, pvp: pa.pvp, horas: +pa.horas.toFixed(1), vinculada: vs.some((v) => v.partida_id === pa.id) })),
     venta: r2(partidas.filter((pa) => vs.some((v) => v.partida_id === pa.id)).reduce((s, pa) => s + (pa.pvp || 0), 0)),
     avisos: vs.length ? await comparar(proyectoId) : [] };
 }
 
-/* ---------- presupuestar este proyecto ---------- */
+/* ---------- presupuestar este proyecto (en presupuestos v2) ---------- */
 async function presupuestar(proyectoId, usuario) {
   await preparar();
-  const P = require('./presupuestos');
   const U = require('./unidades');
   const { p, partidas } = await datosProyecto(proyectoId);
   const td = await require('./tarifa').datos();
   const mo = td.mano_obra.filter((t) => t.activo !== false);
   const tarifaMO = mo.find((t) => /oficial 1/i.test(t.nombre)) || mo.find((t) => /oficial/i.test(t.nombre)) || mo[0];
-  // las líneas se preparan fuera de la transacción (buscan precios, convierten unidades)
+  // las líneas se preparan fuera de la transacción (convierten unidades)
   const plan = [];
   for (const pa of partidas) {
     const lineas = [];
-    const { rows: esc } = await query(`SELECT catalogo_id, descripcion, unidad, cantidad::float AS cantidad FROM partida_escandallo WHERE partida_id = $1 AND cantidad > 0 ORDER BY orden, id`, [pa.id]);
+    const { rows: esc } = await query(`SELECT e.catalogo_id, e.descripcion, e.unidad, e.cantidad::float AS cantidad, c.nombre AS cat_nombre, c.unidad_base, c.unidad AS cat_unidad
+       FROM partida_escandallo e LEFT JOIN catalogo c ON c.id = e.catalogo_id WHERE e.partida_id = $1 AND e.cantidad > 0 ORDER BY e.orden, e.id`, [pa.id]);
     for (const e of esc) {
-      try {
-        let porUd = e.cantidad; let nota = null;
-        if (e.catalogo_id) {
-          const m = await U.deCatalogo(e.catalogo_id);
-          const base = m?.base;
-          if (base && U.unidad(e.unidad) !== base) {
-            const v = U.convertirCantidad(e.cantidad, e.unidad, base, m.factores);
-            if (v != null) porUd = +v.toFixed(3); else nota = `Escandallo: ${e.cantidad} ${e.unidad} (revisa la cantidad en ${base})`;
-          }
-        }
-        const l = await P.lineaNueva({ tipo: 'material', catalogo_id: e.catalogo_id, concepto: e.catalogo_id ? null : e.descripcion, por_ud: porUd, usuarioId: usuario.id }, td);
-        if (nota) l.nota = nota;
-        lineas.push(l);
-      } catch (err) { console.warn('presupuestar material', err.message); }
+      let rend = e.cantidad; let unidad = U.unidad(e.unidad) || e.unidad || 'ud'; let resumen = e.cat_nombre || e.descripcion || 'Material';
+      if (e.catalogo_id) {
+        const m = await U.deCatalogo(e.catalogo_id).catch(() => null);
+        const base = m?.base || U.unidad(e.unidad_base || e.cat_unidad);
+        if (base && U.unidad(e.unidad) !== base) {
+          const v = U.convertirCantidad(e.cantidad, e.unidad, base, m?.factores);
+          if (v != null) { rend = +v.toFixed(3); unidad = base; } else resumen = `${resumen} · escandallo: ${e.cantidad} ${e.unidad} (revisa la cantidad)`;
+        } else if (base) unidad = base;
+      }
+      lineas.push({ tipo: 'material', catalogo_id: e.catalogo_id || null, tarifa_id: null, resumen: String(resumen).slice(0, 300), unidad, rendimiento: rend });
     }
-    if (pa.horas > 0 && tarifaMO) lineas.push({ ...(await P.lineaNueva({ tipo: 'mano_obra', tarifa_id: tarifaMO.id, por_ud: +pa.horas.toFixed(1) }, td)), nota: 'Horas de las tareas del proyecto (estimación × operarios)' });
-    const { rows: ext } = await query(`SELECT t.nombre, pv.nombre AS proveedor, t.ext_en_obra FROM tareas t JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proveedores pv ON pv.id = t.proveedor_id
+    if (pa.horas > 0 && tarifaMO) lineas.push({ tipo: 'mano_obra', catalogo_id: null, tarifa_id: tarifaMO.id, resumen: `${tarifaMO.nombre} · horas de las tareas del proyecto`, unidad: tarifaMO.unidad || 'h', rendimiento: +pa.horas.toFixed(1) });
+    const { rows: ext } = await query(`SELECT t.nombre, pv.nombre AS proveedor FROM tareas t JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proveedores pv ON pv.id = t.proveedor_id
        WHERE o.partida_id = $1 AND t.proveedor_id IS NOT NULL AND NOT t.baja_presupuesto ORDER BY o.codigo, t.orden_en_of`, [pa.id]);
-    for (const t of ext) lineas.push(await P.lineaNueva({ tipo: 'subcontrata', concepto: `${t.nombre}${t.proveedor ? ` (${t.proveedor})` : ''}`, unidad: 'ud', por_ud: 1 }, td));
+    for (const t of ext) lineas.push({ tipo: 'subcontrata', catalogo_id: null, tarifa_id: null, resumen: `${t.nombre}${t.proveedor ? ` (${t.proveedor})` : ''}`.slice(0, 300), unidad: 'ud', rendimiento: 1 });
     plan.push({ pa, lineas });
   }
   const presId = await tx(async (c) => {
-    const codigo = await P.siguienteCodigo(c);
-    const { rows: [r] } = await c.query(`INSERT INTO presupuestos (codigo, titulo, cliente_id, obra_id, creado_por, proyecto_id, origen, prompt)
-       VALUES ($1,$2,$3,$4,$5,$6,'proyecto',$7) RETURNING id`, [codigo, p.nombre, p.cliente_id, p.obra_id, usuario.id, p.id, `Hecho desde el proyecto ${p.codigo}`]);
-    const { rows: [cap] } = await c.query(`INSERT INTO presupuesto_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1, '1', 'Capítulo 1', 0) RETURNING id`, [r.id]);
+    const codigo = await require('./leads-p2').nuevoCodigo(c);
+    const { rows: [r] } = await c.query(`INSERT INTO p2_presupuestos (codigo, titulo, cliente_id, obra_id, creado_por, proyecto_id, encargo)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [codigo, p.nombre, p.cliente_id, p.obra_id, usuario.id, p.id, `Hecho desde el proyecto ${p.codigo}: su escandallo como material, las horas de las tareas como mano de obra y los trabajos de fuera como subcontratas.`]);
+    const { rows: [cap] } = await c.query(`INSERT INTO p2_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1, '01', $2, 0) RETURNING id`, [r.id, p.nombre.slice(0, 200)]);
     for (const [i, { pa, lineas }] of plan.entries()) {
-      const { rows: [pp] } = await c.query(`INSERT INTO presupuesto_partidas (presupuesto_id, capitulo_id, codigo, nombre, unidad, medicion, orden) VALUES ($1,$2,$3,$4,'ud',1,$5) RETURNING id`,
-        [r.id, cap.id, pa.codigo || String(i + 1), pa.nombre, i]);
-      for (const [j, l] of lineas.entries()) await P.insertarLinea(c, pp.id, l, j);
-      await c.query(`INSERT INTO partida_presupuesto (pres_partida_id, presupuesto_id, proyecto_id, partida_id, por) VALUES ($1,$2,$3,$4,$5)`, [pp.id, r.id, p.id, pa.id, usuario.id]);
+      const { rows: [pp] } = await c.query(`INSERT INTO p2_partidas (capitulo_id, codigo, resumen, unidad, orden, origen, fuente) VALUES ($1,$2,$3,'ud',$4,'proyecto',$5) RETURNING id`,
+        [cap.id, pa.codigo || String(i + 1).padStart(2, '0'), pa.nombre, i, p.codigo]);
+      await c.query(`INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1, 'el proyecto', 1, 0)`, [pp.id]);
+      for (const [j, l] of lineas.entries()) {
+        await c.query('INSERT INTO p2_lineas (partida_id, tipo, catalogo_id, tarifa_id, resumen, unidad, rendimiento, orden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [pp.id, l.tipo, l.catalogo_id, l.tarifa_id, l.resumen, l.unidad, l.rendimiento, j]);
+      }
+      await c.query(`INSERT INTO partida_presupuesto2 (p2_partida_id, p2_presupuesto_id, proyecto_id, partida_id, por) VALUES ($1,$2,$3,$4,$5)`, [pp.id, r.id, p.id, pa.id, usuario.id]);
     }
+    await c.query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [r.id, usuario.id, 'hecho desde el proyecto', p.codigo]);
     return r.id;
   });
   await tx((c) => aplicar(c, p.id));
@@ -189,21 +229,29 @@ function montar(app, asyncH) {
     await preparar();
     const { p } = await datosProyecto(Number(req.params.id));
     const q = String(req.query.q || '').trim();
-    const { rows } = await query(`SELECT pr.id, pr.codigo, pr.titulo, pr.estado, c.nombre AS cliente, o.nombre AS obra,
-         (pr.cliente_id = $1 OR pr.obra_id = $2) AS mismo, pr.proyecto_id
-       FROM presupuestos pr LEFT JOIN clientes c ON c.id = pr.cliente_id LEFT JOIN obras o ON o.id = pr.obra_id
-      WHERE pr.estado NOT IN ('anulado', 'lead', 'rechazado')
-        AND ($3 = '' OR translate(lower(pr.codigo || ' ' || pr.titulo || ' ' || COALESCE(c.nombre, '') || ' ' || COALESCE(o.nombre, '')), 'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($3), 'áéíóúñ', 'aeioun') || '%')
-      ORDER BY (pr.cliente_id = $1 OR pr.obra_id = $2) DESC NULLS LAST, pr.creado DESC LIMIT 30`, [p.cliente_id || 0, p.obra_id || 0, q]);
+    // los v2 y los antiguos que no han pasado a v2
+    const { rows } = await query(`SELECT * FROM (
+        SELECT pr.id, true AS v2, pr.codigo, pr.titulo, pr.estado, c.nombre AS cliente, COALESCE(o.nombre, pr.obra) AS obra,
+          (pr.cliente_id = $1 OR pr.obra_id = $2) AS mismo, pr.proyecto_id, pr.creado
+        FROM p2_presupuestos pr LEFT JOIN clientes c ON c.id = pr.cliente_id LEFT JOIN obras o ON o.id = pr.obra_id
+        WHERE pr.estado NOT IN ('lead', 'descartado', 'perdido')
+        UNION ALL
+        SELECT pr.id, false, pr.codigo, pr.titulo, pr.estado, c.nombre, o.nombre, (pr.cliente_id = $1 OR pr.obra_id = $2), pr.proyecto_id, pr.creado
+        FROM presupuestos pr LEFT JOIN clientes c ON c.id = pr.cliente_id LEFT JOIN obras o ON o.id = pr.obra_id
+        WHERE pr.estado NOT IN ('anulado', 'lead', 'rechazado') AND pr.p2_id IS NULL) x
+      WHERE ($3 = '' OR translate(lower(codigo || ' ' || titulo || ' ' || COALESCE(cliente, '') || ' ' || COALESCE(obra, '')), 'áéíóúñ', 'aeioun') LIKE '%' || translate(lower($3), 'áéíóúñ', 'aeioun') || '%')
+      ORDER BY mismo DESC NULLS LAST, creado DESC LIMIT 30`, [p.cliente_id || 0, p.obra_id || 0, q]);
     res.json(rows);
   }));
   // las partidas de un presupuesto con la propuesta de a qué partida del proyecto va cada una
   app.get('/api/proyectos/:id/presupuesto/propuesta', puede, asyncH(async (req, res) => {
     await preparar();
     const proyectoId = Number(req.params.id);
-    const pr = await resumenPresupuesto(Number(req.query.presupuesto_id));
+    const v2 = req.query.v2 === '1';
+    const pr = await (v2 ? resumenPresupuesto2 : resumenPresupuesto)(Number(req.query.presupuesto_id));
     const { partidas } = await datosProyecto(proyectoId);
-    const { rows: ya } = await query('SELECT pres_partida_id, partida_id FROM partida_presupuesto WHERE presupuesto_id = $1 AND proyecto_id = $2', [pr.id, proyectoId]);
+    const { rows: ya } = await query(v2 ? 'SELECT p2_partida_id AS pres_partida_id, partida_id FROM partida_presupuesto2 WHERE p2_presupuesto_id = $1 AND proyecto_id = $2'
+      : 'SELECT pres_partida_id, partida_id FROM partida_presupuesto WHERE presupuesto_id = $1 AND proyecto_id = $2', [pr.id, proyectoId]);
     for (const pa of pr.partidas) {
       const v = ya.find((x) => x.pres_partida_id === pa.id);
       if (v) { pa.propuesta = v.partida_id || 'no'; pa.guardado = true; continue; }
@@ -223,7 +271,9 @@ function montar(app, asyncH) {
     const proyectoId = Number(req.params.id);
     const b = req.body || {};
     const presId = Number(b.presupuesto_id);
-    const pr = await resumenPresupuesto(presId);
+    const v2 = b.v2 === true;
+    const pr = await (v2 ? resumenPresupuesto2 : resumenPresupuesto)(presId);
+    const T = v2 ? { tabla: 'partida_presupuesto2', pp: 'p2_partida_id', pres: 'p2_presupuesto_id' } : { tabla: 'partida_presupuesto', pp: 'pres_partida_id', pres: 'presupuesto_id' };
     const propias = new Set(pr.partidas.map((x) => x.id));
     const { partidas } = await datosProyecto(proyectoId);
     const delProyecto = new Set(partidas.map((x) => x.id));
@@ -231,9 +281,9 @@ function montar(app, asyncH) {
       for (const v of Array.isArray(b.vinculos) ? b.vinculos : []) {
         const ppId = Number(v.pres_partida_id);
         if (!propias.has(ppId)) continue;
-        const { rows: [otro] } = await c.query('SELECT proyecto_id FROM partida_presupuesto WHERE pres_partida_id = $1 AND proyecto_id <> $2', [ppId, proyectoId]);
+        const { rows: [otro] } = await c.query(`SELECT proyecto_id FROM ${T.tabla} WHERE ${T.pp} = $1 AND proyecto_id <> $2`, [ppId, proyectoId]);
         if (otro && v.partida_id) throw fallo(409, 'Una partida de ese presupuesto ya está vinculada a otro proyecto');
-        await c.query('DELETE FROM partida_presupuesto WHERE pres_partida_id = $1 AND proyecto_id = $2', [ppId, proyectoId]);
+        await c.query(`DELETE FROM ${T.tabla} WHERE ${T.pp} = $1 AND proyecto_id = $2`, [ppId, proyectoId]);
         if (v.partida_id == null || v.partida_id === '') continue;
         let destino = null;
         if (v.partida_id === 'nueva') {
@@ -245,15 +295,17 @@ function montar(app, asyncH) {
           destino = Number(v.partida_id);
           if (!delProyecto.has(destino)) throw fallo(400, 'Esa partida no es de este proyecto');
         }
-        await c.query('INSERT INTO partida_presupuesto (pres_partida_id, presupuesto_id, proyecto_id, partida_id, por) VALUES ($1,$2,$3,$4,$5)', [ppId, presId, proyectoId, destino, req.usuario.id]);
+        await c.query(`INSERT INTO ${T.tabla} (${T.pp}, ${T.pres}, proyecto_id, partida_id, por) VALUES ($1,$2,$3,$4,$5)`, [ppId, presId, proyectoId, destino, req.usuario.id]);
       }
       // partidas que se quedan sin vínculo: vuelven a no tener precio de venta del presupuesto
       await c.query(`UPDATE partidas SET pvp = NULL, presupuesto = '{}', extra = extra - 'presupuesto_de'
-          WHERE proyecto_id = $1 AND extra ? 'presupuesto_de' AND id NOT IN (SELECT partida_id FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL)`, [proyectoId]);
-      await c.query('UPDATE presupuestos SET proyecto_id = $2 WHERE id = $1 AND proyecto_id IS NULL', [presId, proyectoId]);
+          WHERE proyecto_id = $1 AND extra ? 'presupuesto_de' AND id NOT IN (SELECT partida_id FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL
+            UNION SELECT partida_id FROM partida_presupuesto2 WHERE proyecto_id = $1 AND partida_id IS NOT NULL)`, [proyectoId]);
+      await c.query(`UPDATE ${v2 ? 'p2_presupuestos' : 'presupuestos'} SET proyecto_id = $2 WHERE id = $1 AND proyecto_id IS NULL`, [presId, proyectoId]);
       // el IVA del presupuesto baja al proyecto, para que las certificaciones no facturen a otro tipo
       // (solo si nadie lo ha tocado en el proyecto: sigue en el 21 % de serie)
-      await c.query(`UPDATE proyectos SET cert_iva_pct = (SELECT CASE iva_regimen WHEN 'reducido' THEN 10 WHEN 'isp' THEN 0 ELSE 21 END FROM presupuestos WHERE id = $2)
+      if (v2) await c.query('UPDATE proyectos SET cert_iva_pct = (SELECT COALESCE(iva_pct, 21) FROM p2_presupuestos WHERE id = $2) WHERE id = $1 AND cert_iva_pct = 21', [proyectoId, presId]);
+      else await c.query(`UPDATE proyectos SET cert_iva_pct = (SELECT CASE iva_regimen WHEN 'reducido' THEN 10 WHEN 'isp' THEN 0 ELSE 21 END FROM presupuestos WHERE id = $2)
           WHERE id = $1 AND cert_iva_pct = 21`, [proyectoId, presId]);
       await aplicar(c, proyectoId);
     });
@@ -269,7 +321,7 @@ function montar(app, asyncH) {
   app.post('/api/proyectos/:id/presupuestar', puede, asyncH(async (req, res) => {
     const id = Number(req.params.id);
     await preparar();
-    const { rows: ya } = await query('SELECT 1 FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL LIMIT 1', [id]);
+    const { rows: ya } = await query('SELECT 1 FROM partida_presupuesto WHERE proyecto_id = $1 AND partida_id IS NOT NULL UNION ALL SELECT 1 FROM partida_presupuesto2 WHERE proyecto_id = $1 AND partida_id IS NOT NULL LIMIT 1', [id]);
     if (ya.length && !req.body?.igualmente) throw fallo(409, 'Este proyecto ya tiene un presupuesto vinculado');
     const presId = await presupuestar(id, req.usuario);
     res.status(201).json({ presupuesto_id: presId });

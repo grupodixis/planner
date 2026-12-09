@@ -2357,6 +2357,21 @@ const MIGRACIONES = [
      catalogo_id int, creado timestamptz NOT NULL DEFAULT now())`,
   `ALTER TABLE presupuesto_adjuntos ADD COLUMN IF NOT EXISTS p2_presupuesto_id INT REFERENCES p2_presupuestos(id) ON DELETE CASCADE`,
   `CREATE INDEX IF NOT EXISTS ix_adj_p2 ON presupuesto_adjuntos (p2_presupuesto_id)`,
+  /* 2026-12 · Presupuestos v2 como único módulo: los leads (correo, móvil, teléfono…) son presupuestos v2 en estado «lead»
+     con responsable y próximo paso; los antiguos se pueden pasar a v2 (p2_presupuestos.v1_id ↔ presupuestos.p2_id);
+     capturas y composiciones apuntan también a v2 */
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS lead_origen text, ADD COLUMN IF NOT EXISTS lead_datos jsonb,
+     ADD COLUMN IF NOT EXISTS responsable_id int REFERENCES usuarios(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS proximo_paso text,
+     ADD COLUMN IF NOT EXISTS proximo_en date, ADD COLUMN IF NOT EXISTS captura_id int, ADD COLUMN IF NOT EXISTS correo_id int,
+     ADD COLUMN IF NOT EXISTS creado_por int REFERENCES usuarios(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS lead_en timestamptz,
+     ADD COLUMN IF NOT EXISTS v1_id int`,
+  `ALTER TABLE p2_presupuestos DROP CONSTRAINT IF EXISTS p2_presupuestos_estado_check`,
+  `ALTER TABLE p2_presupuestos ADD CONSTRAINT p2_presupuestos_estado_check CHECK (estado IN ('lead', 'preparacion', 'enviado', 'aceptado', 'perdido', 'descartado'))`,
+  `CREATE INDEX IF NOT EXISTS ix_p2_estado ON p2_presupuestos (estado)`,
+  `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS p2_id int`,
+  `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
+  `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE SET NULL`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS proyecto_id int REFERENCES proyectos(id) ON DELETE SET NULL`,
 ];
 
 async function migrar() {

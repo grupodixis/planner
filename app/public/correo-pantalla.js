@@ -89,7 +89,7 @@
         (c.alertas || []).length ? el('ul', { class: 'co-alertas' }, c.alertas.map((a) => el('li', {}, `⚠ ${a}`))) : null,
         el('small', {}, `Leído con ${c.modelo || '—'}${c.analizado_en ? ` · ${fcorta(c.analizado_en)}` : ''}`)) : null,
       c.resultado && !abierto ? el('div', { class: 'co-hecho' }, `${c.estado === 'hecho' ? '✔' : '✕'} ${c.resultado}`) : null,
-      c.presupuesto ? el('div', { class: 'co-hecho' }, '📐 ', el('a', { href: `/presupuestos.html?id=${c.presupuesto.id}` }, `${c.presupuesto.codigo} · ${c.presupuesto.titulo || ''}`)) : null,
+      c.presupuesto ? el('div', { class: 'co-hecho' }, c.presupuesto.estado === 'lead' ? '🎯 Lead ' : '📐 ', el('a', { href: c.presupuesto.v2 ? `/presupuestos2.html?p=${c.presupuesto.id}` : `/presupuestos.html?id=${c.presupuesto.id}` }, `${c.presupuesto.codigo} · ${c.presupuesto.titulo || ''}`)) : null,
       abierto ? asociacion(c) : null,
       abierto && c.tipo === 'oferta' && c.sp ? formOferta(c) : null,
       abierto && c.tipo === 'confirmacion_pedido' && c.pedido ? formPedido(c) : null,

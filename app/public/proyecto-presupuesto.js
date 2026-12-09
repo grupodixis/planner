@@ -30,7 +30,7 @@
     function pintar(d) {
       const n = d.partidas.length; const v = d.partidas.filter((x) => x.vinculada).length;
       const resumen = d.presupuestos.length
-        ? [d.presupuestos.map((p) => el('a', { href: `/presupuestos.html?id=${p.id}`, target: '_blank' }, p.codigo)).flatMap((a, i) => (i ? [', ', a] : [a])),
+        ? [d.presupuestos.map((p) => el('a', { href: p.v2 ? `/presupuestos2.html?p=${p.id}` : `/presupuestos.html?id=${p.id}`, target: '_blank' }, p.codigo)).flatMap((a, i) => (i ? [', ', a] : [a])),
           ` · ${v} de ${n} partidas · venta ${eur(d.venta)}`]
         : el('span', { class: 'pp-sin' }, '⚠ sin presupuesto');
       const cuerpo = el('div', { class: 'pp-cuerpo' },
@@ -57,7 +57,7 @@
       b.disabled = true; b.textContent = 'Preparando…';
       try {
         const r = await api('POST', `/api/proyectos/${o.proyecto_id}/presupuestar`, {});
-        toast('Presupuesto creado y vinculado: revisa precios y descripción'); window.open(`/presupuestos.html?id=${r.presupuesto_id}`, '_blank'); cargar();
+        toast('Presupuesto creado y vinculado: revisa precios y descripción'); window.open(`/presupuestos2.html?p=${r.presupuesto_id}`, '_blank'); cargar();
       } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = '📐 Presupuestar este proyecto'; }
     }
 
@@ -68,7 +68,7 @@
       const lista = el('div', { class: 'pp-lista' });
       const zona = el('div', {});
       const elegir = async (pr) => {
-        let r; try { r = await api('GET', `/api/proyectos/${o.proyecto_id}/presupuesto/propuesta?presupuesto_id=${pr.id}`); } catch (e) { return toast(e.message, true); }
+        let r; try { r = await api('GET', `/api/proyectos/${o.proyecto_id}/presupuesto/propuesta?presupuesto_id=${pr.id}${pr.v2 ? '&v2=1' : ''}`); } catch (e) { return toast(e.message, true); }
         const sels = r.presupuesto.partidas.map((pa) => {
           const s = el('select', { 'aria-label': `Destino de ${pa.nombre}` },
             el('option', { value: '' }, '— sin vincular —'),
@@ -87,7 +87,7 @@
             el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
               ev.currentTarget.disabled = true;
               try {
-                const est = await api('PUT', `/api/proyectos/${o.proyecto_id}/presupuesto`, { presupuesto_id: r.presupuesto.id, vinculos: sels.map(({ pa, s }) => ({ pres_partida_id: pa.id, partida_id: s.value === '' ? null : /^\d+$/.test(s.value) ? Number(s.value) : s.value })) });
+                const est = await api('PUT', `/api/proyectos/${o.proyecto_id}/presupuesto`, { presupuesto_id: r.presupuesto.id, v2: !!r.presupuesto.v2, vinculos: sels.map(({ pa, s }) => ({ pres_partida_id: pa.id, partida_id: s.value === '' ? null : /^\d+$/.test(s.value) ? Number(s.value) : s.value })) });
                 cerrar(); ABIERTOS.add(o.proyecto_id); pintar(est);
                 toast(est.avisos.length ? `Vinculado · ${est.avisos.length} aviso(s) de horas o material` : 'Vinculado');
                 o.alCambiar?.();
@@ -99,7 +99,7 @@
         try {
           const rs = await api('GET', `/api/proyectos/${o.proyecto_id}/presupuesto/candidatos?q=${encodeURIComponent(buscar.value.trim())}`);
           lista.replaceChildren(...rs.map((p) => el('button', { type: 'button', class: `pp-cand${p.mismo ? ' mismo' : ''}`, onclick: () => elegir(p) },
-            el('b', {}, p.codigo), ` ${p.titulo}`, el('small', {}, ` · ${[p.cliente, p.obra, p.estado].filter(Boolean).join(' · ')}${p.mismo ? ' · mismo cliente/obra' : ''}`))));
+            el('b', {}, p.codigo), ` ${p.titulo}`, el('small', {}, ` · ${[p.cliente, p.obra, p.estado, p.v2 ? null : 'antiguo'].filter(Boolean).join(' · ')}${p.mismo ? ' · mismo cliente/obra' : ''}`))));
           if (!rs.length) lista.replaceChildren(el('p', { class: 'ayuda' }, 'No hay presupuestos con eso.'));
         } catch (e) { toast(e.message, true); }
       };

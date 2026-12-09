@@ -1752,5 +1752,23 @@ le digas) y lo envías tú. El monitor 🤖 avisa cuando el cliente ha contestad
 Ajustes › Agentes de presupuestos.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 158,
+      fecha: '2026-12-09',
+      si: ['presupuestos', 'componer'],
+      titulo: '📐 Un solo módulo de presupuestos, con 🎯 Leads y conectado al Compositor',
+      texto: `<b>Presupuestos</b> es ya el módulo nuevo (el que se llamaba v2). Los antiguos quedan en
+<b>Presupuestos antiguos (archivo)</b>: se consultan, su enlace de aceptación sigue funcionando y los que estaban en
+preparación o eran leads se <b>pasan a v2</b> con un botón (uno a uno o todos; se copian, no se borra nada).<br>
+<b>🎯 Leads</b>: las peticiones que llegan por correo, las capturas «Lead» del móvil y lo que des de alta a mano (una
+llamada, una visita) entran en la bandeja de Leads. Cada lead tiene <b>responsable</b>, <b>próximo paso</b> con fecha,
+la <b>conversación</b> con el cliente y 📞 llamar. Con <b>➜ Presupuestar</b> pasa a presupuesto (se da de alta el cliente y
+el Aparejador lee el expediente); si no sigue adelante, se descarta con un motivo. El correo se queda en la bandeja de
+entrada hasta que decides.<br>
+<b>Compositor</b>: en un presupuesto aceptado, <b>🏗 Componer el proyecto</b> lleva sus partidas, horas y material al
+Compositor; al crear el proyecto queda enlazado. En la ficha del proyecto, <b>Presupuestar este proyecto</b> y
+<b>Vincular</b> trabajan ya con estos presupuestos.`,
+      ir: '/presupuestos2.html?vista=leads',
+    },
   ],
 };

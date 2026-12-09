@@ -109,9 +109,8 @@
     // En el orden de la vida de un proyecto: se vende, se compone, se planifica, se consigue el material, se compra,
     // se administra; Recursos da soporte. Cada grupo es UN oficio y no pasa de cinco entradas: lo que hace la misma
     // persona va junto. Una pantalla sale una sola vez; sus vistas se ven en su propia barra de pestañas.
-    ['Comercial', [['/presupuestos.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes capturados desde el móvil (fotos, documentos, notas)'],
-      ['/presupuestos.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos, partidas con su descomposición, precios de la lista y la tarifa, margen, cláusulas y PDF'],
-      ['/presupuestos2.html', 'Presupuestos v2 ·  nuevo', ['presupuestos', 'costes'], 'El módulo nuevo, de cero: banco de conceptos, capítulos y partidas, mediciones (uds × largo × ancho × alto) y descomposición. Sin IA, se compone a mano'],
+    ['Comercial', [['/presupuestos2.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes: peticiones por correo, capturas del móvil, llamadas y visitas. Responsable, próximo paso y conversación'],
+      ['/presupuestos2.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos y partidas con su descomposición del banco, agentes (Aparejador, Despiece, Interventor, Proyectista, Redactor), conversación con el cliente, PDF y aceptación'],
       ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
 
@@ -364,7 +363,7 @@
     poner('/correo.html', p.correo || 0, `${p.correo} correo(s) por revisar`);
     poner('/compras.html?vista=costes', p.costes_docs || 0, `${p.costes_docs} factura(s) o albarán(es) por revisar`);
     marcar(document.getElementById('tab-costes'), p.costes_docs || 0, `${p.costes_docs} por revisar`);
-    poner('/presupuestos.html?vista=leads', p.leads || 0, `${p.leads} lead(s) por atender`);
+    poner('/presupuestos2.html?vista=leads', p.leads || 0, `${p.leads} lead(s) sin asignar o con el próximo paso para hoy`);
     // los asuntos que me han asignado (aunque no planifique): en «＋ Capturar» › Mis asuntos
     poner('/capturar.html', p.mis_asuntos || 0, `${p.mis_asuntos} asunto(s) a tu cargo`);
     poner('/capacidades.html', p.cap_validar || 0, `${p.cap_validar} capacidad(es) que dicen saber los operarios, por validar`);

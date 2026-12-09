@@ -89,8 +89,9 @@ function sistemaProyectista() {
 async function opciones() {
   const { rows: [a] } = await query(`SELECT valor FROM ajustes WHERE clave = 'p2_agentes_opciones'`).catch(() => ({ rows: [] }));
   let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-  // correo_v2: las peticiones que llegan a presupuestos@ crean un presupuesto v2; aparejador_correo: y el Aparejador lo lee solo
-  return { proyectista_auto: false, correo_v2: true, aparejador_correo: true, ...(v && typeof v === 'object' ? v : {}) };
+  // correo_lead: las peticiones que llegan a presupuestos@ entran en la bandeja de Leads (si no, directas a presupuesto);
+  // aparejador_correo: al pasar a presupuesto (o al llegar, si va directo) el Aparejador lo lee solo
+  return { proyectista_auto: false, correo_lead: true, aparejador_correo: true, ...(v && typeof v === 'object' ? v : {}) };
 }
 
 /* El Proyectista por encargo de un presupuesto: los productos que el Aparejador no ha encontrado en el banco.
@@ -576,7 +577,7 @@ function montar(app, asyncH) {
   app.put('/api/p2/agentes-opciones', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar esto');
     const v = { ...(await opciones()) };
-    for (const k of ['proyectista_auto', 'correo_v2', 'aparejador_correo']) if (k in (req.body || {})) v[k] = !!req.body[k];
+    for (const k of ['proyectista_auto', 'correo_lead', 'aparejador_correo']) if (k in (req.body || {})) v[k] = !!req.body[k];
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('p2_agentes_opciones', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));
@@ -600,6 +601,11 @@ function montar(app, asyncH) {
       const n = (a.resultado?.capitulos || []).reduce((t, c) => t + (c.partidas || []).length, 0); const q = (a.resultado?.preguntas || []).length;
       tuyo.push({ tipo: 'lista', icono: '🤖', texto: `${a.codigo}: el Aparejador espera que revises su lista (${n} partidas${q ? `, ${q} pregunta(s)` : ''})`, url: url(a.presupuesto_id) });
     }
+    // leads: sin responsable, o míos con el próximo paso para hoy (o pasado)
+    const { rows: [ld] } = await query(`SELECT count(*) FILTER (WHERE responsable_id IS NULL)::int AS sin, count(*) FILTER (WHERE responsable_id = $1 AND proximo_en <= current_date)::int AS hoy
+      FROM p2_presupuestos WHERE estado = 'lead'`, [req.usuario.id]).catch(() => ({ rows: [{}] }));
+    if (ld?.sin) tuyo.push({ tipo: 'lead', icono: '🎯', texto: `${ld.sin} lead(s) sin responsable`, url: '/presupuestos2.html?vista=leads' });
+    if (ld?.hoy) tuyo.push({ tipo: 'lead', icono: '📅', texto: `${ld.hoy} lead(s) tuyos con el próximo paso para hoy`, url: '/presupuestos2.html?vista=leads&f=mios' });
     // el cliente ha contestado, o lleva días sin contestar
     const { rows: ce } = await query(`SELECT id, codigo, cliente_estado, cliente_estado_en, extract(day from now() - cliente_estado_en)::int AS dias FROM p2_presupuestos
       WHERE estado IN ('preparacion', 'enviado') AND (cliente_estado = 'contestado' OR (cliente_estado = 'esperando' AND cliente_estado_en < now() - interval '4 days')) ORDER BY cliente_estado_en DESC LIMIT 15`).catch(() => ({ rows: [] }));

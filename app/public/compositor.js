@@ -490,7 +490,7 @@
       el('div', { class: 'cmp-cab' },
         el('input', { class: 'cmp-titulo', value: c.titulo, maxlength: 200, 'aria-label': 'Título', onchange: async (ev) => { try { await api('PUT', `/api/composiciones/${c.id}`, { titulo: ev.target.value }); C.titulo = ev.target.value; pintarLista(); } catch (e2) { aviso(e2.message); } } }),
         el('span', { class: `cmp-estado ${c.estado}` }, c.estado === 'creada' ? `✔ Proyecto ${c.proyecto_codigo || ''}` : c.estado === 'descartada' ? 'descartada' : 'borrador')),
-      el('p', { class: 'ayuda' }, c.presupuesto_id ? ['Del presupuesto ', el('a', { href: `/presupuestos.html?id=${c.presupuesto_id}` }, c.presupuesto_codigo), ` (${c.presupuesto_estado})`] : 'Sin presupuesto', ` · ${c.creado_por_nombre || ''} · ${fecha(c.creado)}`,
+      el('p', { class: 'ayuda' }, c.p2_presupuesto_id || c.presupuesto_id ? ['Del presupuesto ', el('a', { href: c.p2_presupuesto_id ? `/presupuestos2.html?p=${c.p2_presupuesto_id}` : `/presupuestos.html?id=${c.presupuesto_id}` }, c.presupuesto_codigo), ` (${c.presupuesto_estado})`] : 'Sin presupuesto', ` · ${c.creado_por_nombre || ''} · ${fecha(c.creado)}`,
         c.proyecto_id ? [' · ', el('a', { href: `/proyectos.html?p=${c.proyecto_id}` }, 'Abrir el proyecto →')] : null),
       c.proyecto_id && DATA && tasks().some(({ t }) => t.taller_externo || t.subcontrata_obra) ? el('p', { class: 'pz-nuevos' }, '🏭 Tiene trabajo fuera: pide precio o haz el pedido al taller desde la OT del proyecto con «🏭 Subcontratar…» (al enviar el pedido arranca su seguimiento). ', el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${c.proyecto_id}` }, 'Ir al proyecto')) : null,
       el('div', { class: 'cmp-acc' },
@@ -542,13 +542,13 @@
       el('b', {}, x.titulo), el('small', {}, [x.cliente, x.presupuesto_codigo].filter(Boolean).join(' · ') || 'sin presupuesto'),
       el('small', { class: x.estado === 'creada' ? 'pz-verde' : x.ia_estado === 'creando' ? 'pz-azul' : x.ia_estado === 'error' ? 'pz-rojo' : '' },
         x.estado === 'creada' ? `✔ ${x.proyecto_codigo || 'creado'}` : x.ia_estado === 'creando' ? `🤖 ${x.ia_fase || 'componiendo…'}` : x.ia_estado === 'error' ? '⚠ error de la IA' : `${x.tareas || 0} tareas · borrador`)))
-      : [el('p', { class: 'ayuda' }, 'Aún no hay ninguna. Pulsa «＋ Nueva» o, en un presupuesto aceptado, «🏗 Componer proyecto».')]));
+      : [el('p', { class: 'ayuda' }, 'Aún no hay ninguna. Pulsa «＋ Nueva» o, en un presupuesto aceptado, «🏗 Componer el proyecto».')]));
   }
   async function nueva() {
     let pres = [];
     try { pres = await api('GET', '/api/composiciones/presupuestos'); } catch (e) { aviso(e.message); return; }
     const sel = el('select', { 'aria-label': 'Presupuesto' }, el('option', { value: '' }, '— sin presupuesto (lo describo yo o adjunto un PDF) —'),
-      ['aceptado', 'enviado', 'preparacion'].map((est) => { const xs = pres.filter((p) => p.estado === est); return xs.length ? el('optgroup', { label: est === 'aceptado' ? 'Aceptados' : est === 'enviado' ? 'Enviados' : 'En preparación' }, xs.map((p) => el('option', { value: p.id }, `${p.codigo} · ${p.cliente || ''} · ${p.titulo || ''}${p.composicion_id ? ' (ya tiene composición)' : ''}`))) : null; }));
+      ['aceptado', 'enviado', 'preparacion'].map((est) => { const xs = pres.filter((p) => p.estado === est); return xs.length ? el('optgroup', { label: est === 'aceptado' ? 'Aceptados' : est === 'enviado' ? 'Enviados' : 'En preparación' }, xs.map((p) => el('option', { value: `${p.v2 ? 'v2' : 'v1'}:${p.id}` }, `${p.codigo} · ${p.cliente || ''} · ${p.titulo || ''}${p.v2 ? '' : ' (antiguo)'}${p.composicion_id ? ' (ya tiene composición)' : ''}`))) : null; }));
     const tit = el('input', { maxlength: 200, placeholder: 'Título (p. ej. Escalera y barandilla · Es Castell)' });
     const desc = el('textarea', { rows: 5, placeholder: 'Qué hay que hacer: medidas, materiales, acabado, montaje… (o adjunta el presupuesto externo en PDF)' });
     const fich = el('input', { type: 'file', multiple: true });
@@ -565,7 +565,8 @@
       try {
         const ids = [];
         for (const f of fich.files) { const r = await fetch('/api/presupuestos-adjuntos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name) }, body: f }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo subir'); ids.push(j.id); }
-        const r = await api('POST', '/api/composiciones', { presupuesto_id: sel.value ? Number(sel.value) : null, titulo: tit.value || null, prompt: desc.value || null, adjunto_ids: ids, ia: ia.checked });
+        const [ver, sid] = String(sel.value || '').split(':');
+        const r = await api('POST', '/api/composiciones', { presupuesto_id: ver === 'v1' ? Number(sid) : null, p2_presupuesto_id: ver === 'v2' ? Number(sid) : null, titulo: tit.value || null, prompt: desc.value || null, adjunto_ids: ids, ia: ia.checked });
         d.close(); await cargarLista(); abrir(r.id); if (r.existia) aviso('Ese presupuesto ya tenía una composición: te la abro');
       } catch (e) { aviso(e.message); ok.disabled = false; ok.textContent = '🏗 Componer'; }
     });
@@ -618,8 +619,8 @@
     try { setProv(await api('GET', '/api/composiciones/proveedores')); } catch { setProv([]); }
     await cargarLista();
     const q = new URLSearchParams(location.search);
-    if (q.get('presupuesto')) {
-      try { const r = await api('POST', '/api/composiciones', { presupuesto_id: Number(q.get('presupuesto')) }); await cargarLista(); abrir(r.id); } catch (e) { aviso(e.message); }
+    if (q.get('presupuesto') || q.get('p2')) {
+      try { const r = await api('POST', '/api/composiciones', q.get('p2') ? { p2_presupuesto_id: Number(q.get('p2')) } : { presupuesto_id: Number(q.get('presupuesto')) }); await cargarLista(); abrir(r.id); } catch (e) { aviso(e.message); }
     } else if (q.get('id')) abrir(Number(q.get('id')));
   }
   iniciar();

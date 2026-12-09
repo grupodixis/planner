@@ -290,6 +290,8 @@ const parcial = (m) => {
 async function cargar(id) {
   const { rows: [p] } = await query(`SELECT pp.*, pp.gg_pct::float AS gg_pct, pp.bi_pct::float AS bi_pct, pp.iva_pct::float AS iva_pct,
                                             c.nombre AS cliente, c.cif AS cliente_cif, c.email AS cliente_email,
+                                            (SELECT codigo FROM proyectos x WHERE x.id = pp.proyecto_id) AS proyecto_codigo,
+                                            (SELECT max(id) FROM composiciones x WHERE x.p2_presupuesto_id = pp.id AND x.estado <> 'descartada') AS composicion_id,
                                             c.telefono AS cliente_telefono, c.direccion_fiscal AS cliente_direccion,
                                             c.localidad AS cliente_localidad, c.forma_pago AS cliente_forma_pago,
                                             o.nombre AS obra_nombre, o.direccion AS obra_direccion, o.localidad AS obra_localidad,
@@ -690,7 +692,8 @@ function montar(app, asyncH) {
                                     FROM p2_presupuestos p
                                     LEFT JOIN clientes c ON c.id = p.cliente_id
                                     LEFT JOIN obras o ON o.id = p.obra_id
-                                   ORDER BY p.actualizado DESC LIMIT 200`);
+                                   WHERE p.estado NOT IN ('lead', 'descartado') OR $1
+                                   ORDER BY p.actualizado DESC LIMIT 300`, [req.query.todos === '1']);
     res.json(rows);
   }));
   app.post('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
@@ -897,7 +900,7 @@ function montar(app, asyncH) {
     // márgenes por tipo, sobre coste (0-500 %). `por_tipo: true` pasa un presupuesto antiguo a la regla nueva.
     if (b.por_tipo === true) { poner('margen_mat', 30); poner('margen_peq', 50); poner('margen_mo', 50); poner('margen_sub', 40); }
     for (const g of GRUPOS) if (`margen_${g}` in b) poner(`margen_${g}`, Math.max(0, Math.min(500, num(b[`margen_${g}`]) ?? 0)));
-    if ('estado' in b && ['preparacion', 'enviado', 'aceptado', 'perdido'].includes(b.estado)) poner('estado', b.estado);
+    if ('estado' in b && ['lead', 'preparacion', 'enviado', 'aceptado', 'perdido', 'descartado'].includes(b.estado)) poner('estado', b.estado);
     if (sets.length) await query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
     res.json(await cargar(Number(req.params.id)));
   }));

@@ -169,4 +169,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, desdeCaptura, leer };
+module.exports = { montar, desdeCaptura, leer, instrucciones, clienteDelLead };

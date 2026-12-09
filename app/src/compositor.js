@@ -110,6 +110,34 @@ async function datosPresupuesto(pid) {
   return { p, partidas };
 }
 
+/* Presupuesto v2 con la misma forma que el antiguo (lo que usan la IA, el escandallo y el cuadre): cada partida con
+   sus líneas «hoja» aplanadas (los compuestos se abren), cantidad total = medición × rendimientos de la rama, e
+   importe total. Las horas de mano de obra salen por capacidad (o por el concepto si no la tiene). */
+async function datosPresupuestoV2(pid) {
+  const p = await require('./presupuestos2').cargar(pid);
+  if (!p) throw fallo(404, 'Presupuesto no encontrado');
+  const hojas = (ls, mult, out) => {
+    for (const l of ls || []) {
+      const rend = Number(l.rendimiento) || 0;
+      if (l.hijos?.length) { hojas(l.hijos, mult * rend, out); continue; }
+      const cant = mult * rend;
+      if (l.tipo === 'compuesto') { out.push({ tipo: 'auxiliar', concepto: l.resumen, unidad: l.unidad, catalogo_id: null, cantidad_total: r2(cant), importe: r2((Number(l.precio_ef) || 0) * cant), calculo: null }); continue; }
+      out.push({ tipo: l.tipo === 'otro' ? 'auxiliar' : l.tipo, concepto: l.tipo === 'mano_obra' && l.capacidad?.nombre ? l.capacidad.nombre : l.resumen, unidad: l.unidad,
+        catalogo_id: l.catalogo_id, cantidad_total: r2(cant), importe: r2((Number(l.precio_ef ?? l.precio) || 0) * cant), calculo: null });
+    }
+    return out;
+  };
+  const partidas = p.capitulos.flatMap((c) => c.partidas.map((pa) => ({
+    id: pa.id, codigo: pa.codigo, capitulo: c.nombre, nombre: pa.resumen, descripcion: pa.texto, unidad: pa.unidad, medicion: Number(pa.medicion) || 0,
+    venta: pa.venta, venta_ud: pa.venta_ud, kg: pa.kg || null, m2: null,
+    lineas: hojas(pa.lineas, Number(pa.medicion) || 0, []),
+  })));
+  const pv = { ...p, prompt: p.encargo, obra_direccion: p.obra_direccion || p.obra, alcance: p.redaccion?.alcance || null, plazo: p.redaccion?.plazo || null,
+    exclusiones: p.redaccion?.exclusiones || null, condiciones: null, v2: true };
+  return { p: pv, partidas };
+}
+const datosDe = (c) => (c.p2_presupuesto_id ? datosPresupuestoV2(c.p2_presupuesto_id) : datosPresupuesto(c.presupuesto_id));
+
 // Escandallo de una partida a partir de sus líneas de material (y la pintura en litros): cantidad total, en barras si se sabe
 async function escandallo(pa, refPartida) {
   const U = require('./unidades');
@@ -341,13 +369,14 @@ async function generar(id) {
     if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)');
     await fase('leyendo el presupuesto');
     let p = null; let partidas = [];
-    if (c.presupuesto_id) ({ p, partidas } = await datosPresupuesto(c.presupuesto_id));
+    if (c.presupuesto_id || c.p2_presupuesto_id) ({ p, partidas } = await datosDe(c));
     const escandallos = new Map();
     const base = p ? p.codigo : `COMP-${id}`;
     for (const pa of partidas) escandallos.set(pa.id, await escandallo(pa, `${base}/${String(pa.codigo || pa.id).replace(/\s+/g, '')}`));
     // adjuntos (de la composición y, si hay, del presupuesto)
     const PIA = require('./presupuestos-ia');
-    const { rows: adj } = await query('SELECT id FROM presupuesto_adjuntos WHERE composicion_id = $1 OR (presupuesto_id = $2 AND $2 IS NOT NULL) ORDER BY id', [id, c.presupuesto_id]);
+    const { rows: adj } = await query(`SELECT id FROM presupuesto_adjuntos WHERE composicion_id = $1 OR (presupuesto_id = $2 AND $2 IS NOT NULL)
+      OR (p2_presupuesto_id = $3 AND $3 IS NOT NULL AND COALESCE(en_pdf, false) = false) ORDER BY id`, [id, c.presupuesto_id, c.p2_presupuesto_id]);
     const { archivos, textos, otros } = await PIA.leerAdjuntos(adj.map((a) => a.id));
     await fase('leyendo el catálogo y las Skills');
     const cat = await require('./importar').catalogo();
@@ -418,46 +447,57 @@ async function reanudar() {
 
 /* ---------- API ---------- */
 async function cargar(id) {
-  const { rows: [c] } = await query(`SELECT c.*, p.codigo AS presupuesto_codigo, p.estado AS presupuesto_estado, pr.codigo AS proyecto_codigo, u.nombre AS creado_por_nombre
-      FROM composiciones c LEFT JOIN presupuestos p ON p.id = c.presupuesto_id LEFT JOIN proyectos pr ON pr.id = c.proyecto_id LEFT JOIN usuarios u ON u.id = c.creado_por WHERE c.id = $1`, [id]);
+  const { rows: [c] } = await query(`SELECT c.*, COALESCE(p2.codigo, p.codigo) AS presupuesto_codigo, COALESCE(p2.estado, p.estado) AS presupuesto_estado, pr.codigo AS proyecto_codigo, u.nombre AS creado_por_nombre
+      FROM composiciones c LEFT JOIN presupuestos p ON p.id = c.presupuesto_id LEFT JOIN p2_presupuestos p2 ON p2.id = c.p2_presupuesto_id LEFT JOIN proyectos pr ON pr.id = c.proyecto_id LEFT JOIN usuarios u ON u.id = c.creado_por WHERE c.id = $1`, [id]);
   if (!c) return null;
   const { rows: adj } = await query('SELECT id, nombre, tipo, bytes FROM presupuesto_adjuntos WHERE composicion_id = $1 ORDER BY id', [id]);
   c.adjuntos = adj;
-  if (c.presupuesto_id && c.datos) { try { const { partidas } = await datosPresupuesto(c.presupuesto_id); c.cuadre = cuadre(c.datos, partidas); } catch { c.cuadre = []; } }
+  if ((c.presupuesto_id || c.p2_presupuesto_id) && c.datos) { try { const { partidas } = await datosDe(c); c.cuadre = cuadre(c.datos, partidas); } catch { c.cuadre = []; } }
   return c;
 }
 
 function montar(app, asyncH) {
   const ver = auth.permiso('componer');
   app.get('/api/composiciones', ver, asyncH(async (req, res) => {
-    const { rows } = await query(`SELECT c.id, c.titulo, c.estado, c.ia_estado, c.ia_fase, c.cambiado, c.presupuesto_id, p.codigo AS presupuesto_codigo, cl.nombre AS cliente, pr.codigo AS proyecto_codigo, c.proyecto_id,
+    const { rows } = await query(`SELECT c.id, c.titulo, c.estado, c.ia_estado, c.ia_fase, c.cambiado, c.presupuesto_id, c.p2_presupuesto_id, COALESCE(p2.codigo, p.codigo) AS presupuesto_codigo, cl.nombre AS cliente, pr.codigo AS proyecto_codigo, c.proyecto_id,
         (SELECT count(*) FROM jsonb_path_query(c.datos, '$.proyecto.partidas[*].ots[*].tareas[*]'))::int AS tareas
-        FROM composiciones c LEFT JOIN presupuestos p ON p.id = c.presupuesto_id LEFT JOIN clientes cl ON cl.id = p.cliente_id LEFT JOIN proyectos pr ON pr.id = c.proyecto_id
+        FROM composiciones c LEFT JOIN presupuestos p ON p.id = c.presupuesto_id LEFT JOIN p2_presupuestos p2 ON p2.id = c.p2_presupuesto_id
+        LEFT JOIN clientes cl ON cl.id = COALESCE(p2.cliente_id, p.cliente_id) LEFT JOIN proyectos pr ON pr.id = c.proyecto_id
        WHERE c.estado <> 'descartada' OR $1 ORDER BY c.estado = 'creada', c.cambiado DESC LIMIT 300`, [req.query.todas === '1']);
     res.json(rows);
   }));
   // Presupuestos que se pueden componer (aceptados primero; también enviados)
   app.get('/api/composiciones/presupuestos', ver, asyncH(async (req, res) => {
-    const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, cl.nombre AS cliente, (SELECT max(id) FROM composiciones c WHERE c.presupuesto_id = p.id AND c.estado <> 'descartada') AS composicion_id
-        FROM presupuestos p LEFT JOIN clientes cl ON cl.id = p.cliente_id WHERE p.estado IN ('aceptado', 'enviado', 'preparacion') ORDER BY p.estado = 'aceptado' DESC, p.estado = 'enviado' DESC, p.cambiado DESC LIMIT 200`);
+    // presupuestos v2 (los de ahora) y los antiguos aceptados o enviados que no han pasado a v2
+    const { rows } = await query(`SELECT * FROM (
+        SELECT p.id, p.codigo, p.titulo, p.estado, cl.nombre AS cliente, true AS v2, p.actualizado AS cambiado,
+          (SELECT max(id) FROM composiciones c WHERE c.p2_presupuesto_id = p.id AND c.estado <> 'descartada') AS composicion_id
+          FROM p2_presupuestos p LEFT JOIN clientes cl ON cl.id = p.cliente_id WHERE p.estado IN ('aceptado', 'enviado', 'preparacion')
+        UNION ALL
+        SELECT p.id, p.codigo, p.titulo, p.estado, cl.nombre, false, p.cambiado,
+          (SELECT max(id) FROM composiciones c WHERE c.presupuesto_id = p.id AND c.estado <> 'descartada')
+          FROM presupuestos p LEFT JOIN clientes cl ON cl.id = p.cliente_id WHERE p.estado IN ('aceptado', 'enviado') AND p.p2_id IS NULL) x
+      ORDER BY estado = 'aceptado' DESC, estado = 'enviado' DESC, cambiado DESC LIMIT 300`);
     res.json(rows);
   }));
   // Nueva: { presupuesto_id } o { titulo, prompt, adjunto_ids } · con IA salvo { ia: false }
   app.post('/api/composiciones', ver, asyncH(async (req, res) => {
     const b = req.body || {};
-    const pid = num(b.presupuesto_id);
+    const p2id = num(b.p2_presupuesto_id);
+    const pid = p2id ? null : num(b.presupuesto_id);
     let titulo = texto(b.titulo, 200);
-    if (pid) {
-      const { rows: [ya] } = await query(`SELECT id FROM composiciones WHERE presupuesto_id = $1 AND estado <> 'descartada' ORDER BY id DESC LIMIT 1`, [pid]);
+    if (pid || p2id) {
+      const col = p2id ? 'p2_presupuesto_id' : 'presupuesto_id';
+      const { rows: [ya] } = await query(`SELECT id FROM composiciones WHERE ${col} = $1 AND estado <> 'descartada' ORDER BY id DESC LIMIT 1`, [p2id || pid]);
       if (ya && !b.otra) return res.json({ id: ya.id, existia: true });
-      const { rows: [p] } = await query('SELECT codigo, titulo FROM presupuestos WHERE id = $1', [pid]);
+      const { rows: [p] } = await query(`SELECT codigo, titulo FROM ${p2id ? 'p2_presupuestos' : 'presupuestos'} WHERE id = $1`, [p2id || pid]);
       if (!p) throw fallo(404, 'Presupuesto no encontrado');
       titulo = titulo || `${p.codigo} · ${p.titulo || ''}`.slice(0, 200);
     } else if (!titulo && !texto(b.prompt, 10)) throw fallo(400, 'Elige un presupuesto o escribe qué hay que hacer');
     const ia = b.ia !== false;
     if (ia) { const cfg = await require('./ia-proveedores').activo(); if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)'); }
-    const { rows: [c] } = await query(`INSERT INTO composiciones (titulo, presupuesto_id, prompt, ia_estado, ia_fase, creado_por, cambiado_por) VALUES ($1,$2,$3,$4,$5,$6,$6) RETURNING id`,
-      [titulo || 'Proyecto nuevo', pid, texto(b.prompt, 20000), ia ? 'creando' : null, ia ? 'empezando' : null, req.usuario.id]);
+    const { rows: [c] } = await query(`INSERT INTO composiciones (titulo, presupuesto_id, prompt, ia_estado, ia_fase, creado_por, cambiado_por, p2_presupuesto_id) VALUES ($1,$2,$3,$4,$5,$6,$6,$7) RETURNING id`,
+      [titulo || 'Proyecto nuevo', pid, texto(b.prompt, 20000), ia ? 'creando' : null, ia ? 'empezando' : null, req.usuario.id, p2id]);
     const adj = (Array.isArray(b.adjunto_ids) ? b.adjunto_ids : []).map(Number).filter(Number.isInteger);
     if (adj.length) await query('UPDATE presupuesto_adjuntos SET composicion_id = $1 WHERE id = ANY($2) AND composicion_id IS NULL', [c.id, adj]);
     if (ia) setImmediate(() => generar(c.id));
@@ -510,11 +550,16 @@ function montar(app, asyncH) {
   // Tras importarlo: queda enlazado con el proyecto y se guarda lo importado (para aprender)
   app.post('/api/composiciones/:id/creada', ver, asyncH(async (req, res) => {
     const id = Number(req.params.id); const pid = num(req.body?.proyecto_id);
-    const { rows: [c] } = await query('SELECT datos FROM composiciones WHERE id = $1', [id]);
+    const { rows: [c] } = await query('SELECT datos, p2_presupuesto_id FROM composiciones WHERE id = $1', [id]);
     if (!c) throw fallo(404, 'No encontrada');
+    // el presupuesto v2 queda enlazado con su proyecto (se ve en el presupuesto y en su historial)
+    if (c.p2_presupuesto_id && pid) {
+      await query('UPDATE p2_presupuestos SET proyecto_id = $2 WHERE id = $1', [c.p2_presupuesto_id, pid]);
+      await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [c.p2_presupuesto_id, req.usuario.id, 'proyecto creado', `Desde el Compositor (composición ${id})`]).catch(() => {});
+    }
     await query(`UPDATE composiciones SET estado = 'creada', proyecto_id = COALESCE($2, proyecto_id), al_crear = datos, creada_en = now() WHERE id = $1`, [id, pid]);
     res.json({ ok: true });
   }));
 }
 
-module.exports = { montar, generar, reanudar, sembrar, construir, cuadre, paraImportar, REGLAS, TALLERES };
+module.exports = { montar, generar, reanudar, sembrar, construir, cuadre, paraImportar, datosPresupuestoV2, REGLAS, TALLERES };

@@ -72,6 +72,7 @@ require('./compras').montar(app, asyncH);   // proveedores y pedidos de compra
 require('./solicitudes').montar(app, asyncH);
 require('./presupuestos2').montar(app, asyncH);
 require('./agentes-p2').montar(app, asyncH);
+require('./leads-p2').montar(app, asyncH);   // 🎯 Leads: presupuestos v2 en estado «lead»
 require('./redactor-p2').montar(app, asyncH);   // ✍️ Redactor: el documento para el cliente, su PDF y el envío   // agentes de presupuestos v2 dentro de Planéalo (Despiece)
 setTimeout(() => require('./presupuestos2').repararPreciosCopiados().catch((e) => console.warn('reparación p2:', e.message)), 15000).unref?.();   // presupuestos v2: banco de conceptos, mediciones y descomposición (al lado del módulo actual)   // peticiones de precio a proveedores
 require('./ausencias').montar(app, asyncH);   // vacaciones, bajas, averías y festivos
@@ -349,6 +350,7 @@ require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IM
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión
 require('./precios').montar(app, asyncH, auth);   // Lista de precios y lo que aprende la IA de cada proveedor
 require('./tarifa').montar(app, asyncH);   // Tarifa de mano de obra y maquinaria (venta y coste por rendimiento real)
+require('./migrar-v1').montar(app, asyncH);   // pasar presupuestos antiguos a v2
 require('./presupuestos').montar(app, asyncH);   // Presupuestos: capítulos › partidas › descomposición, precios de la lista y la tarifa
 require('./presupuestos-leads').montar(app, asyncH);
 require('./presupuestos-aprender').montar(app, asyncH);

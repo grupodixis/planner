@@ -35,8 +35,8 @@
       ['Cuentas de correo', '/correo.html?cuentas=1', 'usuarios', 'Entrada y salida; para qué es cada una (compras, presupuestos, facturas y gastos); la principal']]],
     ['✨', 'Inteligencia artificial', 'El asistente, la lectura de documentos y lo que aprende', [
       ['Proveedor, claves, herramientas y registro', '/ia.html', ['ia', 'usuarios'], 'Modelo, reserva, límites por persona, conexión de Claude Code'],
-      ['Agentes de presupuestos', '/presupuestos2.html?agentes=1', ['presupuestos', 'costes'], 'Modelo de cada agente (Aparejador, Despiece, Interventor, Proyectista) y si el Proyectista se lanza solo con lo que no está en el banco'],
-      ['Skills de presupuestos', '/presupuestos.html?skills=1', ['presupuestos', 'costes'], 'Cómo presupuesta la IA, palabras clave y lo aprendido'],
+      ['Agentes de presupuestos', '/presupuestos2.html?agentes=1', ['presupuestos', 'costes'], 'Modelo de cada agente, leads por correo, Aparejador automático y Proyectista'],
+      ['Skills (presupuestos antiguos y Compositor)', '/presupuestos.html?skills=1', ['presupuestos', 'costes'], 'Las Skills de la IA de antes y lo aprendido'],
       ['Skills del compositor', '/compositor.html', 'componer', 'Reglas de composición de proyectos (botón 🧠 Skills)']]],
     ['🕐', 'Jornada y calendario', 'Turnos, festivos, vacaciones y horas extra', [
       ['Turnos y horas extra', '/recursos.html?tipo=extras', ['recursos', 'planificar'], 'Horario de cada turno y quién va en cuál; autorizar horas extra'],

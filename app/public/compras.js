@@ -495,7 +495,7 @@
     if (s.motivo === 'presupuesto') {
       const b = [...document.querySelectorAll('.cmp-acciones button')].find((x) => x.textContent.startsWith('🛒 Crear pedidos'));
       const aviso = el('span', { class: 'ayuda cmp-para-pre' }, `📐 Para presupuestar (${s.presupuesto_codigo || 'presupuesto'}): las ofertas confirmadas salen allí como «precio nuevo». No se crean pedidos. `,
-        s.presupuesto_id ? el('a', { class: 'boton', href: `/presupuestos.html?id=${s.presupuesto_id}` }, '📐 Ir al presupuesto') : null);
+        s.p2_presupuesto_id ? el('a', { class: 'boton', href: `/presupuestos2.html?p=${s.p2_presupuesto_id}` }, '📐 Ir al presupuesto') : s.presupuesto_id ? el('a', { class: 'boton', href: `/presupuestos.html?id=${s.presupuesto_id}` }, '📐 Ir al presupuesto') : null);
       if (b) b.replaceWith(aviso); else document.querySelector('.cmp-acciones')?.append(aviso);
     }
     actualizarPies(); pintarSel();

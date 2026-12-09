@@ -251,8 +251,9 @@ async function analizar(c, cfg) {
   }
   // entre 0,5 y 0,75: se prepara el presupuesto, pero SIN contestar al remitente hasta que Comercial lo mire
   const dudosa = conf < 0.75;
-  // c2) presupuestos v2 (Ajustes › Agentes de presupuestos): el presupuesto nuevo es v2 y el Aparejador lo lee
-  if ((await require('./agentes-p2').opciones()).correo_v2) return peticionV2(c, d, limpio, rv, dudosa, cerrar2, t0);
+  // c2) presupuestos v2 (el único módulo desde 12-2026): entra como lead o como presupuesto, según Ajustes
+  return peticionV2(c, d, limpio, rv, dudosa, cerrar2, t0);
+  /* eslint-disable no-unreachable */
   // c) petición nueva: cliente, presupuesto con IA, acuse de recibo y aviso
   if (rv) return reenviado(c, d, rv, cerrar, t0);
   const { cliente: cl, nuevo } = await clienteDe(c, d);
@@ -343,12 +344,15 @@ async function peticionV2(c, d, limpio, rv, dudosa, cerrar2, t0) {
     `Correo de ${orig.de_nombre || ''}${orig.de_email ? ` <${orig.de_email}>` : ''}${c.asunto ? ` · «${c.asunto}»` : ''} (${new Date(c.fecha || Date.now()).toLocaleDateString('es-ES')})`,
     texto(d.lo_que_pide, 12000) || (rv ? rv.original : limpio).slice(0, 12000),
     d.obra?.direccion ? `Obra: ${d.obra.direccion}${d.obra.localidad ? `, ${d.obra.localidad}` : ''}` : null].filter(Boolean).join('\n\n');
-  const anio = new Date().getFullYear();
-  const { rows: [{ n }] } = await query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${anio}-%`]);
-  const codigo = `P2-${anio}-${String(n).padStart(4, '0')}`;
+  const codigo = await require('./leads-p2').nuevoCodigo();
   const titulo = texto(d.titulo, 200) || texto(String(c.asunto || '').replace(/^((re|rv|fw|fwd)\s*:\s*)+/i, ''), 200) || `Petición de ${cl.nombre}`;
-  const { rows: [{ id: pid }] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, cliente_id, obra, encargo) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-    [codigo, titulo, cl.id, d.obra?.direccion ? texto(`${d.obra.direccion}${d.obra.localidad ? `, ${d.obra.localidad}` : ''}`, 200) : null, encargo]);
+  // entra como lead (bandeja de Leads) salvo que en Ajustes se haya elegido que pase directo a presupuesto
+  const op = await require('./agentes-p2').opciones();
+  const esLead = op.correo_lead !== false;
+  const { rows: [{ id: pid }] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, cliente_id, obra, encargo, estado, lead_origen, correo_id, lead_en, lead_datos)
+      VALUES ($1,$2,$3,$4,$5,$6,'correo',$7,now(),$8) RETURNING id`,
+    [codigo, titulo, cl.id, d.obra?.direccion ? texto(`${d.obra.direccion}${d.obra.localidad ? `, ${d.obra.localidad}` : ''}`, 200) : null, encargo,
+      esLead ? 'lead' : 'preparacion', c.id, JSON.stringify({ resumen: texto(d.resumen, 1000), que_necesita: texto(d.lo_que_pide, 400) ? [texto(d.lo_que_pide, 400)] : [], cliente: d.cliente || {}, obra: d.obra || {}, dudosa: !!dudosa })]);
   const adj = await copiarAdjuntos(c, pid, true);
   const p = { id: pid, codigo, marca: null };
   await hist(pid, 'petición por correo', `${rv ? `Reenviada por ${c.de_nombre || c.de_email} · ` : ''}de ${orig.de_nombre || orig.de_email || cl.nombre}${nuevo ? ` · cliente nuevo: ${cl.nombre}` : ` · cliente: ${cl.nombre}`}${adj.length ? ` · ${adj.length} adjunto(s)` : ''}`);
@@ -380,11 +384,10 @@ async function peticionV2(c, d, limpio, rv, dudosa, cerrar2, t0) {
   }
   for (const a of alertas) await hist(pid, 'aviso', a);
   // el Aparejador lee el expediente y deja su lista para revisar
-  const op = await require('./agentes-p2').opciones();
-  if (op.aparejador_correo && !dudosa) await require('./agentes-p2').lanzarAparejador(pid).catch((e) => alertas.push(`El Aparejador no ha podido empezar: ${e.message}`));
+  if (!esLead && op.aparejador_correo && !dudosa) await require('./agentes-p2').lanzarAparejador(pid).catch((e) => alertas.push(`El Aparejador no ha podido empezar: ${e.message}`));
   notif.avisarLuego(comerciales(), 'presupuesto_correo', {
-    titulo: `${dudosa ? '¿Petición de presupuesto? ' : rv ? 'Petición reenviada · ' : 'Nueva petición de presupuesto · '}${codigo}`,
-    cuerpo: `${cl.nombre}${nuevo ? ' (cliente nuevo)' : ''} · ${texto(d.resumen, 140) || c.asunto || ''}${op.aparejador_correo && !dudosa ? ' · el Aparejador lo está leyendo' : ''}`, url: urlV2(pid), tag: `p2-nuevo-${pid}` });
+    titulo: `${esLead ? '🎯 Lead por correo · ' : ''}${dudosa ? '¿Petición de presupuesto? ' : rv ? 'Petición reenviada · ' : esLead ? '' : 'Nueva petición de presupuesto · '}${codigo}`,
+    cuerpo: `${cl.nombre}${nuevo ? ' (cliente nuevo)' : ''} · ${texto(d.resumen, 140) || c.asunto || ''}${!esLead && op.aparejador_correo && !dudosa ? ' · el Aparejador lo está leyendo' : ''}`, url: urlV2(pid), tag: `p2-nuevo-${pid}` });
   await cerrar2('hecho', 'peticion_presupuesto', pid, `${rv ? 'Reenviada para presupuestar: ' : ''}${d.resumen || 'Petición de presupuesto'} → ${codigo}${ac ? ' · acuse enviado' : ''}`, alertas);
   query(`INSERT INTO ia_registro (usuario_id, canal, herramienta, riesgo, args, ok, ms, resumen) VALUES (NULL, 'correo', 'peticion_presupuesto', 'borrador', $1, TRUE, $2, $3)`,
     [JSON.stringify({ correo_id: c.id, de: c.de_email, v2: true, reenvio: !!rv }), Date.now() - t0, `${codigo} · ${cl.nombre}`]).catch(() => {});

@@ -521,6 +521,8 @@ function montar(app, asyncH) {
   }));
 
   app.post('/api/presupuestos', ver, asyncH(async (req, res) => {
+    // desde 12-2026 los presupuestos nuevos se hacen en presupuestos v2 (este módulo queda como archivo)
+    if (!req.body?.permitir_v1) throw fallo(410, 'Los presupuestos nuevos se hacen en Presupuestos (v2). Este módulo queda como archivo de los antiguos.');
     const b = req.body || {};
     const titulo = texto(b.titulo, 200);
     if (!titulo) throw fallo(400, 'Escribe de qué es el presupuesto');

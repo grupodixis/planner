@@ -633,6 +633,7 @@ function montar(app, asyncH) {
 
   // Crear con IA: { titulo, cliente_id, obra_id, prompt, adjunto_ids, skill_ids, gg_pct, bi_pct }
   app.post('/api/presupuestos/ia', ver, asyncH(async (req, res) => {
+    if (!req.body?.permitir_v1) throw fallo(410, 'Los presupuestos nuevos se hacen en Presupuestos (v2): crea un lead o un presupuesto y el Aparejador lee el expediente.');
     const b = req.body || {};
     const prompt = texto(b.prompt, 20000);
     const adj = (Array.isArray(b.adjunto_ids) ? b.adjunto_ids : []).map(Number).filter(Number.isInteger);

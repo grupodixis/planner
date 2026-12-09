@@ -224,7 +224,7 @@ function montar(app, asyncH) {
               COALESCE((SELECT string_agg(DISTINCT pr.codigo, ', ') FROM solicitud_lineas l JOIN partida_escandallo e ON e.id = l.escandallo_id
                  JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE l.solicitud_id = s.id),
                 (SELECT '🏭 OT ' || o.codigo || ' ' || o.titulo FROM ordenes o WHERE o.id = s.orden_id),
-                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id), CASE WHEN s.motivo = 'inventario' THEN '📦 para valorar el inventario' END) AS proyectos, s.tipo, s.motivo
+                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id), (SELECT '📐 para presupuestar · ' || p.codigo FROM p2_presupuestos p WHERE p.id = s.p2_presupuesto_id), CASE WHEN s.motivo = 'inventario' THEN '📦 para valorar el inventario' END) AS proyectos, s.tipo, s.motivo
          FROM solicitudes_precio s
         WHERE s.estado = 'abierta' OR s.creado > now() - interval '90 days'
         ORDER BY (s.estado = 'abierta') DESC, s.creado DESC LIMIT 200`);

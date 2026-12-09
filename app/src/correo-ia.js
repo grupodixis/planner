@@ -691,7 +691,8 @@ async function detalle(id) {
       FROM pedidos_compra pc LEFT JOIN proveedores pr ON pr.id = pc.proveedor_id WHERE pc.id = $1`, [c.pedido_id]);
     out.pedido = p; out.lineas = await lineasPedido(p.id);
   }
-  const { rows: [pz] } = await query(`SELECT p.id, p.codigo, p.titulo FROM correos c JOIN presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1`, [id]);
+  const { rows: [pz] } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, true AS v2 FROM correos c JOIN p2_presupuestos p ON p.id = c.p2_presupuesto_id WHERE c.id = $1
+    UNION ALL SELECT p.id, p.codigo, p.titulo, p.estado, false FROM correos c JOIN presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1 LIMIT 1`, [id]);
   if (pz) out.presupuesto = pz;
   if (['oferta', 'confirmacion_pedido'].includes(c.tipo) && !['hecho', 'descartado'].includes(c.estado)) {
     const a = await asociar({ ...c, referencias: [], en_respuesta_a: null });

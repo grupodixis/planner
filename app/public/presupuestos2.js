@@ -41,6 +41,7 @@
     if (estado.pa) q.set('pa', estado.pa);
     if (estado.v === 'banco') q.set('banco', '1');
     if (estado.v === 'agentes') q.set('agentes', '1');
+    if (estado.v === 'leads') { q.set('vista', 'leads'); if (estado.f && estado.f !== 'abiertos') q.set('f', estado.f); }
     if (estado.c) q.set('c', estado.c);
     const url = `${location.pathname}${q.toString() ? `?${q}` : ''}`;
     if (JSON.stringify(history.state) === JSON.stringify(estado)) history.replaceState(estado, '', url);
@@ -51,6 +52,7 @@
     if (q.get('c')) return { v: 'cmp', c: Number(q.get('c')) };
     if (q.get('banco')) return { v: 'banco' };
     if (q.get('agentes')) return { v: 'agentes' };
+    if (q.get('vista') === 'leads') return { v: 'leads', f: q.get('f') || 'abiertos' };
     if (q.get('pa') && q.get('p')) return { v: 'pa', p: Number(q.get('p')), pa: Number(q.get('pa')) };
     if (q.get('p')) return { v: 'p', p: Number(q.get('p')) };
     return { v: 'lista' };
@@ -61,6 +63,7 @@
       if (s.v === 'pa') verPartida(s.pa); else verPresupuesto();
     } else if (s.v === 'banco') await verBanco();
     else if (s.v === 'agentes') await verAjustesAgentes();
+    else if (s.v === 'leads') await verLeads(s.f);
     else if (s.v === 'cmp') await verCompuesto(s.c);
     else await verLista();
   }
@@ -76,7 +79,8 @@
   // familias del banco: sugeridas, pero el campo es libre (se puede escribir otra)
   const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Pérgolas y cubiertas', 'Acabados y tratamientos', 'Varios'];
 
-  const abierto = () => est.p?.estado === 'preparacion';
+  const abierto = () => est.p?.estado === 'preparacion' || est.p?.estado === 'lead';
+  const esLead = () => est.p?.estado === 'lead' || est.p?.estado === 'descartado';
 
   /* campo editable que guarda al salir o con Enter */
   function campo(valor, guardar, opc = {}) {
@@ -127,13 +131,15 @@
   /* ---------- lista de presupuestos ---------- */
   async function verLista() {
     est.vista = 'lista'; est.p = null; est.partida = null; marcar({ v: 'lista' });
-    const ps = await api('GET', '/api/p2/presupuestos');
+    const [ps, nl] = await Promise.all([api('GET', '/api/p2/presupuestos'), api('GET', '/api/p2/leads?vista=ninguna').then((r) => r.n).catch(() => null)]);
     $('#p2-panel').replaceChildren(
       el('div', { class: 'p2-barra' },
-        el('h2', {}, 'Presupuestos v2'),
+        el('h2', {}, 'Presupuestos'),
+        el('button', { class: 'ghost', onclick: () => verLeads() }, `🎯 Leads${nl?.abiertos ? ` (${nl.abiertos})` : ''}`),
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco de conceptos'),
         el('button', { class: 'primario', onclick: nuevo }, '+ Nuevo presupuesto')),
-      el('p', { class: 'ayuda' }, 'Módulo nuevo, al lado del actual: capítulos y partidas, mediciones con uds × largo × ancho × alto, y descomposición con los conceptos del banco. Los presupuestos de siempre siguen en su pantalla.'),
+      el('p', { class: 'ayuda' }, 'Capítulos y partidas, mediciones con uds × largo × ancho × alto y descomposición con los conceptos del banco. Las peticiones nuevas entran primero en 🎯 Leads. ',
+        el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)')),
       ps.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Título'), el('th', {}, 'Cliente'), el('th', {}, 'Obra'), el('th', {}, 'Estado'), el('th', {}))),
         el('tbody', {}, ps.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
@@ -179,6 +185,7 @@
 
   /* ---------- el presupuesto: árbol de capítulos y partidas ---------- */
   function verPresupuesto() {
+    if (esLead()) return verLead();
     est.vista = 'presupuesto'; const p = est.p; marcar({ v: 'p', p: p.id });
     const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
     const filas = [];
@@ -204,6 +211,10 @@
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
         el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
+        p.proyecto_id ? el('a', { class: 'boton ghost', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
+        !p.proyecto_id && (p.composicion_id || p.estado === 'aceptado') && window.s360.tiene('componer')
+          ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', title: 'El Compositor convierte las partidas, horas y material de este presupuesto en el plan de trabajo (partidas › OTs › tareas)', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` },
+            p.composicion_id ? '🏗 Ver la composición' : '🏗 Componer el proyecto') : null,
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco')),
       el('div', { class: 'p2-cab p2-cab-ficha' },
         fichaCampo({
@@ -264,6 +275,134 @@
   /* ---------- Expediente y Aparejador ----------
      Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
      lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
+  /* ---------- 🎯 Leads: la bandeja y la ficha de un lead ---------- */
+  const FILTROS_L = [['abiertos', 'Abiertos'], ['mios', 'Míos'], ['convertidos', 'Ya son presupuesto'], ['descartados', 'Descartados']];
+  const hace = (f) => { const d = Math.floor((Date.now() - new Date(f)) / 86400000); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+  const hoyISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function gestionLead(l, usuarios, tras) {
+    const put = (b) => api('PUT', `/api/p2/leads/${l.id}`, b).then(() => { aviso('Guardado'); tras && tras(); }).catch((e) => aviso(e.message, true));
+    const vencido = l.proximo_en && l.proximo_en.slice(0, 10) <= hoyISO();
+    return el('div', { class: 'p2-lead-gest' },
+      el('label', {}, el('span', {}, 'Responsable'),
+        el('select', { onchange: (ev) => put({ responsable_id: ev.target.value || null }) }, el('option', { value: '' }, '— sin asignar —'),
+          usuarios.map((u) => el('option', { value: u.id, selected: u.id === l.responsable_id }, u.nombre)))),
+      el('label', { class: 'p2-lead-paso' }, el('span', {}, 'Próximo paso'), campo(l.proximo_paso || '', (v) => put({ proximo_paso: v }), { placeholder: 'Llamar, pedir planos, visitar la obra…' })),
+      el('label', {}, el('span', {}, 'Para el'), el('input', { type: 'date', value: l.proximo_en ? String(l.proximo_en).slice(0, 10) : '', class: vencido ? 'p2-rojo' : '', onchange: (ev) => put({ proximo_en: ev.target.value || null }) })));
+  }
+  async function prepararLead(l) {
+    if (!confirm(`¿Pasar ${l.codigo} a presupuesto? Se da de alta el cliente si aún no existe${est.opAg?.aparejador_correo === false ? '' : ' y el Aparejador lee el expediente'}.`)) return;
+    try {
+      const r = await api('POST', `/api/p2/leads/${l.id}/preparar`, {});
+      est.p = await api('GET', `/api/p2/presupuestos/${l.id}`); verPresupuesto();
+      if (r.aparejador) seguirAgente(r.aparejador, null, '🤖 El Aparejador lee el expediente', () => verPresupuesto());
+      else aviso('Ya es un presupuesto en preparación');
+    } catch (e) { aviso(e.message, true); }
+  }
+  async function descartarLead(l, tras) {
+    const m = prompt(`Motivo para descartar ${l.codigo} (no es de lo nuestro, no contesta, precio…)`); if (m === null) return;
+    try { await api('POST', `/api/p2/leads/${l.id}/descartar`, { motivo: m }); aviso('Lead descartado'); tras(); } catch (e) { aviso(e.message, true); }
+  }
+  function telDe(l) { return l.contacto_telefono || l.cliente_telefono || l.lead_datos?.cliente?.telefono || null; }
+  async function verLeads(f = 'abiertos') {
+    est.vista = 'leads'; est.p = null; marcar({ v: 'leads', f });
+    const d = await api('GET', `/api/p2/leads?vista=${f}`);
+    const tras = () => verLeads(f);
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
+        el('h2', {}, '🎯 Leads'),
+        el('button', { class: 'primario', onclick: () => nuevoLead(d.usuarios) }, '+ Nuevo lead')),
+      el('p', { class: 'ayuda' }, 'Posibles clientes que aún no son un presupuesto: peticiones por correo, capturas del móvil, llamadas y visitas. Asigna responsable y próximo paso; cuando haya algo que presupuestar, «➜ Presupuestar».'),
+      el('div', { class: 'p2-tabs' }, FILTROS_L.map(([k, t]) => el('button', { class: k === f ? 'activo' : 'ghost', onclick: () => verLeads(k) },
+        t, d.n[k] != null ? el('small', {}, ` ${d.n[k]}`) : null))),
+      d.leads.length ? el('div', { class: 'p2-leads' }, d.leads.map((l) => {
+        const tel = telDe(l); const ld = l.lead_datos || {};
+        const resumen = ld.resumen || String(l.encargo || '').replace(/\s+/g, ' ').slice(0, 220);
+        return el('article', { class: `p2-lead ${l.proximo_en && String(l.proximo_en).slice(0, 10) <= hoyISO() ? 'p2-lead-vence' : ''}` },
+          el('div', { class: 'p2-lead-cab' },
+            el('span', { class: 'p2-chip' }, l.origen_txt || 'lead'), el('small', { class: 'ayuda' }, ` ${l.codigo} · ${hace(l.lead_en)}${l.creado_por_nombre ? ` · ${l.creado_por_nombre}` : ''}`),
+            l.cliente_estado === 'contestado' ? el('span', { class: 'p2-chip aceptado' }, '📧 ha contestado') : l.cliente_estado === 'esperando' ? el('span', { class: 'p2-chip' }, '⏳ esperando al cliente') : null,
+            ld.leyendo ? el('small', { class: 'ayuda' }, ' · la IA lo está leyendo…') : null),
+          el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.titulo),
+          el('div', { class: 'p2-lead-quien' }, l.cliente || ld.cliente?.nombre || ld.cliente?.contacto_nombre || el('i', { class: 'ayuda' }, 'sin identificar'),
+            l.contacto ? ` · ${l.contacto}` : '', tel ? el('a', { href: `tel:${tel.replace(/\s/g, '')}`, class: 'p2-lead-tel' }, ` 📞 ${tel}`) : null,
+            l.adjuntos ? el('small', { class: 'ayuda' }, ` · 📎 ${l.adjuntos}`) : null, l.correos ? el('small', { class: 'ayuda' }, ` · ✉ ${l.correos}`) : null),
+          resumen ? el('p', { class: 'p2-lead-res' }, resumen) : null,
+          l.estado === 'lead' ? gestionLead(l, d.usuarios, null) : null,
+          l.estado === 'descartado' ? el('p', { class: 'ayuda' }, `✕ Descartado${l.decision_nota ? `: ${l.decision_nota}` : ''}`) : null,
+          el('div', { class: 'p2-acc' },
+            el('button', { class: 'ghost mini', onclick: () => abrir(l.id) }, 'Abrir →'),
+            l.estado === 'lead' ? el('button', { class: 'mini p2-accion', onclick: () => prepararLead(l) }, '➜ Presupuestar') : null,
+            l.estado === 'lead' ? el('button', { class: 'ghost mini', onclick: () => descartarLead(l, tras) }, '✕ Descartar') : null,
+            l.estado === 'descartado' ? el('button', { class: 'ghost mini', onclick: async () => { await api('POST', `/api/p2/leads/${l.id}/reabrir`, {}); tras(); } }, '↺ Reabrir') : null,
+            !['lead', 'descartado'].includes(l.estado) ? el('span', { class: `p2-chip ${l.estado}` }, l.estado) : null));
+      })) : el('p', { class: 'ayuda' }, f === 'abiertos' ? 'No hay leads abiertos. Las peticiones que lleguen por correo y las capturas «🎯 Lead» del móvil aparecerán aquí.' : 'Ninguno.'));
+  }
+  async function nuevoLead(usuarios) {
+    const v = {};
+    const inp = (k, ph, tipo = 'text') => (v[k] = el('input', { type: tipo, placeholder: ph, class: 'p2-busca', 'aria-label': ph }));
+    const origen = el('select', { 'aria-label': 'Origen' }, [['telefono', '📞 Llamada'], ['visita', '🚗 Visita'], ['web', '🌐 Web'], ['manual', '✎ Otro']].map(([k, t]) => el('option', { value: k }, t)));
+    const que = el('textarea', { rows: 5, class: 'p2-desp-ta', placeholder: 'Qué necesita, medidas, plazos, cómo nos ha conocido…' });
+    const dlg = el('dialog', { class: 'p2-desp' },
+      el('h3', {}, '🎯 Nuevo lead'),
+      el('div', { class: 'p2-lead-form' }, origen, inp('nombre', 'Empresa o persona'), inp('contacto', 'Persona de contacto'), inp('telefono', 'Teléfono', 'tel'), inp('email', 'Correo', 'email'), inp('obra', 'Dirección de la obra')),
+      que,
+      el('div', { class: 'p2-lead-form' }, inp('proximo_paso', 'Próximo paso (p. ej. llamar el lunes)'), inp('proximo_en', 'Fecha', 'date')),
+      el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          try {
+            const b = Object.fromEntries(Object.entries(v).map(([k, n]) => [k, n.value])); b.origen = origen.value; b.texto = que.value;
+            const r = await api('POST', '/api/p2/leads', b); dlg.close(); aviso(`Lead ${r.codigo} creado`); verLeads();
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Crear')));
+    document.body.append(dlg); dlg.showModal(); dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
+  async function verLead() {
+    const p = est.p; est.vista = 'presupuesto'; marcar({ v: 'p', p: p.id });
+    const usuarios = await api('GET', '/api/p2/leads/usuarios').catch(() => []);
+    const ld = p.lead_datos || {};
+    const tras = async () => { est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); };
+    const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
+    const k = ld.cliente || {};
+    const datoLeido = (t, val) => (val ? el('div', {}, el('small', { class: 'ayuda' }, `${t}: `), val) : null);
+    $('#p2-panel').replaceChildren(
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: () => verLeads() }, '← Leads'),
+        el('h2', {}, `🎯 ${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: p.estado !== 'lead' }))),
+      el('section', { class: 'p2-bloque p2-lead-ficha' },
+        el('div', { class: 'p2-lead-cab' }, el('span', { class: 'p2-chip' }, ({ correo: '📧 Correo', captura: '📱 Móvil', telefono: '📞 Teléfono', visita: '🚗 Visita', web: '🌐 Web', v1: '↪ Antiguo' })[p.lead_origen] || '✎ A mano'),
+          el('small', { class: 'ayuda' }, ` desde ${new Date(p.lead_en || p.creado).toLocaleDateString('es-ES')}`),
+          p.estado === 'descartado' ? el('b', { class: 'p2-rojo' }, ` · ✕ Descartado${p.decision_nota ? `: ${p.decision_nota}` : ''}`) : null),
+        ld.leyendo ? el('p', { class: 'ayuda' }, '⏳ La IA está leyendo la nota y los archivos…') : ld.error ? el('p', { class: 'p2-rojo' }, ld.error) : null,
+        ld.resumen ? el('p', {}, el('b', {}, ld.resumen)) : null,
+        el('div', { class: 'p2-lead-datos' },
+          datoLeido('Quién', [k.nombre, k.contacto_nombre, k.contacto_cargo].filter(Boolean).join(' · ')),
+          datoLeido('Teléfono', k.telefono ? el('a', { href: `tel:${String(k.telefono).replace(/\s/g, '')}` }, `📞 ${k.telefono}`) : null),
+          datoLeido('Correo', k.email), datoLeido('CIF', k.cif),
+          datoLeido('Obra', [ld.obra?.nombre, ld.obra?.direccion, ld.obra?.localidad].filter(Boolean).join(', ')),
+          datoLeido('Podría necesitar', (ld.que_necesita || []).join(' · ')),
+          datoLeido('Otros contactos', (ld.otros_contactos || []).map((o) => [o.papel, o.nombre, o.telefono].filter(Boolean).join(' ')).join(' · ')),
+          datoLeido('Dudas', (ld.dudas || []).join(' · '))),
+        p.estado === 'lead' ? gestionLead(p, usuarios, tras) : null,
+        el('div', { class: 'p2-acc' },
+          p.estado === 'lead' ? el('button', { class: 'primario', onclick: () => prepararLead(p) }, '➜ Presupuestar') : null,
+          p.estado === 'lead' ? el('button', { class: 'ghost', onclick: () => descartarLead(p, tras) }, '✕ Descartar') : null,
+          p.estado === 'descartado' ? el('button', { class: 'ghost', onclick: async () => { await api('POST', `/api/p2/leads/${p.id}/reabrir`, {}); tras(); } }, '↺ Reabrir') : null,
+          p.estado === 'lead' ? el('button', { class: 'ghost', title: 'La IA vuelve a leer la nota y los archivos del expediente', onclick: async () => { await api('POST', `/api/p2/leads/${p.id}/leer`, {}); aviso('Leyendo…'); setTimeout(tras, 6000); } }, '🤖 Volver a leer') : null)),
+      el('div', { class: 'p2-cab p2-cab-ficha' },
+        fichaCampo({
+          etiqueta: 'Cliente', abierto: p.estado === 'lead', id: p.cliente_id, nombre: p.cliente,
+          sub: [p.cliente_cif, p.cliente_localidad].filter(Boolean).join(' · '), href: p.cliente_id ? `/clientes.html?id=${p.cliente_id}` : null,
+          url: '/api/p2/clientes', placeholder: 'Buscar cliente por nombre o CIF…',
+          fila: (c) => [c.nombre, [c.cif, c.localidad].filter(Boolean).join(' · ')],
+          poner: (c) => put({ cliente_id: c.id }, `Cliente: ${c.nombre}`), quitar: () => put({ cliente_id: null }, 'Cliente quitado'), crear: nuevoCliente,
+        })),
+      bloqueExpediente(p),
+      bloqueConversacion(p),
+      bloquePreguntas(p));
+    if (ld.leyendo) setTimeout(() => { if (est.p?.id === p.id && esLead()) tras(); }, 8000);
+  }
+
   /* ---------- ✉ La conversación con el cliente: lo que ha llegado por correo y lo que le hemos escrito, y escribirle ---------- */
   const fechaCorta = (f) => (f ? new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   function bloqueConversacion(p) {
@@ -1228,7 +1367,7 @@
       el('section', { class: 'p2-bloque' },
         el('h3', {}, 'Peticiones de presupuesto que llegan por correo'),
         el('p', { class: 'ayuda' }, 'A la cuenta de presupuestos (Cuentas de correo con uso «presupuestos»). Siempre se busca o crea el cliente, se guardan sus adjuntos y se le envía el acuse de recibo pidiendo los datos que falten.'),
-        ...[['correo_v2', 'Crear un presupuesto v2 (este)', 'si no, se crea en Presupuestos de antes'], ['aparejador_correo', 'Que el Aparejador lo lea solo', 'deja su lista para revisar en cuanto llega']]
+        ...[['correo_lead', 'Entran en la bandeja de 🎯 Leads', 'si no, pasan directas a presupuesto en preparación'], ['aparejador_correo', 'Que el Aparejador lo lea solo al pasar a presupuesto', 'deja su lista para revisar']]
           .map(([k, t, d2]) => el('label', { class: 'p2-opc' }, el('input', { type: 'checkbox', checked: op[k] !== false, disabled: !admin, onchange: async (ev) => {
             try { await guardar('PUT', '/api/p2/agentes-opciones', { [k]: ev.target.checked }, 'Guardado'); } catch (e) { aviso(e.message, true); }
           } }), el('span', {}, el('b', {}, t), el('small', { class: 'ayuda' }, ` · ${d2}`)))),
