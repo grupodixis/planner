@@ -4605,3 +4605,7 @@ select.p2-pasar { font-weight: 600; }
 .pz-tabla td { padding: 4px 6px; border-bottom: 1px solid #262626; } .pz-tabla tr.ok td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
 .pz-tabla input.pz-ubicacion { width: 100%; min-width: 180px; } .pz-tabla input.pz-medida { width: 80px; text-align: right; }
 .pz-cert { font-size: 12px; color: #22c55e; white-space: nowrap; } .pz-acc { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+.pz-tareas { font-size: 12px; } .pz-t { display: inline-flex; align-items: center; gap: 2px; background: #262626; border-radius: 10px; padding: 1px 4px 1px 8px; margin: 1px 4px 1px 0; white-space: nowrap; }
+.pz-t.hecha { background: rgba(34,197,94,.14); } .pz-t .x { border: none; background: none; padding: 0 2px; color: var(--suave); cursor: pointer; }
+.pz-add-t { font-size: 12px; max-width: 130px; } .pz-plan { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 0; padding: 8px 10px; border: 1px dashed var(--borde); border-radius: 8px; } .pz-plan select { max-width: 380px; }
+.t-piezas { color: #86efac; }

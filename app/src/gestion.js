@@ -323,7 +323,10 @@ module.exports = function montar(app, asyncH) {
               COALESCE((SELECT json_agg(json_build_object('id', q.capacidad_id, 'cantidad', q.cantidad))
                           FROM tarea_capacidades q WHERE q.tarea_id = t.id), '[]') AS capacidades,
               (SELECT count(*)::int FROM tarea_material m WHERE m.tarea_id = t.id) AS n_material,
-              (SELECT count(*)::int FROM tarea_herramienta h WHERE h.tarea_id = t.id) AS n_herramienta
+              (SELECT count(*)::int FROM tarea_herramienta h WHERE h.tarea_id = t.id) AS n_herramienta,
+              COALESCE((SELECT json_agg(json_build_object('marca', z.marca, 'estado', z.estado, 'medida', z.medida, 'unidad', z.unidad, 'paso', tp.paso) ORDER BY z.marca)
+                          FROM tarea_piezas tp JOIN piezas z ON z.id = tp.pieza_id AND z.activa WHERE tp.tarea_id = t.id), '[]') AS piezas,
+              (SELECT o.partida_id FROM ordenes o WHERE o.id = t.orden_id) AS partida_id
          FROM tareas t WHERE t.orden_id = $1 ORDER BY t.orden_en_of, t.id`, [id]);
     const av = await avance.resumen({ ordenIds: [id] });
     for (const t of tareas.rows) t.avance = av.tareas[t.id] || null;

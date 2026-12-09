@@ -366,25 +366,53 @@
             el('i', { class: 'c', style: `width:${pct(R.certificada)}` }), el('i', { class: 'm', style: `width:${pct(R.montada - R.certificada)}` }),
             el('i', { class: 'f', style: `width:${pct(Math.max(0, R.fabricada - R.montada))}` })),
           el('table', { class: 'pz-tabla' },
-            el('thead', {}, el('tr', {}, el('th', {}, 'Pieza'), el('th', {}, 'Dónde va'), el('th', {}, `Medida (${ud})`), el('th', {}, 'Estado'), el('th', {}, 'Montada'), el('th', {}, ''))),
+            el('thead', {}, el('tr', {}, el('th', {}, 'Pieza'), el('th', {}, 'Dónde va'), el('th', {}, `Medida (${ud})`), el('th', {}, 'Estado'), el('th', {}, 'Tareas · previsto'), el('th', {}, 'Montada'), el('th', {}, ''))),
             el('tbody', {}, D.piezas.map((z) => el('tr', { class: z.estado === 'montada' ? 'ok' : '' },
               el('td', {}, el('b', {}, corto(z.marca))),
               el('td', {}, campo(z, 'ubicacion', 'text', 'Escalera A, planta 1…')),
               el('td', {}, campo(z, 'medida', 'number', '0')),
               el('td', {}, estSel(z)),
+              el('td', { class: 'pz-tareas' },
+                (z.tareas || []).map((t) => el('span', { class: `pz-t ${t.estado}`, title: `${t.codigo} ${t.nombre}\nAl terminarla: ${D.estados[t.paso] || t.paso}${t.desde ? `\nPlanificada: ${fechaCorta(t.desde)}${t.hasta && t.hasta !== t.desde ? ` → ${fechaCorta(t.hasta)}` : ''}` : '\nSin planificar'}` },
+                  `${t.paso === 'montada' ? '🔧' : t.paso === 'tratada' ? '🎨' : '🏭'} ${t.codigo}${t.desde ? ` · ${fechaCorta(t.desde).slice(0, 5)}` : ''}`,
+                  z.cert_id ? null : el('button', { type: 'button', class: 'x', title: 'Quitar esta pieza de la tarea', onclick: async () => {
+                    const r = await hacer(() => api('PUT', `/api/tareas/${t.id}/piezas`, { ids: (D.tareas.find((x) => x.id === t.id)?.pieza_ids || []).filter((x) => x !== z.id) })); if (r) pintar(r);
+                  } }, '×'))),
+                z.cert_id || !D.tareas.length ? null : el('select', { class: 'pz-add-t', 'aria-label': `Añadir ${corto(z.marca)} a una tarea`, onchange: async (ev) => {
+                  const t = D.tareas.find((x) => x.id === Number(ev.target.value)); if (!t) return;
+                  const r = await hacer(() => api('PUT', `/api/tareas/${t.id}/piezas`, { ids: [...new Set([...(t.pieza_ids || []), z.id])] })); if (r) pintar(r);
+                } }, el('option', { value: '' }, '＋ tarea…'), D.tareas.filter((t) => !(z.tareas || []).some((x) => x.id === t.id))
+                  .map((t) => el('option', { value: t.id }, `${t.codigo} ${t.nombre.slice(0, 40)}`)))),
               el('td', {}, z.montada_en ? fechaCorta(String(z.montada_en).slice(0, 10)) : ''),
               el('td', {}, z.cert_id ? el('span', { class: 'pz-cert', title: 'Ya certificada' }, `✔ ${z.cert_codigo || 'certificada'}`)
                 : el('button', { type: 'button', class: 'ghost mini', title: 'Quitar la pieza', onclick: async () => {
                   if (!confirm(`¿Quitar ${corto(z.marca)}?`)) return;
                   if (await hacer(() => api('DELETE', `/api/piezas/${z.id}`))) pintar();
                 } }, '✕')))))),
+          (() => {
+            // planificar por piezas: partir una tarea sin empezar ni planificar en una por pieza (horas según la medida)
+            // solo las piezas que aún no tienen una tarea de ese mismo paso (taller, pintura o montaje)
+            const sinPaso = (paso) => D.piezas.filter((z) => z.medida > 0 && z.estado !== 'montada' && !(z.tareas || []).some((x) => x.paso === paso));
+            const libres = D.tareas.filter((t) => t.estado === 'pendiente' && !t.desde && !(t.pieza_ids || []).length && sinPaso(t.paso).length >= 2);
+            if (!libres.length) return null;
+            const pend = sinPaso(libres.find((t) => t.paso === 'montada')?.paso || libres[0].paso);
+            const sel = el('select', { 'aria-label': 'Tarea a partir' }, libres.map((t) => el('option', { value: t.id, selected: t.paso === 'montada' }, `${t.codigo} ${t.nombre.slice(0, 50)} · ${String(t.horas).replace('.', ',')} h`)));
+            return el('div', { class: 'pz-plan' }, el('b', {}, '🗓 Planificar por piezas: '), sel,
+              el('button', { type: 'button', class: 'primario mini', title: 'La tarea se parte en una por pieza, con las horas repartidas según la medida; cada una se planifica por su lado', onclick: async () => {
+                const t = libres.find((x) => x.id === Number(sel.value)); const pend = sinPaso(t.paso);
+                if (!confirm(`¿Partir «${t.nombre}» (${String(t.horas).replace('.', ',')} h) en ${pend.length} tareas, una por pieza (${pend.map((z) => corto(z.marca)).join(', ')}), con las horas según la medida?`)) return;
+                const r = await hacer(() => api('POST', `/api/tareas/${t.id}/por-piezas`, { piezas: pend.map((z) => z.id) }), `${pend.length} tareas: ya puedes planificarlas por separado`);
+                if (r) { pintar(r); cargarOTs(); }
+              } }, '➗ Una tarea por pieza'));
+          })(),
           el('div', { class: 'pz-acc' },
             el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = await hacer(() => api('POST', `/api/partidas/${pa.id}/piezas`, { piezas: [{ medida: 0 }] })); if (r) pintar(r); } }, '＋ Pieza'),
+            window.s360.tiene?.('planificar') ? el('a', { class: 'boton ghost', href: `/gantt.html?partida=${pa.id}&planificar=1`, title: 'Planificar las tareas de esta partida' }, '🗓 Planificar') : null,
             el('a', { class: 'boton ghost', href: `/certificaciones.html?proyecto=${D.partida.proyecto_id}`, title: 'La certificación por medición propone lo montado y no certificado' }, '📑 Certificar'),
             el('a', { class: 'boton ghost', href: `/inventario.html?vista=piezas&proyecto=${D.partida.proyecto_id}`, title: 'Etiquetas, albaranes de entrega, fotos y dossier' }, '🏷 Etiquetas y albaranes')),
           el('p', { class: 'ayuda' }, D.partida.traza
             ? 'Proyecto con trazabilidad EN 1090: para marcar montada, la pieza tiene que llegar a obra con un albarán de entrega (Inventario › Piezas y entregas).'
-            : 'Marca cada pieza al fabricarla y al montarla (también desde el móvil, en su ficha). La certificación de esta partida propone la medida de las piezas montadas y aún sin certificar; al aprobarla, quedan marcadas con su certificación.'),
+            : 'Marca cada pieza al fabricarla y al montarla (también desde el móvil, en su ficha), o enlázala a sus tareas: al terminar la tarea en el parte, la pieza avanza sola (🏭 taller → soldada, 🎨 pintura → tratada, 🔧 montaje → montada). La certificación de esta partida propone la medida de las piezas montadas y aún sin certificar.'),
         ] : [
           el('p', {}, 'Divide la partida en las piezas que se fabrican y se montan por separado (tramos de barandilla, ventanas, paños…). Así ves qué está puesto y certificas por lo montado.'),
           el('div', { class: 'pz-acc' },
@@ -696,8 +724,14 @@
         onclick: editar ? () => editarDependencias(t) : null,
       }, `⤷ después de ${depTxt.length === 1 ? depTxt[0] : `${depTxt[0]} y ${depTxt.length - 1} más`}`)
         : editar ? el('button', { type: 'button', class: 't-deps editable vacia', onclick: () => editarDependencias(t) }, '+ después de…') : null;
+    const pzs = t.piezas || [];
+    const corto = (m) => String(m).replace(/^[0-9A-Z]+-(?=[A-Z]+\d+$)/, '');
+    const piezasEl = pzs.length ? el('button', {
+      type: 'button', class: 't-deps editable t-piezas', title: `Piezas que cubre esta tarea:\n${pzs.map((z) => `${corto(z.marca)} · ${z.medida ?? ''} ${z.unidad || ''} · ${z.estado}`).join('\n')}\n\nAl terminarla pasan a «${pzs[0].paso}».`,
+      onclick: () => (estado.partidas.find((pa) => pa.id === t.partida_id) ? piezasPartida(estado.partidas.find((pa) => pa.id === t.partida_id)) : null),
+    }, `🧱 ${pzs.map((z) => corto(z.marca)).join(', ')}`) : null;
     return el('div', { class: 't-extra' },
-      llevar || depsEl ? el('div', { class: 't-fila1' }, llevar, depsEl) : null,
+      llevar || depsEl || piezasEl ? el('div', { class: 't-fila1' }, llevar, piezasEl, depsEl) : null,
       t.baja_presupuesto ? el('span', { class: 'baja-txt' }, 'Ya no está en el presupuesto',
         editar ? el('button', {
           type: 'button', class: 'ghost mini', title: 'Quitar la marca y conservar la tarea',

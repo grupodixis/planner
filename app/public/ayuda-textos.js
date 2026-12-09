@@ -1824,5 +1824,18 @@ proyectos con clase de ejecución EN 1090 se sigue pidiendo el albarán de entre
 sin piezas se certifica como hasta ahora.`,
       ir: '/proyectos.html',
     },
+    {
+      id: 163,
+      fecha: '2026-12-09',
+      si: ['proyectos', 'planificar'],
+      titulo: '🗓 Planificar por piezas: una tarea por tramo, y la pieza avanza sola al terminarla',
+      texto: `En <b>🧱 Piezas</b> de una partida cada pieza dice ya qué tareas trabajan sobre ella y cuándo están
+planificadas (🏭 taller, 🎨 pintura, 🔧 montaje, con su fecha). Enlázalas con «＋ tarea…» o usa <b>🗓 Planificar por
+piezas › ➗ Una tarea por pieza</b>: la tarea (sin empezar ni planificar) se parte en una por pieza, con las horas
+repartidas según la medida y sus capacidades, recursos, material y dependencias; luego cada una se planifica por su lado
+en el cuadrante o el Gantt. Al terminar una tarea en el parte, sus piezas pasan solas a soldada, tratada o montada. En la
+lista de tareas de la OT se ve «🧱 T1, T2» en las que tienen piezas.`,
+      ir: '/proyectos.html',
+    },
   ],
 };
