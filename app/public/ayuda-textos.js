@@ -1797,5 +1797,17 @@ proyectos grandes.<br>
 En el tablero y en la tabla, al pulsar una tarea su ficha se abre <b>al lado</b> para cambiarla sin perder el sitio.`,
       ir: '/compositor.html',
     },
+    {
+      id: 161,
+      fecha: '2026-12-09',
+      si: ['componer'],
+      titulo: '⚖ Compositor: horas vendidas bien contadas y repartidas, no sumadas',
+      texto: `Las horas «presupuestadas» de cada partida cuentan ya también las de los compuestos cerrados del banco (por ejemplo
+el sistema de pintura, que lleva sus horas de pintor dentro); antes no se contaban y el Compositor parecía pasarse más de lo
+que se pasaba. Y la IA recibe cada línea de mano de obra con lo que incluye («Taller: corte, plegado, armado…») con la orden
+de <b>repartir</b> esas horas entre las tareas, no sumar tareas encima. Lo que no esté vendido (transporte, una segunda
+persona…) lo pone con lo mínimo y lo avisa en las dudas como trabajo no presupuestado.`,
+      ir: '/compositor.html',
+    },
   ],
 };

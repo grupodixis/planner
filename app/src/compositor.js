@@ -114,15 +114,23 @@ async function datosPresupuesto(pid) {
    sus líneas «hoja» aplanadas (los compuestos se abren), cantidad total = medición × rendimientos de la rama, e
    importe total. Las horas de mano de obra salen por capacidad (o por el concepto si no la tiene). */
 async function datosPresupuestoV2(pid) {
-  const p = await require('./presupuestos2').cargar(pid);
+  const P2 = require('./presupuestos2');
+  const p = await P2.cargar(pid);
   if (!p) throw fallo(404, 'Presupuesto no encontrado');
-  const hojas = (ls, mult, out) => {
+  const ctx = await P2.contexto();
+  // los compuestos cerrados (del banco, p. ej. el sistema de pintura) también se abren: sus horas son horas vendidas
+  const hojas = async (ls, mult, out, pila = 0) => {
     for (const l of ls || []) {
       const rend = Number(l.rendimiento) || 0;
-      if (l.hijos?.length) { hojas(l.hijos, mult * rend, out); continue; }
+      if (l.hijos?.length) { await hojas(l.hijos, mult * rend, out, pila + 1); continue; }
       const cant = mult * rend;
-      if (l.tipo === 'compuesto') { out.push({ tipo: 'auxiliar', concepto: l.resumen, unidad: l.unidad, catalogo_id: null, cantidad_total: r2(cant), importe: r2((Number(l.precio_ef) || 0) * cant), calculo: null }); continue; }
-      out.push({ tipo: l.tipo === 'otro' ? 'auxiliar' : l.tipo, concepto: l.tipo === 'mano_obra' && l.capacidad?.nombre ? l.capacidad.nombre : l.resumen, unidad: l.unidad,
+      if (l.tipo === 'compuesto') {
+        const dentro = l.compuesto_ref_id && pila < 4 ? (await P2.precioCompuesto(l.compuesto_ref_id, ctx, [], l.param_valores || null).catch(() => null))?.lineas : null;
+        if (dentro?.length) { await hojas(dentro.map((h) => ({ ...h, resumen: `${l.resumen.split(' · ')[0].slice(0, 60)} › ${h.resumen}` })), cant, out, pila + 1); continue; }
+        out.push({ tipo: 'auxiliar', concepto: l.resumen, unidad: l.unidad, catalogo_id: null, cantidad_total: r2(cant), importe: r2((Number(l.precio_ef) || 0) * cant), calculo: null }); continue;
+      }
+      // en la mano de obra se conserva lo que incluye la línea («Taller: corte, plegado, armado…»): la IA reparte esas horas, no las suma
+      out.push({ tipo: l.tipo === 'otro' ? 'auxiliar' : l.tipo, concepto: l.tipo === 'mano_obra' && l.capacidad?.nombre && !String(l.resumen).includes(l.capacidad.nombre) ? `${l.capacidad.nombre} · ${l.resumen}` : l.resumen, unidad: l.unidad,
         catalogo_id: l.catalogo_id, cantidad_total: r2(cant), importe: r2((Number(l.precio_ef ?? l.precio) || 0) * cant), calculo: null });
     }
     return out;
@@ -130,8 +138,10 @@ async function datosPresupuestoV2(pid) {
   const partidas = p.capitulos.flatMap((c) => c.partidas.map((pa) => ({
     id: pa.id, codigo: pa.codigo, capitulo: c.nombre, nombre: pa.resumen, descripcion: pa.texto, unidad: pa.unidad, medicion: Number(pa.medicion) || 0,
     venta: pa.venta, venta_ud: pa.venta_ud, kg: pa.kg || null, m2: null,
-    lineas: hojas(pa.lineas, Number(pa.medicion) || 0, []),
+    lineas: [],
+    _l: pa.lineas,
   })));
+  for (const pa of partidas) { pa.lineas = await hojas(pa._l, pa.medicion, []); delete pa._l; }
   const pv = { ...p, prompt: p.encargo, obra_direccion: p.obra_direccion || p.obra, alcance: p.redaccion?.alcance || null, plazo: p.redaccion?.plazo || null,
     exclusiones: p.redaccion?.exclusiones || null, condiciones: null, v2: true };
   return { p: pv, partidas };
@@ -213,7 +223,8 @@ Devuelve SOLO este JSON:
 Reglas:
 - Una partida por cada partida del presupuesto, con su mismo código. No inventes partidas comerciales.
 - Las HORAS no las pones tú: salen del desglose (h-persona = cantidad × rendimiento). Con «operarios» > 1, la duración se reparte.
-- Compara con las horas de mano de obra presupuestadas de cada partida («horas_presupuestadas», en h-persona): son las que se han vendido. No te pases de ellas; si de verdad hacen falta más, explica en «dudas» de dónde salen. Si te quedas muy por debajo (más de un 15 %), revisa que no falte ninguna tarea.
+- «horas_presupuestadas» son las horas-persona que se han VENDIDO en cada partida, línea a línea, y cada línea dice qué trabajo incluye («Taller: corte, plegado, armado, soldadura y repasado»; «Montaje: izado, nivelación, anclaje»; «Sistema de pintura › aplicación a pistola»). Las tareas REPARTEN esas horas, no se suman a ellas: si la línea de taller incluye el corte, la tarea «Cortar» sale de esas mismas horas y lo que queda es para armar y soldar. Las horas-persona de una tarea son horas × operarios: dos operarios 20,5 h son 41 h-persona.
+- La suma de horas-persona de las tareas de una partida no debe pasar de la vendida. Si un trabajo no tiene horas vendidas (transporte, carga, una segunda persona en montaje…), no lo inventes encima: ponlo con las horas mínimas razonables y explícalo en «dudas» como trabajo NO presupuestado, con las horas que le has puesto. Si te quedas más de un 15 % por debajo, revisa que no falte ninguna tarea.
 - La obra (montaje, anclajes, replanteo) va con area_tipo "obra". El transporte, en el área «Transporte».
 - Máquinas fijas → la tarea en su área; no las pidas como equipo.
 - Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores» para taller_externo y subcontrata_obra. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
