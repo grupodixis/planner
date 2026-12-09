@@ -55,13 +55,15 @@ const MIGRACIONES = [
   `CREATE TABLE IF NOT EXISTS tarea_piezas (tarea_id INT NOT NULL REFERENCES tareas(id) ON DELETE CASCADE,
      pieza_id INT NOT NULL REFERENCES piezas(id) ON DELETE CASCADE, paso TEXT NOT NULL DEFAULT 'montada', PRIMARY KEY (tarea_id, pieza_id))`,
   `CREATE INDEX IF NOT EXISTS tarea_piezas_p ON tarea_piezas (pieza_id)`,
+  `UPDATE tarea_piezas tp SET paso = 'planos' FROM tareas t WHERE t.id = tp.tarea_id AND tp.paso = 'soldada'
+     AND lower(t.nombre) ~ '(plano|dibuj|diseñ|toma de (cotas|medidas)|oficina t[eé]cnica|despiece|modelad)'`,
   `CREATE OR REPLACE FUNCTION piezas_al_terminar_tarea() RETURNS trigger AS $$
    DECLARE r RECORD; orden TEXT[] := ARRAY['pendiente','cortada','soldada','tratada','en_obra','montada'];
    BEGIN
      IF NEW.estado = 'hecha' AND COALESCE(OLD.estado, '') <> 'hecha' THEN
        FOR r IN SELECT tp.paso, pz.id, pz.estado, pr.exc FROM tarea_piezas tp JOIN piezas pz ON pz.id = tp.pieza_id JOIN proyectos pr ON pr.id = pz.proyecto_id
                  WHERE tp.tarea_id = NEW.id AND pz.activa AND pz.cert_id IS NULL LOOP
-         CONTINUE WHEN array_position(orden, r.estado) >= array_position(orden, r.paso);
+         CONTINUE WHEN array_position(orden, r.paso) IS NULL OR array_position(orden, r.estado) >= array_position(orden, r.paso);
          CONTINUE WHEN r.paso = 'montada' AND r.exc IS NOT NULL AND r.estado <> 'en_obra';
          UPDATE piezas SET estado = r.paso, montada_en = CASE WHEN r.paso = 'montada' THEN current_date ELSE montada_en END WHERE id = r.id;
          INSERT INTO pieza_eventos (pieza_id, estado, que, nota, usuario_id) VALUES (r.id, r.paso, initcap(replace(r.paso, '_', ' ')), 'Al terminar la tarea ' || COALESCE(NEW.codigo, NEW.nombre), NEW.hecha_por);
@@ -369,6 +371,9 @@ async function alAprobarCert(certId) {
 // a qué paso lleva una tarea a sus piezas: montaje en obra → montada; pintura o galvanizado → tratada; lo demás (taller) → soldada
 function pasoDe(t) {
   const n = `${t.nombre} ${t.ot_titulo || ''}`.toLowerCase();
+  // oficina técnica (medir, planos, diseño): no cambia el estado de la pieza, solo deja constancia
+  if (/plano|dibuj|diseñ|cad\b|medi(r|ción) en obra|toma de (cotas|medidas)|oficina t[eé]cnica|despiece|modelad/.test(t.nombre.toLowerCase())
+    || /ingenier|oficina t[eé]cnica|dise[ñn]o/.test((t.ot_titulo || '').toLowerCase())) return 'planos';
   if (/mont|coloc|instal|en obra/.test(t.nombre.toLowerCase()) || /montaje|obra/.test((t.ot_titulo || '').toLowerCase())) return 'montada';
   if (/pint|galvan|lacad|imprim|tratam|acabado/.test(n)) return 'tratada';
   return 'soldada';
@@ -469,7 +474,7 @@ function montar(app, asyncH) {
     const id = Number(req.params.id);
     const { rows: [t] } = await query('SELECT t.nombre, o.partida_id, o.titulo AS ot_titulo FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [id]);
     if (!t) throw fallo(404, 'Tarea no encontrada');
-    const paso = ['soldada', 'tratada', 'montada'].includes(req.body?.paso) ? req.body.paso : pasoDe(t);
+    const paso = ['planos', 'soldada', 'tratada', 'montada'].includes(req.body?.paso) ? req.body.paso : pasoDe(t);
     const ids = (req.body?.ids || []).map(Number).filter(Boolean);
     await tx(async (c) => {
       await c.query('DELETE FROM tarea_piezas WHERE tarea_id = $1', [id]);
