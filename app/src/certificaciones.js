@@ -93,7 +93,11 @@ async function datosAvance(proyectoId) {
        FROM partida_escandallo e JOIN partidas pa ON pa.id = e.partida_id WHERE pa.proyecto_id = $1 AND NOT COALESCE(e.baja_presupuesto, FALSE) GROUP BY 1`, [proyectoId]).catch(async () =>
     query(`SELECT e.partida_id, count(*)::int AS n, count(*) FILTER (WHERE e.recibido_en IS NOT NULL)::int AS rec FROM partida_escandallo e JOIN partidas pa ON pa.id = e.partida_id WHERE pa.proyecto_id = $1 GROUP BY 1`, [proyectoId]));
   const av = await require('./avance').resumen({ proyectoIds: [proyectoId] });
-  return { tareas: ts, esc: new Map(esc.map((e) => [e.partida_id, e])), avance: av.partidas };
+  // piezas de las partidas (tramos, ventanas…) con su medida: la medición se certifica por las montadas
+  const { rows: pzs } = await query(`SELECT pz.partida_id, pz.marca, pz.estado, COALESCE(pz.medida, 0)::float AS medida, pz.cert_id FROM piezas pz
+      JOIN partidas pa ON pa.id = pz.partida_id WHERE pa.proyecto_id = $1 AND pz.activa`, [proyectoId]).catch(() => ({ rows: [] }));
+  const piezas = new Map(); for (const z of pzs) { if (!piezas.has(z.partida_id)) piezas.set(z.partida_id, []); piezas.get(z.partida_id).push(z); }
+  return { tareas: ts, esc: new Map(esc.map((e) => [e.partida_id, e])), avance: av.partidas, piezas };
 }
 // avance propuesto (0-1) y su detalle
 function proponer(pa, pl, D) {
@@ -117,6 +121,17 @@ function proponer(pa, pl, D) {
     const hecho = ts.length ? ts.every((t) => t.estado === 'hecha') : esc?.n ? esc.rec === esc.n : false;
     return { avance: hecho ? 1 : 0, detalle: { entregado: hecho }, texto: hecho ? 'entregado' : ts.length || esc?.n ? 'sin entregar' : 'sin tareas ni material' };
   }
+  const pzs = (D.piezas?.get(pa.id) || []).filter((z) => z.medida > 0);
+  if (crit === 'medicion' && pzs.length) {
+    const c = contrato(pa);
+    const mont = pzs.filter((z) => z.estado === 'montada');
+    const sum = mont.reduce((s, z) => s + z.medida, 0); const tot = pzs.reduce((s, z) => s + z.medida, 0);
+    const nueva = mont.filter((z) => !z.cert_id).map((z) => z.marca.replace(/^[0-9]+-/, ''));
+    const q = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+    return { avance: c.medicion ? Math.min(1, sum / c.medicion) : 0,
+      detalle: { por: 'piezas montadas', montadas: mont.length, piezas: pzs.length, nuevas: nueva },
+      texto: `${mont.length} de ${pzs.length} piezas · ${q(sum)} de ${q(tot)} ${c.unidad}${nueva.length ? ` · nuevas: ${nueva.join(', ')}` : ''}${tot > c.medicion + 0.001 ? ` · ⚠ las piezas suman más que lo contratado (${q(c.medicion)}): modificado` : ''}` };
+  }
   if (crit === 'medicion') {
     const obra = ts.filter((t) => claseTarea(t) === 'obra');
     const v = obra.length ? prog(obra) : prog(ts);
@@ -133,7 +148,7 @@ async function partidasDe(proyectoId, D = null) {
   D = D || await datosAvance(proyectoId);
   return rows.map((pa) => {
     let guess = null;
-    if (!pa.cert_criterio) { guess = adivinar(pa, pls); pa.cert_criterio = guess.criterio; pa.cert_plantilla_id = guess.plantilla_id; }
+    if (!pa.cert_criterio) { guess = (D.piezas?.get(pa.id) || []).some((z) => z.medida > 0) ? { criterio: 'medicion', plantilla_id: null } : adivinar(pa, pls); pa.cert_criterio = guess.criterio; pa.cert_plantilla_id = guess.plantilla_id; }
     const pl = pls.find((p) => p.id === pa.cert_plantilla_id) || null;
     const c = contrato(pa);
     const pr = proponer(pa, pl, D);
@@ -445,6 +460,7 @@ function montar(app, asyncH) {
     const { rows: [p] } = await query('SELECT p.cert_aprueba_tipo, p.cert_aprueba_nombre, cc.nombre AS contacto FROM proyectos p LEFT JOIN cliente_contactos cc ON cc.id = p.cert_aprueba_contacto_id WHERE p.id = $1', [c.proyecto_id]);
     await query(`UPDATE certificaciones SET estado = 'aprobada', aprobada_por = $2, aprobada_en = now(), aprueba_txt = $3 WHERE id = $1`,
       [id, req.usuario.id, texto(req.body?.aprueba, 200) || p.contacto || p.cert_aprueba_nombre || null]);
+    await require('./piezas').alAprobarCert(id).catch((e) => console.error('piezas cert:', e.message));
     res.json(await detalle(id));
   }));
   app.post('/api/certificaciones/:id/reabrir', editar, asyncH(async (req, res) => {
@@ -455,6 +471,7 @@ function montar(app, asyncH) {
     const { rows: [otra] } = await query(`SELECT codigo FROM certificaciones WHERE proyecto_id = $1 AND numero > $2 AND estado <> 'anulada' LIMIT 1`, [c.proyecto_id, c.numero]);
     if (otra) throw fallo(409, `Hay una certificación posterior (${otra.codigo}): corrígelo en ella`);
     await query(`UPDATE certificaciones SET estado = 'borrador', aprobada_por = NULL, aprobada_en = NULL WHERE id = $1`, [id]);
+    await require('./piezas').alReabrirCert(id).catch((e) => console.error('piezas cert:', e.message));
     res.json(await detalle(id));
   }));
   // factura de Factusol y cobro

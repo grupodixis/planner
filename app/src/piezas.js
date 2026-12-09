@@ -42,6 +42,14 @@ const MIGRACIONES = [
      fecha DATE, transporte TEXT, notas TEXT, estado TEXT NOT NULL DEFAULT 'preparando',
      receptor TEXT, receptor_dni TEXT, entregado_en TIMESTAMPTZ, entregado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
      creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  /* 12-2026 · Piezas de una partida (tramos, ventanas, paños…): la pieza cuelga también de la partida, lleva su medida
+     (18 ml) y dónde va, y la certificación por medición propone las montadas (cert_id: en qué certificación entró).
+     Diseño: claude/diseno-piezas-partida.md */
+  `ALTER TABLE piezas ADD COLUMN IF NOT EXISTS partida_id INT REFERENCES partidas(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS medida NUMERIC(12,3), ADD COLUMN IF NOT EXISTS unidad TEXT, ADD COLUMN IF NOT EXISTS ubicacion TEXT,
+     ADD COLUMN IF NOT EXISTS montada_en DATE, ADD COLUMN IF NOT EXISTS cert_id INT REFERENCES certificaciones(id) ON DELETE SET NULL`,
+  `UPDATE piezas pz SET partida_id = o.partida_id FROM ordenes o WHERE o.id = pz.orden_id AND pz.partida_id IS NULL AND o.partida_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS piezas_partida ON piezas (partida_id) WHERE activa`,
 ];
 async function migrar() { for (const sql of MIGRACIONES) await query(sql); }
 
@@ -86,7 +94,8 @@ function siguiente(p) {
   const i = ESTADOS.indexOf(p.estado);
   let s = ESTADOS[i + 1] || null;
   if (s === 'tratada' && p.tratamiento === 'ninguno') s = 'en_obra';
-  if (s === 'en_obra' && !p.entrega_id) return { estado: null, nota: 'Lista: va a obra con un albarán de entrega' };
+  // sin trazabilidad EN 1090 (el proyecto no tiene clase de ejecución) el albarán no es obligatorio: se puede marcar montada
+  if (s === 'en_obra' && !p.entrega_id) return p.exc ? { estado: null, nota: 'Lista: va a obra con un albarán de entrega' } : { estado: 'montada', nombre: NOMBRE_ESTADO.montada };
   return s ? { estado: s, nombre: NOMBRE_ESTADO[s] } : null;
 }
 
@@ -262,6 +271,72 @@ async function datosEtiquetas(ids) {
 }
 
 /* ---------- rutas ---------- */
+/* ---------- piezas de una partida (tramos, ventanas, paños) y su certificación ---------- */
+const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+const numero = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n; };
+async function dePartida(partidaId) {
+  const { rows: [pa] } = await query('SELECT pa.*, pr.codigo AS proyecto_codigo, pr.exc FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pa.id = $1', [partidaId]);
+  if (!pa) throw fallo(404, 'Partida no encontrada');
+  const { rows } = await query(`${SQL_PIEZA} WHERE pz.activa AND pz.partida_id = $1 ORDER BY pz.marca ~ '^[A-Z]+[0-9]+$' DESC, length(pz.marca), pz.marca, pz.n`, [partidaId]);
+  const { rows: certs } = await query(`SELECT id, codigo FROM certificaciones WHERE id = ANY($1)`, [[...new Set(rows.map((p) => p.cert_id).filter(Boolean))]]);
+  for (const p of rows) { p.medida = p.medida == null ? null : Number(p.medida); p.cert_codigo = certs.find((c) => c.id === p.cert_id)?.codigo || null; }
+  const suma = (f) => r3(rows.filter(f).reduce((s, p) => s + (p.medida || 0), 0));
+  return {
+    partida: { id: pa.id, codigo: pa.codigo, nombre: pa.nombre, proyecto_id: pa.proyecto_id, proyecto_codigo: pa.proyecto_codigo, cert_criterio: pa.cert_criterio, traza: !!pa.exc },
+    unidad: pa.cert_unidad || pa.extra?.unidad || 'ud', contratado: numero(pa.cert_medicion) ?? numero(pa.extra?.cantidad),
+    piezas: rows, estados: NOMBRE_ESTADO,
+    resumen: { n: rows.length, total: suma(() => true), fabricada: suma((p) => !['pendiente', 'cortada'].includes(p.estado)), en_obra: suma((p) => ['en_obra', 'montada'].includes(p.estado)),
+      montada: suma((p) => p.estado === 'montada'), certificada: suma((p) => p.cert_id), n_montadas: rows.filter((p) => p.estado === 'montada').length },
+  };
+}
+// de dónde salen: las líneas de medición del presupuesto v2 (la partida con el mismo código del presupuesto del proyecto, o la vinculada)
+async function medicionPresupuesto(pa) {
+  const { rows: cands } = await query(`SELECT v.p2_partida_id AS id FROM partida_presupuesto2 v WHERE v.partida_id = $1
+      UNION SELECT pp.id FROM p2_presupuestos p JOIN p2_capitulos c ON c.presupuesto_id = p.id JOIN p2_partidas pp ON pp.capitulo_id = c.id
+       WHERE p.proyecto_id = $2 AND pp.codigo = $3`, [pa.id, pa.proyecto_id, pa.codigo || '']).catch(() => ({ rows: [] }));
+  if (!cands.length) throw fallo(404, 'No encuentro esta partida en un presupuesto v2 del proyecto: crea las piezas a mano');
+  const { rows: med } = await query(`SELECT comentario, uds::float, largo::float, ancho::float, alto::float FROM p2_mediciones WHERE partida_id = ANY($1) ORDER BY partida_id, orden, id`, [cands.map((c) => c.id)]);
+  const out = med.map((m) => ({ ubicacion: String(m.comentario || '').trim().slice(0, 200) || null, medida: r3([m.uds, m.largo, m.ancho, m.alto].filter((v) => v != null && v !== 0).reduce((a, b) => a * b, 1)) }))
+    .filter((m) => m.medida > 0);
+  if (out.length < 2) throw fallo(409, out.length ? 'En el presupuesto la medición es una sola línea: parte la partida en piezas a mano o en partes iguales' : 'La partida del presupuesto no tiene medición');
+  return out;
+}
+async function crearEnPartida(partidaId, lista, usuario) {
+  const { rows: [pa] } = await query('SELECT pa.*, pr.codigo AS proyecto_codigo FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pa.id = $1', [partidaId]);
+  if (!pa) throw fallo(404, 'Partida no encontrada');
+  const pref = /ventana|puerta|carpinter|practicable|corredera/i.test(pa.nombre) ? 'V' : /fachada|revest|panel|paño/i.test(pa.nombre) ? 'P' : 'T';
+  const ud = pa.cert_unidad || pa.extra?.unidad || null;
+  await tx(async (c) => {
+    // T1, T2…: sigue la numeración de la partida (marca única en el proyecto: con el código de la partida delante)
+    const base = `${String(pa.codigo || pa.id).replace(/[^0-9A-Z]/gi, '')}-${pref}`;
+    const { rows: [{ n }] } = await c.query(`SELECT COALESCE(max(substring(marca from '([0-9]+)$')::int), 0) AS n FROM piezas WHERE partida_id = $1 AND marca LIKE $2`, [partidaId, `${limpiarMarca(base)}%`]);
+    for (const [i, x] of lista.entries()) {
+      const marca = limpiarMarca(x.marca) || limpiarMarca(`${base}${n + i + 1}`);
+      const codigo = `PZ-${numProyecto(pa.proyecto_codigo, pa.proyecto_id)}-${marca.replace(/[.\-]/g, '')}-1`;
+      const { rows: [p] } = await c.query(`INSERT INTO piezas (codigo, proyecto_id, partida_id, marca, nombre, n, de, medida, unidad, ubicacion, creado_por)
+        VALUES ($1,$2,$3,$4,$5,1,1,$6,$7,$8,$9) ON CONFLICT (codigo) DO NOTHING RETURNING id`,
+        [codigo, pa.proyecto_id, partidaId, marca, String(x.ubicacion || pa.nombre).slice(0, 120), numero(x.medida) ?? 0, ud, String(x.ubicacion || '').slice(0, 200) || null, usuario.id]);
+      if (p) await c.query(`INSERT INTO pieza_eventos (pieza_id, que, usuario_id) VALUES ($1, 'Creada', $2)`, [p.id, usuario.id]);
+    }
+    // con piezas, la partida se certifica por medición (si no se había elegido otra cosa)
+    await c.query(`UPDATE partidas SET cert_criterio = 'medicion' WHERE id = $1 AND cert_criterio IS NULL`, [partidaId]);
+  });
+  return dePartida(partidaId);
+}
+// la certificación aprobada se queda con las piezas montadas que caben en lo certificado a origen, por orden de montaje
+async function alAprobarCert(certId) {
+  const { rows: ls } = await query(`SELECT partida_id, origen::float FROM certificacion_lineas WHERE certificacion_id = $1 AND criterio = 'medicion'`, [certId]);
+  for (const l of ls) {
+    const { rows: ps } = await query(`SELECT id, COALESCE(medida, 0)::float AS medida, cert_id FROM piezas WHERE partida_id = $1 AND activa AND estado = 'montada' ORDER BY montada_en NULLS LAST, id`, [l.partida_id]);
+    let ya = ps.filter((p) => p.cert_id).reduce((s, p) => s + p.medida, 0);
+    for (const p of ps.filter((x) => !x.cert_id)) {
+      if (ya + p.medida > l.origen + 0.001) break;
+      await query('UPDATE piezas SET cert_id = $2 WHERE id = $1', [p.id, certId]); ya += p.medida;
+    }
+  }
+}
+async function alReabrirCert(certId) { await query('UPDATE piezas SET cert_id = NULL WHERE cert_id = $1', [certId]); }
+
 function montar(app, asyncH) {
   const ver = auth.permiso('logistica', 'compras', 'escandallo', 'planificar', 'proyectos', 'mi_dia', 'costes', 'certificar');
   const definir = auth.permiso('proyectos', 'escandallo', 'planificar');
@@ -271,6 +346,26 @@ function montar(app, asyncH) {
     [piezaId, extra.estado || null, que, extra.nota || null, extra.soldador || null, extra.wps || null, usuarioId]);
 
   // piezas de un proyecto o de una OT
+  app.get('/api/partidas/:id(\\d+)/piezas', ver, asyncH(async (req, res) => res.json(await dePartida(Number(req.params.id)))));
+  // { piezas: [{ubicacion, medida}] } · { desde: 'presupuesto' } · { partir: n } (n piezas iguales de lo contratado)
+  app.post('/api/partidas/:id(\\d+)/piezas', definir, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const b = req.body || {};
+    let lista = Array.isArray(b.piezas) ? b.piezas : null;
+    if (b.desde === 'presupuesto') {
+      const { rows: [pa] } = await query('SELECT * FROM partidas WHERE id = $1', [id]);
+      if (!pa) throw fallo(404, 'Partida no encontrada');
+      lista = await medicionPresupuesto(pa);
+    }
+    if (numero(b.partir) > 0) {
+      const { rows: [pa] } = await query('SELECT * FROM partidas WHERE id = $1', [id]);
+      const tot = numero(pa?.cert_medicion) ?? numero(pa?.extra?.cantidad);
+      if (!tot) throw fallo(400, 'La partida no tiene medición contratada para partirla');
+      const n = Math.min(200, Math.round(numero(b.partir)));
+      lista = Array.from({ length: n }, (_, i) => ({ medida: i < n - 1 ? r3(tot / n) : r3(tot - r3(tot / n) * (n - 1)) }));
+    }
+    if (!lista?.length) lista = [{ medida: 0 }];
+    res.status(201).json(await crearEnPartida(id, lista, req.usuario));
+  }));
   app.get('/api/piezas', ver, asyncH(async (req, res) => {
     const orden = Number(req.query.orden_id) || null;
     const proy = Number(req.query.proyecto_id) || null;
@@ -337,6 +432,12 @@ function montar(app, asyncH) {
   app.put('/api/piezas/:id', definir, asyncH(async (req, res) => {
     const b = req.body || {};
     const id = Number(req.params.id);
+    if ('medida' in b || 'ubicacion' in b) {
+      const { rows: [x] } = await query('SELECT cert_id FROM piezas WHERE id = $1', [id]);
+      if (x?.cert_id && 'medida' in b) throw fallo(409, 'Ya está certificada: su medida no se cambia (reabre la certificación)');
+      if ('medida' in b) await query('UPDATE piezas SET medida = $2 WHERE id = $1', [id, Number(String(b.medida ?? '').replace(',', '.')) || 0]);
+      if ('ubicacion' in b) await query('UPDATE piezas SET ubicacion = $2 WHERE id = $1', [id, String(b.ubicacion || '').trim().slice(0, 200) || null]);
+    }
     await query(`UPDATE piezas SET nombre = COALESCE($2, nombre), tratamiento = COALESCE($3, tratamiento), peso_kg = CASE WHEN $5 THEN $4 ELSE peso_kg END,
        plano_id = CASE WHEN $7 THEN $6 ELSE plano_id END, notas = COALESCE($8, notas) WHERE id = $1`,
       [id, b.nombre ? String(b.nombre).slice(0, 120) : null, TRATAMIENTOS[b.tratamiento] ? b.tratamiento : null,
@@ -344,7 +445,7 @@ function montar(app, asyncH) {
     res.json(await ficha(id));
   }));
   app.delete('/api/piezas/:id', definir, asyncH(async (req, res) => {
-    const { rows } = await query(`UPDATE piezas SET activa = FALSE WHERE id = $1 AND estado = 'pendiente' AND entrega_id IS NULL RETURNING id`, [Number(req.params.id)]);
+    const { rows } = await query(`UPDATE piezas SET activa = FALSE WHERE id = $1 AND estado = 'pendiente' AND entrega_id IS NULL AND cert_id IS NULL RETURNING id`, [Number(req.params.id)]);
     if (!rows.length) throw fallo(409, 'Solo se quita una pieza que no ha empezado');
     res.json({ ok: true });
   }));
@@ -354,13 +455,19 @@ function montar(app, asyncH) {
     const id = Number(req.params.id);
     const b = req.body || {};
     const est = String(b.estado || '');
-    if (!ESTADOS.includes(est) || est === 'pendiente' || est === 'en_obra') throw fallo(400, 'Paso no válido');
+    if (!ESTADOS.includes(est) || est === 'en_obra') throw fallo(400, 'Paso no válido');
     await tx(async (c) => {
       const { rows: [p] } = await c.query('SELECT * FROM piezas WHERE id = $1 AND activa FOR UPDATE', [id]);
       if (!p) throw fallo(404, 'Esa pieza no existe');
-      if (est === 'montada' && p.estado !== 'en_obra') throw fallo(409, 'Antes tiene que llegar a obra con un albarán');
+      if (p.cert_id) throw fallo(409, 'Ya está certificada: reabre la certificación para corregirla');
+      // con trazabilidad EN 1090 (el proyecto tiene clase de ejecución) se exige el albarán y el lote; sin ella, se marca y ya
+      const { rows: [pr] } = await c.query('SELECT exc FROM proyectos WHERE id = $1', [p.proyecto_id]);
+      const traza = !!pr?.exc;
+      if (est === 'montada' && p.estado !== 'en_obra' && traza) throw fallo(409, 'Antes tiene que llegar a obra con un albarán');
+      if (est !== 'montada') await c.query('UPDATE piezas SET montada_en = NULL WHERE id = $1', [id]);
+      if (est === 'montada') await c.query('UPDATE piezas SET montada_en = COALESCE($2::date, current_date) WHERE id = $1', [id, /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : null]);
       for (const l of (b.lotes || []).map(Number).filter(Boolean)) await c.query('INSERT INTO pieza_lotes (pieza_id, lote_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l]);
-      if (est === 'cortada') {
+      if (est === 'cortada' && traza) {
         const { rows: n } = await c.query('SELECT count(*)::int AS n FROM pieza_lotes WHERE pieza_id = $1', [id]);
         if (!n[0].n) throw fallo(400, 'Di de qué material (lote) sale la pieza');
       }
@@ -476,4 +583,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { migrar, montar, ficha, fichaEntrega, datosEtiquetas, ESTADOS, NOMBRE_ESTADO, TRATAMIENTOS };
+module.exports = { migrar, montar, ficha, fichaEntrega, datosEtiquetas, dePartida, alAprobarCert, alReabrirCert, ESTADOS, NOMBRE_ESTADO, TRATAMIENTOS };

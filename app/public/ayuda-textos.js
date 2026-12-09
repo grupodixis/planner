@@ -1809,5 +1809,20 @@ de <b>repartir</b> esas horas entre las tareas, no sumar tareas encima. Lo que n
 persona…) lo pone con lo mínimo y lo avisa en las dudas como trabajo no presupuestado.`,
       ir: '/compositor.html',
     },
+    {
+      id: 162,
+      fecha: '2026-12-09',
+      si: ['proyectos', 'certificar', 'planificar'],
+      titulo: '🧱 Piezas de una partida: tramos, ventanas, paños… y certificar lo montado',
+      texto: `En la ficha del proyecto, cada partida tiene <b>🧱 Piezas</b>: divídela en lo que se fabrica y se monta por
+separado (los tramos de un pasamanos, las ventanas de una carpintería…). Se sacan de las líneas de medición del presupuesto,
+se parten en partes iguales o se crean una a una, cada una con dónde va y su medida. Marca su estado al fabricarla y al
+montarla (también desde el móvil, en su ficha) y verás «30 de 70 ml montados». La <b>certificación por medición</b> de esa
+partida propone ya la medida de las piezas montadas y sin certificar; al aprobarla quedan marcadas con su certificación y no
+se pueden volver a certificar. Son las mismas piezas de Inventario › Piezas y entregas (etiquetas, albaranes, dossier); en
+proyectos con clase de ejecución EN 1090 se sigue pidiendo el albarán de entrega para marcar montada. Opcional: una partida
+sin piezas se certifica como hasta ahora.`,
+      ir: '/proyectos.html',
+    },
   ],
 };

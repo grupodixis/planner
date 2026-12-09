@@ -321,6 +321,8 @@
         pa ? el('span', { class: 'gp-mat' },
           el('button', { type: 'button', class: 'ghost mini', title: 'Escandallo: materiales de la partida (técnico)',
             onclick: () => window.s360mat.escandallo({ partida: pa, alCerrar: cargarOTs }) }, '📋 Escandallo', pa.n_escandallo ? el('span', { class: 'llv-n' }, String(pa.n_escandallo)) : null),
+          el('button', { type: 'button', class: 'ghost mini', title: 'Piezas de la partida (tramos, ventanas, paños): qué está fabricado, montado y certificado',
+            onclick: () => piezasPartida(pa) }, '🧱 Piezas', pa.n_piezas ? el('span', { class: 'llv-n' }, `${pa.n_piezas_montadas}/${pa.n_piezas}`) : null),
           el('a', { class: 'boton ghost mini', href: `/asignar.html?partida=${pa.id}`,
             title: pa.sin_asignar ? `${pa.sin_asignar} material(es) del escandallo sin asignar a tareas` : 'Asignar materiales y herramientas a las tareas' },
           '🧩 Asignar', pa.sin_asignar ? el('span', { class: 'llv-n aviso' }, `⚠ ${pa.sin_asignar}`) : null),
@@ -332,6 +334,72 @@
         ].filter(Boolean).join(' · '), pa ? window.s360.chipAvance(pa.avance, { compacto: true }) : null)),
       ...(ots.length ? ots.map(itemOT) : [el('li', { class: 'ayuda vacia' }, 'Sin OTs todavía')]),
     ]));
+  }
+
+  /* ---------- 🧱 Piezas de una partida: tramos, ventanas, paños… lo que se monta por trozos y se certifica según lo puesto ---------- */
+  async function piezasPartida(pa) {
+    const q = (n) => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
+    const d = el('dialog', { class: 'dlg-piezas' });
+    const cerrar = () => { d.close(); d.remove(); cargarOTs(); };
+    const hacer = async (f, ok) => { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); return null; } };
+    const pintar = async (datos) => {
+      const D = datos || await hacer(() => api('GET', `/api/partidas/${pa.id}/piezas`));
+      if (!D) return;
+      const R = D.resumen; const ud = D.unidad; const tope = Math.max(D.contratado || 0, R.total) || 1;
+      const pct = (v) => `${Math.min(100, (v / tope) * 100)}%`;
+      const corto = (m) => String(m).replace(/^[0-9A-Z]+-(?=[A-Z]+\d+$)/, '');
+      const estSel = (z) => el('select', { 'aria-label': `Estado de ${corto(z.marca)}`, disabled: !!z.cert_id, onchange: async (ev) => {
+        const r = await hacer(() => api('POST', `/api/piezas/${z.id}/estado`, { estado: ev.target.value }));
+        pintar(r ? null : undefined);
+      } }, Object.entries(D.estados).map(([k, t]) => el('option', { value: k, selected: k === z.estado, disabled: k === 'en_obra' && !z.entrega_id }, t)));
+      const campo = (z, k, tipo, ph) => el('input', { type: tipo, value: z[k] ?? '', placeholder: ph, disabled: !!z.cert_id && k === 'medida', class: `pz-${k}`,
+        onchange: async (ev) => { const r = await hacer(() => api('PUT', `/api/piezas/${z.id}`, { [k]: ev.target.value })); if (r) pintar(); } });
+      d.replaceChildren(
+        el('div', { class: 'dlg-cab' }, el('h3', {}, `🧱 Piezas · ${D.partida.codigo ? `${D.partida.codigo} ` : ''}${D.partida.nombre}`),
+          el('button', { type: 'button', class: 'ghost', onclick: cerrar }, 'Cerrar')),
+        ...(R.n ? [
+          el('div', { class: 'pz-res' },
+            el('b', {}, `${q(R.montada)} de ${q(D.contratado ?? R.total)} ${ud} montados`),
+            ` · ${R.n_montadas} de ${R.n} piezas`, R.certificada ? ` · ${q(R.certificada)} ${ud} certificados` : '',
+            D.contratado && Math.abs(R.total - D.contratado) > 0.001 ? el('span', { class: R.total > D.contratado ? 'pz-mal' : 'pz-ojo' }, ` · las piezas suman ${q(R.total)} ${ud}${R.total > D.contratado ? ': más que lo contratado (modificado)' : ''}`) : null),
+          el('div', { class: 'pz-barra', title: 'Certificado · montado · fabricado o en obra' },
+            el('i', { class: 'c', style: `width:${pct(R.certificada)}` }), el('i', { class: 'm', style: `width:${pct(R.montada - R.certificada)}` }),
+            el('i', { class: 'f', style: `width:${pct(Math.max(0, R.fabricada - R.montada))}` })),
+          el('table', { class: 'pz-tabla' },
+            el('thead', {}, el('tr', {}, el('th', {}, 'Pieza'), el('th', {}, 'Dónde va'), el('th', {}, `Medida (${ud})`), el('th', {}, 'Estado'), el('th', {}, 'Montada'), el('th', {}, ''))),
+            el('tbody', {}, D.piezas.map((z) => el('tr', { class: z.estado === 'montada' ? 'ok' : '' },
+              el('td', {}, el('b', {}, corto(z.marca))),
+              el('td', {}, campo(z, 'ubicacion', 'text', 'Escalera A, planta 1…')),
+              el('td', {}, campo(z, 'medida', 'number', '0')),
+              el('td', {}, estSel(z)),
+              el('td', {}, z.montada_en ? fechaCorta(String(z.montada_en).slice(0, 10)) : ''),
+              el('td', {}, z.cert_id ? el('span', { class: 'pz-cert', title: 'Ya certificada' }, `✔ ${z.cert_codigo || 'certificada'}`)
+                : el('button', { type: 'button', class: 'ghost mini', title: 'Quitar la pieza', onclick: async () => {
+                  if (!confirm(`¿Quitar ${corto(z.marca)}?`)) return;
+                  if (await hacer(() => api('DELETE', `/api/piezas/${z.id}`))) pintar();
+                } }, '✕')))))),
+          el('div', { class: 'pz-acc' },
+            el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = await hacer(() => api('POST', `/api/partidas/${pa.id}/piezas`, { piezas: [{ medida: 0 }] })); if (r) pintar(r); } }, '＋ Pieza'),
+            el('a', { class: 'boton ghost', href: `/certificaciones.html?proyecto=${D.partida.proyecto_id}`, title: 'La certificación por medición propone lo montado y no certificado' }, '📑 Certificar'),
+            el('a', { class: 'boton ghost', href: `/inventario.html?vista=piezas&proyecto=${D.partida.proyecto_id}`, title: 'Etiquetas, albaranes de entrega, fotos y dossier' }, '🏷 Etiquetas y albaranes')),
+          el('p', { class: 'ayuda' }, D.partida.traza
+            ? 'Proyecto con trazabilidad EN 1090: para marcar montada, la pieza tiene que llegar a obra con un albarán de entrega (Inventario › Piezas y entregas).'
+            : 'Marca cada pieza al fabricarla y al montarla (también desde el móvil, en su ficha). La certificación de esta partida propone la medida de las piezas montadas y aún sin certificar; al aprobarla, quedan marcadas con su certificación.'),
+        ] : [
+          el('p', {}, 'Divide la partida en las piezas que se fabrican y se montan por separado (tramos de barandilla, ventanas, paños…). Así ves qué está puesto y certificas por lo montado.'),
+          el('div', { class: 'pz-acc' },
+            el('button', { type: 'button', class: 'primario', title: 'Una pieza por cada línea de medición del presupuesto («Escalera A: 18 ml»)', onclick: async () => { const r = await hacer(() => api('POST', `/api/partidas/${pa.id}/piezas`, { desde: 'presupuesto' }), 'Piezas creadas desde el presupuesto'); if (r) pintar(r); } }, '📐 Sacarlas de la medición del presupuesto'),
+            el('button', { type: 'button', class: 'ghost', onclick: async () => {
+              const n = prompt('¿En cuántas piezas iguales?', '4'); if (!n) return;
+              const r = await hacer(() => api('POST', `/api/partidas/${pa.id}/piezas`, { partir: Number(n) })); if (r) pintar(r);
+            } }, '➗ Partir en partes iguales'),
+            el('button', { type: 'button', class: 'ghost', onclick: async () => { const r = await hacer(() => api('POST', `/api/partidas/${pa.id}/piezas`, { piezas: [{ medida: 0 }] })); if (r) pintar(r); } }, '＋ Una a una')),
+          el('p', { class: 'ayuda' }, 'Opcional: una partida sin piezas se sigue certificando como hasta ahora.'),
+        ]).filter(Boolean));
+    };
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); cerrar(); });
+    document.body.append(d); d.showModal();
+    await pintar();
   }
 
   function itemOT(o) {

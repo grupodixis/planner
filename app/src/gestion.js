@@ -181,6 +181,8 @@ module.exports = function montar(app, asyncH) {
               (SELECT COALESCE(sum(x.duracion_h), 0)::float FROM ordenes o JOIN tareas t ON t.orden_id = o.id
                  JOIN tramos x ON x.tarea_id = t.id WHERE o.partida_id = pa.id) AS horas_planificadas,
               (SELECT count(*)::int FROM partida_escandallo e WHERE e.partida_id = pa.id) AS n_escandallo,
+              (SELECT count(*)::int FROM piezas z WHERE z.partida_id = pa.id AND z.activa) AS n_piezas,
+              (SELECT count(*)::int FROM piezas z WHERE z.partida_id = pa.id AND z.activa AND z.estado = 'montada') AS n_piezas_montadas,
               (SELECT count(*)::int FROM partida_escandallo e WHERE e.partida_id = pa.id
                   AND e.cantidad > COALESCE((SELECT sum(m.cantidad) FROM tarea_material m WHERE m.escandallo_id = e.id), 0)) AS sin_asignar
          FROM partidas pa WHERE pa.proyecto_id = $1 ORDER BY pa.orden, pa.id`, [proyecto]);

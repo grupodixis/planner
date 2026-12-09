@@ -4596,3 +4596,12 @@ select.p2-pasar { font-weight: 600; }
 #cmp tr.go .ot { flex-wrap: nowrap; } #cmp tr.go .ot .otn { min-width: 160px; } #cmp tr.go .ot label.hint input { width: 130px; }
 #cmp tr.gp .esc { margin: 4px 0 0; }
 #cmp .phoras b.mal, .cmp-cuadre td.mal { color: #f87171; font-weight: 600; } .cmp-cuadre td.ok { color: #22c55e; }
+/* 🧱 Piezas de una partida */
+.dlg-piezas { width: min(860px, 96vw); } .dlg-piezas .dlg-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .dlg-piezas h3 { margin: 0; }
+.pz-res { margin: 8px 0 6px; } .pz-mal { color: #f87171; } .pz-ojo { color: #f59e0b; }
+.pz-barra { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #2a2a2a; margin-bottom: 10px; }
+.pz-barra i { display: block; height: 100%; } .pz-barra .c { background: #15803d; } .pz-barra .m { background: #22c55e; } .pz-barra .f { background: #f59e0b88; }
+.pz-tabla { width: 100%; border-collapse: collapse; font-size: 13px; } .pz-tabla th { text-align: left; color: var(--suave); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--borde); }
+.pz-tabla td { padding: 4px 6px; border-bottom: 1px solid #262626; } .pz-tabla tr.ok td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
+.pz-tabla input.pz-ubicacion { width: 100%; min-width: 180px; } .pz-tabla input.pz-medida { width: 80px; text-align: right; }
+.pz-cert { font-size: 12px; color: #22c55e; white-space: nowrap; } .pz-acc { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
