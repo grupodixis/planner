@@ -1855,8 +1855,8 @@ diseño) ya no cambian el estado de las piezas.`,
       fecha: '2026-12-09',
       si: ['mi_dia', 'planificar'],
       titulo: '📷 Foto de cada tramo y las piezas en el parte',
-      texto: `En <b>Mi día</b>, cada pieza de la tarea tiene su botón <b>📷</b>: la foto queda en la pieza (su ficha, el
-dossier y como evidencia al certificar) y se ve cuántas lleva. En el <b>parte</b> del encargado (en el ordenador y en el
+      texto: `En <b>Mi día</b>, cada pieza de la tarea tiene su botón <b>📷</b>: la foto queda en la pieza (su ficha y el
+dossier) y se ve cuántas lleva. En el <b>parte</b> del encargado (en el ordenador y en el
 móvil), cada tramo de trabajo enseña sus piezas: cuántas van hechas, cuáles se marcaron hoy, quién y con cuántas fotos,
 cuáles se hicieron antes y cuáles faltan.`,
       ir: '/parte.html',

@@ -195,7 +195,7 @@
         } catch (e) { toast(e.message, true); caja.checked = !caja.checked; }
         caja.disabled = !editar || z.cert;
       };
-      // 📷 foto del tramo (queda en la pieza: sale en su ficha, en el parte y como evidencia al certificar)
+      // 📷 foto del tramo (queda en la pieza: sale en su ficha, en el dossier y en el parte)
       const nf = el('span', { class: 'md-pz-m' }, z.fotos ? ` 📷${z.fotos}` : '');
       const archivo = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, multiple: true, onchange: async () => {
         try {
