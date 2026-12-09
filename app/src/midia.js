@@ -151,7 +151,8 @@ function montar(app, asyncH) {
                     (SELECT row_to_json(h) FROM (SELECT estado, desde::float, hasta::float, horas::float, nota
                        FROM horas_extra WHERE tramo_id = x.id AND recurso_id = $2) h) AS horas_extra,
                     COALESCE((SELECT json_agg(json_build_object('id', z.id, 'marca', z.marca, 'ubicacion', z.ubicacion, 'medida', z.medida::float, 'unidad', z.unidad,
-                               'paso', tp.paso, 'hecho_en', tp.hecho_en, 'cert', z.cert_id IS NOT NULL, 'estado', z.estado) ORDER BY z.marca)
+                               'paso', tp.paso, 'hecho_en', tp.hecho_en, 'cert', z.cert_id IS NOT NULL, 'estado', z.estado,
+                               'fotos', (SELECT count(*) FROM archivos f WHERE f.ref_tipo = 'pieza' AND f.ref_id = z.id)) ORDER BY z.marca)
                        FROM tarea_piezas tp JOIN piezas z ON z.id = tp.pieza_id AND z.activa WHERE tp.tarea_id = x.tarea_id), '[]') AS piezas
                FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id AND a.recurso_id = $2
                JOIN tareas t ON t.id = x.tarea_id JOIN ordenes o ON o.id = t.orden_id

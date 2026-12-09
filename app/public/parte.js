@@ -212,7 +212,22 @@
       ...ant.slice(0, 4).flatMap((a, i) => [i ? ', ' : '', a.fecha === tr.fecha ? `hoy ${hhmm(a.hora_inicio)}`
         : el('a', { href: `?fecha=${a.fecha}`, onclick: (ev) => { ev.preventDefault(); irA(a.fecha); } }, fechaCorta(a.fecha))]),
       '. Ciérralos antes: «faltan X h» y «terminada» los dan por hechos tal como estaban planificados.') : null;
-    return el('div', { class: `tarjeta-parte${pr ? ' con-declarado' : ''}`, style: `--c:${tr.color}` }, cab, gente, bloqueDeclarado(tr), avisoAnt, editar ? progreso : null, botones, zona);
+    return el('div', { class: `tarjeta-parte${pr ? ' con-declarado' : ''}`, style: `--c:${tr.color}` }, cab, gente, bloqueDeclarado(tr), bloquePiezasParte(tr), avisoAnt, editar ? progreso : null, botones, zona);
+  }
+
+  // 🧱 Las piezas de la tarea: cuáles marcaron hechas los operarios hoy (y antes)
+  const PASO_PT = { montada: 'colocadas', soldada: 'fabricadas', tratada: 'pintadas', planos: 'con planos' };
+  function bloquePiezasParte(tr) {
+    const ps = tr.piezas || [];
+    if (!ps.length) return null;
+    const corto = (m) => String(m).replace(/^[0-9A-Z]+-(?=[A-Z]+\d+$)/, '');
+    const hoy = ps.filter((z) => z.hoy); const antes = ps.filter((z) => z.hecha && !z.hoy); const faltan = ps.filter((z) => !z.hecha);
+    const q = (z) => `${corto(z.marca)}${z.medida ? ` (${String(z.medida).replace('.', ',')} ${z.unidad || ''})` : ''}`;
+    return el('div', { class: 'tp-piezas' },
+      el('p', { class: 'tp-decl-tit' }, `🧱 Piezas ${PASO_PT[ps[0].paso] || 'hechas'}: ${ps.filter((z) => z.hecha).length} de ${ps.length}`),
+      hoy.length ? el('div', { class: 'tp-pz-hoy' }, el('b', {}, 'Hoy: '), hoy.map((z, i) => [i ? ', ' : '', q(z), z.por ? el('small', {}, ` ${z.por}`) : null, z.fotos_hoy ? ` 📷${z.fotos_hoy}` : ''])) : el('div', { class: 'ayuda' }, 'Hoy no han marcado ninguna.'),
+      antes.length ? el('div', { class: 'ayuda' }, `Antes: ${antes.map(q).join(', ')}`) : null,
+      faltan.length ? el('div', { class: 'ayuda' }, `Faltan: ${faltan.map(q).join(', ')}`) : null);
   }
 
   // Lo que han apuntado los operarios en «Mi día» para este tramo

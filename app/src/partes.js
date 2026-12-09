@@ -221,6 +221,13 @@ function montar(app, asyncH) {
       tr.declaraciones = decl.filter((d) => d.tramo_id === tr.id);
       tr.propuesta = tr.cierre ? null : midia().propuesta(tr, tr.declaraciones.filter((d) => !d.resuelto));
     }
+    // 🧱 piezas de las tareas del día: cuáles se marcaron hechas ese día, quién y con cuántas fotos
+    const { rows: pzs } = await query(`SELECT tp.tarea_id, z.id, z.marca, z.ubicacion, z.medida::float AS medida, z.unidad, tp.paso,
+          (tp.hecho_en AT TIME ZONE 'Europe/Madrid')::date = $1::date AS hoy, tp.hecho_en IS NOT NULL AS hecha, u.nombre AS por,
+          (SELECT count(*)::int FROM archivos a WHERE a.ref_tipo = 'pieza' AND a.ref_id = z.id AND (a.creado AT TIME ZONE 'Europe/Madrid')::date = $1::date) AS fotos_hoy
+        FROM tarea_piezas tp JOIN piezas z ON z.id = tp.pieza_id AND z.activa LEFT JOIN usuarios u ON u.id = tp.hecho_por
+       WHERE tp.tarea_id = ANY($2) ORDER BY z.marca`, [fecha, [...new Set(tramos.rows.map((t) => t.tarea_id))]]).catch(() => ({ rows: [] }));
+    for (const tr of tramos.rows) tr.piezas = pzs.filter((z) => z.tarea_id === tr.tarea_id);
     // quién ha enviado su día (operarios con PIN y algo planificado ese día)
     const envio = new Map(enviados.map((e) => [e.recurso_id, e.enviado_en]));
     const operariosDia = new Map();

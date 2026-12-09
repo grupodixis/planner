@@ -195,9 +195,20 @@
         } catch (e) { toast(e.message, true); caja.checked = !caja.checked; }
         caja.disabled = !editar || z.cert;
       };
+      // 📷 foto del tramo (queda en la pieza: sale en su ficha, en el parte y como evidencia al certificar)
+      const nf = el('span', { class: 'md-pz-m' }, z.fotos ? ` 📷${z.fotos}` : '');
+      const archivo = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, multiple: true, onchange: async () => {
+        try {
+          const ids = []; for (const f of archivo.files) ids.push(await window.s360.subirArchivo(f));
+          await api('POST', `/api/piezas/${z.id}/nota`, { archivos: ids, nota: `${t.tarea_codigo || t.orden_codigo} ${t.tarea}` });
+          z.fotos = (z.fotos || 0) + ids.length; nf.textContent = ` 📷${z.fotos}`; toast(`Foto de ${corto(z.marca)} guardada`);
+        } catch (e) { toast(e.message, true); }
+        archivo.value = '';
+      } });
       return el('li', {}, el('label', {}, caja, el('b', {}, corto(z.marca)), z.ubicacion ? ` ${z.ubicacion}` : '',
         z.medida ? el('span', { class: 'md-pz-m' }, ` · ${String(z.medida).replace('.', ',')} ${z.unidad || ''}`) : null,
-        z.cert ? el('span', { class: 'md-pz-m' }, ' · certificada') : null));
+        z.cert ? el('span', { class: 'md-pz-m' }, ' · certificada') : null, nf),
+        editar ? el('button', { type: 'button', class: 'md-pz-foto', 'aria-label': `Foto de ${corto(z.marca)}`, onclick: () => archivo.click() }, '📷') : null, archivo);
     }));
     contar();
     return el('details', { class: 'md-piezas', open: ps.some((z) => !z.hecho_en) && t.tarea_estado !== 'hecha' },

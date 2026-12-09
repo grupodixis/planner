@@ -156,6 +156,8 @@
           x.estado === 'parcial' ? ` ${hhmm(x.desde)}–${hhmm(x.hasta)}` : '',
           x.estado !== 'no' && x.terminada === true ? ' · terminada' : x.estado !== 'no' && x.terminada === false ? ' · sigue' : '',
           x.motivo ? ` · ${d.motivos[x.motivo] || x.motivo}` : '', x.notas ? ` «${x.notas}»` : ''))),
+        (tr.piezas || []).length ? el('small', { class: 'sv-pz' }, `🧱 ${tr.piezas.filter((z) => z.hecha).length}/${tr.piezas.length} piezas`,
+          tr.piezas.some((z) => z.hoy) ? ` · hoy: ${tr.piezas.filter((z) => z.hoy).map((z) => `${String(z.marca).replace(/^[0-9A-Z]+-(?=[A-Z]+\d+$)/, '')}${z.fotos_hoy ? ' 📷' : ''}`).join(', ')}` : ' · hoy ninguna') : null,
         avisos.length ? el('ul', { class: 'sv-avisos' }, avisos.map((a) => el('li', {}, `⚠ ${a}`))) : null,
         tr.cierre ? el('small', { class: 'sv-ok' }, '✔ confirmado') : el('div', { class: 'cl-botones' },
           el('button', { type: 'button', class: 'si', onclick: async (ev) => {
