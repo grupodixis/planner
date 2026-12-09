@@ -483,7 +483,7 @@
       el('tbody', {}, c.cuadre.map((q) => {
         const dif = q.h_presupuesto ? Math.round(((q.h_persona - q.h_presupuesto) / q.h_presupuesto) * 100) : null;
         return el('tr', {}, el('td', {}, `${q.partida} ${q.nombre}`), el('td', { class: 'n' }, coma(q.h_persona)), el('td', { class: 'n' }, q.h_presupuesto == null ? '—' : coma(q.h_presupuesto)),
-          el('td', { class: `n ${dif != null && Math.abs(dif) > 25 ? 'w' : ''}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %`));
+          el('td', { class: `n ${dif != null && Math.abs(dif) > 15 ? 'w' : ''}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %`));
       }))) : null;
     const bot = (t, f, cls = 'ghost', attrs = {}) => el('button', { type: 'button', class: cls, onclick: f, ...attrs }, t);
     det.replaceChildren(el('div', { class: 'panel cmp-ficha' },
@@ -496,7 +496,7 @@
       el('div', { class: 'cmp-acc' },
         bot(c.proyecto_id ? '⟳ Actualizar el proyecto…' : '🏗 Crear el proyecto…', crear, 'primario', { disabled: creando || !DATA, title: 'Abre la vista previa de la importación (Proyectos › Importar): nombres que faltan, avisos y confirmar' }),
         bot('✔ Comprobar', comprobar, 'ghost', { disabled: creando || !DATA, title: 'Vista previa de la importación sin crear nada' }),
-        bot('🤖 Rehacer con IA…', rehacer, 'ghost', { disabled: creando }),
+        bot('🤖 Componer con IA…', rehacer, 'ghost', { disabled: creando, title: 'Elige qué partidas compone (o rehace) la IA' }),
         el('a', { class: 'boton ghost', href: `/api/composiciones/${c.id}/archivo?descargar=1` }, '⬇ JSON'),
         c.estado !== 'creada' ? bot(c.estado === 'descartada' ? '↺ Recuperar' : '✕ Descartar', async () => { await api('PUT', `/api/composiciones/${c.id}`, { estado: c.estado === 'descartada' ? 'borrador' : 'descartada' }); abrir(c.id); cargarLista(); }) : null),
       ia, cuadre),
@@ -526,12 +526,61 @@
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cerrar'), r.errores?.length ? null : el('button', { type: 'button', class: 'primario', onclick: crear }, C.proyecto_id ? '⟳ Actualizar el proyecto…' : '🏗 Crear el proyecto…')));
     d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
   }
+  /* Selector de partidas: en proyectos grandes se componen por tandas (cada partida es una llamada a la IA y las que
+     no se marcan se quedan como estén en el borrador). */
+  const TANDA = 15;
+  function selectorPartidas(ps, marcadas) {
+    const chk = new Map();
+    const cuenta = el('small', { class: 'ayuda' });
+    const actualizar = () => {
+      const n = [...chk.values()].filter((x) => x.checked).length;
+      cuenta.textContent = `${n} de ${ps.length} partida(s) marcada(s)${n > TANDA ? ` · son muchas: si la IA no puede con todas, compón por tandas de ${TANDA}` : ''}`;
+      cuenta.className = n > TANDA ? 'ayuda w' : 'ayuda';
+    };
+    const marcar = (f) => { for (const pa of ps) chk.get(pa.id).checked = f(pa); actualizar(); };
+    let cap = null;
+    const filas = [];
+    for (const pa of ps) {
+      if (pa.capitulo && pa.capitulo !== cap) { cap = pa.capitulo; filas.push(el('tr', { class: 'cmp-pcap' }, el('td', { colspan: 5 }, el('b', {}, cap)))); }
+      const c = el('input', { type: 'checkbox', checked: marcadas(pa), onchange: actualizar, 'aria-label': `Componer ${pa.codigo || ''} ${pa.nombre}` });
+      chk.set(pa.id, c);
+      filas.push(el('tr', {},
+        el('td', {}, c), el('td', {}, pa.codigo || '—'), el('td', {}, pa.nombre),
+        el('td', { class: 'n' }, `${coma(pa.medicion)} ${pa.unidad || ''}`, pa.horas ? el('small', { class: 'ayuda' }, ` · ${coma(pa.horas)} h`) : null),
+        el('td', {}, pa.en_borrador ? el('small', { class: 'pz-verde', title: 'Ya está compuesta en el borrador: si la marcas, se rehace' }, '✔ en el borrador')
+          : pa.previo === true ? el('small', { title: 'El Aparejador y Despiece ya la dejaron medida y despiezada: no hace falta volver a los planos' }, '📋 trabajo previo')
+          : pa.previo === false ? el('small', { class: 'w', title: 'Confianza baja o sin despiece: la IA mirará los documentos' }, '⚠ sin trabajo previo fiable') : null)));
+    }
+    actualizar();
+    const nodo = el('div', { class: 'cmp-psel' },
+      el('div', { class: 'cmp-psel-acc' },
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => marcar(() => true) }, 'Todas'),
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => marcar(() => false) }, 'Ninguna'),
+        ps.some((x) => x.en_borrador) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => marcar((x) => !x.en_borrador) }, 'Las que faltan') : null,
+        el('button', { type: 'button', class: 'ghost mini', title: `Las ${TANDA} primeras que falten`, onclick: () => { let n = 0; marcar((x) => !x.en_borrador && n++ < TANDA); } }, `Siguiente tanda (${TANDA})`),
+        cuenta),
+      el('div', { class: 'cmp-psel-tabla' }, el('table', { class: 'mt' }, el('tbody', {}, filas))));
+    return { nodo, elegidas: () => ps.filter((pa) => chk.get(pa.id).checked).map((pa) => pa.id) };
+  }
+  const notaModelo = () => el('p', { class: 'ayuda' }, 'Lo compone el 🤖 Compositor (técnico y encargado de proyectos), partida a partida. Modelo y Skills: ',
+    el('a', { href: '/presupuestos2.html?agentes=1' }, 'Ajustes › Agentes'), ' · ', el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); skills(); } }, 'Skills del compositor'));
+
   async function rehacer() {
-    const ta = el('textarea', { rows: 5, placeholder: 'Indicaciones para la IA (opcional): «separa la pintura en otra OT», «montaje con 3 operarios»…' }, C.prompt || '');
-    const d = el('dialog', { class: 'dlg-cos cmp-dlg' }, el('h2', {}, '🤖 Rehacer con IA'),
-      el('p', { class: 'ayuda' }, `Vuelve a componer el proyecto${C.presupuesto_id ? ` desde el presupuesto ${C.presupuesto_codigo}` : ''}. Lo que hayas editado en el borrador se pierde.`), ta,
+    let ps = [];
+    if (C.presupuesto_id || C.p2_presupuesto_id) { try { ps = await api('GET', `/api/composiciones/partidas?composicion=${C.id}`); } catch (e) { aviso(e.message); return; } }
+    const hay = ps.some((x) => x.en_borrador); const faltan = ps.some((x) => !x.en_borrador);
+    let n = 0;
+    const sel = ps.length ? selectorPartidas(ps, (x) => (hay && faltan ? !x.en_borrador : true) && n++ < (ps.length > TANDA ? TANDA : Infinity)) : null;
+    const ta = el('textarea', { rows: 4, placeholder: 'Indicaciones para la IA (opcional): «separa la pintura en otra OT», «montaje con 3 operarios»…' }, C.prompt || '');
+    const d = el('dialog', { class: 'dlg-cos cmp-dlg' }, el('h2', {}, '🤖 Componer con IA'),
+      el('p', { class: 'ayuda' }, sel ? `Marca las partidas que quieres componer${C.presupuesto_codigo ? ` del presupuesto ${C.presupuesto_codigo}` : ''}. Las que no marques se quedan como están en el borrador; las marcadas se rehacen y pierden lo editado. Si las marcas todas, se rehace el proyecto entero.` : 'Vuelve a componer el proyecto. Lo que hayas editado en el borrador se pierde.'),
+      sel ? sel.nodo : null, ta, notaModelo(),
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
-        el('button', { type: 'button', class: 'primario', onclick: async () => { try { await api('POST', `/api/composiciones/${C.id}/ia`, { prompt: ta.value }); d.close(); abrir(C.id); } catch (e) { aviso(e.message); } } }, '🤖 Rehacer')));
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const partidas = sel ? sel.elegidas() : [];
+          if (sel && !partidas.length) { aviso('Marca al menos una partida'); return; }
+          try { await api('POST', `/api/composiciones/${C.id}/ia`, { prompt: ta.value, partidas }); d.close(); abrir(C.id); } catch (e) { aviso(e.message); }
+        } }, '🤖 Componer')));
     d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
   }
 
@@ -554,10 +603,22 @@
     const fich = el('input', { type: 'file', multiple: true });
     const ia = el('input', { type: 'checkbox', checked: true });
     const sinPres = el('div', { class: 'cmp-sinpres' }, el('label', {}, el('span', {}, 'Título'), tit), el('label', {}, el('span', {}, 'Descripción'), desc), el('label', {}, el('span', {}, 'Adjuntos (PDF, fotos, Excel)'), fich));
-    sel.addEventListener('change', () => { sinPres.hidden = !!sel.value; });
+    const zonaPart = el('div', { class: 'cmp-campo' });
+    let selP = null;
+    sel.addEventListener('change', async () => {
+      sinPres.hidden = !!sel.value; zonaPart.replaceChildren(); selP = null;
+      const [v, id] = String(sel.value || '').split(':'); if (!id) return;
+      zonaPart.append(el('small', { class: 'ayuda' }, 'Cargando partidas…'));
+      try {
+        const ps = await api('GET', `/api/composiciones/partidas?${v === 'v2' ? 'p2' : 'presupuesto'}=${id}`);
+        let n = 0; selP = ps.length ? selectorPartidas(ps, () => n++ < TANDA) : null;
+        zonaPart.replaceChildren(el('span', {}, 'Partidas a componer'), selP ? selP.nodo : el('small', { class: 'ayuda' }, 'El presupuesto no tiene partidas.'),
+          ps.length > TANDA ? el('small', { class: 'ayuda' }, `Tiene ${ps.length} partidas: se marcan las ${TANDA} primeras. Las demás se componen después con «🤖 Componer con IA…».`) : null);
+      } catch (e) { zonaPart.replaceChildren(el('small', { class: 'w' }, e.message)); }
+    });
     const ok = el('button', { type: 'button', class: 'primario' }, '🏗 Componer');
     const d = el('dialog', { class: 'dlg-cos cmp-dlg' }, el('h2', {}, '🏗 Nueva composición'),
-      el('label', { class: 'cmp-campo' }, el('span', {}, 'Desde el presupuesto'), sel), sinPres,
+      el('label', { class: 'cmp-campo' }, el('span', {}, 'Desde el presupuesto'), sel), zonaPart, sinPres, notaModelo(),
       el('label', { class: 'co-chk' }, ia, ' Prepararlo con la IA (si no, empiezas con un borrador vacío)'),
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'), ok));
     ok.addEventListener('click', async () => {
@@ -566,7 +627,9 @@
         const ids = [];
         for (const f of fich.files) { const r = await fetch('/api/presupuestos-adjuntos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name) }, body: f }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo subir'); ids.push(j.id); }
         const [ver, sid] = String(sel.value || '').split(':');
-        const r = await api('POST', '/api/composiciones', { presupuesto_id: ver === 'v1' ? Number(sid) : null, p2_presupuesto_id: ver === 'v2' ? Number(sid) : null, titulo: tit.value || null, prompt: desc.value || null, adjunto_ids: ids, ia: ia.checked });
+        const partidas = selP ? selP.elegidas() : [];
+        if (selP && ia.checked && !partidas.length) throw new Error('Marca al menos una partida');
+        const r = await api('POST', '/api/composiciones', { presupuesto_id: ver === 'v1' ? Number(sid) : null, p2_presupuesto_id: ver === 'v2' ? Number(sid) : null, titulo: tit.value || null, prompt: desc.value || null, adjunto_ids: ids, ia: ia.checked, partidas });
         d.close(); await cargarLista(); abrir(r.id); if (r.existia) aviso('Ese presupuesto ya tenía una composición: te la abro');
       } catch (e) { aviso(e.message); ok.disabled = false; ok.textContent = '🏗 Componer'; }
     });

@@ -1334,7 +1334,8 @@
     const admin = window.s360.tiene('usuarios');
     const AG = [['aparejador', '🤖 Aparejador', 'Lee el expediente y dirige'], ['despiece', '🤖 Despiece', 'Compone cada partida'],
       ['interventor', '🧐 Interventor', 'Revisa rentabilidad y adecuación'], ['proyectista', '📐 Proyectista', 'Diseña plantillas nuevas: conviene el más fuerte'],
-      ['redactor', '✍️ Redactor', 'Escribe el documento para el cliente y el correo']];
+      ['redactor', '✍️ Redactor', 'Escribe el documento para el cliente y el correo'],
+      ['compositor', '🏗 Compositor', 'Técnico y encargado de proyectos: pasa el presupuesto aceptado a plan de trabajo (OTs, tareas, horas, recursos). Conviene el más fuerte']];
     const selModelo = (ag) => {
       const actual = m.agentes?.[ag]?.modelo || '';
       const sug = m.sugerido?.[ag] || null;
@@ -1357,7 +1358,7 @@
         el('table', { class: 'p2-tabla' }, el('tbody', {}, AG.map(([k, t, d]) => el('tr', {}, el('td', {}, el('b', {}, t)), el('td', {}, el('small', { class: 'ayuda' }, d)), el('td', {}, selModelo(k)),
           el('td', {}, admin && m.sugerido?.[k] && m.agentes?.[k]?.modelo !== m.sugerido[k]
             ? el('button', { class: 'ghost mini', onclick: async () => { await guardar('PUT', `/api/p2/agentes-modelos/${k}`, { modelo: m.sugerido[k] }, 'Modelo guardado'); verAjustesAgentes(); } }, `Usar ${m.sugerido[k]}`) : null))))),
-        el('p', { class: 'ayuda' }, 'Recomendado: el más fuerte para quien lee expedientes, diseña o escribe para el cliente (Aparejador, Proyectista, Redactor); uno equilibrado para quien hace muchas llamadas cortas (Despiece, Interventor). Los fuertes gastan más por consulta.')),
+        el('p', { class: 'ayuda' }, 'Recomendado: el más fuerte para quien lee expedientes, diseña, estima o escribe para el cliente (Aparejador, Proyectista, Compositor, Redactor); uno equilibrado para quien hace muchas llamadas cortas (Despiece, Interventor). Los fuertes gastan más por consulta.')),
       el('section', { class: 'p2-bloque' },
         el('h3', {}, 'Productos que no están en el banco'),
         el('p', { class: 'ayuda' }, 'Cuando el Aparejador lee un expediente y algún producto no encaja con ninguna plantilla:'),

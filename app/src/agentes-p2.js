@@ -19,6 +19,7 @@ const HERRAMIENTAS = {
     'linea_v2_cambiar', 'linea_v2_anadir', 'linea_v2_quitar', 'partida_v2_marcar', 'presupuesto_v2_controlar'],
   interventor: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_ver', 'conceptos_buscar', 'observacion_v2_crear'],
   redactor: [],   // una sola llamada (redactor-p2.js): no usa herramientas
+  compositor: [],   // compositor.js: presupuesto → plan de trabajo del proyecto, una llamada por partida
   proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
@@ -559,7 +560,7 @@ function montar(app, asyncH) {
     const fuerte = prov.masFuerte(modelos) || cfg?.modelo || null; const medio = prov.equilibrado(modelos) || cfg?.modelo || null;
     // recomendado: los que leen y razonan mucho (Aparejador, Proyectista), el más fuerte; los que hacen muchas llamadas, el equilibrado
     res.json({ proveedor: cfg?.proveedor || null, por_defecto: cfg?.modelo || null, agentes: v || {}, modelos,
-      sugerido: { aparejador: fuerte, proyectista: fuerte, redactor: fuerte, despiece: medio, interventor: medio } });
+      sugerido: { aparejador: fuerte, proyectista: fuerte, redactor: fuerte, compositor: fuerte, despiece: medio, interventor: medio } });
   }));
   app.put('/api/p2/agentes-modelos/:agente', ver, asyncH(async (req, res) => {
     if (!auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Solo quien administra puede cambiar el modelo de un agente');

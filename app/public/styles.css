@@ -4561,3 +4561,10 @@ select.p2-pasar { font-weight: 600; }
 .p2-chip.lead { color: #c79bff; border-color: #c79bff66; }
 .p2-chip.descartado { color: var(--suave, #98a1ab); text-decoration: line-through; }
 @media (max-width: 640px) { .p2-lead-gest { grid-template-columns: 1fr; } .p2-leads { grid-template-columns: 1fr; } }
+
+/* Compositor · elegir las partidas que se componen */
+.cmp-psel { border: 1px solid var(--borde, #ddd); border-radius: 8px; padding: 6px; margin: 6px 0; }
+.cmp-psel-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.cmp-psel-tabla { max-height: 46vh; overflow: auto; }
+.cmp-psel-tabla td { padding: 3px 6px; vertical-align: top; } .cmp-pcap td { background: var(--fondo-suave, #f4f4f4); }
+.cmp-psel .w, .cmp-dlg small.w { color: #b45309; }
