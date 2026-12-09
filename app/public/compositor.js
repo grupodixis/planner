@@ -238,33 +238,15 @@
     const opts = todas.filter((x) => x !== t && !ya.has(x.ref_externa)).map((x) => `<option value="${esc(x.ref_externa)}">${esc(x.nombre)}</option>`).join('');
     return `<div class="chips">${chips}<span class="add"><select data-dpadd><option value="">Va después de…</option>${opts}</select></span></div>`;
   }
-  function render() {
-    const cont = $('#cmp-editor'); if (!cont || !DATA) return;
-    const q = norm($('#cmp-q')?.value); const onlyW = $('#cmp-onlyw')?.checked;
-    let h = ''; let nT = 0; let nW = 0; let hrs = 0; let hp = 0; const all = tasks();
-    DATA.proyecto.partidas.forEach((p, pi) => {
-      h += partHead(p) + escandallo(p);
-      p.ots.forEach((ot, oi) => {
-        const otOpen = !open.has(`otc:${ot.ref_externa}`);
-        h += `<div class="ot" data-ot="${pi}:${oi}"><button type="button" class="x tog" data-ottog title="${otOpen ? 'Plegar' : 'Desplegar'}">${otOpen ? '▾' : '▸'}</button>
-          <input class="otn" value="${esc(ot.titulo)}" maxlength="120" data-otf="titulo" aria-label="Título de la OT">
-          <label class="hint">entrega <input type="date" value="${esc(ot.fecha_entrega || '')}" data-otf="fecha_entrega"></label>
-          <select data-otf="prioridad" aria-label="Prioridad">${['', 'urgente', 'alta', 'normal', 'baja'].map((x) => `<option value="${x}" ${x === (ot.prioridad || '') ? 'selected' : ''}>${x || 'prioridad…'}</option>`).join('')}</select>
-          <span class="hint">${ot.tareas.length} tareas · ${coma(ot.tareas.reduce((s, t) => s + (t.taller_externo ? 0 : (t.horas || 0) * Math.max(1, t.operarios ?? 1)), 0))} h-p</span>
-          <button type="button" data-tadd>＋ Tarea</button><button type="button" class="del" data-otdel>Quitar OT</button></div>`;
-        if (!otOpen) return;
-        ot.tareas.forEach((t) => {
-          const idx = all.findIndex((x) => x.t === t); const w = warnings(t);
-          hrs += t.horas || 0; hp += (t.horas || 0) * (t.operarios ?? 1); if (w.length) nW++;
-          const txt = norm([t.nombre, t.ref_externa, t.area, t.area_tipo, t.notas, ...t._cap.map((x) => x.nombre), ...t._eq.map((x) => x.nombre), ...t._sub.map((x) => x.nombre), ...t._her.map((x) => x.nombre)].join(' '));
-          if (q && !txt.includes(q)) return; if (onlyW && !w.length) return; nT++;
-          const isOpen = open.has(t.ref_externa);
-          h += `<div class="task ${isOpen ? 'open' : ''} ${w.length ? 'hasw' : ''}" data-t="${idx}">
-            <div class="th"><span class="n">${esc(t.nombre)}</span><span class="r">${esc(t.ref_externa.split('/').slice(-2).join('/'))}</span>
-              <span class="pills">${t.taller_externo ? `<span class="pill ext">🏭 ${esc(t.taller_externo)} · ${coma(t.horas / JORNADA_H)} días</span>` : `${t.subcontrata_obra ? `<span class="pill ext">🏗 ${esc(t.subcontrata_obra)}</span>` : ''}<span class="pill">${coma(t.horas)} h × ${t.operarios ?? 1} op</span>`}${t.taller_externo ? '' : `<span class="pill">${esc(t.area || (t.area_tipo ? `tipo: ${t.area_tipo}` : 'sin área'))}</span>`}
-              <span class="pill">${t._cap.length} cap · ${t._eq.length + t._sub.length} rec · ${t._her.length} herr · ${(t._mat || []).length} mat${t.despues_de?.length ? ` · ⤷${t.despues_de.length}` : ''}</span>${w.length ? `<span class="pill w">${w.length} aviso${w.length > 1 ? 's' : ''}</span>` : ''}</span></div>
-            <div class="tb">
-              <div class="row"><label>Nombre</label><div class="inl"><input class="tn" value="${esc(t.nombre)}" maxlength="120" data-tname><button type="button" class="del" data-tdel>Eliminar tarea</button></div></div>
+  /* ---------- tres formas de ver el borrador: árbol (por niveles), tablero (OTs en columnas) y tabla (con la ficha al lado) ---------- */
+  let VISTA = ['arbol', 'tablero', 'tabla'].includes(leerLocal('vista')) ? leerLocal('vista') : 'arbol';
+  let SEL = null; // ref_externa de la tarea abierta en la ficha lateral (tablero y tabla)
+  const hpT = (t) => (t.taller_externo ? 0 : (t.horas || 0) * Math.max(1, t.operarios ?? 1));
+  const hpOT = (ot) => ot.tareas.reduce((s, t) => s + hpT(t), 0);
+  const hpPart = (p) => p.ots.reduce((s, ot) => s + hpOT(ot), 0);
+  const presupDe = (p) => (C?.cuadre || []).find((q) => q.partida === p.codigo)?.h_presupuesto ?? null;
+  function cuerpoTarea(t, w) {
+    return `<div class="row"><label>Nombre</label><div class="inl"><input class="tn" value="${esc(t.nombre)}" maxlength="120" data-tname><button type="button" class="del" data-tdel>Eliminar tarea</button></div></div>
               <div class="row"><label>Quién la hace</label><div class="inl">
                 <select data-quien><option value="" ${t.taller_externo || t.subcontrata_obra ? '' : 'selected'}>👷 Nosotros</option><option value="taller" ${t.taller_externo ? 'selected' : ''}>🏭 Taller externo (en su taller)</option><option value="obra" ${t.subcontrata_obra ? 'selected' : ''}>🏗 Subcontrata aquí (montador autónomo…)</option></select>
                 ${t.taller_externo || t.subcontrata_obra ? `<input list="dlProv" data-prov value="${esc(t.taller_externo || t.subcontrata_obra)}" placeholder="Proveedor…">` : ''}
@@ -282,16 +264,132 @@
               <div class="row"><label>Materiales<br><span class="hint">qué consume de la partida</span></label>${matChips(t)}</div>
               <div class="row"><label>Va después de<br><span class="hint">y espera (secado…)</span></label>${depsHTML(t)}</div>
               <div class="row"><label>Notas</label><textarea rows="2" data-tnotas placeholder="Medidas, cotas, cuidados…">${esc(t.notas || '')}</textarea></div>
-              ${w.length ? `<div class="row"><label>Avisos</label><ul class="warns">${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-            </div></div>`;
+              ${w.length ? `<div class="row"><label>Avisos</label><ul class="warns">${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}`;
+  }
+  // chips de la cabecera de una tarea: área (verde), horas (morado), fuera (ámbar), dependencias y recursos (gris), avisos
+  function pillsTarea(t, w, corto = false) {
+    const out = [];
+    if (t.taller_externo) out.push(`<span class="pill ext">🏭 ${esc(t.taller_externo)} · ${coma(t.horas / JORNADA_H)} días</span>`);
+    else {
+      if (t.subcontrata_obra) out.push(`<span class="pill ext">🏗 ${esc(t.subcontrata_obra)}</span>`);
+      out.push(`<span class="pill a">${esc(t.area || (t.area_tipo ? t.area_tipo : 'sin área'))}</span>`);
+      out.push(`<span class="pill h">${coma(t.horas)} h × ${t.operarios ?? 1}</span>`);
+    }
+    if (!corto) out.push(`<span class="pill">${t._cap.length} cap · ${t._eq.length + t._sub.length} rec · ${t._her.length} herr · ${(t._mat || []).length} mat</span>`);
+    if (t.despues_de?.length) out.push(`<span class="pill d" title="Va después de ${t.despues_de.length} tarea(s)">⤷ ${t.despues_de.length}</span>`);
+    if (w.length) out.push(`<span class="pill w">${w.length} aviso${w.length > 1 ? 's' : ''}</span>`);
+    return out.join('');
+  }
+  const refCorta = (r) => esc(String(r).split('/').slice(-2).join('/'));
+  function cabPartida(p) {
+    const hp = hpPart(p); const pr = presupDe(p);
+    const dif = pr ? Math.round(((hp - pr) / pr) * 100) : null;
+    return `<div class="phoras">${coma(hp)} h-persona compuestas${pr != null ? ` · ${coma(pr)} h presupuestadas <b class="${Math.abs(dif) > 25 ? 'w' : 'ok'}">${dif > 0 ? '+' : ''}${dif} %</b>` : ''} · ${p.ots.length} OT · ${p.ots.reduce((s, o) => s + o.tareas.length, 0)} tareas</div>`;
+  }
+  function cabOT(ot, pi, oi, plegable = true) {
+    const otOpen = !open.has(`otc:${ot.ref_externa}`);
+    return `<div class="ot" data-ot="${pi}:${oi}">${plegable ? `<button type="button" class="x tog" data-ottog title="${otOpen ? 'Plegar' : 'Desplegar'}">${otOpen ? '▾' : '▸'}</button>` : ''}
+      <span class="otc">OT ${oi + 1}</span><input class="otn" value="${esc(ot.titulo)}" maxlength="120" data-otf="titulo" aria-label="Título de la OT">
+      <label class="hint">entrega <input type="date" value="${esc(ot.fecha_entrega || '')}" data-otf="fecha_entrega"></label>
+      <select data-otf="prioridad" aria-label="Prioridad">${['', 'urgente', 'alta', 'normal', 'baja'].map((x) => `<option value="${x}" ${x === (ot.prioridad || '') ? 'selected' : ''}>${x || 'prioridad…'}</option>`).join('')}</select>
+      <span class="hint">${ot.tareas.length} tareas · ${coma(hpOT(ot))} h-p</span>
+      <button type="button" data-tadd>＋ Tarea</button><button type="button" class="del" data-otdel>Quitar OT</button></div>`;
+  }
+  function render() {
+    const cont = $('#cmp-editor'); if (!cont || !DATA) return;
+    const q = norm($('#cmp-q')?.value); const onlyW = $('#cmp-onlyw')?.checked;
+    const all = tasks();
+    const W = new Map(all.map(({ t }) => [t, warnings(t)]));
+    const pasa = (t) => {
+      const w = W.get(t); if (onlyW && !w.length) return false;
+      if (!q) return true;
+      return norm([t.nombre, t.ref_externa, t.area, t.area_tipo, t.notas, t.taller_externo, t.subcontrata_obra, ...t._cap.map((x) => x.nombre), ...t._eq.map((x) => x.nombre), ...t._sub.map((x) => x.nombre), ...t._her.map((x) => x.nombre)].join(' ')).includes(q);
+    };
+    const idx = (t) => all.findIndex((x) => x.t === t);
+    let nT = 0; let h = '';
+    if (VISTA === 'arbol') {
+      DATA.proyecto.partidas.forEach((p, pi) => {
+        h += `<section class="pblk">${partHead(p)}${cabPartida(p)}${escandallo(p)}`;
+        p.ots.forEach((ot, oi) => {
+          h += `<div class="otblk">${cabOT(ot, pi, oi)}`;
+          if (!open.has(`otc:${ot.ref_externa}`)) ot.tareas.forEach((t) => {
+            if (!pasa(t)) return; nT++;
+            const w = W.get(t); const isOpen = open.has(t.ref_externa);
+            h += `<div class="task ${isOpen ? 'open' : ''} ${w.length ? 'hasw' : ''}" data-t="${idx(t)}">
+              <div class="th"><span class="n">${esc(t.nombre)}</span><span class="r">${refCorta(t.ref_externa)}</span><span class="pills">${pillsTarea(t, w)}</span></div>
+              <div class="tb">${cuerpoTarea(t, w)}</div></div>`;
+          });
+          h += '</div>';
         });
+        h += '</section>';
       });
-    });
-    h += '<div class="inl cmp-pie"><button type="button" data-padd>＋ Partida</button></div>';
+      h += '<div class="inl cmp-pie"><button type="button" data-padd>＋ Partida</button></div>';
+    } else {
+      let izq = '';
+      if (VISTA === 'tablero') {
+        DATA.proyecto.partidas.forEach((p, pi) => {
+          izq += `<section class="pblk">${partHead(p)}${cabPartida(p)}${escandallo(p)}<div class="kcols">`;
+          p.ots.forEach((ot, oi) => {
+            izq += `<div class="kcol" data-ot="${pi}:${oi}" data-otcol><div class="kcab"><span class="otc">OT ${oi + 1}</span>
+              <input class="otn" value="${esc(ot.titulo)}" maxlength="120" data-otf="titulo" aria-label="Título de la OT"><span class="hint">${coma(hpOT(ot))} h-p</span></div>`;
+            ot.tareas.forEach((t) => {
+              if (!pasa(t)) return; nT++;
+              const w = W.get(t);
+              izq += `<div class="kcard ${SEL === t.ref_externa ? 'sel' : ''} ${w.length ? 'hasw' : ''}" data-t="${idx(t)}" data-sel draggable="true" title="Pulsa para ver la ficha; arrastra a otra OT de la partida">
+                <div class="n">${esc(t.nombre)}</div><div class="pills">${pillsTarea(t, w, true)}</div></div>`;
+            });
+            izq += `<div class="kpie"><button type="button" data-tadd>＋ Tarea</button><button type="button" class="del x" data-otdel title="Quitar OT">✕</button></div></div>`;
+          });
+          izq += `<button type="button" class="kcol knew" data-p="${pi}" data-otadd>＋ OT</button></div></section>`;
+        });
+        izq += '<div class="inl cmp-pie"><button type="button" data-padd>＋ Partida</button></div>';
+      } else {
+        izq += `<table class="ttab"><thead><tr><th>Tarea</th><th>Área / quién</th><th class="n">Horas × op</th><th class="n">h-p</th><th>Capacidades</th><th class="n">Mat.</th><th>Después de</th><th></th></tr></thead><tbody>`;
+        const nombreDe = new Map(all.map(({ t }) => [t.ref_externa, t.nombre]));
+        DATA.proyecto.partidas.forEach((p, pi) => {
+          izq += `<tr class="gp"><td colspan="8">${partHead(p)}${cabPartida(p)}${escandallo(p)}</td></tr>`;
+          p.ots.forEach((ot, oi) => {
+            izq += `<tr class="go"><td colspan="8">${cabOT(ot, pi, oi)}</td></tr>`;
+            if (open.has(`otc:${ot.ref_externa}`)) return;
+            ot.tareas.forEach((t) => {
+              if (!pasa(t)) return; nT++;
+              const w = W.get(t);
+              izq += `<tr class="trow ${SEL === t.ref_externa ? 'sel' : ''} ${w.length ? 'hasw' : ''}" data-t="${idx(t)}" data-sel>
+                <td><b>${esc(t.nombre)}</b> <span class="r">${refCorta(t.ref_externa)}</span></td>
+                <td>${t.taller_externo ? `🏭 ${esc(t.taller_externo)}` : t.subcontrata_obra ? `🏗 ${esc(t.subcontrata_obra)}` : `<span class="pill a">${esc(t.area || t.area_tipo || 'sin área')}</span>`}</td>
+                <td class="n">${t.taller_externo ? `${coma(t.horas / JORNADA_H)} días` : `${coma(t.horas)} × ${t.operarios ?? 1}`}</td><td class="n">${coma(hpT(t))}</td>
+                <td class="cp">${esc(t._cap.map((x) => x.nombre).join(', '))}</td><td class="n">${(t._mat || []).length || ''}</td>
+                <td class="cp">${esc((t.despues_de || []).map((d) => nombreDe.get(depRef(d)) || '?').join(', '))}</td>
+                <td>${w.length ? `<span class="pill w">${w.length}</span>` : ''}</td></tr>`;
+            });
+          });
+        });
+        izq += '</tbody></table><div class="inl cmp-pie"><button type="button" data-padd>＋ Partida</button></div>';
+      }
+      const sel = SEL ? all.find((x) => x.t.ref_externa === SEL) : null;
+      if (SEL && !sel) SEL = null;
+      const lado = sel ? `<div class="task open lado-t ${W.get(sel.t).length ? 'hasw' : ''}" data-t="${idx(sel.t)}">
+          <div class="lh"><div><span class="hint">${esc(sel.p.codigo || '')} › ${esc(sel.ot.titulo)}</span><div class="n">${esc(sel.t.nombre)}</div></div><button type="button" class="x" data-selx aria-label="Cerrar la ficha">✕</button></div>
+          <div class="pills">${pillsTarea(sel.t, W.get(sel.t))}</div>
+          <div class="tb">${cuerpoTarea(sel.t, W.get(sel.t))}</div></div>`
+        : '<p class="hint lado-vacio">Pulsa una tarea para ver y cambiar su ficha aquí: quién la hace, horas, área, capacidades, materiales y de qué depende.</p>';
+      h = `<div class="cmp-split"><div class="cmp-izq">${izq}</div><aside class="cmp-lado">${lado}</aside></div>`;
+    }
     if (!nT && (q || onlyW)) h += '<p class="hint">Ninguna tarea coincide con el filtro.</p>';
     cont.innerHTML = h;
+    const box = $('#cmp'); if (box) box.dataset.vista = VISTA;
+    document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('activo', b.dataset.vista === VISTA));
+    const hrs = all.reduce((s, { t }) => s + (t.horas || 0), 0); const hp = all.reduce((s, { t }) => s + hpT(t), 0);
+    const nW = all.filter(({ t }) => W.get(t).length).length;
     const mw = matWarnings();
-    $('#cmp-sum').innerHTML = `<span><b>${all.length}</b> tareas</span><span><b>${coma(hrs)}</b> h · <b>${coma(hp)}</b> h-persona</span><span><b>${nW}</b> con avisos</span><span><b>${allMats().size}</b> materiales${mw.length ? ` · <b class="w">${mw.length} aviso(s) de material</b>` : ''}</span><span id="cmp-guardado">${esc(estadoGuardado)}</span>`;
+    $('#cmp-sum').innerHTML = `<span><b>${DATA.proyecto.partidas.length}</b> partidas</span><span><b>${DATA.proyecto.partidas.reduce((s, p) => s + p.ots.length, 0)}</b> OT</span><span><b>${all.length}</b> tareas</span><span><b>${coma(hrs)}</b> h · <b>${coma(hp)}</b> h-persona</span><span><b>${nW}</b> con avisos</span><span><b>${allMats().size}</b> materiales${mw.length ? ` · <b class="w">${mw.length} aviso(s) de material</b>` : ''}</span><span id="cmp-guardado">${esc(estadoGuardado)}</span>`;
+  }
+  function moverTarea(desde, haciaOT) {
+    const x = tasks()[desde]; if (!x) return;
+    const [pi, oi] = haciaOT.split(':').map(Number); const p = DATA.proyecto.partidas[pi]; const ot = p?.ots[oi];
+    if (!ot || ot === x.ot) return;
+    if (p !== x.p) { aviso('Solo se mueve entre OTs de la misma partida (el material es de la partida)'); return; }
+    x.ot.tareas.splice(x.ot.tareas.indexOf(x.t), 1); ot.tareas.push(x.t); cambio();
   }
   function cambio() { render(); programarGuardado(); }
   function programarGuardado() {
@@ -346,8 +444,15 @@
   }
 
   function eventos(cont) {
+    cont.addEventListener('dragstart', (e) => { const k = e.target.closest?.('[data-sel][draggable]'); if (k) { e.dataTransfer.setData('text/plain', k.dataset.t); e.dataTransfer.effectAllowed = 'move'; k.classList.add('arr'); } });
+    cont.addEventListener('dragend', (e) => { e.target.classList?.remove('arr'); cont.querySelectorAll('.kcol.sobre').forEach((x) => x.classList.remove('sobre')); });
+    cont.addEventListener('dragover', (e) => { const c = e.target.closest('[data-otcol]'); if (c) { e.preventDefault(); cont.querySelectorAll('.kcol.sobre').forEach((x) => x !== c && x.classList.remove('sobre')); c.classList.add('sobre'); } });
+    cont.addEventListener('drop', (e) => { const c = e.target.closest('[data-otcol]'); if (!c) return; e.preventDefault(); c.classList.remove('sobre'); const d = e.dataTransfer.getData('text/plain'); if (d !== '') moverTarea(Number(d), c.dataset.ot); });
     cont.addEventListener('click', (e) => {
       const tg = e.target;
+      if (tg.closest('[data-selx]')) { SEL = null; render(); return; }
+      const sl = tg.closest('[data-sel]');
+      if (sl && !tg.closest('input, select, textarea, button')) { const t = tasks()[+sl.dataset.t]?.t; SEL = t && SEL !== t.ref_externa ? t.ref_externa : null; render(); return; }
       const eh = tg.closest('[data-esc]'); if (eh) { const k = eh.dataset.esc; open.has(k) ? open.delete(k) : open.add(k); guardarOpen(); eh.parentElement.classList.toggle('open'); return; }
       if (tg.matches('[data-ottog]')) { const { ot } = OT(tg); const k = `otc:${ot.ref_externa}`; open.has(k) ? open.delete(k) : open.add(k); guardarOpen(); render(); return; }
       const th = tg.closest('.th'); if (th) { const t = T(th); open.has(t.ref_externa) ? open.delete(t.ref_externa) : open.add(t.ref_externa); guardarOpen(); th.parentElement.classList.toggle('open'); return; }
@@ -462,7 +567,7 @@
     clearTimeout(sondeo); if (guardarT) await guardar();
     try { C = await api('GET', `/api/composiciones/${id}`); } catch (e) { aviso(e.message); return; }
     history.replaceState(null, '', `/compositor.html?id=${id}`);
-    DATA = null; if (C.datos) { try { setData(C.datos); } catch (e) { aviso(e.message); } }
+    DATA = null; SEL = null; if (C.datos) { try { setData(C.datos); } catch (e) { aviso(e.message); } }
     estadoGuardado = C.cambiado ? `Guardado ${fecha(C.cambiado)}` : '';
     pintarFicha(); pintarLista();
     if (C.ia_estado === 'creando') sondeo = setTimeout(() => abrir(id), 2500);
@@ -502,6 +607,9 @@
       ia, cuadre),
     creando || !DATA ? null : el('div', { class: 'panel cmp-ed', id: 'cmp' },
       el('div', { class: 'bar' }, el('input', { type: 'search', id: 'cmp-q', placeholder: 'Filtrar tareas, recursos o herramientas…', oninput: render }),
+        el('span', { class: 'cmp-vistas', role: 'group', 'aria-label': 'Cómo verlo' },
+          [['arbol', '🌳 Árbol', 'Partida › OT › tarea, cada nivel con su forma'], ['tablero', '🗂 Tablero', 'Cada OT es una columna; arrastra las tareas entre OTs'], ['tabla', '📋 Tabla', 'Una fila por tarea, con la ficha al lado']]
+            .map(([k, t, ti]) => el('button', { type: 'button', class: `ghost ${VISTA === k ? 'activo' : ''}`, 'data-vista': k, title: ti, onclick: () => { VISTA = k; ponerLocal('vista', k); render(); } }, t))),
         bot('Abrir todas', () => { tasks().forEach(({ t }) => open.add(t.ref_externa)); guardarOpen(); render(); }),
         bot('Cerrar todas', () => { tasks().forEach(({ t }) => open.delete(t.ref_externa)); guardarOpen(); render(); }),
         el('label', { class: 'hint' }, el('input', { type: 'checkbox', id: 'cmp-onlyw', onchange: render }), ' Solo con avisos'),

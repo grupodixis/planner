@@ -1781,5 +1781,21 @@ borrador. Mientras trabaja verás «N de M partes hechas». Si una parte falla, 
 resto del borrador queda listo y te avisa de qué partidas faltan. Revisa el orden entre partidas de partes distintas.`,
       ir: '/compositor.html',
     },
+    {
+      id: 160,
+      fecha: '2026-12-09',
+      si: ['componer'],
+      titulo: '🏗 Compositor: tres formas de verlo',
+      texto: `Arriba del borrador eliges cómo verlo (se recuerda):<br>
+<b>🌳 Árbol</b>: partida › OT › tarea, cada nivel con su forma. La partida es un bloque con sus horas compuestas frente a
+las presupuestadas, la OT lleva su etiqueta morada y una franja a la izquierda, y en las tareas los chips tienen color fijo
+(área en verde, horas en morado, dependencias en ámbar).<br>
+<b>🗂 Tablero</b>: cada OT es una columna y cada tarea, una tarjeta. <b>Arrastra</b> una tarea a otra OT de la misma
+partida para moverla.<br>
+<b>📋 Tabla</b>: una fila por tarea con área, horas, h-persona, capacidades, material y de qué depende, ideal para
+proyectos grandes.<br>
+En el tablero y en la tabla, al pulsar una tarea su ficha se abre <b>al lado</b> para cambiarla sin perder el sitio.`,
+      ir: '/compositor.html',
+    },
   ],
 };
