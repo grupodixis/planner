@@ -598,6 +598,39 @@ function montar(app, asyncH) {
     res.setHeader('Content-Disposition', `${req.query.descargar ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(a.nombre)}`);
     fs.createReadStream(path.join(DIR, a.ruta)).on('error', () => res.status(404).end()).pipe(res);
   }));
+  // 👁 Vista previa de un Excel o CSV: las hojas como tablas (hasta 8 hojas × 600 filas × 40 columnas), sin descargarlo
+  app.get('/api/presupuestos-adjuntos/:id/vista', verAdj, asyncH(async (req, res) => {
+    const { rows: [a] } = await query('SELECT * FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
+    if (!a) throw fallo(404, 'No encontrado');
+    const buf = await fs.promises.readFile(path.join(DIR, a.ruta)).catch(() => null);
+    if (!buf) throw fallo(404, 'El archivo ya no está');
+    const celda = (v) => {
+      if (v == null) return '';
+      if (v instanceof Date) return v.toISOString().slice(0, 10);
+      if (typeof v === 'object') { const r = v.result ?? v.text ?? (v.richText ? v.richText.map((x) => x.text).join('') : v.error ?? ''); return celda(typeof r === 'object' && !(r instanceof Date) ? '' : r); }
+      if (typeof v === 'number') return Math.round(v * 10000) / 10000;
+      return String(v).slice(0, 600);
+    };
+    const hojas = [];
+    if (/\.csv$/i.test(a.nombre) || a.tipo === 'text/csv') {
+      const t = buf.toString('utf8'); const sep = (t.split('\n')[0].match(/;/g) || []).length >= (t.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+      hojas.push({ nombre: a.nombre, filas: t.split(/\r?\n/).slice(0, 600).map((l) => l.split(sep).slice(0, 40)), total: t.split(/\r?\n/).length });
+    } else if (buf.slice(0, 2).toString() === 'PK') {
+      const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook();
+      try { await wb.xlsx.load(buf); } catch { throw fallo(400, 'No se puede leer este Excel: descárgalo'); }
+      for (const ws of wb.worksheets.slice(0, 8)) {
+        const filas = []; let ancho = 0;
+        for (let r = 1; r <= Math.min(ws.rowCount, 600); r++) {
+          const vals = (ws.getRow(r).values || []).slice(1, 41).map(celda);
+          while (vals.length && vals[vals.length - 1] === '') vals.pop();
+          ancho = Math.max(ancho, vals.length); filas.push(vals);
+        }
+        while (filas.length && !filas[filas.length - 1].length) filas.pop();
+        hojas.push({ nombre: ws.name, filas: filas.map((f) => { const o = f.slice(); while (o.length < ancho) o.push(''); return o; }), total: ws.rowCount });
+      }
+    } else throw fallo(400, 'Solo se previsualizan Excel (.xlsx) y CSV: los .xls antiguos hay que descargarlos');
+    res.json({ nombre: a.nombre, hojas });
+  }));
   app.delete('/api/presupuestos-adjuntos/:id', verAdj, asyncH(async (req, res) => {
     await query('DELETE FROM presupuesto_adjuntos WHERE id = $1', [req.params.id]);
     res.json({ ok: true });

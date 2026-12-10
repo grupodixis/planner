@@ -683,7 +683,9 @@
       el('label', { class: 'p2-texto' }, el('span', {}, 'Encargo'), enc),
       el('div', { class: 'p2-adj' },
         (p.adjuntos || []).map((a) => el('span', { class: 'p2-adj-it' },
-          el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, `📄 ${a.nombre}`),
+          el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener',
+            title: /\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? 'Ver la hoja aquí' : '',
+            onclick: (ev) => { if (/\.(xlsx|xlsm|csv)$/i.test(a.nombre)) { ev.preventDefault(); verHoja(a); } } }, `${/\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? '📊' : '📄'} ${a.nombre}`),
           abierto() ? el('button', { class: 'p2-x', title: 'Quitar del expediente', onclick: async () => { if (!confirm(`¿Quitar ${a.nombre}?`)) return; await api('DELETE', `/api/presupuestos-adjuntos/${a.id}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); } }, '✕') : null)),
         abierto() ? el('button', { class: 'ghost mini', onclick: () => input.click() }, '＋ Añadir archivos') : null, input),
       abierto() ? el('div', { class: 'p2-acc' },
@@ -1046,6 +1048,29 @@
     if (t.presupuestoId && est.p?.id !== t.presupuestoId) return false;
     seguirAgente(t.id, t.partidaId || null, t.titulo, null, t.t0); return true;
   });
+  // 👁 Excel o CSV del expediente en una ventana: pestañas por hoja y la tabla tal cual
+  async function verHoja(a) {
+    let d; try { d = await api('GET', `/api/presupuestos-adjuntos/${a.id}/vista`); } catch (e) { aviso(e.message, true); return; }
+    const cuerpo = el('div', { class: 'p2-hoja-cuerpo' });
+    const pestanas = el('div', { class: 'p2-hoja-tabs' });
+    const pintar = (i) => {
+      const h = d.hojas[i];
+      [...pestanas.children].forEach((b, k) => b.classList.toggle('activa', k === i));
+      const esNum = (v) => typeof v === 'number';
+      cuerpo.replaceChildren(...[h.filas.length ? el('table', { class: 'p2-hoja' }, el('tbody', {}, h.filas.map((f, r) => el('tr', {},
+        el('th', {}, String(r + 1)), f.map((v) => el('td', { class: esNum(v) ? 'n' : '' }, esNum(v) ? v.toLocaleString('es-ES', { maximumFractionDigits: 4 }) : String(v)))))))
+        : el('p', { class: 'ayuda' }, 'Hoja vacía'),
+      h.total > h.filas.length ? el('p', { class: 'ayuda' }, `Se ven las primeras ${h.filas.length} filas de ${h.total}. Descárgalo para verlo entero.`) : null].filter(Boolean));
+    };
+    d.hojas.forEach((h, i) => pestanas.append(el('button', { type: 'button', class: 'ghost mini', onclick: () => pintar(i) }, h.nombre)));
+    const dlg = el('dialog', { class: 'p2-hoja-dlg' },
+      el('div', { class: 'p2-barra' }, el('h3', {}, `📊 ${d.nombre}`),
+        el('a', { class: 'ghost mini', href: `/api/presupuestos-adjuntos/${a.id}?descargar=1` }, '⬇ Descargar'),
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => dlg.close() }, '✕ Cerrar')),
+      d.hojas.length > 1 ? pestanas : null, cuerpo);
+    document.body.append(dlg); dlg.showModal(); if (d.hojas.length) pintar(0);
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
+  }
   function avisarTextos(cambios) {
     if (!cambios?.length) return;
     aviso(`Texto cambiado: ${cambios.map((c) => `${c.campo} → «${String(c.despues).slice(0, 70)}»`).join(' · ')}`);
