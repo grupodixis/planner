@@ -561,13 +561,17 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     nombre: 'plantilla_datos', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
     descripcion: 'PROYECTISTA CON PABLO: cambia el nombre, el texto para el cliente, las notas, la familia o las MEDIDAS de entrada de la plantilla. «medidas» es la lista ENTERA (la de banco_ver), cada una { clave, nombre, valor, unidad } o calculada con { clave, nombre, formula: "=…", unidad }: las que no pongas se quitan.',
     entrada: { plantilla_id: { type: 'number' }, resumen: { type: 'string' }, texto: { type: 'string', maxLength: 8000 }, notas: { type: 'string', maxLength: 2000 }, familia: { type: 'string' },
-      medidas: { type: 'array', description: 'Lista entera de medidas de entrada' }, agente: AGENTE },
+      medidas: { type: 'string', maxLength: 6000, description: 'Lista ENTERA de medidas de entrada en JSON: [{"clave":"largo","nombre":"Longitud","valor":6,"unidad":"m"}, {"clave":"n_correas","nombre":"Nº de correas","formula":"=arriba(largo / sep_correas) + 1","unidad":"ud"}]' }, agente: AGENTE },
     requeridos: ['plantilla_id'],
     async run(ctx, a) {
       sesion(ctx);
       const b = {};
       for (const k of ['resumen', 'texto', 'notas', 'familia']) if (a[k] != null) b[k] = a[k];
-      if (a.medidas) b.parametros = a.medidas;
+      if (a.medidas) {
+        let m; try { m = JSON.parse(a.medidas); } catch (e) { throw fallo(400, `«medidas» no es JSON válido: ${e.message}`); }
+        if (!Array.isArray(m)) throw fallo(400, '«medidas» debe ser una lista');
+        b.parametros = m;
+      }
       if (!Object.keys(b).length) throw fallo(400, 'No cambia nada');
       await escribirBorrador(ctx, 'PUT', `/api/p2/banco/${a.plantilla_id}`, b);
       return verPlantilla(ctx, a.plantilla_id);
