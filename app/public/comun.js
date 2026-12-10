@@ -142,7 +142,8 @@
     ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, uso y ausencias'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],
       ['/capacidades.html', 'Capacidades', ['recursos', 'planificar'], 'Lo que sabe hacer cada uno'],
-      ['/recursos.html?tipo=calendario', 'Vacaciones y festivos', null, 'Calendario, peticiones de vacaciones y faltas por justificar']]],
+      ['/recursos.html?tipo=calendario', 'Vacaciones y festivos', null, 'Calendario, peticiones de vacaciones y faltas por justificar'],
+      ['/documentacion.html', '📂 Documentación', 'documentos', 'Documentos de la empresa, operarios, máquinas y subcontratas: qué falta y qué vence']]],
   ];
 
   // quien tiene alguno de estos permisos ve el ⚙ de Ajustes (la página enseña solo sus secciones)
@@ -366,6 +367,7 @@
     poner('/presupuestos2.html?vista=leads', p.leads || 0, `${p.leads} lead(s) sin asignar o con el próximo paso para hoy`);
     // los asuntos que me han asignado (aunque no planifique): en «＋ Capturar» › Mis asuntos
     poner('/capturar.html', p.mis_asuntos || 0, `${p.mis_asuntos} asunto(s) a tu cargo`);
+    poner('/documentacion.html', p.documentos || 0, `${p.documentos} documento(s) caducados, que faltan o por revisar`);
     poner('/capacidades.html', p.cap_validar || 0, `${p.cap_validar} capacidad(es) que dicen saber los operarios, por validar`);
     const nLog = (p.mat_revisar || 0) + (p.mat_recibir || 0) + (p.mat_comprar || 0);
     poner('/logistica.html', nLog, [p.mat_revisar && `${p.mat_revisar} material(es) por revisar en stock`,

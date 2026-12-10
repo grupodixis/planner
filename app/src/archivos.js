@@ -79,10 +79,12 @@ function montar(app, asyncH) {
   }));
 
   app.get('/api/archivos/:id', asyncH(async (req, res) => {
-    const { rows } = await query('SELECT tipo, nombre, datos, ruta, creado_por FROM archivos WHERE id = $1', [Number(req.params.id)]);
+    const { rows } = await query('SELECT tipo, nombre, datos, ruta, creado_por, ref_tipo, ref_id FROM archivos WHERE id = $1', [Number(req.params.id)]);
     if (!rows.length) throw fallo(404, 'Archivo no encontrado');
     const a = rows[0];
     if (req.usuario.solo_mi_dia && a.creado_por !== req.usuario.id) throw fallo(403, 'No es tuyo');
+    // documentación (DNI, reconocimientos…): solo con su permiso, y lo sensible con el de datos sensibles
+    if (a.ref_tipo === 'documento' && !(await require('./documentos').puedeVerArchivo(req.usuario, a.ref_id))) throw fallo(403, 'Este documento solo lo ve quien lleva la documentación');
     res.set({
       'Cache-Control': 'private, max-age=86400',
       'X-Content-Type-Options': 'nosniff',

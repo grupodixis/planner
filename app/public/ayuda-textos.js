@@ -1917,5 +1917,19 @@ púlsala para ver el resultado.`,
 <b>importe</b>, creado y último cambio, y se <b>ordena</b> pulsando en cualquier cabecera. Abajo, el total de lo que se ve.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 171,
+      fecha: '2026-12-10',
+      si: ['documentos'],
+      titulo: '📂 Documentación: qué falta y qué vence',
+      texto: `Nueva pantalla en Recursos › <b>📂 Documentación</b>: los documentos de la empresa, de cada operario, máquina y
+subcontrata, con su caducidad. Sube PDF o fotos (varios a la vez) y la <b>IA</b> reconoce qué documento es, a nombre de
+quién, su número y sus fechas; tú solo lo revisas. El renovado sustituye al anterior, que queda en el historial.
+El panel <b>Qué falta y qué vence</b> lo junta todo, llega un aviso al móvil cuando algo va a caducar, y el
+<b>cuadrante</b> avisa si asignas a alguien con un documento obligatorio caducado (reconocimiento médico, PRL).
+Los tipos (cuánto vale cada uno, con cuánta antelación avisar) se ajustan en «Tipos de documento». Los reconocimientos
+médicos solo los ve quien tiene el permiso de datos sensibles.`,
+      ir: '/documentacion.html',
+    },
   ],
 };

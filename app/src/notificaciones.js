@@ -38,6 +38,7 @@ const TIPOS = {
   lead_nuevo: { txt: 'Leads: un posible cliente capturado desde el móvil', para: (u) => auth.tiene(u, 'presupuestos') },
   presupuesto_dto: { txt: 'Presupuestos: descuentos que esperan aprobación (y la respuesta)', para: (u) => auth.tiene(u, 'aprobar_descuentos') || auth.tiene(u, 'presupuestos') },
   presupuesto_correo: { txt: 'Presupuestos: petición de un cliente que llega a presupuestos@ (y sus respuestas)', para: (u) => auth.tiene(u, 'presupuestos') },
+  documentos: { txt: 'Documentación: documentos que caducan o han caducado (empresa, operarios, máquinas, subcontratas)', para: (u) => auth.tiene(u, 'documentos') },
   correo_revisar: { txt: 'Correo entrante: una oferta o confirmación de pedido leída por la IA, para revisar', para: (u) => auth.tiene(u, 'compras') },
 };
 const SILENCIO = { desde: 21, hasta: 7 };

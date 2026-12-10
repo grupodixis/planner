@@ -29,6 +29,8 @@ const PERMISOS = {
   clausulas: 'Presupuestos: editar la biblioteca de cláusulas (las de cada presupuesto las cambia quien lo prepara)',
   contabilidad: 'Contabilidad: plan de cuentas, categorías y centros de coste (obras internas, estructura) y sus códigos de Contasol',
   presupuestos: 'Presupuestos: prepararlos, pedir precio para presupuestar y recibir los avisos de las peticiones que llegan a presupuestos@',
+  documentos: 'Documentación: documentos de la empresa, operarios, máquinas y subcontratas, con sus vencimientos (y sus avisos)',
+  documentos_sensibles: 'Documentación: ver y subir los documentos sensibles (reconocimientos médicos)',
 };
 // Permisos de un usuario «u»: los de su rol más los de sus roles añadidos (varios roles)
 const SQL_PERMISOS = `ARRAY(SELECT DISTINCT p FROM roles rr, unnest(rr.permisos) p WHERE rr.clave = u.rol OR rr.clave = ANY(u.roles_extra))`;

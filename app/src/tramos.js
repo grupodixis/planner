@@ -294,6 +294,23 @@ module.exports = function montar(app, asyncH) {
         mensaje: `${t ? `${t.codigo || t.orden_codigo} ${t.nombre}` : 'Tramo'}: ${String(h).replace('.', ',')}h extra sin autorizar (${pend.map((x) => x.nombre).join(', ')})` });
     }
 
+    // 📂 Documentación de los operarios asignados (los tipos que mira el cuadrante): caducado ese día o falta
+    {
+      const opIds = [...new Set(tramos.rows.flatMap((tr) => tr.asignados.filter((r) => r.tipo === 'operario').map((r) => r.id)))];
+      const prob = await require('./documentos').problemasCuadrante(opIds).catch(() => new Map());
+      const hoyD = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10);
+      for (const tr of tramos.rows) {
+        if (tr.cierre || tr.fecha < hoyD || porTarea.get(tr.tarea_id)?.estado === 'hecha') continue;
+        for (const r of tr.asignados.filter((x) => x.tipo === 'operario')) {
+          const ps = (prob.get(r.id) || []).filter((p) => p.falta || p.vence < tr.fecha);
+          if (!ps.length) continue;
+          const cad = ps.filter((p) => !p.falta); const fal = ps.filter((p) => p.falta);
+          conflictos.push({ tipo: 'documentos', ids: [tr.id], fecha: tr.fecha, recurso_id: r.id, leve: !cad.length,
+            mensaje: `${r.nombre}: ${[cad.length ? `${cad.map((p) => p.tipo.toLowerCase()).join(', ')} caducado${cad.length > 1 ? 's' : ''}` : '', fal.length ? `falta ${fal.map((p) => p.tipo.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ')}` });
+        }
+      }
+    }
+
     // Material y herramientas de cada tarea (icono 🧰) y avisos si el material no llega a tiempo
     const llevar = await material.deTareas(tareas.rows.map((t) => t.id));
     for (const t of tareas.rows) t.llevar = llevar.get(t.id) || null;
