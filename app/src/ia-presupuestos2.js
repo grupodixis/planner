@@ -489,5 +489,96 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
       return { ok: true, id: r.id, ya_estaba: r.ya_estaba || undefined };
     },
   });
+  /* --- El Proyectista con Pablo dentro de una plantilla del banco (sesión abierta desde la plantilla) --- */
+  const sesion = (ctx) => { if (!ctx.trabajo) throw fallo(403, 'Solo dentro de una sesión del Proyectista abierta desde la plantilla'); };
+  const verPlantilla = async (ctx, id) => {
+    const d = await get(ctx, `/api/p2/banco/${id}`);
+    return { id: d.id, codigo: d.codigo, nombre: d.resumen, unidad: d.unidad, precio: r2(d.precio), kg: d.kg, medidas: d.parametros || [], lineas: d.lineas.map(lineaCorta) };
+  };
+  const cantidadDe = (c) => {
+    const t = String(c ?? '').trim();
+    if (['superficie', 'peso'].includes(t)) return { rend_auto: t };
+    if (/^=/.test(t)) return { rendimiento: t };
+    const n = Number(t.replace(',', '.')); if (!Number.isFinite(n)) throw fallo(400, `Cantidad «${c}» no válida: número, fórmula «=…», superficie o peso`);
+    return { rendimiento: n };
+  };
+  herramienta({
+    nombre: 'plantilla_linea_cambiar', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA CON PABLO: cambia una línea de la plantilla que estáis editando: material (catalogo_id), categoría de mano de obra (tarifa_id), compuesto por otro (codigo), cantidad por unidad (número, fórmula «=…» con las medidas, o superficie/peso), medidas de un compuesto, pieza o el concepto. Nunca precios. Devuelve la plantilla.',
+    entrada: { plantilla_id: { type: 'number' }, linea_id: { type: 'number' }, catalogo_id: { type: 'number' }, tarifa_id: { type: 'number' }, codigo: { type: 'string' },
+      cantidad: { type: 'string', description: 'Número, «=2 * largo», superficie o peso' }, medidas: { type: 'string', description: '«altura=1,1; sep_barrotes=0,1» (de un compuesto)' },
+      pieza: { type: 'string' }, concepto: { type: 'string', description: 'Texto de la línea (solo si hay que aclararlo)' }, agente: AGENTE },
+    requeridos: ['plantilla_id', 'linea_id'],
+    async run(ctx, a) {
+      sesion(ctx);
+      const b = {};
+      if (a.catalogo_id) b.catalogo_id = a.catalogo_id;
+      if (a.tarifa_id) b.tarifa_id = a.tarifa_id;
+      if (a.codigo) b.compuesto_ref_id = (await plantillaPorCodigo(ctx, a.codigo)).id;
+      if (a.cantidad != null) Object.assign(b, cantidadDe(a.cantidad));
+      if (a.medidas) b.param_valores = medidasDe(a.medidas);
+      if (a.pieza) b.pieza = a.pieza;
+      if (a.concepto) b.resumen = a.concepto;
+      if (!Object.keys(b).length) throw fallo(400, 'No cambia nada');
+      await escribirBorrador(ctx, 'PUT', `/api/p2/lineas/${a.linea_id}`, b);
+      return verPlantilla(ctx, a.plantilla_id);
+    },
+  });
+  herramienta({
+    nombre: 'plantilla_linea_anadir', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA CON PABLO: añade una línea a la plantilla que estáis editando: material (catalogo_id de conceptos_buscar), mano de obra (tarifa_id de tarifa_oficios) o compuesto del banco (codigo), con su cantidad por unidad de plantilla y la pieza. Nunca precios. Devuelve la plantilla.',
+    entrada: { plantilla_id: { type: 'number' }, catalogo_id: { type: 'number' }, tarifa_id: { type: 'number' }, codigo: { type: 'string' },
+      cantidad: { type: 'string', description: 'Número, «=n_pilares * altura», superficie o peso' }, unidad: { type: 'string' }, pieza: { type: 'string', description: 'Pilares, Correas, Montaje…' },
+      padre_id: { type: 'number', description: 'Dentro de un compuesto abierto' }, agente: AGENTE },
+    requeridos: ['plantilla_id', 'cantidad'],
+    async run(ctx, a) {
+      sesion(ctx);
+      let b;
+      if (a.codigo) b = { tipo: 'compuesto', compuesto_ref_id: (await plantillaPorCodigo(ctx, a.codigo)).id };
+      else if (a.catalogo_id) b = { tipo: 'material', catalogo_id: a.catalogo_id, unidad: a.unidad };
+      else if (a.tarifa_id) b = { tipo: 'mano_obra', tarifa_id: a.tarifa_id, unidad: 'h' };
+      else throw fallo(400, 'Di qué añadir: codigo, catalogo_id o tarifa_id');
+      if (a.padre_id) b.padre_id = a.padre_id;
+      const c = cantidadDe(a.cantidad);
+      b.rendimiento = typeof c.rendimiento === 'number' ? c.rendimiento : 1;
+      const ids = (d) => { const o = new Set(); const v = (ls) => ls.forEach((l) => { o.add(l.id); v(l.hijos || []); }); v(d.lineas); return o; };
+      const antes = ids(await get(ctx, `/api/p2/banco/${a.plantilla_id}`));
+      const d = await escribirBorrador(ctx, 'POST', `/api/p2/banco/${a.plantilla_id}/lineas`, b);
+      const nueva = [...ids(d)].find((x) => !antes.has(x));
+      const extra = { ...(typeof c.rendimiento === 'string' ? { rendimiento: c.rendimiento } : {}), ...(c.rend_auto ? { rend_auto: c.rend_auto } : {}), ...(a.pieza ? { pieza: a.pieza } : {}) };
+      if (nueva && Object.keys(extra).length) await escribirBorrador(ctx, 'PUT', `/api/p2/lineas/${nueva}`, extra);
+      return { linea_nueva: nueva, plantilla: await verPlantilla(ctx, a.plantilla_id) };
+    },
+  });
+  herramienta({
+    nombre: 'plantilla_linea_quitar', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA CON PABLO: quita una línea de la plantilla que estáis editando.',
+    entrada: { plantilla_id: { type: 'number' }, linea_id: { type: 'number' }, agente: AGENTE },
+    requeridos: ['plantilla_id', 'linea_id'],
+    async run(ctx, a) { sesion(ctx); await escribirBorrador(ctx, 'DELETE', `/api/p2/lineas/${a.linea_id}`); return verPlantilla(ctx, a.plantilla_id); },
+  });
+  herramienta({
+    nombre: 'plantilla_datos', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA CON PABLO: cambia el nombre, el texto para el cliente, las notas, la familia o las MEDIDAS de entrada de la plantilla. «medidas» es la lista ENTERA (la de banco_ver), cada una { clave, nombre, valor, unidad } o calculada con { clave, nombre, formula: "=…", unidad }: las que no pongas se quitan.',
+    entrada: { plantilla_id: { type: 'number' }, resumen: { type: 'string' }, texto: { type: 'string', maxLength: 8000 }, notas: { type: 'string', maxLength: 2000 }, familia: { type: 'string' },
+      medidas: { type: 'array', description: 'Lista entera de medidas de entrada' }, agente: AGENTE },
+    requeridos: ['plantilla_id'],
+    async run(ctx, a) {
+      sesion(ctx);
+      const b = {};
+      for (const k of ['resumen', 'texto', 'notas', 'familia']) if (a[k] != null) b[k] = a[k];
+      if (a.medidas) b.parametros = a.medidas;
+      if (!Object.keys(b).length) throw fallo(400, 'No cambia nada');
+      await escribirBorrador(ctx, 'PUT', `/api/p2/banco/${a.plantilla_id}`, b);
+      return verPlantilla(ctx, a.plantilla_id);
+    },
+  });
+  herramienta({
+    nombre: 'aprender', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA: guarda un criterio de la casa que Pablo te ha enseñado, para todas las plantillas a partir de ahora. Una frase general y concreta («Pilares de marquesina: mínimo tubo 100×100×4»), no lo que es solo de esta plantilla.',
+    entrada: { texto: { type: 'string', maxLength: 400 }, familia: { type: 'string', description: 'Familia a la que aplica (vacío si es general)' }, plantilla: { type: 'string', description: 'Código de la plantilla donde lo aprendiste' }, agente: AGENTE },
+    requeridos: ['texto'],
+    async run(ctx, a) { const r = await escribirBorrador(ctx, 'POST', '/api/p2/aprendizajes', a); return { ok: true, ya_lo_sabias: r.ya_estaba || undefined }; },
+  });
   void presupuestoDePartida;
 };

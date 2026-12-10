@@ -51,7 +51,7 @@ async function escribir(usuario, pr) {
 async function escribirBorrador(ctx, metodo, ruta, cuerpo) {
   const r = await fetch(`http://127.0.0.1:${PUERTO}${ruta}`, {
     method: metodo,
-    headers: { 'x-ia-clave': auth.SECRETO_IA, 'x-ia-usuario': String(ctx.usuario.id), 'x-ia-borrador': '1', 'x-ia-agente': ctx.agente || 'ia',
+    headers: { 'x-ia-clave': auth.SECRETO_IA, 'x-ia-usuario': String(ctx.usuario.id), 'x-ia-borrador': '1', 'x-ia-agente': ctx.agente || 'ia', ...(ctx.trabajo ? { 'x-ia-trabajo': String(ctx.trabajo) } : {}),
       accept: 'application/json', 'content-type': 'application/json' },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
   });
@@ -415,7 +415,7 @@ async function ejecutar(usuario, canal, nombre, args, extra = {}) {
     }
     for (const k of h.requeridos || []) if (a[k] == null) throw fallo(400, `Falta «${k}»`);
     // el agente que trabaja (despiece, aparejador…): queda en el historial del presupuesto
-    resultado = await h.run({ usuario, agente: String(args?.agente || '').toLowerCase().replace(/[^a-záéíóúñ]/g, '') || null }, a);
+    resultado = await h.run({ usuario, agente: String(args?.agente || '').toLowerCase().replace(/[^a-záéíóúñ]/g, '') || null, trabajo: extra.trabajo_id || null }, a);
     if (h.riesgo === 'confirmar' && resultado?.propuesta) {
       const p = resultado.propuesta;
       const { rows: [pr] } = await query(`INSERT INTO ia_propuestas (usuario_id, conversacion_id, mensaje_id, herramienta, titulo, campos, avisos, metodo, ruta, cuerpo, abrir)

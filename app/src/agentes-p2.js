@@ -19,7 +19,10 @@ const HERRAMIENTAS = {
     'linea_v2_cambiar', 'linea_v2_anadir', 'linea_v2_quitar', 'partida_v2_marcar', 'presupuesto_v2_controlar'],
   interventor: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_ver', 'conceptos_buscar', 'observacion_v2_crear'],
   redactor: [],   // una sola llamada (redactor-p2.js): no usa herramientas
-  proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer'],
+  proyectista: ['web_investigar', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'plantilla_v2_crear', 'plantilla_v2_probar', 'articulo_proponer', 'aprender'],
+  // el Proyectista con Pablo, dentro de una plantilla del banco: la cambia en vivo (con copia para deshacer) y aprende
+  proyectista_plantilla: ['banco_ver', 'banco_buscar', 'conceptos_buscar', 'tarifa_oficios', 'web_investigar', 'plantilla_v2_probar', 'articulo_proponer',
+    'plantilla_linea_cambiar', 'plantilla_linea_anadir', 'plantilla_linea_quitar', 'plantilla_datos', 'aprender'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
 const REGLAS_TRAMOS = 'PIEZAS (TRAMOS): lo que se entrega por partes —los tramos de una barandilla o un pasamanos, las ventanas de una carpintería, los paños de una fachada— se mide con UNA LÍNEA DE MEDICIÓN POR TRAMO y su ubicación en el comentario («Escalera A: 18», «Rellano: 25»), nunca todo junto en una línea. Cada línea será en el proyecto una pieza que se fabrica, se monta y se certifica por separado. Una pieza única (una escalera, una puerta) es una sola línea.';
@@ -233,13 +236,26 @@ async function tablas() {
   await query(`CREATE TABLE IF NOT EXISTS p2_esperas (id SERIAL PRIMARY KEY, partida_id INT NOT NULL REFERENCES p2_partidas(id) ON DELETE CASCADE,
     proyectista_id INT NOT NULL, orden TEXT, estado TEXT NOT NULL DEFAULT 'esperando', creado TIMESTAMPTZ NOT NULL DEFAULT now())`);
   // propia: el Proyectista se encargó desde esta misma partida; vale cualquiera de sus plantillas (elige Despiece)
-  await query(`ALTER TABLE p2_esperas ADD COLUMN IF NOT EXISTS propia BOOLEAN NOT NULL DEFAULT FALSE`);   // el Proyectista trabaja en el banco, no en un presupuesto
+  await query(`ALTER TABLE p2_esperas ADD COLUMN IF NOT EXISTS propia BOOLEAN NOT NULL DEFAULT FALSE`);
+  // lo que el Proyectista aprende de Pablo (criterios de la casa): va en su prompt cada vez; se ve y se borra en la plantilla
+  await query(`CREATE TABLE IF NOT EXISTS p2_aprendizajes (id SERIAL PRIMARY KEY, agente TEXT NOT NULL DEFAULT 'proyectista', familia TEXT,
+    plantilla TEXT, texto TEXT NOT NULL, usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, activo BOOLEAN NOT NULL DEFAULT TRUE,
+    creado TIMESTAMPTZ NOT NULL DEFAULT now())`);   // el Proyectista trabaja en el banco, no en un presupuesto
 }
 let listo = null;
 const preparar = () => (listo ||= tablas().catch((e) => { listo = null; throw e; }));
 
 const LIMITES = { proyectista: { pasos: 40, ms: 15 * 60 * 1000 } };
-async function trabajar(id, usuario, agente, sis, encargo) {
+// lo aprendido de Pablo, para el prompt del Proyectista (los de la familia de la plantilla primero)
+async function aprendido(familia = null) {
+  await preparar();
+  const { rows } = await query(`SELECT texto, familia, plantilla FROM p2_aprendizajes WHERE activo ORDER BY (familia IS NOT DISTINCT FROM $1) DESC, id DESC LIMIT 60`, [familia]);
+  if (!rows.length) return '';
+  return '\nLO QUE HAS APRENDIDO DE PABLO (criterios de la casa; síguelos siempre, mandan sobre tus costumbres):\n'
+    + rows.map((r) => `- ${r.texto}${r.familia ? ` [${r.familia}]` : ''}`).join('\n');
+}
+async function trabajar(id, usuario, agente, sis, encargo, { herramientas = null } = {}) {
+  if (agente === 'proyectista' && !herramientas) sis += await aprendido().catch(() => '');
   const PASOS_A = LIMITES[agente]?.pasos || PASOS; const LIMITE_A = LIMITES[agente]?.ms || LIMITE_MS;
   const hechas = new Set();   // plantillas que ha dejado en borrador (Proyectista)
   const ia = require('./ia');
@@ -251,7 +267,8 @@ async function trabajar(id, usuario, agente, sis, encargo) {
     cfg = await modeloDe(agente);
     await query('UPDATE p2_agentes SET proveedor = $2, modelo = $3 WHERE id = $1', [id, cfg.proveedor, cfg.modelo]);
     const aj = await ia.ajustesIA();
-    const herr = ia.herramientas.filter((h) => HERRAMIENTAS[agente].includes(h.nombre) && !(aj.apagadas[h.nombre] || []).includes('app'));
+    const lista = HERRAMIENTAS[herramientas || agente];
+    const herr = ia.herramientas.filter((h) => lista.includes(h.nombre) && !(aj.apagadas[h.nombre] || []).includes('app'));
     const paso = chat.ADAPT[cfg.proveedor](cfg, sis, [{ rol: 'usuario', texto: encargo }], herr);
     const aviso = { texto: null };
     for (let i = 0; i <= PASOS_A; i++) {
@@ -267,7 +284,7 @@ async function trabajar(id, usuario, agente, sis, encargo) {
         const p = { herramienta: ll.nombre, args: ll.args, ok: null };
         pasos.push(p); await guardarPasos();
         try {
-          const datos = await ia.ejecutar(usuario, 'app', ll.nombre, args);
+          const datos = await ia.ejecutar(usuario, 'app', ll.nombre, args, { trabajo_id: id });
           if (ll.nombre === 'plantilla_v2_crear' && datos?.ok && datos.codigo) hechas.add(datos.codigo);
           const s = JSON.stringify(datos);
           res.push({ ...ll, datos: s.length > MAX_RESULTADO ? { aviso: 'Resultado recortado', parcial: s.slice(0, MAX_RESULTADO) } : datos });
@@ -675,7 +692,7 @@ function montar(app, asyncH) {
     await preparar();
     if (!auth.tiene(req.usuario, 'ia') && !auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Tu usuario no tiene permiso de IA');
     const encargo = texto(req.body?.encargo, 6000); if (!encargo) throw fallo(400, 'Escribe qué producto hay que diseñar');
-    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND estado = 'trabajando' AND creado > now() - interval '16 minutes'`);
+    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND estado = 'trabajando' AND creado > now() - interval '16 minutes' AND NOT (COALESCE(resultado, '{}'::jsonb) ? 'plantilla_id')`);
     if (ya) throw fallo(409, 'El Proyectista ya está trabajando: espera a que termine');
     /* Encargado desde una partida: la partida queda esperando y, cuando apruebes (o borres) sus plantillas, Despiece
        la compone solo con la que encaje. */
@@ -697,6 +714,102 @@ function montar(app, asyncH) {
     trabajar(j.id, req.usuario, 'proyectista', sistemaProyectista(), encargo)
       .then(() => (pa ? liberarSiNoHay(j.id, req.usuario) : null)).catch((e) => console.error('Proyectista:', e));
     res.status(202).json({ id: j.id });
+  }));
+  /* ---------- El Proyectista dentro de una plantilla del banco, con Pablo ----------
+     Pablo le pide cambios («las correas de 120×60», «añade el montaje entre dos») y el Proyectista los hace en la plantilla,
+     también en una aprobada: lo pide una persona que lo está mirando. Antes se guarda una copia exacta (cabecera y
+     líneas) para deshacer la última sesión de un clic. Lo que Pablo corrige como criterio general lo guarda con «aprender»
+     y vale para todas sus plantillas a partir de ahí. */
+  const SIS_PLANTILLA = (c) => [
+    sistemaProyectista(),
+    '',
+    `AHORA trabajas CON PABLO dentro de la plantilla ${c.codigo} (id ${c.id}, «${c.resumen}», familia ${c.familia || '—'}, por ${c.unidad}, estado ${c.estado || 'aprobada'}). Él te dice qué cambiar y tú lo cambias EN ESTA plantilla (no crees otra):`,
+    `- Léela primero con banco_ver (codigo ${c.codigo}). Cambia con plantilla_linea_cambiar, plantilla_linea_anadir y plantilla_linea_quitar (plantilla_id=${c.id}), y el nombre, texto para el cliente, notas o las medidas de entrada con plantilla_datos.`,
+    '- Materiales con conceptos_buscar (catalogo_id) y mano de obra con tarifa_oficios (tarifa_id): nunca escribas precios. Lo que falte, con articulo_proponer.',
+    '- Al terminar, plantilla_v2_probar con las medidas de serie y otra grande para ver que escala, y dile cómo ha quedado el precio (antes → después).',
+    '- Si lo que pide es ambiguo o afecta mucho al precio, hazlo lo más razonable y explica el supuesto; si es imposible, no toques nada y dilo.',
+    '- APRENDER: si Pablo te corrige o te da un criterio que vale para más casos («los pilares de marquesina nunca menos de 100×100», «el montaje de cubiertas siempre entre dos»), guárdalo con aprender (una frase general, con la familia). No guardes lo que es solo de esta plantilla ni repitas lo que ya sabes.',
+    'Responde en español, corto (máx. 8 líneas): qué has cambiado, el precio antes → después, lo que has aprendido y lo que tenga que decidir él.',
+  ].join('\n');
+  const sesionesDe = (id) => query(`SELECT a.id, a.encargo, a.estado, a.resumen, a.error, a.creado, a.ms, a.pasos, a.resultado - 'respaldo' AS resultado, u.nombre AS usuario,
+      (a.resultado ? 'respaldo') AS con_respaldo
+    FROM p2_agentes a LEFT JOIN usuarios u ON u.id = a.usuario_id WHERE a.agente = 'proyectista' AND (a.resultado->>'plantilla_id')::int = $1 ORDER BY a.id DESC LIMIT 12`, [id]);
+  app.get('/api/p2/banco/:id/proyectista', ver, asyncH(async (req, res) => {
+    await preparar();
+    const id = Number(req.params.id);
+    const { rows } = await sesionesDe(id);
+    const ultima = rows.find((r) => r.estado !== 'trabajando');
+    const sesiones = rows.map((r) => ({ ...r,
+      estado: r.estado === 'trabajando' && Date.now() - new Date(r.creado) > 25 * 60000 ? 'error' : r.estado,
+      cambios: (r.pasos || []).filter((p) => p.ok && /^plantilla_(linea_|datos)/.test(p.herramienta)).length,
+      aprendio: (r.pasos || []).filter((p) => p.ok && p.herramienta === 'aprender').map((p) => p.args?.texto).filter(Boolean),
+      deshacer: !!(ultima && r.id === ultima.id && r.con_respaldo && !r.resultado?.deshecho && r.estado === 'hecho'),
+      pasos: undefined }));
+    const { rows: aprendizajes } = await query(`SELECT a.id, a.texto, a.familia, a.plantilla, a.creado, u.nombre AS usuario FROM p2_aprendizajes a
+      LEFT JOIN usuarios u ON u.id = a.usuario_id WHERE a.activo ORDER BY a.id DESC LIMIT 100`);
+    res.json({ sesiones, aprendizajes });
+  }));
+  app.post('/api/p2/banco/:id/proyectista', ver, asyncH(async (req, res) => {
+    await preparar();
+    if (!auth.tiene(req.usuario, 'ia') && !auth.tiene(req.usuario, 'usuarios')) throw fallo(403, 'Tu usuario no tiene permiso de IA');
+    if (req.ia) throw fallo(403, 'Esto lo pide una persona');
+    const id = Number(req.params.id);
+    const orden = texto(req.body?.orden, 4000); if (!orden) throw fallo(400, 'Escribe qué quieres cambiar');
+    const { rows: [c] } = await query('SELECT * FROM p2_compuestos WHERE id = $1', [id]);
+    if (!c) throw fallo(404, 'Plantilla no encontrada');
+    if (!c.codigo) throw fallo(400, 'Ponle antes un código a la plantilla');
+    const { rows: [ya] } = await query(`SELECT id FROM p2_agentes WHERE agente = 'proyectista' AND estado = 'trabajando' AND (resultado->>'plantilla_id')::int = $1 AND creado > now() - interval '25 minutes'`, [id]);
+    if (ya) throw fallo(409, 'El Proyectista ya está con esta plantilla: espera a que termine');
+    // copia exacta para deshacer
+    const { rows: lineas } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY id', [id]);
+    const respaldo = { compuesto: { resumen: c.resumen, texto: c.texto, unidad: c.unidad, notas: c.notas, familia: c.familia, parametros: c.parametros }, lineas };
+    // la conversación de antes en esta plantilla, para que siga el hilo
+    const { rows: antes } = await sesionesDe(id);
+    const hilo = antes.filter((r) => r.estado === 'hecho').slice(0, 4).reverse()
+      .map((r) => `Pablo: ${String(r.resultado?.orden || r.encargo).slice(0, 600)}\nTú: ${String(r.resumen || '').slice(0, 800)}${r.resultado?.deshecho ? '\n(Pablo lo DESHIZO: no lo repitas así)' : ''}`).join('\n\n');
+    const encargo = `${hilo ? `Lo que habéis hablado antes en esta plantilla:\n${hilo}\n\n` : ''}Pablo te pide ahora:\n${orden}`;
+    const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, usuario_id, encargo, resultado) VALUES ('proyectista',$1,$2,$3) RETURNING id`,
+      [req.usuario.id, encargo, JSON.stringify({ plantilla_id: id, codigo: c.codigo, orden, respaldo })]);
+    const sis = SIS_PLANTILLA(c) + await aprendido(c.familia).catch(() => '');
+    trabajar(j.id, req.usuario, 'proyectista', sis, encargo, { herramientas: 'proyectista_plantilla' }).catch((e) => console.error('Proyectista (plantilla):', e));
+    res.status(202).json({ id: j.id });
+  }));
+  // deshace la última sesión: vuelve la plantilla a la copia de antes (cabecera y líneas, con sus mismos ids)
+  app.post('/api/p2/banco/:id/proyectista/:sesion/deshacer', ver, asyncH(async (req, res) => {
+    await preparar();
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    const id = Number(req.params.id);
+    const { rows } = await query(`SELECT id, estado, resultado FROM p2_agentes WHERE agente = 'proyectista' AND (resultado->>'plantilla_id')::int = $1 ORDER BY id DESC LIMIT 12`, [id]);
+    const ultima = rows.find((r) => r.estado !== 'trabajando');
+    if (rows[0]?.estado === 'trabajando') throw fallo(409, 'El Proyectista está trabajando: espera a que termine');
+    if (!ultima || ultima.id !== Number(req.params.sesion)) throw fallo(409, 'Solo se puede deshacer la última sesión');
+    const r = ultima.resultado || {};
+    if (!r.respaldo || r.deshecho) throw fallo(409, 'Esta sesión ya está deshecha');
+    const { tx } = require('./db');
+    await tx(async (q) => {
+      const k = r.respaldo.compuesto;
+      await q.query('UPDATE p2_compuestos SET resumen = $2, texto = $3, unidad = $4, notas = $5, familia = $6, parametros = $7, actualizado = now() WHERE id = $1',
+        [id, k.resumen, k.texto, k.unidad, k.notas, k.familia, JSON.stringify(k.parametros ?? [])]);
+      await q.query('DELETE FROM p2_lineas WHERE compuesto_id = $1', [id]);
+      if (r.respaldo.lineas.length) await q.query('INSERT INTO p2_lineas SELECT * FROM jsonb_populate_recordset(NULL::p2_lineas, $1::jsonb)', [JSON.stringify(r.respaldo.lineas)]);
+      await q.query(`UPDATE p2_agentes SET resultado = resultado || '{"deshecho": true}'::jsonb WHERE id = $1`, [ultima.id]);
+    });
+    res.json({ ok: true });
+  }));
+  // aprendizajes: el Proyectista los guarda (herramienta aprender); Pablo los ve, añade y quita
+  app.post('/api/p2/aprendizajes', ver, asyncH(async (req, res) => {
+    await preparar();
+    const t = texto(req.body?.texto, 400); if (!t) throw fallo(400, 'Escribe lo aprendido');
+    const { rows: [ya] } = await query('SELECT id FROM p2_aprendizajes WHERE activo AND lower(texto) = lower($1)', [t]);
+    if (ya) return res.json({ id: ya.id, ya_estaba: true });
+    const { rows: [n] } = await query('INSERT INTO p2_aprendizajes (familia, plantilla, texto, usuario_id) VALUES ($1,$2,$3,$4) RETURNING id',
+      [texto(req.body?.familia, 60), texto(req.body?.plantilla, 30), t, req.usuario.id]);
+    res.status(201).json({ id: n.id });
+  }));
+  app.delete('/api/p2/aprendizajes/:id', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    await query('UPDATE p2_aprendizajes SET activo = FALSE WHERE id = $1', [req.params.id]);
+    res.json({ ok: true });
   }));
   app.get('/api/p2/proyectista', ver, asyncH(async (req, res) => {
     await preparar();

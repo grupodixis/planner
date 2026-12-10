@@ -1645,7 +1645,7 @@
     est.compuesto = c;
     const tras = async () => { verCompuesto(id); };
     const put = (b, msg) => guardar('PUT', `/api/p2/banco/${id}`, b, msg).then(() => verCompuesto(id));
-    $('#p2-panel').replaceChildren(
+    $('#p2-panel').replaceChildren(...[
       el('div', { class: 'p2-barra' }, el('button', { class: 'ghost', onclick: verBanco }, '← Banco'), el('h2', {}, c.resumen)),
       el('div', { class: 'p2-cab' },
         el('label', {}, el('span', {}, 'Código'), campo(c.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod' })),
@@ -1660,6 +1660,7 @@
       el('label', { class: 'p2-texto' }, el('span', {}, 'Texto para el cliente'),
         campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
       bloqueBorrador(c, id),
+      bloqueProyectista(c, id),
       bloqueParamsBanco(c, put),
       bloqueProbar(c),
       el('section', { class: 'p2-bloque' },
@@ -1668,7 +1669,64 @@
         buscador((x) => guardar('POST', `/api/p2/banco/${id}/lineas`, conPrecio(x), 'Línea añadida').then(tras)),
         el('div', { class: 'p2-acc' },
           pasarA(`/api/p2/banco/${id}/pasar-a`, () => { bancoCache = null; verCompuesto(id); }),
-          el('small', { class: 'ayuda' }, ' Para sacar otra versión sin tocar esta, duplícala en el banco y pasa la copia.'))));
+          el('small', { class: 'ayuda' }, ' Para sacar otra versión sin tocar esta, duplícala en el banco y pasa la copia.')))].filter(Boolean));
+  }
+
+  /* 📐 El Proyectista dentro de la plantilla: le pides cambios, los hace aquí (con copia para deshacer) y aprende los
+     criterios que le enseñas. */
+  function bloqueProyectista(c, id) {
+    const caja = el('section', { class: 'p2-bloque p2-proy' });
+    const sigue = () => est.vista === 'compuesto' && est.compuesto?.id === id && document.body.contains(caja);
+    let veces = 0;
+    const pintar = async () => {
+      let d;
+      try { d = await api('GET', `/api/p2/banco/${id}/proyectista`); } catch (e) { caja.replaceChildren(el('p', { class: 'ayuda' }, e.message)); return; }
+      const ss = d.sesiones.slice(0, 5).reverse();
+      const activa = d.sesiones.find((x) => x.estado === 'trabajando');
+      const orden = el('textarea', { rows: 2, placeholder: 'Pídele un cambio: «las correas de 120×60×3», «añade el montaje entre dos, 3 h por ud», «la chapa tiene que ser sándwich de 30 mm»…', disabled: !!activa });
+      const pedir = async () => {
+        const t = orden.value.trim(); if (!t) return;
+        try { await guardar('POST', `/api/p2/banco/${id}/proyectista`, { orden: t }, 'El Proyectista se pone con ello'); veces = 0; pintar(); } catch (e) { aviso(e.message, true); }
+      };
+      orden.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) pedir(); });
+      const ap = d.aprendizajes;
+      const nuevoAp = el('input', { placeholder: 'Enséñale un criterio tú mismo (vale para todas las plantillas)…' });
+      caja.replaceChildren(
+        el('h3', {}, '📐 Proyectista', el('small', {}, ' · pídele cambios en esta plantilla; lo que le corrijas como criterio lo aprende')),
+        ss.length ? el('div', { class: 'p2-proy-hilo' }, ss.map((x) => el('div', { class: 'p2-proy-sesion' },
+          el('div', { class: 'p2-proy-pablo' }, el('b', {}, `${x.usuario || 'Tú'}: `), x.resultado?.orden || x.encargo),
+          el('div', { class: `p2-proy-resp ${x.estado}` },
+            x.estado === 'trabajando' ? el('span', {}, '⏳ Trabajando…') : x.estado === 'error' ? el('span', { class: 'p2-rojo' }, `⚠ ${x.error || 'Error'}`) : el('span', { class: 'p2-pre' }, x.resumen || 'Hecho'),
+            el('div', { class: 'p2-proy-pie' },
+              x.cambios ? el('small', {}, `✏️ ${x.cambios} cambio${x.cambios === 1 ? '' : 's'}`) : null,
+              (x.aprendio || []).length ? el('small', {}, ` · 🧠 aprendido: ${x.aprendio.join(' · ')}`) : null,
+              x.resultado?.deshecho ? el('small', { class: 'p2-rojo' }, ' · ↶ deshecho') : null,
+              x.deshacer && x.cambios ? el('button', { class: 'ghost mini', onclick: async () => {
+                if (!confirm('¿Volver la plantilla a como estaba antes de esta petición?')) return;
+                try { await guardar('POST', `/api/p2/banco/${id}/proyectista/${x.id}/deshacer`, {}, 'Plantilla como estaba'); bancoCache = null; verCompuesto(id); } catch (e) { aviso(e.message, true); }
+              } }, '↶ Deshacer') : null))))) : null,
+        el('div', { class: 'p2-proy-pedir' }, orden, el('button', { class: 'primario', disabled: !!activa, onclick: pedir }, activa ? '⏳' : 'Pedir')),
+        c.estado !== 'borrador' ? el('p', { class: 'ayuda' }, 'Cambia la plantilla aprobada directamente (la usan los presupuestos que la tienen cerrada). Antes guarda una copia: «↶ Deshacer» la deja como estaba.') : null,
+        el('details', { class: 'p2-proy-ap' },
+          el('summary', {}, `🧠 Lo que ha aprendido (${ap.length})`),
+          ap.length ? el('ul', {}, ap.map((x) => el('li', {}, x.texto, x.familia ? el('small', {}, ` · ${x.familia}`) : null, x.plantilla ? el('small', {}, ` · ${x.plantilla}`) : null,
+            el('button', { class: 'p2-x', title: 'Olvidar', onclick: async () => { await guardar('DELETE', `/api/p2/aprendizajes/${x.id}`, null, 'Olvidado'); pintar(); } }, '✕')))) : el('p', { class: 'ayuda' }, 'Aún nada. Cuando le corrijas algo que vale para más plantillas, lo guardará aquí.'),
+          el('div', { class: 'p2-proy-pedir' }, nuevoAp, el('button', { class: 'ghost mini', onclick: async () => {
+            const t = nuevoAp.value.trim(); if (!t) return;
+            await guardar('POST', '/api/p2/aprendizajes', { texto: t, familia: c.familia || null, plantilla: c.codigo || null }, 'Aprendido'); pintar();
+          } }, '+ Enseñar'))));
+      const hilo = caja.querySelector('.p2-proy-hilo'); if (hilo) hilo.scrollTop = hilo.scrollHeight;
+      if (activa && sigue()) {
+        setTimeout(async () => {
+          if (!sigue()) return;
+          const j = await api('GET', `/api/p2/agentes/${activa.id}`).catch(() => null);
+          if (j && j.estado !== 'trabajando') { bancoCache = null; verCompuesto(id); return; }
+          veces++; pintar();
+        }, veces < 10 ? 3000 : 6000);
+      }
+    };
+    pintar();
+    return caja;
   }
 
   async function init() {

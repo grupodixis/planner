@@ -635,6 +635,19 @@ function montar(app, asyncH) {
       [presupuestoId, partidaId || null, req.usuario?.id || null, agenteDe(req), accion, detalle ? String(detalle).slice(0, 500) : null]).catch((e) => console.warn('p2_historial:', e.message));
   }
   // presupuesto y partida de una línea (si es de una partida); comprueba que se pueda editar
+  /* Un agente en el banco: sus borradores sí; una plantilla aprobada, solo el Proyectista en una sesión que Pablo ha
+     abierto desde esa misma plantilla (x-ia-trabajo) y mientras dura. */
+  async function iaEnBanco(req, compuestoId) {
+    if (!req.ia || !compuestoId) return;
+    const t = Number(req.headers['x-ia-trabajo']);
+    if (t) {
+      const { rows: [j] } = await query(`SELECT 1 FROM p2_agentes WHERE id = $1 AND estado = 'trabajando' AND usuario_id = $2 AND (resultado->>'plantilla_id')::int = $3`, [t, req.usuario.id, compuestoId]);
+      if (j) return;
+    }
+    const { rows: [c] } = await query('SELECT estado FROM p2_compuestos WHERE id = $1', [compuestoId]);
+    if (c?.estado === 'borrador' && !t) return;
+    throw fallo(403, 'Las plantillas del banco solo las cambia el Proyectista cuando se lo pides desde la propia plantilla');
+  }
   async function deLinea(l) {
     if (!l?.partida_id) return null;
     return dePartida(l.partida_id);
@@ -1123,6 +1136,7 @@ function montar(app, asyncH) {
     const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
     if (!l) throw fallo(404, 'No encontrada');
     const paL = await deLinea(l);   // una línea de un presupuesto ya enviado no se toca
+    if (!paL) await iaEnBanco(req, l.compuesto_id);
     const b = req.body || {}; const sets = []; const vals = [l.id];
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
@@ -1422,6 +1436,7 @@ function montar(app, asyncH) {
     const { rows: [l] } = await query('SELECT * FROM p2_lineas WHERE id = $1', [req.params.id]);
     if (!l) throw fallo(404, 'No encontrada');
     const paL = await deLinea(l);
+    if (!paL) await iaEnBanco(req, l.compuesto_id);
     if (paL) await anotar(req, paL.presupuesto_id, paL.id, 'línea quitada', l.resumen);
     await query('DELETE FROM precios WHERE p2_linea_id = $1', [l.id]).catch(() => {});
     await query('DELETE FROM p2_lineas WHERE id = $1', [l.id]);
@@ -1467,7 +1482,9 @@ function montar(app, asyncH) {
     res.status(201).json(await cargarCompuesto(c.id));
   }));
   app.put('/api/p2/banco/:id', ver, asyncH(async (req, res) => {
-    const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
+    await iaEnBanco(req, Number(req.params.id));
+    const b = { ...(req.body || {}) }; const sets = []; const vals = [Number(req.params.id)];
+    if (req.ia) { delete b.codigo; delete b.activo; }   // el código y si está activa, solo una persona
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('codigo' in b) poner('codigo', texto(b.codigo, 30));
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || 'Compuesto');
@@ -1484,6 +1501,7 @@ function montar(app, asyncH) {
     const id = Number(req.params.id);
     const { rows: [c] } = await query('SELECT id FROM p2_compuestos WHERE id = $1', [id]);
     if (!c) throw fallo(404, 'No encontrado');
+    await iaEnBanco(req, id);
     await nuevaLinea(req.body || {}, { compuestoId: id });
     res.status(201).json(await cargarCompuesto(id));
   }));

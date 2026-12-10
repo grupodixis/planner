@@ -1884,5 +1884,17 @@ dónde va. Con dos o más líneas se ven como <b>T1, T2…</b> y el contador «�
 En el proyecto, cada tramo será una pieza que se planifica, se monta y se certifica por separado.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 168,
+      fecha: '2026-12-10',
+      si: ['presupuestos'],
+      titulo: '📐 El Proyectista dentro de cada plantilla del banco',
+      texto: `Al abrir una plantilla del banco sale el bloque <b>📐 Proyectista</b>: pídele cambios en lenguaje normal («las correas
+de 120×60×3», «añade el montaje entre dos») y los hace en esa plantilla, con materiales de la lista y horas de la tarifa,
+y te dice cómo queda el precio. Antes guarda una copia: <b>↶ Deshacer</b> deja la plantilla como estaba. Cuando le corriges
+un criterio que vale para más casos lo <b>aprende</b>: lo verás en «🧠 Lo que ha aprendido», donde también puedes enseñarle
+tú o hacerle olvidar algo. Lo aprendido lo usa en todas sus plantillas a partir de ahí.`,
+      ir: '/presupuestos2.html?banco=1',
+    },
   ],
 };

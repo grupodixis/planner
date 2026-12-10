@@ -109,6 +109,8 @@ async function sesionIA(req, res, next) {
     ['PUT', /^\/api\/p2\/(lineas|mediciones)\/\d+$/], ['DELETE', /^\/api\/p2\/(lineas|mediciones)\/\d+$/],
     ['POST', /^\/api\/p2\/presupuestos\/\d+\/observaciones$/], ['PUT', /^\/api\/p2\/observaciones\/\d+$/],
     // Proyectista: plantillas del banco SOLO en borrador (la API lo fuerza), probarlas y proponer artículos
+    // Proyectista con Pablo dentro de una plantilla: la API solo lo deja con una sesión abierta desde esa plantilla (x-ia-trabajo)
+    ['POST', /^\/api\/p2\/banco\/\d+\/lineas$/], ['PUT', /^\/api\/p2\/banco\/\d+$/], ['POST', /^\/api\/p2\/aprendizajes$/],
     ['POST', /^\/api\/p2\/banco\/plantillas$/], ['POST', /^\/api\/p2\/banco\/\d+\/probar$/], ['POST', /^\/api\/p2\/articulos-propuestos$/], ['POST', /^\/api\/p2\/presupuestos\/\d+\/preguntas$/],
   ];
   const ruta = String(req.originalUrl || '').split('?')[0];
