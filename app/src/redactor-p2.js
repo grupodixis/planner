@@ -233,9 +233,11 @@ async function pdf(p, { formato = null } = {}) {
     }
   };
   const cabTitulo = (izq, der) => {
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(C.osc).text(L(izq), x0, y, { width: W * 0.65 });
-    doc.font('Helvetica').fontSize(8.5).fillColor(C.gris).text(L(der), x0 + W * 0.6, y + 2, { width: W * 0.4, align: 'right' });
-    y = Math.max(doc.y, y + 18) + 4;
+    // el título puede ocupar varias líneas: lo que manda es lo más bajo de las dos columnas
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(C.osc).text(L(izq), x0, y, { width: W * 0.68 });
+    const yIzq = doc.y;
+    doc.font('Helvetica').fontSize(8.5).fillColor(C.gris).text(L(der), x0 + W * 0.7, y + 2, { width: W * 0.3, align: 'right' });
+    y = Math.max(yIzq, doc.y, y + 18) + 6;
   };
   const cliente = [p.cliente, p.cliente_cif && `CIF ${p.cliente_cif}`].filter(Boolean).join(' · ');
   const obra = [p.obra, p.obra_direccion, p.obra_localidad].filter(Boolean).join(', ');
