@@ -380,7 +380,7 @@
         el('label', {}, 'Contraseña', el('input', { name: 'clave', type: 'password', autocomplete: 'new-password', placeholder: b?.clave_guardada ? '🔒 guardada' : '', required: nuevo })),
         el('label', { class: 'co-chk' }, el('input', { name: 'activo', type: 'checkbox', checked: v.activo }), ' Activa'),
         el('label', { class: 'ancho2' }, 'Para qué es', el('select', { name: 'uso' },
-          [['compras', '🛒 Compras: ofertas, confirmaciones, albaranes y facturas de proveedores'], ['presupuestos', '📐 Presupuestos: peticiones de clientes → la IA prepara el presupuesto'], ['costes', '🧾 Facturas y gastos (administracion@): facturas, albaranes y abonos → Compras › Facturas y gastos']]
+          [['compras', '🛒 Compras: ofertas, confirmaciones, albaranes y facturas de proveedores'], ['presupuestos', '📐 Presupuestos: peticiones de clientes → la IA prepara el presupuesto'], ['costes', '🧾 Facturas y gastos (administracion@): facturas, albaranes y abonos → Compras › Facturas y gastos'], ['documentacion', '📂 Documentación (prevencion@ / documentacion@): peticiones de documentación y formularios → el agente Documentación las prepara']]
             .map(([k, t]) => el('option', { value: k, selected: (v.uso || 'compras') === k }, t))))),
       seccion('entrada', chkIn, '📥 Recibir (la IA lee el correo)', estadoIn,
         el('label', {}, 'Servidor IMAP', el('input', { name: 'host', value: v.host, required: true })),

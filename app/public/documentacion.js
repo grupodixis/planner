@@ -36,7 +36,7 @@
 
   /* ---------- Pestañas ---------- */
   function pintarTabs() {
-    const tabs = [['panel', '📋 Qué falta y qué vence'], ...Object.entries(est.ambitos), ['formularios', '🧑‍💼 Formularios (agente RRHH)'], ['tipos', '⚙ Tipos de documento']];
+    const tabs = [['panel', '📋 Qué falta y qué vence'], ...Object.entries(est.ambitos), ['peticiones', '📨 Peticiones'], ['formularios', '🧑‍💼 Formularios (agente RRHH)'], ['tipos', '⚙ Tipos de documento']];
     $('#dm-tabs').replaceChildren(...tabs.map(([k, t]) => el('button', { type: 'button', role: 'tab', class: `dm-tab ${est.vista === k ? 'activa' : ''}`,
       onclick: () => { est.vista = k; est.id = null; est.filtro = ''; ir(); } }, t)));
   }
@@ -47,6 +47,7 @@
       if (est.vista === 'panel') c.replaceChildren(await vistaPanel());
       else if (est.vista === 'tipos') c.replaceChildren(await vistaTipos());
       else if (est.vista === 'formularios') c.replaceChildren(await vistaFormularios());
+      else if (est.vista === 'peticiones') c.replaceChildren(await vistaPeticiones());
       else if (est.vista === 'empresa') c.replaceChildren(await ficha('empresa', 0));
       else c.replaceChildren(await vistaAmbito(est.vista));
     } catch (e) { c.replaceChildren(el('section', { class: 'panel' }, el('p', { class: 'ayuda' }, e.message))); }
@@ -216,6 +217,81 @@
       el('summary', {}, el('b', {}, '🪪 Datos personales'), el('span', { class: 'ayuda' }, ` · ${llenos} de ${Object.keys(campos).length} · los usa el agente RRHH para los formularios; al subir el DNI la IA los rellena`)),
       el('div', { class: 'dm-datos-campos' }, Object.entries(campos).map(([k, t]) => el('label', {}, el('span', {}, t),
         el('input', { type: ['nacimiento', 'alta'].includes(k) ? 'date' : 'text', value: datos[k] || '', onchange: (ev) => guardar(k, ev.target.value || null) })))));
+  }
+
+  /* ---------- Peticiones de documentación por correo (agente Documentación) ---------- */
+  let sondeoP = null;
+  async function vistaPeticiones() {
+    clearTimeout(sondeoP);
+    const ps = await api('GET', '/api/documentos/peticiones');
+    if (est.id == null && ps.length) est.id = ps[0].id;
+    marcar();
+    const ESTP = { preparando: ['⏳ Preparando', 'a'], preparada: ['Para revisar', 'a'], respondida: ['Respondida', 'v'], error: ['Error', 'r'], descartada: ['Descartada', ''] };
+    const lista = el('ul', { class: 'fc-lista' }, ps.map((p) => el('li', { class: `fc-item ${p.id === est.id ? 'activo' : ''}`, onclick: () => { est.id = p.id; ir(); } },
+      el('b', {}, p.solicitante || p.de_email || 'Petición'), el('small', {}, [p.obra || p.obra_texto, p.plataforma, p.plazo ? `para el ${fecha(p.plazo)}` : null].filter(Boolean).join(' · ')),
+      el('small', { class: 'ayuda' }, p.resumen || p.asunto || ''),
+      el('span', { class: 'fc-chips' }, el('span', { class: `dm-sit ${ESTP[p.estado]?.[1] || ''}` }, ESTP[p.estado]?.[0] || p.estado)))));
+    const caja = el('div', { class: 'fc-main dm-ambito' },
+      el('section', { class: 'panel fc-lista-caja' }, el('div', { class: 'fc-lista-cab' }, el('h2', {}, 'Peticiones')),
+        el('p', { class: 'ayuda' }, 'Lo que piden por correo los clientes y las coordinaciones de seguridad. Llegan de la cuenta de Documentación (Correo › Cuentas › «Para qué es») o las reconoce el lector de cualquier otra cuenta.'),
+        ps.length ? lista : el('p', { class: 'ayuda' }, 'Aún no ha llegado ninguna.')),
+      est.id != null && ps.some((p) => p.id === est.id) ? await fichaPeticion(est.id) : el('section', { class: 'panel' }, el('p', { class: 'ayuda' }, 'Elige una petición.')));
+    if (ps.some((p) => p.estado === 'preparando')) sondeoP = setTimeout(() => { if (document.body.contains(caja)) ir(); }, 4000);
+    return caja;
+  }
+  async function fichaPeticion(id) {
+    const p = await api('GET', `/api/documentos/peticiones/${id}`);
+    const put = async (b, msg = 'Guardado') => { try { await api('PUT', `/api/documentos/peticiones/${id}`, b); toast(msg); ir(); } catch (e) { toast(e.message, true); } };
+    const obras = await api('GET', '/api/obras?vista=todas&q=').then((r) => r.obras).catch(() => []);
+    const sitDe = (tid) => {
+      const e = p.estado_actual; if (!e || !tid) return null;
+      const l = [...e.empresa, ...e.obra].find((x) => x.tipo_id === tid);
+      return l ? l.situacion : null;
+    };
+    const asunto = el('input', { class: 'dm-titulo', value: p.respuesta_asunto || '', style: 'max-width:none' });
+    const cuerpo = el('textarea', { rows: 9, style: 'width:100%' }); cuerpo.value = p.respuesta || '';
+    const conPaquete = el('input', { type: 'checkbox', checked: !!p.obra_id, disabled: !p.obra_id });
+    const conForms = el('input', { type: 'checkbox', checked: p.rellenos.some((r) => ['listo', 'revisado'].includes(r.estado)) });
+    const enviar = async () => {
+      const adj = [conPaquete.checked && p.obra_id ? 'el paquete de la obra' : null, conForms.checked ? 'los formularios rellenos' : null].filter(Boolean).join(' y ');
+      if (!confirm(`¿Enviar la respuesta a ${p.de_email}${adj ? ` con ${adj}` : ''}?`)) return;
+      try { const r = await api('POST', `/api/documentos/peticiones/${id}/enviar`, { asunto: asunto.value, texto: cuerpo.value, paquete: conPaquete.checked, formularios: conForms.checked }); toast(`Enviado con ${r.adjuntos.length} adjunto(s)`); ir(); } catch (e) { toast(e.message, true); }
+    };
+    return el('section', { class: 'panel dm-ficha' },
+      el('div', { class: 'fc-cab' }, el('h2', {}, p.solicitante || p.de_email || 'Petición'),
+        p.plataforma ? el('span', { class: 'fc-chip' }, p.plataforma) : null, p.plazo ? el('span', { class: 'fc-chip a' }, `para el ${fecha(p.plazo)} · ${quedan(p.plazo)}`) : null,
+        el('span', { style: 'flex:1' }),
+        el('button', { type: 'button', class: 'ghost mini', title: 'Que el agente lo vuelva a leer', onclick: async () => { await api('POST', `/api/documentos/peticiones/${id}/rehacer`); ir(); } }, '↻ Releer'),
+        p.estado !== 'descartada' ? el('button', { type: 'button', class: 'ghost mini', onclick: () => put({ estado: 'descartada' }, 'Descartada') }, 'Descartar') : null),
+      p.estado === 'preparando' ? el('p', {}, '⏳ El agente Documentación está leyendo el correo y preparando la documentación…') : null,
+      p.estado === 'error' ? el('p', { class: 'dm-ia r' }, `⚠ ${p.error}`) : null,
+      p.resumen ? el('p', {}, '📨 ', el('i', {}, p.resumen)) : null,
+      p.dudas ? el('p', { class: 'dm-ia a' }, `Duda: ${p.dudas}`) : null,
+      el('div', { class: 'dm-fila' }, el('b', {}, 'Obra: '),
+        el('select', { onchange: (ev) => put({ obra_id: ev.target.value || null }, 'Obra asignada') }, el('option', { value: '' }, p.obra_texto ? `— sin asignar («${p.obra_texto}») —` : '— sin obra —'),
+          obras.map((o) => el('option', { value: o.id, selected: o.id === p.obra_id }, o.nombre))),
+        p.obra_id ? el('a', { class: 'boton ghost mini', href: `?ambito=obra&id=${p.obra_id}`, onclick: (ev) => { ev.preventDefault(); est.vista = 'obra'; est.id = p.obra_id; ir(); } }, 'Ver la obra →') : null),
+      el('h3', {}, 'Lo que piden'),
+      el('table', { class: 'fc-tabla' }, el('tbody', {}, (p.pedidos || []).map((x) => el('tr', {},
+        el('td', {}, x.texto), el('td', { class: 'ayuda' }, x.tipo ? `→ ${x.tipo}` : x.de === 'trabajadores' || x.de === 'maquinaria' ? `→ de ${x.de}` : '→ (no es de nuestros tipos)'),
+        el('td', {}, x.tipo_id && sitDe(x.tipo_id) ? chipSit(sitDe(x.tipo_id)) : null))))),
+      p.estado_actual?.personas?.length ? el('div', {}, el('h3', {}, 'Quién va'), el('table', { class: 'fc-tabla' }, el('tbody', {}, p.estado_actual.personas.map((x) => el('tr', {},
+        el('td', {}, x.nombre), el('td', {}, el('span', { class: `dm-sit ${x.estado === 'ok' ? 'v' : x.estado === 'pronto' ? 'a' : 'r'}` }, x.estado === 'ok' ? '✔ Completa' : x.estado === 'pronto' ? '⏳ Vence pronto' : '⛔ Le falta')),
+        el('td', { class: 'ayuda' }, x.resumen)))))) : (p.personas || []).length ? el('p', { class: 'ayuda' }, `Nombra a: ${p.personas.map((x) => x.nombre || `${x.texto} (no lo encuentro)`).join(', ')}`) : null,
+      (p.formularios || []).length ? el('div', {}, el('h3', {}, 'Formularios adjuntos (los rellena el agente RRHH)'),
+        ...p.formularios.map((f) => el('div', { class: 'dm-relleno' }, el('b', {}, f.nombre), f.error ? el('span', { class: 'dm-ia r' }, ` ${f.error}`) : null,
+          el('div', { class: 'dm-fila' }, p.rellenos.filter((r) => r.formulario_id === f.formulario_id).map((r) => r.archivo_id
+            ? el('a', { class: 'boton mini', href: `/api/archivos/${r.archivo_id}`, target: '_blank', rel: 'noopener', title: (r.faltan || []).length ? `Falta: ${r.faltan.join(', ')}` : '' }, `📄 ${r.persona}${(r.faltan || []).length ? ' ⚠' : ''}`)
+            : el('span', { class: 'ayuda' }, `${r.persona}: ${r.estado === 'preparando' ? '⏳' : r.error || r.estado}`))),
+          f.formulario_id ? el('a', { href: `?ambito=formularios&id=${f.formulario_id}`, onclick: (ev) => { ev.preventDefault(); est.vista = 'formularios'; est.id = f.formulario_id; ir(); } }, 'Revisar o corregir →') : null))) : null,
+      el('h3', {}, 'Respuesta'),
+      el('p', { class: 'ayuda' }, `Para ${p.de_email}. Revísala antes de enviar: el agente no envía nada solo.`),
+      asunto, cuerpo,
+      el('div', { class: 'dm-fila' },
+        el('label', { class: 'fc-chk' }, conPaquete, ' Adjuntar el paquete de la obra'), el('label', { class: 'fc-chk' }, conForms, ' Adjuntar los formularios rellenos'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => put({ respuesta: cuerpo.value, respuesta_asunto: asunto.value }) }, 'Guardar borrador'),
+        p.estado !== 'respondida' ? el('button', { type: 'button', class: 'primario', onclick: enviar }, '✉ Enviar respuesta') : el('span', { class: 'dm-sit v' }, `Respondida${p.respondida_en ? ` el ${new Date(p.respondida_en).toLocaleDateString('es-ES')}` : ''}`)),
+      p.correo ? el('details', {}, el('summary', {}, `El correo original: «${p.correo.asunto || ''}»`), el('pre', { class: 'dm-correo' }, p.correo.texto || '')) : null);
   }
 
   /* ---------- Formularios: el agente RRHH los rellena ---------- */

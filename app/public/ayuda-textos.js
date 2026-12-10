@@ -1957,5 +1957,19 @@ añadir o quitar) y si cada uno tiene lo que pide esa obra; marca en «Lo que pi
 listo para la plataforma CAE o para mandarlo por correo. El cuadrante avisa también de lo que pide cada obra.`,
       ir: '/documentacion.html?ambito=obra',
     },
+    {
+      id: 174,
+      fecha: '2026-12-10',
+      si: ['documentos'],
+      titulo: '📨 Agente Documentación: las peticiones por correo, preparadas',
+      texto: `Cuando un cliente o una coordinación de seguridad pide documentación por correo, el <b>agente Documentación</b> lo lee:
+quién lo pide, para qué obra, en qué plataforma y para cuándo, y qué piden (traducido a vuestros tipos de documento).
+Lo añade a «lo que pide esa obra», apunta a las personas que nombra, manda los <b>formularios adjuntos</b> al agente RRHH
+para que los rellene y deja un <b>borrador de respuesta</b>. Lo ves en Documentación › <b>📨 Peticiones</b>, con lo que
+tenéis y lo que falta. Revisas y pulsas <b>✉ Enviar respuesta</b>: sale con el paquete de la obra y los formularios
+rellenos. Nada sale solo. Para recibirlas en una cuenta propia (prevencion@, documentacion@): Correo entrante › Cuentas ›
+«Para qué es: Documentación»; si llegan a otra cuenta, el lector las reconoce igualmente.`,
+      ir: '/documentacion.html?ambito=peticiones',
+    },
   ],
 };

@@ -154,7 +154,7 @@ async function ejecutar(formularioId, rellenoIds, { recursoIds, obraId, instrucc
     const r = await require('./correo-ia').llamarIA({ ...cfg }, SIS(f, f.plano), contenido, archivos, { maxTokens: 12000, ms: 180000 });
     const d = r.datos || {};
     query(`INSERT INTO ia_registro (usuario_id, canal, herramienta, riesgo, args, ok, ms, resumen) VALUES ($1, 'app', 'rrhh_formulario', 'borrador', $2, true, $3, $4)`,
-      [usuario.id, JSON.stringify({ formulario: f.id, personas: recursoIds.length }), Date.now() - t0, String(d.interpretacion || f.nombre).slice(0, 200)]).catch(() => {});
+      [usuario?.id || null, JSON.stringify({ formulario: f.id, personas: recursoIds.length }), Date.now() - t0, String(d.interpretacion || f.nombre).slice(0, 200)]).catch(() => {});
     await query('UPDATE formularios SET interpretacion = COALESCE($2, interpretacion), receta = COALESCE($3, receta), colocar = COALESCE($4, colocar) WHERE id = $1',
       [f.id, texto(d.interpretacion, 500), Array.isArray(d.receta) ? JSON.stringify(d.receta) : null, f.plano && Array.isArray(d.colocar) ? JSON.stringify(d.colocar) : null]);
     const { rows: [f2] } = await query('SELECT * FROM formularios WHERE id = $1', [f.id]);
@@ -225,7 +225,7 @@ async function generar(f, valores, rel, usuario) {
   const { rows: [r] } = await query(`SELECT nombre FROM recursos WHERE id = $1`, [rel.recurso_id]);
   const nombre = `${f.nombre} - ${r?.nombre || 'persona'}.pdf`.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 120);
   const { rows: [arch] } = await query(`INSERT INTO archivos (tipo, bytes, nombre, datos, creado_por, ref_tipo, ref_id) VALUES ('application/pdf', $1, $2, $3, $4, 'formulario', $5) RETURNING id`,
-    [buf.length, nombre, buf, usuario.id, rel.id]);
+    [buf.length, nombre, buf, usuario?.id || null, rel.id]);
   if (rel.archivo_id) await query(`DELETE FROM archivos WHERE id = $1 AND ref_tipo = 'formulario'`, [rel.archivo_id]).catch(() => {});
   return arch.id;
 }
@@ -340,4 +340,4 @@ function montar(app, asyncH) {
 // los archivos de formularios (modelo y rellenos con datos personales) solo con el permiso de documentación
 const puedeVer = (usuario) => auth.tiene(usuario, 'documentos');
 
-module.exports = { montar, preparar, analizar, puedeVer, DATOS, FECHAS };
+module.exports = { montar, preparar, analizar, ejecutar, puedeVer, DATOS, FECHAS };

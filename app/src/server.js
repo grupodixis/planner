@@ -321,7 +321,8 @@ require('./unidades-medida').montar(app, asyncH);   // unidades de medida (lista
 require('./inventario').montar(app, asyncH);   // inventario: ubicaciones, lotes, movimientos, etiquetas QR
 require('./piezas').montar(app, asyncH);
 require('./documentos').montar(app, asyncH);
-require('./rrhh-formularios').montar(app, asyncH);   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
+require('./rrhh-formularios').montar(app, asyncH);
+require('./doc-peticiones').montar(app, asyncH);   // 📨 agente Documentación: peticiones de documentación por correo   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales

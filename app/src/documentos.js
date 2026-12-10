@@ -261,6 +261,35 @@ async function requisitosObra(obraId, usuario = null) {
   const [ob] = await situacion('obra', { id: obraId, usuario });
   return { obra: { ...o, ...ob }, por_defecto: !cfg?.tipo_ids, requeridos: requeridos.map((t) => t.id), pedibles, empresa, personas, quitados: [...quitados], notas: cfg?.notas || null };
 }
+// 📦 el paquete de documentación de una obra: lo vigente que pide, por carpetas, y las relaciones de personal y maquinaria
+async function paqueteObra(obraId, usuario) {
+  const r = await requisitosObra(obraId, usuario);
+  const JSZip = require('jszip'); const zip = new JSZip();
+  const leer = require('./archivos').leer;
+  const limpio = (t) => String(t || '').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 90);
+  const ext = (tipo) => (tipo === 'application/pdf' ? 'pdf' : tipo === 'image/png' ? 'png' : tipo === 'image/webp' ? 'webp' : 'jpg');
+  const meter = async (carpeta, l) => {
+    for (const [i, d] of l.documentos.entries()) {
+      if (!d.archivo_id || d.oculto) continue;
+      const a = await leer(d.archivo_id); if (!a) continue;
+      zip.file(`${carpeta}/${limpio(l.tipo.nombre)}${l.documentos.length > 1 ? ` ${i + 1}` : ''}.${ext(a.tipo)}`, a.datos);
+    }
+  };
+  for (const l of r.empresa.lineas) await meter('1 Empresa', l);
+  for (const l of r.obra.lineas) await meter('2 Obra', l);
+  const carpetas = { operario: '3 Trabajadores', maquina: '4 Maquinaria', subcontrata: '5 Subcontratas' };
+  for (const p of r.personas) for (const l of p.lineas) await meter(`${carpetas[p.tipo]}/${limpio(p.nombre)}`, l);
+  const rr = require('./rrhh-formularios'); await rr.preparar();
+  const ops = r.personas.filter((p) => p.tipo === 'operario');
+  const { rows: datos } = ops.length ? await query('SELECT * FROM operario_datos WHERE recurso_id = ANY($1)', [ops.map((p) => p.id)]) : { rows: [] };
+  const csv = (filas) => `\ufeff${filas.map((f) => f.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')}`;
+  zip.file('Relación de trabajadores.csv', csv([['Nombre', 'Apellidos', 'DNI/NIE', 'NSS', 'Puesto', 'Documentación'],
+    ...ops.map((p) => { const d = datos.find((x) => x.recurso_id === p.id) || {}; return [d.nombre || p.nombre, d.apellidos || '', d.dni || '', d.nss || '', d.puesto || p.categoria || '', p.estado === 'ok' ? 'completa' : p.resumen]; })]));
+  const maqs = r.personas.filter((p) => p.tipo === 'maquina');
+  if (maqs.length) zip.file('Relación de maquinaria.csv', csv([['Máquina / vehículo', 'Documentación'], ...maqs.map((p) => [p.nombre, p.estado === 'ok' ? 'completa' : p.resumen])]));
+  const datosZip = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  return { nombre: `Documentación ${limpio(r.obra.nombre)}.zip`, tipo: 'application/zip', datos: datosZip };
+}
 // para el cuadrante: los tipos de operario que pide cada obra (las que no se han tocado: los obligatorios)
 async function requisitosOperarioPorObra(obraIds) {
   if (!obraIds.length) return new Map();
@@ -511,34 +540,9 @@ function montar(app, asyncH) {
   }));
   // 📦 el paquete de documentación de una obra: lo vigente que pide, por carpetas, y las relaciones de personal y maquinaria
   app.get('/api/documentos/obras/:id/paquete', ver, asyncH(async (req, res) => {
-    const r = await requisitosObra(Number(req.params.id), req.usuario);
-    const JSZip = require('jszip'); const zip = new JSZip();
-    const leer = require('./archivos').leer;
-    const limpio = (t) => String(t || '').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 90);
-    const ext = (tipo) => (tipo === 'application/pdf' ? 'pdf' : tipo === 'image/png' ? 'png' : tipo === 'image/webp' ? 'webp' : 'jpg');
-    const meter = async (carpeta, l) => {
-      for (const [i, d] of l.documentos.entries()) {
-        if (!d.archivo_id || d.oculto) continue;
-        const a = await leer(d.archivo_id); if (!a) continue;
-        zip.file(`${carpeta}/${limpio(l.tipo.nombre)}${l.documentos.length > 1 ? ` ${i + 1}` : ''}.${ext(a.tipo)}`, a.datos);
-      }
-    };
-    for (const l of r.empresa.lineas) await meter('1 Empresa', l);
-    for (const l of r.obra.lineas) await meter('2 Obra', l);
-    const carpetas = { operario: '3 Trabajadores', maquina: '4 Maquinaria', subcontrata: '5 Subcontratas' };
-    for (const p of r.personas) for (const l of p.lineas) await meter(`${carpetas[p.tipo]}/${limpio(p.nombre)}`, l);
-    // relaciones (CSV para Excel, separado por «;»)
-    const rr = require('./rrhh-formularios'); await rr.preparar();
-    const ops = r.personas.filter((p) => p.tipo === 'operario');
-    const { rows: datos } = ops.length ? await query('SELECT * FROM operario_datos WHERE recurso_id = ANY($1)', [ops.map((p) => p.id)]) : { rows: [] };
-    const csv = (filas) => `\ufeff${filas.map((f) => f.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')}`;
-    zip.file('Relación de trabajadores.csv', csv([['Nombre', 'Apellidos', 'DNI/NIE', 'NSS', 'Puesto', 'Documentación'],
-      ...ops.map((p) => { const d = datos.find((x) => x.recurso_id === p.id) || {}; return [d.nombre || p.nombre, d.apellidos || '', d.dni || '', d.nss || '', d.puesto || p.categoria || '', p.estado === 'ok' ? 'completa' : p.resumen]; })]));
-    const maqs = r.personas.filter((p) => p.tipo === 'maquina');
-    if (maqs.length) zip.file('Relación de maquinaria.csv', csv([['Máquina / vehículo', 'Documentación'], ...maqs.map((p) => [p.nombre, p.estado === 'ok' ? 'completa' : p.resumen])]));
-    const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`Documentación ${limpio(r.obra.nombre)}.zip`)}` });
-    res.send(buf);
+    const z = await paqueteObra(Number(req.params.id), req.usuario);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(z.nombre)}` });
+    res.send(z.datos);
   }));
 
   setTimeout(() => { preparar().catch((e) => console.error('documentos', e.message)); setInterval(() => avisoDiario().catch((e) => console.warn('documentos: aviso', e.message)), 10 * 60 * 1000); }, 20 * 1000);
@@ -551,4 +555,4 @@ async function puedeVerArchivo(usuario, documentoId) {
   return !t?.sensible || auth.tiene(usuario, 'documentos_sensibles');
 }
 
-module.exports = { montar, preparar, problemasCuadrante, requisitosObra, requisitosOperarioPorObra, puedeVerArchivo, situacion, panel, AMBITOS };
+module.exports = { montar, preparar, problemasCuadrante, requisitosObra, paqueteObra, requisitosOperarioPorObra, puedeVerArchivo, situacion, panel, AMBITOS };

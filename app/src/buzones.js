@@ -24,7 +24,7 @@ const MAX_CORREO = 30 * 1024 * 1024;
 const CARPETAS = {
   oferta: 'Ofertas', confirmacion_pedido: 'Confirmaciones de pedido', albaran: 'Albaranes', factura: 'Facturas',
   pedido_cliente: 'Pedidos de clientes', consulta: 'Consultas', publicidad: 'Publicidad', otro: 'Otros',
-  peticion_presupuesto: 'Peticiones de presupuesto', respuesta_presupuesto: 'Peticiones de presupuesto', documento_coste: 'Facturas',
+  peticion_documentacion: 'Documentación', peticion_presupuesto: 'Peticiones de presupuesto', respuesta_presupuesto: 'Peticiones de presupuesto', documento_coste: 'Facturas',
 };
 const fallo = (s, m) => Object.assign(new Error(m), { status: s });
 const slug = (t, n = 40) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, n) || 'x';
@@ -338,7 +338,7 @@ function montar(app, asyncH, auth) {
       smtp_seguridad: ['starttls', 'ssl', 'ninguna'].includes(b.smtp_seguridad) ? b.smtp_seguridad : actual?.smtp_seguridad ?? 'starttls',
       smtp_usuario: 'smtp_usuario' in b ? texto(b.smtp_usuario, 200) : actual?.smtp_usuario ?? null,
       remitente: 'remitente' in b ? texto(b.remitente, 300) : actual?.remitente ?? null,
-      uso: ['compras', 'presupuestos', 'costes'].includes(b.uso) ? b.uso : actual?.uso ?? 'compras',
+      uso: ['compras', 'presupuestos', 'costes', 'documentacion'].includes(b.uso) ? b.uso : actual?.uso ?? 'compras',
     };
     if (d.smtp_host && (!Number.isInteger(d.smtp_puerto) || d.smtp_puerto < 1 || d.smtp_puerto > 65535)) throw fallo(400, 'Puerto de salida no válido');
     if (!d.nombre || !d.direccion || !d.host || !d.usuario) throw fallo(400, 'Faltan datos: nombre, dirección, servidor y usuario');
