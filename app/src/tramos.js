@@ -297,12 +297,19 @@ module.exports = function montar(app, asyncH) {
     // 📂 Documentación de los operarios asignados (los tipos que mira el cuadrante): caducado ese día o falta
     {
       const opIds = [...new Set(tramos.rows.flatMap((tr) => tr.asignados.filter((r) => r.tipo === 'operario').map((r) => r.id)))];
-      const prob = await require('./documentos').problemasCuadrante(opIds).catch(() => new Map());
+      const D = require('./documentos');
+      // lo que pide cada obra (tramos en una fila de obra): se mira además de lo general
+      const { rows: lo } = await query(`SELECT id, obra_id FROM lineas WHERE tipo = 'obra' AND obra_id IS NOT NULL`);
+      const obraDe = new Map(lo.map((x) => [x.id, x.obra_id]));
+      const pideObra = await D.requisitosOperarioPorObra([...new Set(tramos.rows.map((tr) => obraDe.get(tr.linea_id)).filter(Boolean))]).catch(() => new Map());
+      const prob = await D.problemasCuadrante(opIds, [...pideObra.values()].flat()).catch(() => new Map());
+      const { rows: [{ ids: generales }] } = await query(`SELECT COALESCE(array_agg(id), '{}') AS ids FROM doc_tipos WHERE activo AND cuadrante AND ambito = 'operario'`).catch(() => ({ rows: [{ ids: [] }] }));
       const hoyD = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10);
       for (const tr of tramos.rows) {
         if (tr.cierre || tr.fecha < hoyD || porTarea.get(tr.tarea_id)?.estado === 'hecha') continue;
+        const aqui = new Set([...generales, ...(pideObra.get(obraDe.get(tr.linea_id)) || []).map((t) => t.id)]);
         for (const r of tr.asignados.filter((x) => x.tipo === 'operario')) {
-          const ps = (prob.get(r.id) || []).filter((p) => p.falta || p.vence < tr.fecha);
+          const ps = (prob.get(r.id) || []).filter((p) => aqui.has(p.tipo_id) && (p.falta || p.vence < tr.fecha));
           if (!ps.length) continue;
           const cad = ps.filter((p) => !p.falta); const fal = ps.filter((p) => p.falta);
           conflictos.push({ tipo: 'documentos', ids: [tr.id], fecha: tr.fecha, recurso_id: r.id, leve: !cad.length,

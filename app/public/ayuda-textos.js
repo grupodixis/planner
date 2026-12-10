@@ -1944,5 +1944,18 @@ vacío y te dice qué falta; firmas y sellos, vacíos. El PDF original <b>no se 
 Cada operario tiene ahora sus <b>🪪 Datos personales</b>; al subir su DNI, la IA los rellena.`,
       ir: '/documentacion.html?ambito=formularios',
     },
+    {
+      id: 173,
+      fecha: '2026-12-10',
+      si: ['documentos'],
+      titulo: '🏗 Documentación de obra y lo que pide cada obra',
+      texto: `En Documentación › <b>Obras</b>: la documentación de cada obra (apertura del centro de trabajo, plan de seguridad,
+nombramientos, libro de subcontratación, actas, avales, licencias, certificado de buena ejecución). Si falta la apertura,
+el panel avisa con el día en que empieza el trabajo en la obra. Debajo, <b>quién va</b> (lo saca del cuadrante; puedes
+añadir o quitar) y si cada uno tiene lo que pide esa obra; marca en «Lo que pide esta obra» lo que exige el cliente.
+<b>📦 Descargar el paquete</b> junta en un zip lo vigente, por carpetas, con la relación de trabajadores y de maquinaria:
+listo para la plataforma CAE o para mandarlo por correo. El cuadrante avisa también de lo que pide cada obra.`,
+      ir: '/documentacion.html?ambito=obra',
+    },
   ],
 };

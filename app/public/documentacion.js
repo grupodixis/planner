@@ -66,7 +66,7 @@
         el('thead', {}, el('tr', {}, el('th', {}, 'Situación'), el('th', {}, 'De'), el('th', {}, 'Documento'), el('th', {}, 'Vence'), el('th', {}))),
         el('tbody', {}, filtrados.map((x) => el('tr', { class: 'dm-fila', onclick: () => { est.vista = x.ambito; est.id = x.ref_id; ir(); } },
           el('td', {}, chipSit(x.situacion)), el('td', {}, el('b', {}, x.dueno), el('small', { class: 'ayuda' }, ` · ${est.ambitos[x.ambito] || x.ambito}`)),
-          el('td', { title: x.ayuda || '' }, x.tipo), el('td', {}, x.vence ? `${fecha(x.vence)} · ${quedan(x.vence)}` : '—'),
+          el('td', { title: x.ayuda || '' }, x.tipo), el('td', {}, x.antes_de ? `antes del ${fecha(x.antes_de)} · ${quedan(x.antes_de)}` : x.vence ? `${fecha(x.vence)} · ${quedan(x.vence)}` : '—'),
           el('td', { class: 'n' }, el('button', { type: 'button', class: 'ghost mini' }, 'Abrir →'))))))
         : el('p', { class: 'ayuda' }, items.length ? 'Nada con ese filtro.' : '✔ Nada caducado, nada por vencer y no falta nada de lo que ya se lleva.'));
   }
@@ -125,6 +125,7 @@
       el('label', { class: 'fc-chk dm-todos' }, el('input', { type: 'checkbox', checked: !!est.todos, onchange: (ev) => { est.todos = ev.target.checked; ir(); } }),
         `Ver también los tipos opcionales que no tiene (${d.lineas.filter((l) => !l.documentos.length && !l.tipo.obligatorio && !l.historial.length).length})`));
     if (ambito === 'operario') caja.append(await bloqueDatos(id));
+    if (ambito === 'obra') caja.append(await bloqueObra(id));
     // mientras la IA lee, se vuelve a mirar
     const leyendo = d.lineas.some((l) => l.documentos.some((x) => x.ia_estado === 'leyendo')) || d.sin_tipo.some((x) => x.ia_estado === 'leyendo');
     if (leyendo) sondeo = setTimeout(() => { if (document.body.contains(caja)) ir(); }, 3500);
@@ -170,6 +171,40 @@
         if (!confirm('¿Quitar este documento? Si sustituía a otro, el anterior vuelve a ser el vigente.')) return;
         try { await api('DELETE', `/api/documentos/${x.id}`); toast('Quitado'); recargar(); } catch (e) { toast(e.message, true); }
       } }, '✕')));
+  }
+
+  /* ---------- Obra: lo que pide, quién va y el paquete ---------- */
+  async function bloqueObra(id) {
+    const r = await api('GET', `/api/documentos/obras/${id}/requisitos`);
+    const put = async (b, msg = 'Guardado') => { try { await api('PUT', `/api/documentos/obras/${id}/requisitos`, b); toast(msg); ir(); } catch (e) { toast(e.message, true); } };
+    const req = new Set(r.requeridos);
+    const grupos = { empresa: 'De la empresa', operario: 'De cada trabajador', maquina: 'De cada máquina o vehículo', subcontrata: 'De cada subcontrata' };
+    const elegir = el('details', { class: 'dm-pide' }, el('summary', {}, el('b', {}, `Lo que pide esta obra (${req.size})`), el('span', { class: 'ayuda' }, r.por_defecto ? ' · los obligatorios (no se ha personalizado)' : ' · personalizado')),
+      el('p', { class: 'ayuda' }, 'Marca lo que pide el cliente o la coordinación de seguridad de esta obra. Se usa para el estado de cada persona, el paquete y el aviso del cuadrante.'),
+      el('div', { class: 'dm-pide-grupos' }, Object.entries(grupos).map(([amb, t]) => el('div', {}, el('h4', {}, t),
+        r.pedibles.filter((x) => x.ambito === amb).map((x) => el('label', { class: 'fc-chk' }, el('input', { type: 'checkbox', checked: req.has(x.id), onchange: (ev) => {
+          if (ev.target.checked) req.add(x.id); else req.delete(x.id); put({ tipo_ids: [...req] });
+        } }), x.nombre))))),
+      r.por_defecto ? null : el('button', { type: 'button', class: 'ghost mini', onclick: () => put({ por_defecto: true }, 'Vuelve a los obligatorios') }, 'Volver a los obligatorios'));
+    const icono = { ok: '✔', pronto: '⏳', mal: '⛔' };
+    const fila = (p) => el('tr', { class: `dm-p ${p.estado}` },
+      el('td', {}, el('a', { href: `?ambito=${p.tipo}&id=${p.id}`, onclick: (ev) => { ev.preventDefault(); est.vista = p.tipo; est.id = p.id; ir(); } }, p.nombre),
+        el('small', { class: 'ayuda' }, ` · ${p.tipo === 'operario' ? 'trabajador' : p.tipo === 'maquina' ? 'máquina' : 'subcontrata'}${p.origen === 'cuadrante' ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''} en el cuadrante` : ' · añadido a mano'}`)),
+      el('td', {}, el('span', { class: `dm-sit ${p.estado === 'ok' ? 'v' : p.estado === 'pronto' ? 'a' : 'r'}` }, `${icono[p.estado]} ${p.estado === 'ok' ? 'Completa' : p.estado === 'pronto' ? 'Vence pronto' : 'Le falta'}`)),
+      el('td', { class: 'ayuda' }, p.resumen || ''),
+      el('td', { class: 'n' }, el('button', { type: 'button', class: 'p2-x', title: 'No va a esta obra', onclick: () => put({ quitar: p.id }, 'Quitado de esta obra') }, '✕')));
+    const empMal = r.empresa.lineas.filter((l) => ['caducado', 'falta', 'sin_fecha'].includes(l.situacion));
+    const recursos = await api('GET', '/api/documentos/duenos?ambito=operario').catch(() => []);
+    const anadir = el('select', { onchange: (ev) => ev.target.value && put({ anadir: Number(ev.target.value) }, 'Añadido') },
+      el('option', { value: '' }, '+ Añadir a alguien que va…'), recursos.filter((x) => !r.personas.some((p) => p.id === x.id)).map((x) => el('option', { value: x.id }, x.nombre)));
+    return el('div', { class: 'dm-obra' },
+      el('div', { class: 'fc-cab' }, el('h3', {}, '👷 Quién va y si tiene lo que pide la obra'), el('span', { style: 'flex:1' }),
+        el('a', { class: 'boton primario', href: `/api/documentos/obras/${id}/paquete`, title: 'Lo vigente que pide la obra, por carpetas, con la relación de trabajadores y maquinaria' }, '📦 Descargar el paquete')),
+      r.obra.primer_dia ? el('p', { class: 'ayuda' }, `Próximo día de trabajo en la obra: ${fecha(r.obra.primer_dia)} (${quedan(r.obra.primer_dia)}).`) : null,
+      el('p', {}, el('b', {}, 'Empresa: '), empMal.length ? el('span', { class: 'dm-sit r' }, `⛔ ${empMal.map((l) => l.tipo.nombre).join(', ')}`) : el('span', { class: 'dm-sit v' }, '✔ Completa')),
+      r.personas.length ? el('table', { class: 'fc-tabla' }, el('tbody', {}, r.personas.map(fila))) : el('p', { class: 'ayuda' }, 'Nadie asignado a esta obra en el cuadrante (60 días atrás y 45 adelante). Añade a quien vaya.'),
+      el('div', { class: 'dm-fila' }, anadir),
+      elegir);
   }
 
   /* ---------- Datos personales del operario (los usa el agente RRHH en los formularios) ---------- */

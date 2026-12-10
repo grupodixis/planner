@@ -4711,3 +4711,14 @@ th.p2-orden { position: relative; }
 .dm-relleno { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
 .dm-relleno.error { border-color: rgba(239,68,68,.5); }
 .dm-valores { margin-top: 8px; display: grid; gap: 6px; }
+.dm-obra { margin-top: 16px; border-top: 1px solid var(--borde); padding-top: 12px; display: grid; gap: 8px; }
+.dm-obra h3 { margin: 0; }
+.dm-pide-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.dm-pide-grupos h4 { margin: 6px 0; }
+.dm-pide-grupos .fc-chk { display: flex; margin: 3px 0; border: 0; padding: 0; color: var(--texto); }
+.dm-p.mal td:first-child a { color: #fca5a5; }
+.dm-obra .dm-sit { white-space: normal; }
+.dm-obra td { white-space: normal; }
+.dm-obra { min-width: 0; }
+.dm-ficha { min-width: 0; overflow-x: auto; }
+.dm-p td:nth-child(2) .dm-sit { white-space: nowrap; }

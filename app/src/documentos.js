@@ -12,7 +12,7 @@ const { query, tx } = require('./db');
 const auth = require('./auth');
 
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
-const AMBITOS = { empresa: 'Empresa', operario: 'Operarios', maquina: 'Máquinas y vehículos', subcontrata: 'Subcontratas' };
+const AMBITOS = { empresa: 'Empresa', operario: 'Operarios', maquina: 'Máquinas y vehículos', subcontrata: 'Subcontratas', obra: 'Obras' };
 const texto = (v, n = 500) => (v == null ? null : String(v).trim().slice(0, n) || null);
 const fechaOk = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : null);
 const hoyMadrid = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
@@ -59,6 +59,18 @@ const SEMILLA = [
   ['sub_rnt', 'subcontrata', 'Relación nominal de trabajadores (RNT)', true, 1, 7, false, false, false, false, null],
   ['sub_prevencion', 'subcontrata', 'Modalidad preventiva', true, 12, 30, true, false, false, false, null],
   ['sub_contrato', 'subcontrata', 'Contrato de subcontratación', false, null, 30, false, false, true, false, null],
+  ['obra_apertura', 'obra', 'Comunicación de apertura del centro de trabajo', false, null, 30, true, false, false, false, 'Antes de empezar en obra (la presenta el contratista en la sede de la autoridad laboral). Se expone en la obra'],
+  ['obra_pss', 'obra', 'Plan de seguridad y salud (o evaluación de riesgos de los trabajos)', false, null, 30, true, false, false, false, 'En obras con proyecto, el plan con su acta de aprobación; sin proyecto, la evaluación de riesgos'],
+  ['obra_pss_acta', 'obra', 'Acta de aprobación del plan de seguridad', false, null, 30, false, false, false, false, null],
+  ['obra_recurso_prev', 'obra', 'Nombramiento del recurso preventivo', false, null, 30, true, false, true, false, null],
+  ['obra_encargado', 'obra', 'Nombramiento del encargado / jefe de obra', false, null, 30, false, false, false, false, null],
+  ['obra_libro_sub', 'obra', 'Libro de subcontratación', false, null, 30, false, false, false, false, 'Habilitado por la autoridad laboral; lo lleva el contratista'],
+  ['obra_acta_replanteo', 'obra', 'Acta de replanteo', false, null, 30, false, false, false, false, null],
+  ['obra_acta_recepcion', 'obra', 'Acta de recepción', false, null, 30, false, false, false, false, null],
+  ['obra_aval', 'obra', 'Aval o garantía', true, null, 60, false, false, true, false, 'Vence = fecha en que se puede pedir su devolución'],
+  ['obra_seguro', 'obra', 'Seguro de la obra', true, null, 30, false, false, false, false, null],
+  ['obra_licencia', 'obra', 'Licencia o permiso municipal', true, null, 30, false, false, true, false, null],
+  ['obra_buena_ejecucion', 'obra', 'Certificado de buena ejecución', false, null, 30, false, false, false, false, 'Se pide al terminar: sirve para licitar (solvencia técnica)'],
 ];
 
 let listo = null;
@@ -74,6 +86,9 @@ function preparar() {
       revisado BOOLEAN NOT NULL DEFAULT TRUE, ia_estado TEXT, ia_datos JSONB, ia_error TEXT, notas TEXT,
       creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now(), actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await query('CREATE INDEX IF NOT EXISTS ix_documentos_dueno ON documentos (ambito, ref_id, estado)');
+    // lo que pide cada obra (tipos de empresa, operario, máquina y subcontrata) y quién más va, además de los del cuadrante
+    await query(`CREATE TABLE IF NOT EXISTS obra_doc_config (obra_id INT PRIMARY KEY REFERENCES obras(id) ON DELETE CASCADE, tipo_ids INT[], recurso_ids INT[] NOT NULL DEFAULT '{}',
+      quitados INT[] NOT NULL DEFAULT '{}', notas TEXT, actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await query('CREATE INDEX IF NOT EXISTS ix_documentos_vence ON documentos (vence) WHERE estado = \'vigente\'');
     for (const [i, [clave, ambito, nombre, caduca, meses, aviso, obl, sens, varios, cuad, ayuda]] of SEMILLA.entries()) {
       await query(`INSERT INTO doc_tipos (clave, ambito, nombre, caduca, meses, aviso_dias, obligatorio, sensible, varios, cuadrante, ayuda, orden)
@@ -106,6 +121,15 @@ async function duenos(ambito, id = null) {
   if (ambito === 'empresa') {
     const emp = (await require('./compras').ajustes().catch(() => ({}))).empresa || {};
     return [{ id: 0, nombre: emp.nombre || 'La empresa' }];
+  }
+  if (ambito === 'obra') {
+    // obras con proyecto activo o con documentación; «primer_dia» = el próximo día con trabajo en la obra
+    const { rows } = await query(`SELECT o.id, o.nombre, o.localidad AS categoria, o.constructora AS empresa,
+        (SELECT min(t.fecha)::text FROM tramos t JOIN lineas l ON l.id = t.linea_id WHERE l.obra_id = o.id AND l.tipo = 'obra' AND t.fecha >= current_date) AS primer_dia,
+        EXISTS (SELECT 1 FROM tramos t JOIN lineas l ON l.id = t.linea_id WHERE l.obra_id = o.id AND l.tipo = 'obra' AND t.fecha BETWEEN current_date - 60 AND current_date + 45) AS trabajo
+      FROM obras o WHERE ${id != null ? 'o.id = $1' : `o.activo AND (EXISTS (SELECT 1 FROM proyectos p WHERE p.obra_id = o.id AND p.estado = 'activo')
+        OR EXISTS (SELECT 1 FROM documentos d WHERE d.ambito = 'obra' AND d.ref_id = o.id AND d.estado = 'vigente'))`} ORDER BY o.nombre`, id != null ? [id] : []);
+    return rows;
   }
   if (!['operario', 'maquina', 'subcontrata'].includes(ambito)) throw fallo(400, 'Ámbito no válido');
   const { rows } = await query(`SELECT id, nombre, categoria, empresa, vinculo FROM recursos WHERE tipo = $1 AND activo ${id != null ? 'AND id = $2' : ''} ORDER BY nombre`,
@@ -161,11 +185,12 @@ async function panel(usuario) {
   const out = []; const totales = { caducado: 0, por_vencer: 0, falta: 0, sin_fecha: 0, revisar: 0 };
   for (const amb of Object.keys(AMBITOS)) {
     for (const d of await situacion(amb, { usuario })) {
-      const cuenta = amb === 'empresa' || d.usado;
+      const cuenta = amb === 'empresa' || d.usado || (amb === 'obra' && d.trabajo);
       for (const l of d.lineas) {
         if (['caducado', 'por_vencer', 'sin_fecha'].includes(l.situacion) || (l.situacion === 'falta' && cuenta)) {
           const doc = l.documentos.find((x) => x.situacion === l.situacion) || null;
-          out.push({ ambito: amb, ref_id: d.id, dueno: d.nombre, tipo_id: l.tipo.id, tipo: l.tipo.nombre, situacion: l.situacion, vence: doc?.vence || null, documento_id: doc?.id || null, ayuda: l.tipo.ayuda });
+          out.push({ ambito: amb, ref_id: d.id, dueno: d.nombre, tipo_id: l.tipo.id, tipo: l.tipo.nombre, situacion: l.situacion, vence: doc?.vence || (l.situacion === 'falta' && amb === 'obra' && l.tipo.clave === 'obra_apertura' ? d.primer_dia : null) || null,
+            antes_de: l.situacion === 'falta' && amb === 'obra' && l.tipo.clave === 'obra_apertura' ? d.primer_dia || null : undefined, documento_id: doc?.id || null, ayuda: l.tipo.ayuda });
           totales[l.situacion]++;
         }
       }
@@ -179,10 +204,11 @@ async function panel(usuario) {
 
 /* Cuadrante: problemas de documentación de unos operarios en unas fechas. Solo los tipos marcados «cuadrante»:
    caducado ese día → aviso; falta (y la persona ya tiene documentación en uso) → aviso leve. */
-async function problemasCuadrante(recursoIds) {
+async function problemasCuadrante(recursoIds, extraTipos = []) {
   if (!recursoIds.length) return new Map();
   await preparar();
-  const { rows: ts } = await query(`SELECT * FROM doc_tipos WHERE activo AND cuadrante AND ambito = 'operario'`);
+  const { rows: base } = await query(`SELECT * FROM doc_tipos WHERE activo AND cuadrante AND ambito = 'operario'`);
+  const ts = [...base, ...extraTipos.filter((t) => !base.some((b) => b.id === t.id))];
   if (!ts.length) return new Map();
   const { rows: docs } = await query(`SELECT ref_id, tipo_id, vence, estado FROM documentos WHERE ambito = 'operario' AND ref_id = ANY($1) AND estado <> 'anulado'`, [recursoIds]);
   const m = new Map();
@@ -191,11 +217,60 @@ async function problemasCuadrante(recursoIds) {
     if (!mios.length) continue;
     m.set(id, ts.map((t) => {
       const vig = mios.filter((d) => d.tipo_id === t.id && d.estado === 'vigente');
-      if (!vig.length) return { tipo: t.nombre, falta: true };
+      if (!vig.length) return { tipo: t.nombre, tipo_id: t.id, falta: true };
       if (!t.caduca) return null;
       const vences = vig.map((d) => fmtFecha(d.vence)).filter(Boolean);
-      return vences.length ? { tipo: t.nombre, vence: vences.sort().pop() } : null;
+      return vences.length ? { tipo: t.nombre, tipo_id: t.id, vence: vences.sort().pop() } : null;
     }).filter(Boolean));
+  }
+  return m;
+}
+
+/* Lo que pide una obra y en qué estado está cada uno de los que van:
+   · requeridos: los tipos elegidos para esta obra o, si no se ha tocado, los obligatorios.
+   · personas: operarios, máquinas y subcontratas asignados en el cuadrante a la obra (de 60 días atrás a 45 adelante)
+     más los añadidos a mano, menos los quitados. */
+async function requisitosObra(obraId, usuario = null) {
+  await preparar();
+  const [o] = await duenos('obra', obraId); if (!o) throw fallo(404, 'No encontrada');
+  const { rows: [cfg] } = await query('SELECT * FROM obra_doc_config WHERE obra_id = $1', [obraId]);
+  const todos = await tipos();
+  const pedibles = todos.filter((t) => ['empresa', 'operario', 'maquina', 'subcontrata'].includes(t.ambito));
+  const requeridos = cfg?.tipo_ids ? pedibles.filter((t) => cfg.tipo_ids.includes(t.id)) : pedibles.filter((t) => t.obligatorio);
+  const ids = new Set(requeridos.map((t) => t.id));
+  const { rows: delCuadrante } = await query(`SELECT r.id, r.nombre, r.tipo, r.categoria, count(DISTINCT t.fecha)::int AS dias, min(t.fecha)::text AS desde, max(t.fecha)::text AS hasta
+      FROM tramos t JOIN lineas l ON l.id = t.linea_id JOIN tramo_asignaciones x ON x.tramo_id = t.id JOIN recursos r ON r.id = x.recurso_id
+     WHERE l.obra_id = $1 AND l.tipo = 'obra' AND t.fecha BETWEEN current_date - 60 AND current_date + 45 AND r.tipo IN ('operario', 'maquina', 'subcontrata')
+     GROUP BY r.id ORDER BY r.tipo, r.nombre`, [obraId]);
+  const extra = (cfg?.recurso_ids || []).filter((id) => !delCuadrante.some((r) => r.id === id));
+  const { rows: aMano } = extra.length ? await query(`SELECT id, nombre, tipo, categoria FROM recursos WHERE id = ANY($1) AND tipo IN ('operario', 'maquina', 'subcontrata')`, [extra]) : { rows: [] };
+  const quitados = new Set(cfg?.quitados || []);
+  const lista = [...delCuadrante.map((r) => ({ ...r, origen: 'cuadrante' })), ...aMano.map((r) => ({ ...r, origen: 'a mano' }))].filter((r) => !quitados.has(r.id) || r.origen === 'a mano');
+  const personas = [];
+  for (const p of lista) {
+    const [s] = await situacion(p.tipo, { id: p.id, usuario });
+    const lineas = (s?.lineas || []).filter((l) => ids.has(l.tipo.id));
+    const mal = lineas.filter((l) => ['caducado', 'falta', 'sin_fecha'].includes(l.situacion));
+    const pronto = lineas.filter((l) => l.situacion === 'por_vencer');
+    personas.push({ ...p, lineas, estado: mal.length ? 'mal' : pronto.length ? 'pronto' : 'ok',
+      resumen: [mal.length ? `${mal.map((l) => `${l.tipo.nombre.toLowerCase()} (${l.situacion === 'falta' ? 'falta' : l.situacion === 'caducado' ? 'caducado' : 'sin fecha'})`).join(', ')}` : '',
+        pronto.length ? `vence pronto: ${pronto.map((l) => l.tipo.nombre.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ') });
+  }
+  const [emp] = await situacion('empresa', { usuario });
+  const empresa = { ...emp, lineas: emp.lineas.filter((l) => ids.has(l.tipo.id)) };
+  const [ob] = await situacion('obra', { id: obraId, usuario });
+  return { obra: { ...o, ...ob }, por_defecto: !cfg?.tipo_ids, requeridos: requeridos.map((t) => t.id), pedibles, empresa, personas, quitados: [...quitados], notas: cfg?.notas || null };
+}
+// para el cuadrante: los tipos de operario que pide cada obra (las que no se han tocado: los obligatorios)
+async function requisitosOperarioPorObra(obraIds) {
+  if (!obraIds.length) return new Map();
+  await preparar();
+  const { rows: cfgs } = await query('SELECT obra_id, tipo_ids FROM obra_doc_config WHERE obra_id = ANY($1)', [obraIds]);
+  const ts = await tipos('operario');
+  const m = new Map();
+  for (const id of obraIds) {
+    const c = cfgs.find((x) => x.obra_id === id);
+    m.set(id, ts.filter((t) => (c?.tipo_ids ? c.tipo_ids.includes(t.id) : t.obligatorio)));
   }
   return m;
 }
@@ -420,6 +495,52 @@ function montar(app, asyncH) {
     res.json({ ok: true });
   }));
 
+  /* ---------- Lo que pide cada obra y quién va ---------- */
+  app.get('/api/documentos/obras/:id/requisitos', ver, asyncH(async (req, res) => { res.json(await requisitosObra(Number(req.params.id), req.usuario)); }));
+  app.put('/api/documentos/obras/:id/requisitos', ver, asyncH(async (req, res) => {
+    await preparar();
+    const id = Number(req.params.id); const b = req.body || {};
+    const { rows: [o] } = await query('SELECT id FROM obras WHERE id = $1', [id]); if (!o) throw fallo(404, 'No encontrada');
+    await query(`INSERT INTO obra_doc_config (obra_id) VALUES ($1) ON CONFLICT DO NOTHING`, [id]);
+    if (Array.isArray(b.tipo_ids)) await query('UPDATE obra_doc_config SET tipo_ids = $2, actualizado = now() WHERE obra_id = $1', [id, b.tipo_ids.map(Number).filter(Boolean)]);
+    if (b.por_defecto) await query('UPDATE obra_doc_config SET tipo_ids = NULL, actualizado = now() WHERE obra_id = $1', [id]);
+    if (b.anadir) await query('UPDATE obra_doc_config SET recurso_ids = array_append(array_remove(recurso_ids, $2), $2), quitados = array_remove(quitados, $2), actualizado = now() WHERE obra_id = $1', [id, Number(b.anadir)]);
+    if (b.quitar) await query('UPDATE obra_doc_config SET recurso_ids = array_remove(recurso_ids, $2), quitados = array_append(array_remove(quitados, $2), $2), actualizado = now() WHERE obra_id = $1', [id, Number(b.quitar)]);
+    if ('notas' in b) await query('UPDATE obra_doc_config SET notas = $2 WHERE obra_id = $1', [id, texto(b.notas, 2000)]);
+    res.json(await requisitosObra(id, req.usuario));
+  }));
+  // 📦 el paquete de documentación de una obra: lo vigente que pide, por carpetas, y las relaciones de personal y maquinaria
+  app.get('/api/documentos/obras/:id/paquete', ver, asyncH(async (req, res) => {
+    const r = await requisitosObra(Number(req.params.id), req.usuario);
+    const JSZip = require('jszip'); const zip = new JSZip();
+    const leer = require('./archivos').leer;
+    const limpio = (t) => String(t || '').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 90);
+    const ext = (tipo) => (tipo === 'application/pdf' ? 'pdf' : tipo === 'image/png' ? 'png' : tipo === 'image/webp' ? 'webp' : 'jpg');
+    const meter = async (carpeta, l) => {
+      for (const [i, d] of l.documentos.entries()) {
+        if (!d.archivo_id || d.oculto) continue;
+        const a = await leer(d.archivo_id); if (!a) continue;
+        zip.file(`${carpeta}/${limpio(l.tipo.nombre)}${l.documentos.length > 1 ? ` ${i + 1}` : ''}.${ext(a.tipo)}`, a.datos);
+      }
+    };
+    for (const l of r.empresa.lineas) await meter('1 Empresa', l);
+    for (const l of r.obra.lineas) await meter('2 Obra', l);
+    const carpetas = { operario: '3 Trabajadores', maquina: '4 Maquinaria', subcontrata: '5 Subcontratas' };
+    for (const p of r.personas) for (const l of p.lineas) await meter(`${carpetas[p.tipo]}/${limpio(p.nombre)}`, l);
+    // relaciones (CSV para Excel, separado por «;»)
+    const rr = require('./rrhh-formularios'); await rr.preparar();
+    const ops = r.personas.filter((p) => p.tipo === 'operario');
+    const { rows: datos } = ops.length ? await query('SELECT * FROM operario_datos WHERE recurso_id = ANY($1)', [ops.map((p) => p.id)]) : { rows: [] };
+    const csv = (filas) => `\ufeff${filas.map((f) => f.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')}`;
+    zip.file('Relación de trabajadores.csv', csv([['Nombre', 'Apellidos', 'DNI/NIE', 'NSS', 'Puesto', 'Documentación'],
+      ...ops.map((p) => { const d = datos.find((x) => x.recurso_id === p.id) || {}; return [d.nombre || p.nombre, d.apellidos || '', d.dni || '', d.nss || '', d.puesto || p.categoria || '', p.estado === 'ok' ? 'completa' : p.resumen]; })]));
+    const maqs = r.personas.filter((p) => p.tipo === 'maquina');
+    if (maqs.length) zip.file('Relación de maquinaria.csv', csv([['Máquina / vehículo', 'Documentación'], ...maqs.map((p) => [p.nombre, p.estado === 'ok' ? 'completa' : p.resumen])]));
+    const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`Documentación ${limpio(r.obra.nombre)}.zip`)}` });
+    res.send(buf);
+  }));
+
   setTimeout(() => { preparar().catch((e) => console.error('documentos', e.message)); setInterval(() => avisoDiario().catch((e) => console.warn('documentos: aviso', e.message)), 10 * 60 * 1000); }, 20 * 1000);
 }
 
@@ -430,4 +551,4 @@ async function puedeVerArchivo(usuario, documentoId) {
   return !t?.sensible || auth.tiene(usuario, 'documentos_sensibles');
 }
 
-module.exports = { montar, preparar, problemasCuadrante, puedeVerArchivo, situacion, panel, AMBITOS };
+module.exports = { montar, preparar, problemasCuadrante, requisitosObra, requisitosOperarioPorObra, puedeVerArchivo, situacion, panel, AMBITOS };
