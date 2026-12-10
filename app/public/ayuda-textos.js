@@ -1907,5 +1907,15 @@ Puedes seguir usando el sistema, también en otras pantallas. Al terminar la pas
 púlsala para ver el resultado.`,
       ir: '/presupuestos2.html',
     },
+    {
+      id: 170,
+      fecha: '2026-12-10',
+      si: ['presupuestos'],
+      titulo: '🗂 Lista de presupuestos por años, con filtros y orden',
+      texto: `La lista de presupuestos se separa sola <b>por año</b> (pestañas arriba; entra en el año en curso). Tiene
+<b>buscador</b> (código, título, cliente u obra), <b>filtro por estado</b> con cuántos hay y cuánto suman, columnas de
+<b>importe</b>, creado y último cambio, y se <b>ordena</b> pulsando en cualquier cabecera. Abajo, el total de lo que se ve.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

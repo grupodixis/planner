@@ -2269,6 +2269,8 @@ const MIGRACIONES = [
      Se añaden sin valor y luego se pone el defecto: los presupuestos que ya existían se quedan con su GG + BI
      de siempre (vacíos) y solo los nuevos nacen con la regla nueva. Cada partida puede subirlos. */
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_mat numeric(6,2)`,
+  // importe de venta, guardado cada vez que se abre o cambia el presupuesto: para la lista (ordenar, filtrar, sumar por año)
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS venta_cache numeric(14,2)`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_peq numeric(6,2)`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_mo numeric(6,2)`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS margen_sub numeric(6,2)`,

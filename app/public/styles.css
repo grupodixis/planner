@@ -4648,3 +4648,14 @@ table.p2-hoja { border-collapse: collapse; font-size: 12.5px; }
 table.p2-hoja td, table.p2-hoja th { border: 1px solid rgba(255,255,255,.12); padding: 3px 7px; max-width: 420px; vertical-align: top; white-space: pre-wrap; }
 table.p2-hoja th { position: sticky; left: 0; background: #1a1f2b; opacity: .8; font-weight: 400; text-align: right; }
 table.p2-hoja td.n { text-align: right; white-space: nowrap; }
+.p2-lista-anios { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 10px 0 8px; }
+.p2-anio { background: none; border: 1px solid rgba(255,255,255,.18); color: inherit; border-radius: 8px; padding: 5px 12px; cursor: pointer; font-weight: 600; }
+.p2-anio.activo { background: rgba(96,165,250,.22); border-color: rgba(96,165,250,.7); }
+.p2-anio small, .p2-filtro small { opacity: .7; font-weight: 400; }
+.p2-lista-q { flex: 1; min-width: 220px; margin-left: 10px; }
+.p2-lista-filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.p2-filtro { background: none; border: 1px solid rgba(255,255,255,.14); color: inherit; border-radius: 999px; padding: 3px 11px; cursor: pointer; font-size: 13px; }
+.p2-filtro.activo { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.4); }
+th.p2-orden { cursor: pointer; user-select: none; white-space: nowrap; }
+th.p2-orden:hover { color: #93c5fd; }
+.p2-lista tfoot td { border-top: 1px solid rgba(255,255,255,.2); padding-top: 8px; }

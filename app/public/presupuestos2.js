@@ -140,14 +140,57 @@
         el('button', { class: 'primario', onclick: nuevo }, '+ Nuevo presupuesto')),
       el('p', { class: 'ayuda' }, 'Capítulos y partidas, mediciones con uds × largo × ancho × alto y descomposición con los conceptos del banco. Las peticiones nuevas entran primero en 🎯 Leads. ',
         el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)')),
-      ps.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Código'), el('th', {}, 'Título'), el('th', {}, 'Cliente'), el('th', {}, 'Obra'), el('th', {}, 'Estado'), el('th', {}))),
-        el('tbody', {}, ps.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
-          el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || el('small', { class: 'ayuda' }, 'sin cliente')),
-          el('td', {}, p.obra ? el('span', {}, p.obra, p.obra_localidad ? el('small', {}, ` · ${p.obra_localidad}`) : null) : el('small', { class: 'ayuda' }, 'sin obra')),
-          el('td', {}, el('span', { class: `p2-chip ${p.estado}` }, p.estado)),
-          el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); abrir(p.id); } }, 'Abrir →')))))))
-        : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
+      ps.length ? listaPresupuestos(ps) : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
+  }
+
+  /* La lista: un año cada vez (pestañas, el actual por defecto), buscador, filtro por estado con su recuento y su
+     importe, y orden por cualquier columna. Lo elegido se recuerda en el navegador. */
+  const ESTADOS_P = ['preparacion', 'enviado', 'aceptado', 'perdido'];
+  function listaPresupuestos(ps) {
+    const guardado = (() => { try { return JSON.parse(localStorage.getItem('p2.lista') || '{}'); } catch { return {}; } })();
+    const anios = [...new Set(ps.map((p) => p.anio))].sort((a, b) => b - a);
+    const f = { anio: anios.includes(new Date().getFullYear()) ? new Date().getFullYear() : anios[0], q: '', estado: guardado.estado || '', orden: guardado.orden || 'codigo', desc: guardado.desc ?? true };
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const caja = el('div', {});
+    const COLS = [['codigo', 'Código'], ['titulo', 'Título'], ['cliente', 'Cliente'], ['obra', 'Obra'], ['venta', 'Importe', 'n'], ['creado', 'Creado'], ['actualizado', 'Últ. cambio'], ['estado', 'Estado']];
+    const fecha = (d) => (d ? new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
+    const valor = (p, k) => (k === 'venta' ? Number(p.venta) || 0 : ['creado', 'actualizado'].includes(k) ? new Date(p[k] || 0).getTime() : norm(p[k]));
+    const pintar = () => {
+      try { localStorage.setItem('p2.lista', JSON.stringify({ estado: f.estado, orden: f.orden, desc: f.desc })); } catch { /* sin almacenamiento */ }
+      const delAnio = ps.filter((p) => f.anio === 0 || p.anio === f.anio);
+      const q = norm(f.q);
+      const conTexto = delAnio.filter((p) => !q || norm(`${p.codigo} ${p.titulo} ${p.cliente} ${p.obra} ${p.obra_localidad}`).includes(q));
+      const filas = conTexto.filter((p) => !f.estado || p.estado === f.estado)
+        .sort((a, b) => { const x = valor(a, f.orden); const y = valor(b, f.orden); return (x < y ? -1 : x > y ? 1 : 0) * (f.desc ? -1 : 1); });
+      const suma = (l) => l.reduce((s, p) => s + (Number(p.venta) || 0), 0);
+      const buscador = el('input', { type: 'search', class: 'p2-lista-q', placeholder: 'Buscar por código, título, cliente u obra…', value: f.q });
+      buscador.addEventListener('input', () => { f.q = buscador.value; pintar(); const n = caja.querySelector('.p2-lista-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+      const chip = (clave, txt, lista) => el('button', { type: 'button', class: `p2-filtro ${f.estado === clave ? 'activo' : ''}`, onclick: () => { f.estado = clave; pintar(); } },
+        txt, el('small', {}, ` ${lista.length}${suma(lista) ? ` · ${eur(suma(lista))}` : ''}`));
+      const otros = [...new Set(conTexto.map((p) => p.estado))].filter((e) => !ESTADOS_P.includes(e));
+      caja.replaceChildren(
+        el('div', { class: 'p2-lista-anios' },
+          anios.map((a) => el('button', { type: 'button', class: `p2-anio ${f.anio === a ? 'activo' : ''}`, onclick: () => { f.anio = a; pintar(); } }, String(a), el('small', {}, ` ${ps.filter((p) => p.anio === a).length}`))),
+          anios.length > 1 ? el('button', { type: 'button', class: `p2-anio ${f.anio === 0 ? 'activo' : ''}`, onclick: () => { f.anio = 0; pintar(); } }, 'Todos') : null,
+          buscador),
+        el('div', { class: 'p2-lista-filtros' },
+          chip('', 'Todos', conTexto),
+          [...ESTADOS_P, ...otros].map((e) => chip(e, e, conTexto.filter((p) => p.estado === e)))),
+        filas.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-lista' },
+          el('thead', {}, el('tr', {}, COLS.map(([k, t, c]) => el('th', { class: `p2-orden ${c || ''}`, title: 'Ordenar', onclick: () => { if (f.orden === k) f.desc = !f.desc; else { f.orden = k; f.desc = ['venta', 'creado', 'actualizado', 'codigo'].includes(k); } pintar(); } },
+            t, f.orden === k ? (f.desc ? ' ▼' : ' ▲') : '')), el('th', {}))),
+          el('tbody', {}, filas.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
+            el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || el('small', { class: 'ayuda' }, 'sin cliente')),
+            el('td', {}, p.obra ? el('span', {}, p.obra, p.obra_localidad ? el('small', {}, ` · ${p.obra_localidad}`) : null) : el('small', { class: 'ayuda' }, 'sin obra')),
+            el('td', { class: 'n' }, p.venta ? eur(p.venta) : el('small', { class: 'ayuda' }, '—')),
+            el('td', {}, fecha(p.creado)), el('td', {}, fecha(p.actualizado)),
+            el('td', {}, el('span', { class: `p2-chip ${p.estado}` }, p.estado)),
+            el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); abrir(p.id); } }, 'Abrir →'))))),
+          el('tfoot', {}, el('tr', {}, el('td', { colspan: 4 }, `${filas.length} presupuesto${filas.length === 1 ? '' : 's'}`), el('td', { class: 'n' }, el('b', {}, eur(suma(filas)))), el('td', { colspan: 4 }, el('small', { class: 'ayuda' }, 'sin IVA'))))))
+          : el('p', { class: 'ayuda' }, 'Ninguno con ese filtro.'));
+    };
+    pintar();
+    return caja;
   }
 
   async function nuevo() {

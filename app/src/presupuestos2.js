@@ -383,6 +383,7 @@ async function cargar(id) {
     c.partidas.push(pa); c.coste = r2(c.coste + pa.coste); c.venta = r2(c.venta + pa.venta);
     p.coste = r2(p.coste + pa.coste); p.venta = r2(p.venta + pa.venta); p.sin_precio += pa.sin_precio; p.partidas++;
   }
+  if (Number(p.venta_cache ?? -1) !== p.venta) query('UPDATE p2_presupuestos SET venta_cache = $2 WHERE id = $1', [id, p.venta]).catch(() => {});
   // observaciones del Interventor (abiertas y las últimas resueltas)
   const { rows: obs } = await query(`SELECT o.*, u.nombre AS usuario FROM p2_observaciones o LEFT JOIN usuarios u ON u.id = o.usuario_id
                                       WHERE o.presupuesto_id = $1 ORDER BY (o.estado = 'abierta') DESC, o.creado DESC LIMIT 300`, [id]).catch(() => ({ rows: [] }));
@@ -711,13 +712,16 @@ function montar(app, asyncH) {
   /* --- presupuestos --- */
   app.get('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
     const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, COALESCE(o.nombre, p.obra) AS obra, p.obra_id, p.cliente_id,
-                                         p.estado, p.actualizado, c.nombre AS cliente, o.localidad AS obra_localidad,
+                                         p.estado, p.actualizado, p.creado, p.enviado_en, p.venta_cache::float AS venta, c.nombre AS cliente, o.localidad AS obra_localidad,
+                                         COALESCE(NULLIF(substring(p.codigo from '^P2-([0-9]{4})-'), '')::int, extract(year FROM p.creado)::int) AS anio,
                                          (SELECT count(*) FROM p2_capitulos x WHERE x.presupuesto_id = p.id)::int AS capitulos
                                     FROM p2_presupuestos p
                                     LEFT JOIN clientes c ON c.id = p.cliente_id
                                     LEFT JOIN obras o ON o.id = p.obra_id
                                    WHERE p.estado NOT IN ('lead', 'descartado') OR $1
-                                   ORDER BY p.actualizado DESC LIMIT 300`, [req.query.todos === '1']);
+                                   ORDER BY p.actualizado DESC LIMIT 2000`, [req.query.todos === '1']);
+    // los que nunca se han abierto desde que existe el importe guardado: se calculan ahora, unos pocos por llamada
+    for (const r of rows.filter((x) => x.venta == null && x.capitulos).slice(0, 15)) { try { r.venta = (await cargar(r.id)).venta; } catch { /* se queda sin importe */ } }
     res.json(rows);
   }));
   app.post('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
