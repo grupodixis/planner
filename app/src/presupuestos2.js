@@ -1100,6 +1100,8 @@ function montar(app, asyncH) {
       const { rows: [c] } = await query('SELECT id, nombre, unidad_base, unidad FROM catalogo WHERE id = $1', [num(b.catalogo_id)]);
       if (!c) throw fallo(400, 'Ese material no está en la lista');
       catalogoId = c.id; resumen = resumen || c.nombre; unidad = unidad || U.unidad(c.unidad_base || c.unidad) || 'ud';
+      // la unidad pedida tiene que existir en el material (una chapa va por m², kg o chapa; nunca por ml)
+      { const m = await U.deCatalogo(c.id).catch(() => null); const ul = U.unidad(unidad); if (m?.base && ul && !m.factores?.[ul]) unidad = m.base; }
     } else if ((tipo === 'mano_obra' || tipo === 'maquinaria') && num(b.tarifa_id)) {
       const { rows: [t] } = await query('SELECT id, nombre, unidad FROM tarifa WHERE id = $1', [num(b.tarifa_id)]);
       if (!t) throw fallo(400, 'Ese oficio no está en la tarifa');
@@ -1140,7 +1142,12 @@ function montar(app, asyncH) {
     const b = req.body || {}; const sets = []; const vals = [l.id];
     const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
     if ('resumen' in b) poner('resumen', texto(b.resumen, 300) || l.resumen);
-    if ('unidad' in b) poner('unidad', texto(b.unidad, 12) || 'ud');
+    if ('unidad' in b) {
+      const cat = num(b.catalogo_id) || l.catalogo_id; const ul = U.unidad(b.unidad);
+      const m = cat && l.tipo === 'material' ? await U.deCatalogo(cat).catch(() => null) : null;
+      if (m?.base && ul && !m.factores?.[ul]) throw fallo(400, `Este material no se mide en ${ul}: va por ${Object.keys(m.factores).filter((k) => !['m', 'mm', 'cm'].includes(k)).join(', ')}`);
+      poner('unidad', texto(b.unidad, 12) || 'ud');
+    }
     if ('rendimiento' in b && /^\s*=/.test(String(b.rendimiento ?? ''))) b.formula = String(b.rendimiento).trim();   // «=altura/sep» escrito en la cantidad
     else if ('rendimiento' in b) {
       poner('rendimiento', Math.max(0, num(b.rendimiento) ?? 1)); if (!('rend_auto' in b)) poner('rend_auto', null);
