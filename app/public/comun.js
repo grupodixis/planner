@@ -557,6 +557,53 @@
     document.body.append(d); d.showModal();
   }
 
-  window.s360 = { fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
+  /* ⏳ Trabajos de los agentes en segundo plano: una pastilla abajo a la derecha por cada uno, en cualquier pantalla.
+     Se guardan en la sesión del navegador, así que siguen al cambiar de página. Al terminar avisa y lleva al resultado. */
+  const FONDO = 's360.fondo';
+  const fondoLeer = () => { try { return JSON.parse(sessionStorage.getItem(FONDO) || '[]'); } catch { return []; } };
+  const fondoGuardar = (l) => { try { sessionStorage.setItem(FONDO, JSON.stringify(l)); } catch { /* sin almacenamiento */ } };
+  let fondoReloj = null; let fondoAbrir = null;
+  function fondoCaja() {
+    let c = document.getElementById('s360-fondo');
+    if (!c) { c = document.createElement('div'); c.id = 's360-fondo'; document.body.append(c); }
+    return c;
+  }
+  async function fondoPintar() {
+    clearTimeout(fondoReloj);
+    const lista = fondoLeer(); const caja = fondoCaja(); let vivos = 0;
+    for (const t of lista) {
+      if (t.estado === 'trabajando' || !t.estado) {
+        try {
+          const j = await api('GET', `/api/p2/agentes/${t.id}`);
+          const antes = t.estado; t.estado = j.estado; t.pasos = (j.pasos || []).length; t.error = j.error || null;
+          if (antes !== j.estado && j.estado !== 'trabajando') aviso(j.estado === 'error' ? `${t.titulo}: no ha podido terminar` : `${t.titulo}: hecho`);
+        } catch { /* se reintenta */ }
+      }
+      if (t.estado === 'trabajando' || !t.estado) vivos++;
+    }
+    fondoGuardar(lista);
+    caja.replaceChildren(...lista.map((t) => {
+      const b = document.createElement('div'); b.className = `s360-fondo-chip ${t.estado || 'trabajando'}`;
+      const seg = Math.round((Date.now() - t.t0) / 1000);
+      const txt = document.createElement('button'); txt.type = 'button'; txt.className = 's360-fondo-txt';
+      txt.textContent = t.estado === 'hecho' ? `✔ ${t.titulo} · ver` : t.estado === 'error' ? `⚠ ${t.titulo}` : `⏳ ${t.titulo} · ${t.pasos || 0} pasos · ${seg > 90 ? `${Math.round(seg / 60)} min` : `${seg} s`}`;
+      txt.title = t.estado === 'trabajando' || !t.estado ? 'Sigue trabajando: puedes usar el sistema. Pulsa para verlo.' : (t.error || 'Pulsa para ver el resultado');
+      txt.onclick = () => {
+        if (fondoAbrir && fondoAbrir(t)) return;
+        fondoQuitar(t.id);
+        location.href = t.url || '/presupuestos2.html';
+      };
+      const x = document.createElement('button'); x.type = 'button'; x.className = 's360-fondo-x'; x.textContent = '✕'; x.title = 'Quitar de aquí (el trabajo sigue)';
+      x.onclick = () => fondoQuitar(t.id);
+      b.append(txt, x); return b;
+    }));
+    if (vivos) fondoReloj = setTimeout(fondoPintar, 4000);
+  }
+  function fondoAnadir(t) { const l = fondoLeer().filter((x) => x.id !== t.id); l.push({ t0: Date.now(), estado: 'trabajando', ...t }); fondoGuardar(l.slice(-6)); fondoPintar(); }
+  function fondoQuitar(id) { fondoGuardar(fondoLeer().filter((x) => x.id !== id)); fondoPintar(); }
+  const fondo = { anadir: fondoAnadir, quitar: fondoQuitar, alAbrir: (f) => { fondoAbrir = f; } };
+  if (fondoLeer().length) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fondoPintar) : setTimeout(fondoPintar, 800));
+
+  window.s360 = { fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
 })();

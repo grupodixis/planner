@@ -1896,5 +1896,16 @@ un criterio que vale para más casos lo <b>aprende</b>: lo verás en «🧠 Lo q
 tú o hacerle olvidar algo. Lo aprendido lo usa en todas sus plantillas a partir de ahí.`,
       ir: '/presupuestos2.html?banco=1',
     },
+    {
+      id: 169,
+      fecha: '2026-12-10',
+      si: ['presupuestos'],
+      titulo: '↘ Los agentes trabajan en segundo plano',
+      texto: `Mientras un agente trabaja (Despiece componiendo partidas, el Aparejador, el Interventor…), el botón
+<b>↘ Segundo plano</b> o la tecla Esc cierran la ventana y dejan una pastilla abajo a la derecha con el avance.
+Puedes seguir usando el sistema, también en otras pantallas. Al terminar la pastilla se pone en verde y avisa:
+púlsala para ver el resultado.`,
+      ir: '/presupuestos2.html',
+    },
   ],
 };

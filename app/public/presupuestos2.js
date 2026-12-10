@@ -1004,21 +1004,34 @@
     document.body.append(dlg); dlg.showModal();
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
   }
-  function seguirAgente(id, partidaId, titulo = '🤖 Despiece trabajando', luego = null) {
+  function seguirAgente(id, partidaId, titulo = '🤖 Despiece trabajando', luego = null, t0 = Date.now()) {
     const lista = el('ol', { class: 'p2-desp-pasos' });
     const estado = el('p', { class: 'ayuda' }, 'Pensando…');
     const fin = el('div', { class: 'p2-acc' });
-    const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, titulo), estado, lista, fin);
+    let vivo = true;
+    // ↘ a segundo plano: el diálogo se cierra y queda una pastilla abajo a la derecha, en cualquier pantalla
+    const pid = est.p?.id || null;
+    const minimizar = () => {
+      window.s360.fondo?.anadir({ id, titulo: titulo.replace(/ trabajando$/, ''), t0, partidaId, presupuestoId: pid,
+        url: pid ? `/presupuestos2.html?p=${pid}${partidaId ? `&pa=${partidaId}` : ''}` : '/presupuestos2.html' });
+      vivo = false; dlg.close();
+    };
+    const mini = el('button', { type: 'button', class: 'ghost mini p2-desp-mini', title: 'Sigue trabajando en segundo plano: puedes seguir usando el sistema', onclick: minimizar }, '↘ Segundo plano');
+    const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, titulo, mini), estado, lista, fin);
     document.body.append(dlg); dlg.showModal();
-    const t0 = Date.now();
+    window.s360.fondo?.quitar(id);
+    dlg.addEventListener('cancel', (ev) => { if (vivo && mini.isConnected) { ev.preventDefault(); minimizar(); } });   // Esc = segundo plano
     const mirar = async () => {
+      if (!vivo) return;
       let j; try { j = await api('GET', `/api/p2/agentes/${id}`); } catch (e) { estado.textContent = e.message; return; }
+      if (!vivo) return;
       lista.replaceChildren(...(j.pasos || []).map((p) => el('li', { class: p.ok === false ? 'p2-rojo' : '' },
         `${p.ok == null ? '⏳' : p.ok ? '✔' : '✕'} ${PASO_TXT[p.herramienta] || p.herramienta}`,
         detallePaso(p.args) ? el('small', { class: 'ayuda' }, ` · ${detallePaso(p.args)}`) : null,
         p.args?.casos ? el('small', { class: 'ayuda' }, ` (${p.args.casos})`) : null,
         p.error ? el('small', {}, ` · ${p.error}`) : null)));
       if (j.estado === 'trabajando') { estado.textContent = `Trabajando… ${Math.round((Date.now() - t0) / 1000)} s${j.modelo ? ` · ${j.modelo}` : ''}`; setTimeout(mirar, 2500); return; }
+      mini.remove();
       dlg.querySelector('h3').textContent = j.estado === 'error' ? `${titulo}: no ha podido terminar` : `${titulo.replace(/ trabajando$/, '')}: hecho`;
       estado.replaceChildren(j.error ? el('span', { class: 'p2-rojo' }, j.error) : el('span', { class: 'p2-desp-res' }, j.resumen || 'Hecho.'),
         el('small', { class: 'ayuda' }, ` · ${Math.round((j.ms || 0) / 1000)} s · ${j.modelo || ''} · ${((j.tokens_entrada || 0) + (j.tokens_salida || 0)).toLocaleString('es-ES')} tokens`));
@@ -1028,6 +1041,11 @@
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
     mirar();
   }
+  // la pastilla de segundo plano, en esta pantalla, vuelve a abrir el diálogo (si es de otro presupuesto, navega)
+  window.s360.fondo?.alAbrir((t) => {
+    if (t.presupuestoId && est.p?.id !== t.presupuestoId) return false;
+    seguirAgente(t.id, t.partidaId || null, t.titulo, null, t.t0); return true;
+  });
   function avisarTextos(cambios) {
     if (!cambios?.length) return;
     aviso(`Texto cambiado: ${cambios.map((c) => `${c.campo} → «${String(c.despues).slice(0, 70)}»`).join(' · ')}`);
