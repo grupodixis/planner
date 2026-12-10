@@ -1197,6 +1197,14 @@ function montar(app, asyncH) {
       // «Tubo 40×40×2 S235 · montantes» → «Tubo 50×50×2 S235 · montantes»: la nota de la pieza se queda
       const cola = String(l.resumen || '').includes(' · ') ? String(l.resumen).slice(String(l.resumen).indexOf(' · ')) : '';
       if (!('resumen' in b)) poner('resumen', `${c.nombre}${cola}`);
+      /* La unidad va con el material: al cambiar un tubo (ml) por una chapa (m²), la línea no puede seguir en ml,
+         porque la chapa no tiene equivalencia a ml y se queda sin precio. Si la unidad de la línea no existe en el
+         material nuevo, pasa a la base del material (la cantidad la ha puesto quien cambia, en esa unidad). */
+      if (!('unidad' in b)) {
+        const m = await U.deCatalogo(c.id).catch(() => null);
+        const ul = U.unidad(l.unidad);
+        if (m?.base && ul && !m.factores?.[ul]) poner('unidad', m.base);
+      }
       // el precio a mano era del material anterior
       if (c.id !== l.catalogo_id && !('precio' in b) && l.precio != null) { poner('precio', null); poner('precio_cot', null); poner('unidad_cot', null); b.precio = null; }
     }
