@@ -85,6 +85,7 @@ function montar(app, asyncH) {
     if (req.usuario.solo_mi_dia && a.creado_por !== req.usuario.id) throw fallo(403, 'No es tuyo');
     // documentación (DNI, reconocimientos…): solo con su permiso, y lo sensible con el de datos sensibles
     if (a.ref_tipo === 'documento' && !(await require('./documentos').puedeVerArchivo(req.usuario, a.ref_id))) throw fallo(403, 'Este documento solo lo ve quien lleva la documentación');
+    if (['formulario', 'formulario_modelo'].includes(a.ref_tipo) && !require('./rrhh-formularios').puedeVer(req.usuario)) throw fallo(403, 'Este formulario solo lo ve quien lleva la documentación');
     res.set({
       'Cache-Control': 'private, max-age=86400',
       'X-Content-Type-Options': 'nosniff',

@@ -1931,5 +1931,18 @@ Los tipos (cuánto vale cada uno, con cuánta antelación avisar) se ajustan en 
 médicos solo los ve quien tiene el permiso de datos sensibles.`,
       ir: '/documentacion.html',
     },
+    {
+      id: 172,
+      fecha: '2026-12-10',
+      si: ['documentos'],
+      titulo: '🧑‍💼 El agente RRHH rellena los formularios oficiales',
+      texto: `En Documentación › <b>Formularios (agente RRHH)</b> sube una vez el PDF oficial en blanco (autorización de AENA,
+permisos, altas…). Elige las personas (y la obra) y el <b>agente RRHH</b> lo interpreta y lo rellena solo con sus
+datos personales, su documentación, los datos de la empresa y de la obra: un PDF por persona. Lo que no sabe lo deja
+vacío y te dice qué falta; firmas y sellos, vacíos. El PDF original <b>no se altera</b>: solo se rellenan sus casillas
+(si no tiene casillas, escribe encima sin tocarlo). Si corriges algo, <b>lo aprende</b> para la próxima vez.
+Cada operario tiene ahora sus <b>🪪 Datos personales</b>; al subir su DNI, la IA los rellena.`,
+      ir: '/documentacion.html?ambito=formularios',
+    },
   ],
 };

@@ -14,7 +14,7 @@
   const quedan = (f) => { if (!f) return ''; const d = Math.round((new Date(`${f}T12:00:00`) - new Date(new Date().toDateString() + ' 12:00')) / 864e5); return d < 0 ? `hace ${-d} d` : d === 0 ? 'hoy' : `en ${d} d`; };
   const chipSit = (s, extra = '') => el('span', { class: `dm-sit ${SIT[s]?.[1] || ''}` }, `${SIT[s]?.[0] || s}${extra}`);
   const marcar = () => {
-    const p = new URLSearchParams(); if (est.vista !== 'panel') p.set('ambito', est.vista); if (est.id != null && est.vista !== 'empresa' && est.vista !== 'tipos') p.set('id', est.id);
+    const p = new URLSearchParams(); if (est.vista !== 'panel') p.set('ambito', est.vista); if (est.id != null && !['empresa', 'tipos'].includes(est.vista)) p.set('id', est.id);
     history.replaceState(null, '', `${location.pathname}${p.toString() ? `?${p}` : ''}`);
   };
 
@@ -36,7 +36,7 @@
 
   /* ---------- Pestañas ---------- */
   function pintarTabs() {
-    const tabs = [['panel', '📋 Qué falta y qué vence'], ...Object.entries(est.ambitos), ['tipos', '⚙ Tipos de documento']];
+    const tabs = [['panel', '📋 Qué falta y qué vence'], ...Object.entries(est.ambitos), ['formularios', '🧑‍💼 Formularios (agente RRHH)'], ['tipos', '⚙ Tipos de documento']];
     $('#dm-tabs').replaceChildren(...tabs.map(([k, t]) => el('button', { type: 'button', role: 'tab', class: `dm-tab ${est.vista === k ? 'activa' : ''}`,
       onclick: () => { est.vista = k; est.id = null; est.filtro = ''; ir(); } }, t)));
   }
@@ -46,6 +46,7 @@
     try {
       if (est.vista === 'panel') c.replaceChildren(await vistaPanel());
       else if (est.vista === 'tipos') c.replaceChildren(await vistaTipos());
+      else if (est.vista === 'formularios') c.replaceChildren(await vistaFormularios());
       else if (est.vista === 'empresa') c.replaceChildren(await ficha('empresa', 0));
       else c.replaceChildren(await vistaAmbito(est.vista));
     } catch (e) { c.replaceChildren(el('section', { class: 'panel' }, el('p', { class: 'ayuda' }, e.message))); }
@@ -123,6 +124,7 @@
           d.sin_tipo.map((x) => filaDoc(x, null, yaTipos, recargar)))),
       el('label', { class: 'fc-chk dm-todos' }, el('input', { type: 'checkbox', checked: !!est.todos, onchange: (ev) => { est.todos = ev.target.checked; ir(); } }),
         `Ver también los tipos opcionales que no tiene (${d.lineas.filter((l) => !l.documentos.length && !l.tipo.obligatorio && !l.historial.length).length})`));
+    if (ambito === 'operario') caja.append(await bloqueDatos(id));
     // mientras la IA lee, se vuelve a mirar
     const leyendo = d.lineas.some((l) => l.documentos.some((x) => x.ia_estado === 'leyendo')) || d.sin_tipo.some((x) => x.ia_estado === 'leyendo');
     if (leyendo) sondeo = setTimeout(() => { if (document.body.contains(caja)) ir(); }, 3500);
@@ -168,6 +170,104 @@
         if (!confirm('¿Quitar este documento? Si sustituía a otro, el anterior vuelve a ser el vigente.')) return;
         try { await api('DELETE', `/api/documentos/${x.id}`); toast('Quitado'); recargar(); } catch (e) { toast(e.message, true); }
       } }, '✕')));
+  }
+
+  /* ---------- Datos personales del operario (los usa el agente RRHH en los formularios) ---------- */
+  async function bloqueDatos(id) {
+    const { campos, datos } = await api('GET', `/api/rrhh/operarios/${id}/datos`);
+    const llenos = Object.values(datos).filter((v) => v != null && v !== '').length;
+    const guardar = async (k, v) => { try { await api('PUT', `/api/rrhh/operarios/${id}/datos`, { [k]: v }); toast('Guardado'); } catch (e) { toast(e.message, true); } };
+    return el('details', { class: 'dm-datos', open: !llenos ? null : null },
+      el('summary', {}, el('b', {}, '🪪 Datos personales'), el('span', { class: 'ayuda' }, ` · ${llenos} de ${Object.keys(campos).length} · los usa el agente RRHH para los formularios; al subir el DNI la IA los rellena`)),
+      el('div', { class: 'dm-datos-campos' }, Object.entries(campos).map(([k, t]) => el('label', {}, el('span', {}, t),
+        el('input', { type: ['nacimiento', 'alta'].includes(k) ? 'date' : 'text', value: datos[k] || '', onchange: (ev) => guardar(k, ev.target.value || null) })))));
+  }
+
+  /* ---------- Formularios: el agente RRHH los rellena ---------- */
+  let sondeoF = null;
+  async function vistaFormularios() {
+    clearTimeout(sondeoF);
+    const fs = await api('GET', '/api/rrhh/formularios');
+    if (est.id == null && fs.length) est.id = fs[0].id;
+    marcar();
+    const subirModelo = () => {
+      const inp = el('input', { type: 'file', accept: 'application/pdf' });
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        try {
+          const archivo_id = await window.s360.subirArchivo(f);
+          const organismo = prompt('¿De qué organismo es? (AENA, Ayuntamiento…)', /aena/i.test(f.name) ? 'AENA' : '') || null;
+          const r = await api('POST', '/api/rrhh/formularios', { archivo_id, organismo });
+          toast(r.plano ? `Modelo guardado: es un PDF sin campos (${r.paginas} pág.), el agente escribirá encima` : `Modelo guardado: ${r.campos} campos`);
+          est.id = r.id; ir();
+        } catch (e) { toast(e.message, true); }
+      };
+      inp.click();
+    };
+    const lista = el('ul', { class: 'fc-lista' }, fs.map((f) => el('li', { class: `fc-item ${f.id === est.id ? 'activo' : ''}`, onclick: () => { est.id = f.id; ir(); } },
+      el('b', {}, f.nombre), el('small', {}, [f.organismo, f.plano ? 'PDF sin campos' : `${f.n_campos} campos`, `${f.paginas} pág.`].filter(Boolean).join(' · ')),
+      el('span', { class: 'fc-chips' }, f.rellenos ? el('span', { class: 'fc-chip' }, `${f.rellenos} rellenado${f.rellenos > 1 ? 's' : ''}`) : null))));
+    return el('div', { class: 'fc-main dm-ambito' },
+      el('section', { class: 'panel fc-lista-caja' },
+        el('div', { class: 'fc-lista-cab' }, el('h2', {}, 'Formularios'), el('button', { type: 'button', class: 'primario', onclick: subirModelo }, '⬆ Modelo')),
+        el('p', { class: 'ayuda' }, 'Sube el PDF oficial en blanco (AENA, permisos, altas…). El agente RRHH lo interpreta y lo rellena para las personas que elijas.'),
+        lista),
+      est.id != null && fs.some((f) => f.id === est.id) ? await fichaFormulario(est.id) : el('section', { class: 'panel' }, el('p', { class: 'ayuda' }, 'Sube un modelo para empezar.')));
+  }
+  async function fichaFormulario(id) {
+    const f = await api('GET', `/api/rrhh/formularios/${id}`);
+    const [ops, obras] = await Promise.all([api('GET', '/api/documentos/duenos?ambito=operario'), api('GET', '/api/obras?vista=activas&q=').then((r) => r.obras).catch(() => [])]);
+    const sel = new Set();
+    const chkOps = el('div', { class: 'dm-ops' }, ops.map((o) => el('label', { class: 'fc-chk' }, el('input', { type: 'checkbox', onchange: (ev) => { if (ev.target.checked) sel.add(o.id); else sel.delete(o.id); } }), o.nombre)));
+    const obra = el('select', {}, el('option', { value: '' }, '— sin obra —'), obras.map((o) => el('option', { value: o.id }, o.nombre)));
+    const instr = el('textarea', { rows: 2, placeholder: 'Indicaciones para el agente (opcional): «zona: plataforma», «vehículo de empresa 1234-ABC», «del 15/01 al 30/06»…' });
+    const pedir = async () => {
+      if (!sel.size) return toast('Elige al menos una persona', true);
+      try { await api('POST', `/api/rrhh/formularios/${id}/rellenar`, { recurso_ids: [...sel], obra_id: obra.value || null, instrucciones: instr.value }); toast('El agente RRHH se pone con ello'); ir(); } catch (e) { toast(e.message, true); }
+    };
+    const caja = el('section', { class: 'panel dm-ficha' },
+      el('div', { class: 'fc-cab' }, el('h2', {}, f.nombre), f.organismo ? el('span', { class: 'fc-chip' }, f.organismo) : null,
+        el('span', { class: 'ayuda' }, f.plano ? '· PDF sin campos: el agente escribe encima, sin tocar el original' : `· ${f.campos.length} campos rellenables`),
+        el('span', { style: 'flex:1' }), el('a', { class: 'boton ghost mini', href: `/api/archivos/${f.archivo_id}`, target: '_blank', rel: 'noopener' }, '📄 Modelo en blanco')),
+      f.interpretacion ? el('p', {}, '🧑‍💼 ', el('i', {}, f.interpretacion)) : null,
+      el('div', { class: 'dm-rellenar' },
+        el('h3', {}, 'Rellenar para…'), chkOps,
+        el('div', { class: 'dm-fila' }, el('label', {}, 'Obra o lugar de trabajo ', obra)), instr,
+        el('button', { type: 'button', class: 'primario', onclick: pedir }, '🧑‍💼 Que lo rellene el agente RRHH')),
+      el('p', { class: 'ayuda' }, 'Usa los datos personales de cada persona, su documentación vigente, los datos de la empresa y de la obra. Lo que no sabe lo deja vacío y te lo dice; firmas y sellos, vacíos. El PDF original no se altera: solo se rellenan sus casillas.'),
+      (f.aprendido || []).length ? el('details', {}, el('summary', {}, `🧠 Lo que ha aprendido de este formulario (${f.aprendido.length})`),
+        el('ul', {}, f.aprendido.map((a, i) => el('li', {}, a, ' ', el('button', { type: 'button', class: 'p2-x', title: 'Olvidar', onclick: async () => { await api('PUT', `/api/rrhh/formularios/${id}`, { olvidar: i }); ir(); } }, '✕'))))) : null,
+      f.rellenos.length ? el('h3', {}, 'Rellenados') : null,
+      ...f.rellenos.map((r) => filaRelleno(r, f)));
+    if (f.rellenos.some((r) => r.estado === 'preparando')) sondeoF = setTimeout(() => { if (document.body.contains(caja)) ir(); }, 4000);
+    return caja;
+  }
+  function filaRelleno(r, f) {
+    const nombres = new Map((f.campos || []).map((c) => [c.nombre, c.etiqueta ? `${c.etiqueta}` : c.nombre]));
+    const editar = el('div', { class: 'dm-valores', hidden: true },
+      el('table', { class: 'fc-tabla' }, el('tbody', {}, Object.entries(r.valores || {}).map(([k, v]) => el('tr', {},
+        el('td', { title: k }, nombres.get(k) || k),
+        el('td', {}, typeof v === 'boolean' ? el('input', { type: 'checkbox', checked: v, 'data-k': k }) : el('input', { value: v ?? '', 'data-k': k, class: 'dm-titulo' })))))),
+      el('input', { class: 'dm-titulo', placeholder: 'Para la próxima vez (opcional): «el puesto va siempre en mayúsculas»…', 'data-leccion': '1' }),
+      el('button', { type: 'button', class: 'primario mini', onclick: async () => {
+        const valores = {}; editar.querySelectorAll('[data-k]').forEach((i) => { valores[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value; });
+        const leccion = editar.querySelector('[data-leccion]').value || null;
+        try { await api('PUT', `/api/rrhh/rellenos/${r.id}`, { valores, leccion }); toast('Corregido: el agente lo tendrá en cuenta'); ir(); } catch (e) { toast(e.message, true); }
+      } }, 'Guardar y rehacer el PDF'));
+    return el('div', { class: `dm-relleno ${r.estado}` },
+      el('div', { class: 'dm-fila' },
+        el('b', {}, r.persona || '—'), r.obra ? el('small', { class: 'ayuda' }, ` · ${r.obra}`) : null,
+        el('small', { class: 'ayuda' }, ` · ${new Date(r.creado).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`),
+        el('span', { style: 'flex:1' }),
+        r.estado === 'preparando' ? el('span', {}, '⏳ Rellenando…') : r.estado === 'error' ? el('span', { class: 'dm-ia r' }, `⚠ ${r.error || 'Error'}`) : null,
+        r.archivo_id ? el('a', { class: 'boton mini', href: `/api/archivos/${r.archivo_id}`, target: '_blank', rel: 'noopener' }, '📄 Ver PDF') : null,
+        r.estado === 'listo' || r.estado === 'revisado' ? el('button', { type: 'button', class: 'ghost mini', onclick: () => { editar.hidden = !editar.hidden; } }, '✏️ Corregir') : null,
+        r.estado === 'listo' ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { await api('POST', `/api/rrhh/rellenos/${r.id}/revisado`); ir(); } }, '✔ Revisado') : null,
+        r.estado === 'revisado' ? el('span', { class: 'dm-sit v' }, 'Revisado') : null,
+        r.estado !== 'preparando' ? el('button', { type: 'button', class: 'ghost mini', title: 'Que lo vuelva a hacer (con los datos de ahora)', onclick: async () => { await api('POST', `/api/rrhh/rellenos/${r.id}/rehacer`, {}); ir(); } }, '↻') : null),
+      (r.faltan || []).length ? el('div', { class: 'dm-ia a' }, `Falta: ${r.faltan.join(', ')}. Complétalo en sus datos personales o su documentación y pulsa ↻.`) : null,
+      r.dudas ? el('div', { class: 'dm-ia a' }, `Duda: ${r.dudas}`) : null,
+      editar);
   }
 
   /* ---------- Tipos ---------- */

@@ -210,7 +210,8 @@ Devuelve SOLO un JSON:
   "numero": "número de documento, póliza, certificado o carnet, si lo hay",
   "emitido": "AAAA-MM-DD fecha de emisión o realización, o null",
   "vence": "AAAA-MM-DD fecha de caducidad o validez hasta, SOLO si la pone el documento; si no, null",
-  "dudas": "lo que no está claro (otro titular, ilegible, falta una página…) o null" }
+  "dudas": "lo que no está claro (otro titular, ilegible, falta una página…) o null",
+  "persona": SOLO si es un DNI, NIE, pasaporte o carnet de conducir de una persona: { "dni": "", "nombre": "", "apellidos": "", "nacimiento": "AAAA-MM-DD", "sexo": "", "nacionalidad": "", "lugar_nacimiento": "", "domicilio": "", "cp": "", "localidad": "", "provincia": "", "carnet_conducir": "clases" } con lo que se lea (lo que no, fuera); si no, null }
 Reglas: no inventes fechas. Si el titular no coincide con la ficha, dilo en dudas. De un reconocimiento médico solo
 interesa si es APTO y sus fechas: no copies diagnósticos ni datos de salud.
 Tipos posibles: ${JSON.stringify(ts.map((t) => ({ clave: t.clave, nombre: t.nombre, ayuda: t.ayuda || undefined })))}`;
@@ -252,6 +253,18 @@ async function leerConIA(docId) {
     const { rows: [n] } = await c.query('SELECT * FROM documentos WHERE id = $1', [docId]);
     await sustituir(c, n);
   });
+  // del DNI o el carnet, los datos personales que falten en la ficha (los usa el agente RRHH en los formularios)
+  if (d.ambito === 'operario' && datos.persona && typeof datos.persona === 'object') {
+    try {
+      const rr = require('./rrhh-formularios'); await rr.preparar();
+      const ks = Object.keys(datos.persona).filter((k) => rr.DATOS[k] && datos.persona[k]);
+      const vals = ks.map((k) => (rr.FECHAS.includes(k) ? fechaOk(datos.persona[k]) : texto(datos.persona[k], 200)));
+      if (ks.length) {
+        await query(`INSERT INTO operario_datos (recurso_id) VALUES ($1) ON CONFLICT DO NOTHING`, [d.ref_id]);
+        await query(`UPDATE operario_datos SET ${ks.map((k, i) => `${k} = COALESCE(${k}, $${i + 2})`).join(', ')}, actualizado = now() WHERE recurso_id = $1`, [d.ref_id, ...vals]);
+      }
+    } catch (e) { console.warn('documentos: datos personales', e.message); }
+  }
 }
 
 // el documento nuevo de un tipo «uno a la vez» deja el anterior como sustituido
