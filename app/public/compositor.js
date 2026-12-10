@@ -593,7 +593,11 @@
       el('tbody', {}, c.cuadre.map((q) => {
         const dif = q.h_presupuesto ? Math.round(((q.h_persona - q.h_presupuesto) / q.h_presupuesto) * 100) : null;
         return el('tr', {}, el('td', {}, `${q.partida} ${q.nombre}`), el('td', { class: 'n' }, coma(q.h_persona)), el('td', { class: 'n' }, q.h_presupuesto == null ? '—' : coma(q.h_presupuesto)),
-          el('td', { class: `n ${dif == null ? '' : dif > 5 ? 'mal' : dif < -15 ? 'w' : 'ok'}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %${dif > 5 ? ' (se pasa)' : ''}`));
+          el('td', { class: `n ${dif == null ? '' : dif > 5 ? 'mal' : dif < -15 ? 'w' : 'ok'}` }, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif} %${dif > 5 ? ' (se pasa)' : ''}`),
+          el('td', {}, q.h_presupuesto && q.h_persona > q.h_presupuesto + 0.25 && c.estado === 'borrador'
+            ? el('button', { type: 'button', class: 'ghost mini', title: 'Recorta en proporción las tareas propias de la partida hasta las horas vendidas', onclick: async () => {
+              try { const r = await api('POST', `/api/composiciones/${c.id}/ajustar`); aviso(r.ajustadas ? 'Ajustada a lo vendido' : 'Ya cuadraba'); abrir(c.id); } catch (e) { aviso(e.message); }
+            } }, '⚖ Ajustar a lo vendido') : null));
       }))) : null;
     const bot = (t, f, cls = 'ghost', attrs = {}) => el('button', { type: 'button', class: cls, onclick: f, ...attrs }, t);
     det.replaceChildren(el('div', { class: 'panel cmp-ficha' },

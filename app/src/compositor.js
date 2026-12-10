@@ -344,6 +344,31 @@ function construir(d, ctx) {
   return { archivo: { formato: 's360-import/2', generado: new Date().toISOString(), origen: { sistema: 'planealo-compositor', version: '1' }, proyecto: P }, avisos };
 }
 
+/* Nunca más horas que las vendidas: si una partida compuesta se pasa (la IA suma de más, o el redondeo de la duración a
+   0,5 h × operarios), se recortan sus tareas propias en proporción, a cuartos de hora y hacia abajo. Las de un taller
+   externo no se tocan. Devuelve los avisos de lo ajustado. */
+function ajustarAVendido(archivo, partidas) {
+  const out = [];
+  for (const q of cuadre(archivo, partidas)) {
+    if (!q.h_presupuesto || q.h_persona <= q.h_presupuesto + 0.25) continue;
+    const part = archivo.proyecto.partidas.find((x) => x.codigo === q.partida);
+    const tareas = (part?.ots || []).flatMap((o) => o.tareas || []).filter((t) => !t.taller_externo && (t.operarios ?? 1) > 0 && Number(t.horas) > 0);
+    const fijas = (part?.ots || []).flatMap((o) => o.tareas || []).filter((t) => !tareas.includes(t)).reduce((s, t) => s + (Number(t.horas) || 0) * (t.operarios ?? 1), 0);
+    const propias = q.h_persona - fijas; const objetivo = q.h_presupuesto - fijas;
+    if (!(propias > 0) || !(objetivo > 0)) continue;
+    const f = objetivo / propias;
+    for (const t of tareas) {
+      const op = Math.max(1, t.operarios ?? 1);
+      const h = Math.max(0.25, Math.floor((t.horas * f) * 4) / 4);
+      if (Array.isArray(t.desglose)) for (const x of t.desglose) x.horas_persona = r2(x.horas_persona * f);
+      t.horas = h; void op;
+    }
+    const nuevo = cuadre(archivo, partidas).find((x) => x.partida === q.partida);
+    out.push(`Partida ${q.partida}: ajustada a lo vendido · ${q.h_persona} → ${nuevo.h_persona} h-persona (presupuestadas ${q.h_presupuesto}). Revisa el reparto si alguna tarea ha quedado corta.`);
+  }
+  return out;
+}
+
 // Horas-persona compuestas frente a las presupuestadas, por partida
 function cuadre(archivo, partidas) {
   const out = [];
@@ -511,6 +536,7 @@ async function generar(id) {
     const { archivo, avisos } = construir(d, { base, titulo: c.titulo, p, partidas, escandallos });
     if (!archivo.proyecto.partidas.length) throw fallo(502, 'La IA no ha devuelto ninguna partida con tareas');
     const dudas = (Array.isArray(d.dudas) ? d.dudas : []).map((x) => texto(typeof x === 'string' ? x : x?.texto, 600)).filter(Boolean);
+    avisos.push(...ajustarAVendido(archivo, partidas));
     for (const q of cuadre(archivo, partidas)) {
       if (!q.h_presupuesto) continue;
       const dif = (q.h_persona - q.h_presupuesto) / q.h_presupuesto;
@@ -606,6 +632,17 @@ function montar(app, asyncH) {
     res.status(201).json({ id: c.id });
   }));
   app.get('/api/composiciones/proveedores', ver, asyncH(async (req, res) => res.json(await proveedoresTaller())));
+  // ⚖ recorta las tareas de las partidas que se pasan de las horas vendidas (lo mismo que se hace al componer)
+  app.post('/api/composiciones/:id/ajustar', ver, asyncH(async (req, res) => {
+    const c = await cargar(Number(req.params.id)); if (!c) throw fallo(404, 'No encontrada');
+    if (c.estado !== 'borrador') throw fallo(409, 'Solo un borrador');
+    if (!c.datos) throw fallo(400, 'No hay nada compuesto');
+    const { partidas } = await datosDe(c);
+    const avisos = ajustarAVendido(c.datos, partidas);
+    if (!avisos.length) return res.json({ ...c, ajustadas: 0 });
+    await query(`UPDATE composiciones SET datos = $2, ia_avisos = COALESCE(ia_avisos, '[]'::jsonb) || $3::jsonb, cambiado = now() WHERE id = $1`, [c.id, JSON.stringify(c.datos), JSON.stringify(avisos)]);
+    res.json({ ...(await cargar(c.id)), ajustadas: avisos.length });
+  }));
   app.get('/api/composiciones/:id', ver, asyncH(async (req, res) => {
     const c = await cargar(Number(req.params.id)); if (!c) throw fallo(404, 'No encontrada'); res.json(c);
   }));
