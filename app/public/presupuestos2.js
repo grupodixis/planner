@@ -149,17 +149,50 @@
   function listaPresupuestos(ps) {
     const guardado = (() => { try { return JSON.parse(localStorage.getItem('p2.lista') || '{}'); } catch { return {}; } })();
     const anios = [...new Set(ps.map((p) => p.anio))].sort((a, b) => b - a);
-    const f = { anio: anios.includes(new Date().getFullYear()) ? new Date().getFullYear() : anios[0], q: '', estado: guardado.estado || '', orden: guardado.orden || 'codigo', desc: guardado.desc ?? true };
+    const f = { anio: anios.includes(new Date().getFullYear()) ? new Date().getFullYear() : anios[0], q: '', estado: guardado.estado || '', orden: guardado.orden || 'codigo', desc: guardado.desc ?? true, sel: {} };
+    // filtro de columna (como en Excel): sel[col] = conjunto de valores marcados; sin entrada = todos
+    const FILTRABLES = { cliente: 'sin cliente', obra: 'sin obra' };
+    const val = (p, k) => p[k] || `(${FILTRABLES[k]})`;
+    const pasa = (p, salvo) => Object.keys(FILTRABLES).every((k) => k === salvo || !f.sel[k] || f.sel[k].has(val(p, k)));
+    let abierto = null;   // columna con el desplegable abierto
+    const cerrarFuera = (ev) => { if (abierto && !ev.target.closest('.p2-colf, .p2-colf-btn')) { abierto = null; pintar(); } };
+    document.addEventListener('mousedown', cerrarFuera);
     const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const caja = el('div', {});
     const COLS = [['codigo', 'Código'], ['titulo', 'Título'], ['cliente', 'Cliente'], ['obra', 'Obra'], ['venta', 'Importe', 'n'], ['creado', 'Creado'], ['actualizado', 'Últ. cambio'], ['estado', 'Estado']];
     const fecha = (d) => (d ? new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
     const valor = (p, k) => (k === 'venta' ? Number(p.venta) || 0 : ['creado', 'actualizado'].includes(k) ? new Date(p[k] || 0).getTime() : norm(p[k]));
     const pintar = () => {
+      if (!document.body.contains(caja) && caja.childElementCount) { document.removeEventListener('mousedown', cerrarFuera); return; }
       try { localStorage.setItem('p2.lista', JSON.stringify({ estado: f.estado, orden: f.orden, desc: f.desc })); } catch { /* sin almacenamiento */ }
       const delAnio = ps.filter((p) => f.anio === 0 || p.anio === f.anio);
       const q = norm(f.q);
-      const conTexto = delAnio.filter((p) => !q || norm(`${p.codigo} ${p.titulo} ${p.cliente} ${p.obra} ${p.obra_localidad}`).includes(q));
+      const porTexto = delAnio.filter((p) => !q || norm(`${p.codigo} ${p.titulo} ${p.cliente} ${p.obra} ${p.obra_localidad}`).includes(q));
+      const conTexto = porTexto.filter((p) => pasa(p));
+      // desplegable de una columna: sus valores (con lo demás ya filtrado), buscador, todos / ninguno
+      const desplegable = (k) => {
+        const base = porTexto.filter((p) => pasa(p, k) && (!f.estado || p.estado === f.estado));
+        const cuenta = new Map(); for (const p of base) cuenta.set(val(p, k), (cuenta.get(val(p, k)) || 0) + 1);
+        const todos = [...cuenta.keys()].sort((a, b) => a.localeCompare(b, 'es'));
+        const marcado = (v) => !f.sel[k] || f.sel[k].has(v);
+        const poner = (conj) => { if (conj.size === todos.length) delete f.sel[k]; else f.sel[k] = conj; pintar(); };
+        const lista = el('div', { class: 'p2-colf-lista' });
+        const filtro = el('input', { type: 'search', placeholder: 'Buscar…' });
+        const pintarLista = () => lista.replaceChildren(...todos.filter((v) => norm(v).includes(norm(filtro.value))).map((v) => {
+          const c = el('input', { type: 'checkbox' }); c.checked = marcado(v);
+          c.addEventListener('change', () => { const conj = new Set(todos.filter(marcado)); if (c.checked) conj.add(v); else conj.delete(v); poner(conj); });
+          return el('label', {}, c, el('span', {}, v), el('small', {}, ` ${cuenta.get(v)}`),
+            el('button', { type: 'button', class: 'p2-colf-solo', title: 'Solo este', onclick: (ev) => { ev.preventDefault(); poner(new Set([v])); } }, 'solo'));
+        }));
+        filtro.addEventListener('input', pintarLista); pintarLista();
+        return el('div', { class: 'p2-colf', onclick: (ev) => ev.stopPropagation() },
+          filtro,
+          el('div', { class: 'p2-colf-acc' },
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => { delete f.sel[k]; pintar(); } }, 'Todos'),
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => { f.sel[k] = new Set(); pintar(); } }, 'Ninguno'),
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => { abierto = null; pintar(); } }, 'Cerrar')),
+          lista);
+      };
       const filas = conTexto.filter((p) => !f.estado || p.estado === f.estado)
         .sort((a, b) => { const x = valor(a, f.orden); const y = valor(b, f.orden); return (x < y ? -1 : x > y ? 1 : 0) * (f.desc ? -1 : 1); });
       const suma = (l) => l.reduce((s, p) => s + (Number(p.venta) || 0), 0);
@@ -176,9 +209,12 @@
         el('div', { class: 'p2-lista-filtros' },
           chip('', 'Todos', conTexto),
           [...ESTADOS_P, ...otros].map((e) => chip(e, e, conTexto.filter((p) => p.estado === e)))),
-        filas.length ? el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla p2-lista' },
+        filas.length || abierto || Object.keys(f.sel).length ? el('div', { class: 'tabla-scroll', style: abierto ? 'min-height: 430px' : '' }, el('table', { class: 'p2-tabla p2-lista' },
           el('thead', {}, el('tr', {}, COLS.map(([k, t, c]) => el('th', { class: `p2-orden ${c || ''}`, title: 'Ordenar', onclick: () => { if (f.orden === k) f.desc = !f.desc; else { f.orden = k; f.desc = ['venta', 'creado', 'actualizado', 'codigo'].includes(k); } pintar(); } },
-            t, f.orden === k ? (f.desc ? ' ▼' : ' ▲') : '')), el('th', {}))),
+            t, f.orden === k ? (f.desc ? ' ▼' : ' ▲') : '',
+            FILTRABLES[k] ? el('button', { type: 'button', class: `p2-colf-btn ${f.sel[k] ? 'activo' : ''}`, title: 'Filtrar por lo que hay en esta columna',
+              onclick: (ev) => { ev.stopPropagation(); abierto = abierto === k ? null : k; pintar(); } }, f.sel[k] ? `▾ ${f.sel[k].size}` : '▾') : null,
+            abierto === k ? desplegable(k) : null)), el('th', {}))),
           el('tbody', {}, filas.map((p) => el('tr', { class: 'p2-fila', onclick: () => abrir(p.id) },
             el('td', {}, p.codigo), el('td', {}, el('b', {}, p.titulo)), el('td', {}, p.cliente || el('small', { class: 'ayuda' }, 'sin cliente')),
             el('td', {}, p.obra ? el('span', {}, p.obra, p.obra_localidad ? el('small', {}, ` · ${p.obra_localidad}`) : null) : el('small', { class: 'ayuda' }, 'sin obra')),
@@ -187,7 +223,8 @@
             el('td', {}, el('span', { class: `p2-chip ${p.estado}` }, p.estado)),
             el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); abrir(p.id); } }, 'Abrir →'))))),
           el('tfoot', {}, el('tr', {}, el('td', { colspan: 4 }, `${filas.length} presupuesto${filas.length === 1 ? '' : 's'}`), el('td', { class: 'n' }, el('b', {}, eur(suma(filas)))), el('td', { colspan: 4 }, el('small', { class: 'ayuda' }, 'sin IVA'))))))
-          : el('p', { class: 'ayuda' }, 'Ninguno con ese filtro.'));
+          : el('p', { class: 'ayuda' }, 'Ninguno con ese filtro. ',
+            Object.keys(f.sel).length ? el('button', { type: 'button', class: 'ghost mini', onclick: () => { f.sel = {}; pintar(); } }, 'Quitar filtros de columna') : null));
     };
     pintar();
     return caja;
