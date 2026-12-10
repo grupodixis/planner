@@ -117,6 +117,7 @@
         r.falta ? el('span', { class: 'fc-chip r' }, `❗ faltan ${r.falta}`) : null,
         r.por_vencer ? el('span', { class: 'fc-chip a' }, `⏳ ${r.por_vencer} por vencer`) : null,
         el('span', { style: 'flex:1' }),
+        el('button', { type: 'button', class: 'ghost', title: 'Mandar por correo los documentos que elijas', onclick: () => dialogoEnviar({ titulo: d.nombre, docs: d.lineas.flatMap((l) => l.documentos.filter((x) => x.archivo_id && !x.oculto).map((x) => ({ ...x, tipo: l.tipo.nombre }))), obraId: ambito === 'obra' ? id : null }) }, '✉ Enviar por correo'),
         el('button', { type: 'button', class: 'primario', title: 'Sube uno o varios: la IA dice qué son y lee sus fechas', onclick: () => subir({ ambito, ref_id: id }, recargar) }, '⬆ Subir documentos')),
       el('p', { class: 'ayuda' }, 'Sube PDF o fotos: la IA reconoce el tipo, el titular, el número y las fechas, y lo deja para que lo revises. El nuevo de un tipo sustituye al anterior, que queda en el historial.'),
       el('table', { class: 'fc-tabla dm-docs' },
@@ -127,6 +128,7 @@
         `Ver también los tipos opcionales que no tiene (${d.lineas.filter((l) => !l.documentos.length && !l.tipo.obligatorio && !l.historial.length).length})`));
     if (ambito === 'operario') caja.append(await bloqueDatos(id));
     if (ambito === 'obra') caja.append(await bloqueObra(id));
+    if (ambito === 'subcontrata') caja.append(await bloqueSubcontrata(id));
     // mientras la IA lee, se vuelve a mirar
     const leyendo = d.lineas.some((l) => l.documentos.some((x) => x.ia_estado === 'leyendo')) || d.sin_tipo.some((x) => x.ia_estado === 'leyendo');
     if (leyendo) sondeo = setTimeout(() => { if (document.body.contains(caja)) ir(); }, 3500);
@@ -174,6 +176,65 @@
       } }, '✕')));
   }
 
+  /* ---------- ✉ Enviar documentación por correo ---------- */
+  function dialogoEnviar({ titulo, docs = [], obraId = null }) {
+    const para = el('input', { type: 'email', placeholder: 'correo@cliente.es (varios, separados por comas)', style: 'width:100%' });
+    const asunto = el('input', { value: `Documentación${obraId ? ` · ${titulo}` : ` de ${titulo}`}`, style: 'width:100%' });
+    const cuerpo = el('textarea', { rows: 6, style: 'width:100%' });
+    cuerpo.value = obraId ? `Buenos días:\n\nLes adjuntamos la documentación para la obra ${titulo}: la de la empresa, la de la obra y la de los trabajadores y la maquinaria que van, con la relación de trabajadores.` : `Buenos días:\n\nLes adjuntamos la documentación solicitada.`;
+    const paquete = el('input', { type: 'checkbox', checked: !!obraId });
+    const marcados = new Set(obraId ? [] : docs.map((x) => x.id));
+    const dlg = el('dialog', { class: 'dm-dlg' },
+      el('h3', {}, '✉ Enviar documentación por correo'),
+      el('label', {}, 'Para', para), el('label', {}, 'Asunto', asunto), el('label', {}, 'Texto', cuerpo),
+      obraId ? el('label', { class: 'fc-chk' }, paquete, ' El paquete de la obra (zip con todo lo que pide, por carpetas)') : null,
+      docs.length ? el('div', { class: 'dm-dlg-docs' }, el('b', {}, obraId ? 'Y además, sueltos:' : 'Documentos:'), docs.map((x) => el('label', { class: 'fc-chk' },
+        el('input', { type: 'checkbox', checked: marcados.has(x.id), onchange: (ev) => { if (ev.target.checked) marcados.add(x.id); else marcados.delete(x.id); } }),
+        ` ${x.tipo}${x.titulo ? ` · ${x.titulo}` : ''}${x.vence ? ` (vence ${fecha(x.vence)})` : ''}`))) : null,
+      el('div', { class: 'dm-fila' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          try {
+            const r = await api('POST', '/api/documentos/enviar', { para: para.value, asunto: asunto.value, texto: cuerpo.value, obra_id: obraId && paquete.checked ? obraId : null, documento_ids: [...marcados] });
+            toast(`Enviado con ${r.adjuntos.length} adjunto(s)`); dlg.close();
+          } catch (e) { toast(e.message, true); }
+        } }, 'Enviar')));
+    document.body.append(dlg); dlg.showModal(); dlg.addEventListener('close', () => dlg.remove());
+  }
+
+  /* ---------- Subcontrata: pedirle la documentación ---------- */
+  async function bloqueSubcontrata(id) {
+    const r = await api('GET', `/api/documentos/subcontratas/${id}/pedir`);
+    const aj = await api('GET', '/api/documentos/subcontratas/ajustes');
+    const email = el('input', { type: 'email', value: r.subcontrata.email || '', placeholder: 'correo de la subcontrata' });
+    const mensaje = el('textarea', { rows: 2, placeholder: 'Mensaje (opcional): «para la obra de Alaior, antes del lunes»…', style: 'width:100%' });
+    const pedir = async () => {
+      try { const x = await api('POST', `/api/documentos/subcontratas/${id}/pedir`, { email: email.value, mensaje: mensaje.value }); toast('Petición enviada'); ir(); void x; } catch (e) { toast(e.message, true); }
+    };
+    const putAj = async (b) => { try { await api('PUT', '/api/documentos/subcontratas/ajustes', b); toast('Guardado'); } catch (e) { toast(e.message, true); } };
+    return el('div', { class: 'dm-obra' },
+      el('h3', {}, '📨 Pedirle la documentación'),
+      el('p', { class: 'ayuda' }, `Le llega un correo con un enlace (sin usuario ni contraseña) donde ve lo que le falta o le caduca —de la empresa${r.trabajadores.length ? ` y de sus trabajadores: ${r.trabajadores.join(', ')}` : ''}— y lo sube. Lo subido entra aquí «por revisar» y la IA lee sus fechas. Sus trabajadores son los operarios «subcontratados» con su nombre de empresa.`),
+      r.pendientes.length ? el('ul', { class: 'dm-pend' }, r.pendientes.map((x) => el('li', {}, chipSit(x.situacion), ` ${x.tipo}`, x.ambito === 'operario' ? el('small', { class: 'ayuda' }, ` · ${x.de}`) : null)))
+        : el('p', {}, el('span', { class: 'dm-sit v' }, '✔ Lo tiene todo al día')),
+      r.pendientes.length ? el('div', { class: 'dm-rellenar' }, el('div', { class: 'dm-fila' }, el('label', {}, 'Correo ', email)), mensaje,
+        el('button', { type: 'button', class: 'primario', onclick: pedir }, `✉ Pedirle ${r.pendientes.length === 1 ? 'este documento' : `estos ${r.pendientes.length} documentos`}`)) : null,
+      r.solicitudes.length ? el('table', { class: 'fc-tabla' }, el('tbody', {}, r.solicitudes.map((x) => el('tr', {},
+        el('td', {}, x.enviada_en ? new Date(x.enviada_en).toLocaleDateString('es-ES') : '—', el('small', { class: 'ayuda' }, ` · ${x.email}`)),
+        el('td', {}, el('span', { class: `dm-sit ${x.estado === 'completa' ? 'v' : x.estado === 'enviada' ? 'a' : ''}` }, x.estado === 'enviada' ? `${x.recibidos} de ${x.pedidos} recibidos` : x.estado === 'completa' ? 'Completa' : 'Cerrada')),
+        el('td', { class: 'ayuda' }, [x.vista_en ? `abierto el ${new Date(x.vista_en).toLocaleDateString('es-ES')}` : 'sin abrir', x.recordatorios ? `${x.recordatorios} recordatorio(s)` : null, x.notas_sub ? `nota: «${x.notas_sub}»` : null].filter(Boolean).join(' · ')),
+        el('td', { class: 'n' }, x.enlace ? el('button', { type: 'button', class: 'ghost mini', title: x.enlace, onclick: () => { navigator.clipboard?.writeText(x.enlace); toast('Enlace copiado'); } }, '🔗') : null,
+          x.estado === 'enviada' ? el('button', { type: 'button', class: 'ghost mini', onclick: async () => { try { await api('POST', `/api/documentos/solicitudes/${x.id}/recordar`); toast('Recordatorio enviado'); ir(); } catch (e) { toast(e.message, true); } } }, 'Recordar') : null,
+          x.estado === 'enviada' ? el('button', { type: 'button', class: 'p2-x', title: 'Cerrar (el enlace deja de valer)', onclick: async () => { await api('POST', `/api/documentos/solicitudes/${x.id}/cerrar`); ir(); } }, '✕') : null))))) : null,
+      el('details', {}, el('summary', {}, 'Para todas las subcontratas'),
+        el('div', { class: 'dm-fila' }, el('button', { type: 'button', class: 'ghost', onclick: async () => {
+          if (!confirm('¿Mandar a cada subcontrata con correo la petición de lo que le falta o le caduca?')) return;
+          try { const x = await api('POST', '/api/documentos/subcontratas/pedir-todas'); toast(`Enviadas: ${x.hechas.length}${x.saltadas.length ? ` · sin enviar: ${x.saltadas.length}` : ''}`); if (x.saltadas.length) alert(x.saltadas.join('\n')); ir(); } catch (e) { toast(e.message, true); }
+        } }, '✉ Pedir a todas lo que les falta')),
+        el('label', { class: 'fc-chk' }, el('input', { type: 'checkbox', checked: aj.recordar, onchange: (ev) => putAj({ recordar: ev.target.checked }) }), ` Recordárselo solo cada ${aj.cada_dias} días si no lo suben (máximo ${aj.max} veces)`),
+        el('label', { class: 'fc-chk' }, el('input', { type: 'checkbox', checked: aj.pedir_al_vencer, onchange: (ev) => putAj({ pedir_al_vencer: ev.target.checked }) }), ' Pedírselo solo cuando algo les caduque o vaya a caducar')));
+  }
+
   /* ---------- Obra: lo que pide, quién va y el paquete ---------- */
   async function bloqueObra(id) {
     const r = await api('GET', `/api/documentos/obras/${id}/requisitos`);
@@ -200,7 +261,8 @@
       el('option', { value: '' }, '+ Añadir a alguien que va…'), recursos.filter((x) => !r.personas.some((p) => p.id === x.id)).map((x) => el('option', { value: x.id }, x.nombre)));
     return el('div', { class: 'dm-obra' },
       el('div', { class: 'fc-cab' }, el('h3', {}, '👷 Quién va y si tiene lo que pide la obra'), el('span', { style: 'flex:1' }),
-        el('a', { class: 'boton primario', href: `/api/documentos/obras/${id}/paquete`, title: 'Lo vigente que pide la obra, por carpetas, con la relación de trabajadores y maquinaria' }, '📦 Descargar el paquete')),
+        el('a', { class: 'boton primario', href: `/api/documentos/obras/${id}/paquete`, title: 'Lo vigente que pide la obra, por carpetas, con la relación de trabajadores y maquinaria' }, '📦 Descargar el paquete'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => dialogoEnviar({ titulo: r.obra.nombre, obraId: id }) }, '✉ Enviar el paquete por correo')),
       r.obra.primer_dia ? el('p', { class: 'ayuda' }, `Próximo día de trabajo en la obra: ${fecha(r.obra.primer_dia)} (${quedan(r.obra.primer_dia)}).`) : null,
       el('p', {}, el('b', {}, 'Empresa: '), empMal.length ? el('span', { class: 'dm-sit r' }, `⛔ ${empMal.map((l) => l.tipo.nombre).join(', ')}`) : el('span', { class: 'dm-sit v' }, '✔ Completa')),
       r.personas.length ? el('table', { class: 'fc-tabla' }, el('tbody', {}, r.personas.map(fila))) : el('p', { class: 'ayuda' }, 'Nadie asignado a esta obra en el cuadrante (60 días atrás y 45 adelante). Añade a quien vaya.'),

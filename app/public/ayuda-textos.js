@@ -1971,5 +1971,18 @@ rellenos. Nada sale solo. Para recibirlas en una cuenta propia (prevencion@, doc
 «Para qué es: Documentación»; si llegan a otra cuenta, el lector las reconoce igualmente.`,
       ir: '/documentacion.html?ambito=peticiones',
     },
+    {
+      id: 175,
+      fecha: '2026-12-10',
+      si: ['documentos'],
+      titulo: '📨 Subcontratas al día y documentación por correo',
+      texto: `En la ficha de cada <b>subcontrata</b> (Documentación › Subcontratas), <b>✉ Pedirle la documentación</b> le manda un
+correo con un enlace, sin usuario ni contraseña, donde ve lo que le falta o le caduca —de su empresa y de sus
+trabajadores— y lo sube. Lo subido entra en su ficha «por revisar» y la IA lee las fechas; te llega un aviso. Ves si
+ha abierto el enlace y cuánto ha subido, y puedes recordárselo. Opcional: que se lo recuerde solo cada semana, o que se
+lo pida solo cuando algo le caduque. Y en cualquier ficha u obra, <b>✉ Enviar por correo</b> manda los documentos que
+elijas o el paquete de la obra a quien digas.`,
+      ir: '/documentacion.html?ambito=subcontrata',
+    },
   ],
 };

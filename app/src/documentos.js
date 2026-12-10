@@ -555,4 +555,4 @@ async function puedeVerArchivo(usuario, documentoId) {
   return !t?.sensible || auth.tiene(usuario, 'documentos_sensibles');
 }
 
-module.exports = { montar, preparar, problemasCuadrante, requisitosObra, paqueteObra, requisitosOperarioPorObra, puedeVerArchivo, situacion, panel, AMBITOS };
+module.exports = { leerTrasSubir: (id) => leerConIA(id).catch((e) => console.error('documentos: leer', e.message)), montar, preparar, problemasCuadrante, requisitosObra, paqueteObra, requisitosOperarioPorObra, puedeVerArchivo, situacion, panel, AMBITOS };

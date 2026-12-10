@@ -32,7 +32,8 @@ require('./seguimiento-ext').montarPublico(app, asyncH);   // el taller externo 
 require('./transportes').montarPublico(app, asyncH);   // el transportista dice cómo va el envío a Menorca (enlace sin sesión)
 require('./incidencias').montarPublico(app, asyncH);   // el proveedor responde a una incidencia (enlace sin sesión)
 require('./pedido-transporte').montarPublico(app, asyncH);   // el proveedor confirma el pedido y cómo lo envía (enlace sin sesión)
-require('./presupuestos-aceptar').montarPublico(app, asyncH, express);   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
+require('./presupuestos-aceptar').montarPublico(app, asyncH, express);
+require('./doc-subcontratas').montarPublico(app, asyncH);   // la subcontrata sube su documentación (enlace sin sesión)   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
 // etiqueta QR del inventario (/e/L-2611-014): en el móvil abre la app; en el ordenador, Inventario
 app.get('/e/:codigo', (req, res) => {
   const c = encodeURIComponent(String(req.params.codigo).slice(0, 40));
@@ -322,7 +323,8 @@ require('./inventario').montar(app, asyncH);   // inventario: ubicaciones, lotes
 require('./piezas').montar(app, asyncH);
 require('./documentos').montar(app, asyncH);
 require('./rrhh-formularios').montar(app, asyncH);
-require('./doc-peticiones').montar(app, asyncH);   // 📨 agente Documentación: peticiones de documentación por correo   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
+require('./doc-peticiones').montar(app, asyncH);
+require('./doc-subcontratas').montar(app, asyncH);   // ✉ enviar documentación por correo y pedírsela a las subcontratas   // 📨 agente Documentación: peticiones de documentación por correo   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
