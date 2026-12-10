@@ -482,6 +482,7 @@ async function mcp(req, res) {
         ok({ protocolVersion: pv, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'planealo', title: 'Planéalo (HAM Menorca)', version: '1.0.0' },
           instructions: 'Herramientas de Planéalo (HAM Menorca): consulta de planificación, proyectos y OTs, personas, compras, logística e incidencias, y presupuestos v2. '
             + 'Lo que se entrega por partes (tramos de barandilla, ventanas, paños) se mide con una línea de medición por tramo y su ubicación en el comentario: cada línea será una pieza del proyecto que se planifica, se monta y se certifica por separado. '
+            + 'Unidades: perfiles, tubos y pletinas en ml; chapas, rejilla y paneles en m2 (nunca ml); tornillería y herrajes en ud; galvanizado en kg; mano de obra en h. La línea va en la unidad que devuelve conceptos_buscar. '
             + 'En presupuestos v2 puedes preparar BORRADORES como agente (pasa agente=despiece, aparejador o interventor): elige siempre una plantilla del banco (banco_buscar, banco_ver) y compón con partida_v2_componer; '
             + 'el precio lo calcula Planéalo, nunca lo escribas; lo que no exista déjalo en la nota con confianza baja; no marques nada como revisado (lo hace Pablo). '
             + 'Como PROYECTISTA (agente=proyectista) diseñas plantillas nuevas del banco: tarifa_oficios y conceptos_buscar para los nombres exactos, plantilla_v2_crear (queda en borrador hasta que Pablo la aprueba), plantilla_v2_probar con varias medidas y articulo_proponer para lo que falte en la lista. '

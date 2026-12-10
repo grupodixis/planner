@@ -128,7 +128,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   });
   lee({
     nombre: 'conceptos_buscar',
-    descripcion: 'Busca artículos de la lista de materiales, categorías de la tarifa (mano de obra, maquinaria) y plantillas, con su precio y unidad. Para cambiar una pieza (tubo 50×50 inox) o añadir algo que la plantilla no lleva.',
+    descripcion: 'Busca artículos de la lista de materiales, categorías de la tarifa (mano de obra, maquinaria) y plantillas, con su precio y su unidad de medir (perfiles y tubos en ml, chapas en m2, tornillería en ud): la línea va en ESA unidad. Para cambiar una pieza (tubo 50×50 inox) o añadir algo que la plantilla no lleva.',
     entrada: { texto: { type: 'string', description: 'Lo que buscas: «tubo 50x50x2 inox 316», «oficial», «anclaje químico»' } },
     requeridos: ['texto'],
     async run(ctx, a) {
