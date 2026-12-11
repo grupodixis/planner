@@ -4818,3 +4818,11 @@ th.p2-orden { position: relative; }
 .gt-fila.gt-resalta { outline: 2px solid var(--azul); outline-offset: -2px; background: var(--azul-bg); transition: background .4s; }
 .gt-bb .gt-choque { font-style: normal; background: var(--rojo); color: #000; font-weight: 700; border-radius: 7px; padding: 0 5px; margin-left: 4px; font-size: 9.5px; }
 .gt-bb.choque { outline: 2px solid var(--rojo); outline-offset: 1px; box-shadow: 0 0 6px var(--rojo); }
+/* ⚠ choque al asignar: elegir dónde se queda la persona */
+.choq-op { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choq-t { text-align: left; display: grid; gap: 3px; padding: 10px 12px; border: 1.5px solid var(--borde); border-radius: 10px; background: var(--panel); color: var(--texto); cursor: pointer; }
+.choq-t:hover { border-color: var(--azul); }
+.choq-t.on { border-color: var(--azul); background: var(--azul-bg); }
+.choq-t small { color: var(--suave); }
+.choq-abajo:empty { display: none; }
+@media (max-width: 700px) { .choq-op { grid-template-columns: 1fr; } }

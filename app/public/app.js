@@ -877,6 +877,7 @@
       if (!recId) return toast('No se pudo saber qué recurso arrastrabas; prueba otra vez', true);
       if (tr.asignados.some((r) => r.id === recId)) return toast('Ese recurso ya está en este tramo');
       await accion(() => api('POST', `/api/tramos/${tr.id}/asignaciones`, { recurso_id: recId }), 'Recurso asignado');
+      await revisarChoque(tr.id, recId);
     });
     return b;
   }
@@ -1203,6 +1204,7 @@
           else await api('POST', `/api/tramos/${a.id}/asignaciones`, { recurso_id: recurso.id });
           return `Pasado a ${recurso.nombre}`;
         });
+        await revisarChoque(a.id, recurso.id);
       } else {
         estado.sel = { tipo: 'tramo', id: a.id };
         await accion(() => api('PATCH', `/api/tramos/${a.id}`, { fecha: estado.fecha, hora_inicio: h, linea_id: lineaId }),
@@ -1343,6 +1345,7 @@
           otraPersona ? `pasado a ${recurso.nombre}` : null,
           cambios.linea_id ? `área ${estado.datos.lineas.find((l) => l.id === lineaId)?.nombre}` : null].filter(Boolean).join(' · ');
       });
+      if (otraPersona) await revisarChoque(tr.id, recurso.id);
       if (cambios.fecha) await revisarCadena(tr.tarea_id);
     });
   }
@@ -2287,6 +2290,47 @@
     document.body.append(d); d.addEventListener('close', () => { d.remove(); revisandoCadena = false; }); d.showModal();
   }
   let revisandoCadena = false;
+
+  /* ⚠ Choque al asignar: si la persona (o máquina) ya está a esa hora en otra tarea, se pregunta en el momento dónde se
+     queda, y para la otra se proponen sustitutos del mismo tipo libres a esa hora (primero los que saben hacerla).
+     También se puede quitar de la otra sin sustituto o dejarlo así (queda el aviso de solape). */
+  async function revisarChoque(tramoId, recursoId) {
+    const tr = tramo(tramoId); const r = recurso(recursoId);
+    if (!tr || !r || !puedeEditar()) return;
+    const yo = tr.asignados.find((a) => a.id === recursoId); if (!yo) return;
+    const ini = yo.desde ?? tr.hora_inicio; const fin = yo.hasta ?? tr.hora_inicio + tr.duracion_h;
+    const otros = ocupaciones(recursoId, tr.fecha, tr.id).filter((o) => o.desde < fin && ini < o.hasta && !bloqueado(o.x));
+    if (!otros.length) return;
+    const o = otros[0]; const tA = tarea(tr.tarea_id); const tB = tarea(o.x.tarea_id);
+    const nomT = (t, x, d, h) => [el('b', {}, t?.codigo || t?.orden_codigo || ''), ` ${t?.nombre || ''}`, el('div', { class: 'ayuda' }, `${t?.proyecto || ''} · ${hhmm(d)}–${hhmm(h)}${x.linea_id ? ` · ${estado.datos.lineas.find((l) => l.id === x.linea_id)?.nombre || ''}` : ''}`)];
+    const abajo = el('div', { class: 'choq-abajo' });
+    const d = el('dialog', { class: 'dlg-cadena dlg-choque' },
+      el('h3', {}, `⚠ ${r.nombre} ya está a esa hora en otra tarea`),
+      el('p', { class: 'ayuda' }, `${fechaCorta(tr.fecha)}: ${hhmm(Math.max(ini, o.desde))}–${hhmm(Math.min(fin, o.hasta))} coinciden.${otros.length > 1 ? ` (Y en ${otros.length - 1} más.)` : ''}`),
+      el('p', {}, el('b', {}, `¿Dónde quieres a ${r.nombre}?`)),
+      el('div', { class: 'choq-op' },
+        el('button', { type: 'button', class: 'choq-t', onclick: (ev) => elegir(ev, tr, o.x, tB) }, ...nomT(tA, tr, ini, fin), el('small', {}, 'la que acabas de asignar')),
+        el('button', { type: 'button', class: 'choq-t', onclick: (ev) => elegir(ev, o.x, tr, tA) }, ...nomT(tB, o.x, o.desde, o.hasta), el('small', {}, 'donde ya estaba'))),
+      abajo,
+      el('div', { class: 'dlg-capsula-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Dejarlo así (queda el aviso)')));
+    function elegir(ev, queda, sale, tSale) {
+      d.querySelectorAll('.choq-t').forEach((b) => b.classList.toggle('on', b === ev.currentTarget));
+      const capT = (tSale?.capacidades || []).map((k) => k.id);
+      const mismos = activos(r.tipo).filter((x) => x.id !== r.id && !sale.asignados.some((a) => a.id === x.id)
+        && (!(r.tipos || []).length || (x.tipos || []).some((id) => r.tipos.includes(id))));
+      const sabe = (x) => capT.length > 0 && capT.every((id) => (x.capacidades || []).includes(id));
+      const cerrar = async (fn, msg) => { d.close(); await accion(fn, msg); };
+      abajo.replaceChildren(
+        el('p', {}, `Se queda en `, el('b', {}, `${tarea(queda.tarea_id)?.codigo || ''}`), `. En `, el('b', {}, `${tSale?.codigo || ''} ${tSale?.nombre || ''}`), ` pon a otro${(r.tipos || []).length ? ' del mismo tipo' : ''}:`),
+        candidatos(mismos, sale, { boton: 'Poner', prefiere: sabe, motivo: 'sabe hacerla',
+          asignar: (x) => cerrar(() => api('PATCH', `/api/tramos/${sale.id}/asignaciones/${r.id}`, { recurso_id: x.id }), `${r.nombre} se queda en ${tarea(queda.tarea_id)?.codigo || ''}; ${x.nombre} va a ${tSale?.codigo || ''}`),
+          vacio: 'No hay nadie más de su tipo dado de alta.' }),
+        el('div', { class: 'sol-acc' },
+          el('button', { type: 'button', class: 'ghost mini', onclick: () => cerrar(() => api('DELETE', `/api/tramos/${sale.id}/asignaciones/${r.id}`), `${r.nombre} quitado de ${tSale?.codigo || ''}: queda sin asignar`) }, `Quitarle de ${tSale?.codigo || 'ahí'} sin sustituto`)));
+    }
+    document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal();
+  }
 
   async function accion(fn, okMsg) {
     try { const r = await fn(); toast(typeof r === 'string' ? r : okMsg); soloCambio = true; } catch (e) { toast(e.message, true); }

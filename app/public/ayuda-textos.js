@@ -2034,5 +2034,15 @@ con «Solucionar» (pasarlo a otra persona, moverlo o recortar su franja). En la
 <b>qué días está cada persona</b>: que dos barras coincidan en el Gantt no es un choque si esa persona está en días u horas
 distintos.`,
     },
+    {
+      id: 180,
+      fecha: '2026-12-11',
+      si: ['planificar'],
+      titulo: '⚠ Al asignar a alguien que ya está ocupado, te pregunta qué hacer',
+      texto: `Si arrastras a una persona a una tarea y a esa hora ya está en otra, sale al momento un cuadro:
+<b>¿Dónde quieres a esa persona?</b> Eliges la tarea donde se queda y, para la otra, te propone a otros
+<b>del mismo tipo libres a esa hora</b> (primero los que saben hacerla) para ponerlos con un clic. También puedes quitarla
+de la otra sin sustituto o <b>dejarlo así</b> (queda el aviso de solape con su «Solucionar»).`,
+    },
   ],
 };
