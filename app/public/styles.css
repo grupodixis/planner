@@ -4814,3 +4814,5 @@ th.p2-orden { position: relative; }
 .cad-aviso { background: var(--naranja-bg); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 .cad-aviso.r { background: var(--rojo-bg); }
 .cad-aviso ul { margin: 4px 0 0; padding-left: 18px; }
+/* fila de la tarea que se abre desde el detalle («Ver en el Gantt») */
+.gt-fila.gt-resalta { outline: 2px solid var(--azul); outline-offset: -2px; background: var(--azul-bg); transition: background .4s; }

@@ -934,7 +934,11 @@
     const o = otId && est.datos.ots.find((x) => x.id === otId);
     if (o) {
       est.abiertas.add(o.id); pintar();
-      [...document.querySelectorAll('.gt-ot .gt-ot-n')].find((a) => a.getAttribute('href') === `/proyectos.html?ot=${o.id}`)?.scrollIntoView({ block: 'center' });
+      // &tarea=ID (desde el detalle de una tarea): se resalta su fila
+      const tId = Number(q0.get('tarea'));
+      const fila = tId && document.querySelector(`.gt-fila.gt-t[data-t="${tId}"]`);
+      if (fila) { fila.scrollIntoView({ block: 'center' }); fila.classList.add('gt-resalta'); setTimeout(() => fila.classList.remove('gt-resalta'), 4000); }
+      else [...document.querySelectorAll('.gt-ot .gt-ot-n')].find((a) => a.getAttribute('href') === `/proyectos.html?ot=${o.id}`)?.scrollIntoView({ block: 'center' });
       if (q0.get('planificar') && puedePlan()) abrirPlanificar(alcanceOT(o));
       else if (q0.get('historial')) historial(o);
       history.replaceState(null, '', location.pathname);

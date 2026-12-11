@@ -1778,6 +1778,7 @@
     }
     caja.replaceChildren(...partes);
     if (SOLO) $('#det-cuadrante').href = `/?tarea=${t.id}&fecha=${tr ? tr.fecha : estado.fecha}&periodo=dia`;
+    else { const g = $('#det-gantt'); if (g) { g.href = `/gantt.html?ot=${t.orden_id}&tarea=${t.id}`; g.hidden = false; } }
     if (!dlg.open) dlg.show();
     caja.scrollTop = scroll;
   }
@@ -2444,7 +2445,7 @@
     };
     $('#solo-pend').onchange = (ev) => { guardarPref('solo_pend', ev.target.checked ? '1' : '0'); pintarOrdenes(); aplicarFiltro(); };
     $('#det-cerrar').onclick = () => { estado.solucion = null; seleccionar(null); };
-    if (!SOLO) moverDetalle();
+    if (!SOLO) { moverDetalle(); $('#det-cerrar').before(el('a', { id: 'det-gantt', class: 'boton ghost', href: '/gantt.html', hidden: true, title: 'Ver en el Gantt', 'aria-label': 'Ver en el Gantt' }, '📊')); }
     else $('#det-cerrar').before(el('a', { id: 'det-cuadrante', class: 'boton ghost', href: '/', title: 'Ver en el cuadrante', 'aria-label': 'Ver en el cuadrante' }, '📋'));
     $('#dlg-detalle').addEventListener('cancel', (ev) => { ev.preventDefault(); estado.solucion = null; seleccionar(null); });
     document.addEventListener('keydown', (ev) => {
