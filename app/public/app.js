@@ -793,11 +793,11 @@
       },
       ondragend: finArrastre,
     },
-      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), t.fijada ? el('span', { title: 'Fijada: no se corre en cadena' }, '📌') : null, conCodigo(t), ` ${t.nombre}`),
+      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), t.fijada ? el('span', { title: 'Fijada: no se corre en cadena' }, '📌') : null, conCodigo(t), ` ${t.nombre}`),
       ...contextoTarea(t),
-      el('div', { class: 'hor' }, t.proveedor_id
+      el('div', { class: 'hor' }, el('span', { class: 'hor-txt' }, t.proveedor_id
         ? `día ${tr.indice} de ${t.tramos.length}${t.ext_nota ? ` · «${t.ext_nota}»` : ''}`
-        : `${durTxt(tr.duracion_h)}${parte}`),
+        : `${durTxt(tr.duracion_h)}${parte}`), iconoMat(t, tr.fecha)),
     );
     b.style.setProperty('--c', t.orden_color);
     b.style.left = pct(ini);
@@ -1263,11 +1263,12 @@
       ondragend: finArrastre,
     },
       compacto
-        ? el('span', { class: 'ct-tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), el('span', { class: 'ct-hora' }, hhmm(ini)), ' ', conCodigo(t), ` ${t.nombre}`)
-        : el('span', { class: 'ct-tit dos' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
+        ? el('span', { class: 'ct-tit' }, marcaCierre(tr), iconoExt(t), el('span', { class: 'ct-hora' }, hhmm(ini)), ' ', conCodigo(t), ` ${t.nombre}`, iconoMat(t, tr.fecha))
+        : el('span', { class: 'ct-tit dos' }, marcaCierre(tr), iconoExt(t), conCodigo(t), ` ${t.nombre}`),
       compacto ? null : el('span', { class: 'ct-sub' }, `${hhmm(ini)} · ${durTxt(fin - ini)} · `,
         estado.vista === 'operarios' && r !== null ? area : gente || (t.proveedor_id ? `lo hace ${t.proveedor}` : 'sin operarios')),
       ...(compacto ? [] : lineasContexto(t).map((l) => el('span', { class: 'ct-sub ct-ctx' }, ...l))),
+      compacto ? null : (() => { const m = iconoMat(t, tr.fecha); return m ? el('span', { class: 'ct-mat' }, m) : null; })(),
     );
     c.style.setProperty('--c', t.orden_color);
     return c;

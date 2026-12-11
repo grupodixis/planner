@@ -4826,3 +4826,12 @@ th.p2-orden { position: relative; }
 .choq-t small { color: var(--suave); }
 .choq-abajo:empty { display: none; }
 @media (max-width: 700px) { .choq-op { grid-template-columns: 1fr; } }
+
+/* 🧰 material y 🔧 herramientas: discretos, abajo a la derecha; solo con color si hay problema (falta, llega tarde, incidencia) */
+.bloque .hor { display: flex; align-items: center; gap: 6px; }
+.bloque .hor .hor-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-tr .ct-mat { display: flex; justify-content: flex-end; margin-top: 1px; }
+.chip-tr .ct-tit .mat-ico { margin: 0 0 0 4px; }
+.mat-ico.disponible, .mat-ico.pedido, .mat-ico.sin_revisar, .mat-ico.herr {
+  background: transparent; color: var(--suave); font-weight: 400; opacity: .7; filter: grayscale(1); margin-right: 0; }
+.mat-ico.por_pedir, .mat-ico.tarde, .mat-ico.incid { margin-right: 0; }
