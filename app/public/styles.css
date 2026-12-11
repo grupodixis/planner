@@ -4800,8 +4800,9 @@ th.p2-orden { position: relative; }
 }
 
 /* 👁 qué se ve en cada cápsula del calendario */
-.dlg-capsula { display: grid; gap: 8px; min-width: 320px; }
+.dlg-capsula { display: grid; gap: 8px; min-width: 320px; max-width: 92vw; position: fixed; inset: 0; margin: auto; height: fit-content; }
 .dlg-capsula[open] { display: grid; }
 .dlg-capsula h3 { margin: 0; }
 .dlg-capsula .chk { display: flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
 .dlg-capsula-pie { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.bloque .sub.ctx b, .chip-tr .ct-ctx b { font-weight: 600; }

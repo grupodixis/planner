@@ -524,7 +524,7 @@
   /* ---------- calendario (centro) ---------- */
   // Dos vistas del mismo día: «Áreas» (filas = áreas, bloques = tramos con una barra por
   // operario) y «Operarios» (filas = operarios, barras = su franja en cada tramo).
-  const FILA_TIT = 20, FILA_TXT = 15, FILA_OP = 15, PAD_B = 6;
+  const FILA_TIT = 20, FILA_TXT = 16, FILA_OP = 15, PAD_B = 6;
 
   function cabeceraHoras() {
     const horas = el('div', { class: 'horas' });
@@ -638,7 +638,7 @@
   const operariosDe = (tr) => tr.asignados.filter((r) => r.tipo === 'operario');
   const otrosRecursos = (tr) => tr.asignados.filter((r) => r.tipo !== 'operario');
   const altoBloque = (tr) => Math.max(BLOQUE_H,
-    PAD_B * 2 + FILA_TIT + FILA_TXT * 2 + Math.max(1, operariosDe(tr).length) * FILA_OP + (otrosRecursos(tr).length ? FILA_OP : 0));
+    PAD_B * 2 + FILA_TIT + FILA_TXT * (1 + nLineas(tarea(tr.tarea_id))) + 4 + Math.max(1, operariosDe(tr).length) * FILA_OP + (otrosRecursos(tr).length ? FILA_OP : 0));
 
   /* ---------- material y herramientas de la tarea ---------- */
   const MAT_TXT = { disponible: 'en almacén', pedido: 'pedido', por_pedir: 'falta (sin pedir)', sin_revisar: 'sin revisar por logística' };
@@ -688,26 +688,28 @@
     ['obra', 'Obra', 'La localidad de la obra'],
     ['cliente', 'Cliente', 'Sin la forma jurídica'],
   ];
-  // alto de la tarea en la vista por operarios: título, contexto y horario, con su margen
-  const ALTO_OP = 58;
+  // alto de la tarea en la vista por operarios: título, una línea por elemento del contexto y el horario, con su margen
+  const altoOp = (t) => 12 + 17 * (2 + nLineas(t));
   const CAPSULA_DEF = ['codigo', 'proyecto', 'partida', 'ot', 'obra', 'cliente'];
   function capsula() {
     try { const v = JSON.parse(leerPref('capsula', 'null')); if (Array.isArray(v)) return new Set(v); } catch { /* por defecto */ }
     return new Set(CAPSULA_DEF);
   }
   const proyectoTxt = (t) => (t.proyecto ? `${t.proyecto}${t.proyecto_nombre ? ` ${recorta(t.proyecto_nombre, 40)}` : ''}` : null);
-  // contexto en pequeño según lo elegido, de lo grande a lo pequeño: proyecto › partida › OT, obra y cliente
-  function contextoTarea(t, { corto = false } = {}) {
+  // contexto según lo elegido, de lo grande a lo pequeño (proyecto › partida › OT, obra y cliente): UNA LÍNEA POR
+  // ELEMENTO, para que se lea entero; la altura de cada tarea crece con las líneas que se vean
+  function lineasContexto(t, { corto = false } = {}) {
     const v = capsula();
-    const partes = [
-      v.has('proyecto') && proyectoTxt(t) ? [el('b', {}, t.proyecto), t.proyecto_nombre ? ` ${recorta(t.proyecto_nombre, 40)}` : ''] : null,
-      v.has('partida') && t.partida ? `${t.partida_codigo ? `${t.partida_codigo} ` : ''}${t.partida}` : null,
+    return [
+      v.has('proyecto') && t.proyecto ? [el('b', {}, t.proyecto), t.proyecto_nombre ? ` ${t.proyecto_nombre}` : ''] : null,
+      v.has('partida') && t.partida ? [el('b', {}, t.partida_codigo || 'Partida'), ` ${t.partida}`] : null,
       v.has('ot') ? [el('b', {}, `OT ${t.orden_codigo}`), ` ${t.orden_titulo}`] : null,
-      v.has('obra') ? obraCorta(t.obra) || null : null,
-      v.has('cliente') && !corto ? clienteCorto(t.cliente) || null : null,
+      v.has('obra') && t.obra ? [`📍 ${obraCorta(t.obra)}`] : null,
+      v.has('cliente') && !corto && t.cliente ? [`👤 ${clienteCorto(t.cliente)}`] : null,
     ].filter(Boolean);
-    return partes.flatMap((x, i) => [...(i ? [el('span', { class: 'sep' }, '·')] : []), ...[].concat(x)]);
   }
+  const nLineas = (t, o) => (t ? lineasContexto(t, o).length : 0);
+  const contextoTarea = (t, o) => lineasContexto(t, o).map((l) => el('div', { class: 'sub ctx' }, ...l));
   const conCodigo = (t) => (capsula().has('codigo') ? codTarea(t) : null);
   function ajustesCapsula() {
     const v = capsula();
@@ -792,7 +794,7 @@
       ondragend: finArrastre,
     },
       el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
-      el('div', { class: 'sub' }, contextoTarea(t)),
+      ...contextoTarea(t),
       el('div', { class: 'hor' }, t.proveedor_id
         ? `día ${tr.indice} de ${t.tramos.length}${t.ext_nota ? ` · «${t.ext_nota}»` : ''}`
         : `${durTxt(tr.duracion_h)}${parte}`),
@@ -1040,10 +1042,10 @@
       const items = lista.map((u) => ({
         ini: u.r ? u.r.desde : u.tr.hora_inicio,
         fin: u.r ? u.r.hasta : u.tr.hora_inicio + u.tr.duracion_h,
-        alto: ALTO_OP,
+        alto: altoOp(tarea(u.tr.tarea_id)),
         nodo: barraOperario(u.tr, u.r, solapados.has(`${u.r?.id}:${u.tr.id}`)),
       }));
-      const alto = apilar(items, pista, ALTO_OP + 2 * GAP);
+      const alto = apilar(items, pista, altoOp(null) + 2 * GAP);
       // ausencias de ese día: todo el día rayado, o solo sus horas
       for (const a of recurso ? ausenciasDe(recurso.id, estado.fecha) : []) {
         const ini = a.hora_desde ?? H_INI(), fin = a.hora_hasta ?? H_FIN();
@@ -1095,13 +1097,13 @@
       ondragend: finArrastre,
     },
       el('div', { class: 'tit' }, conCodigo(t), ` ${t.nombre}`),
-      el('div', { class: 'sub' }, contextoTarea(t)),
+      ...contextoTarea(t),
       el('div', { class: 'sub' }, `${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)} · ${area}`),
     );
     b.style.setProperty('--c', t.orden_color);
     b.style.left = pct(Math.max(ini, H_INI()));
     b.style.width = `calc(${((Math.min(fin, H_FIN()) - Math.max(ini, H_INI())) / SPAN()) * 100}% - 3px)`;
-    b.style.height = `${ALTO_OP}px`;
+    b.style.height = `${altoOp(t)}px`;
     if (editar && r) {
       for (const lado of ['izq', 'der']) {
         b.append(el('span', {
@@ -1261,7 +1263,7 @@
         : el('span', { class: 'ct-tit dos' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
       compacto ? null : el('span', { class: 'ct-sub' }, `${hhmm(ini)} · ${durTxt(fin - ini)} · `,
         estado.vista === 'operarios' && r !== null ? area : gente || (t.proveedor_id ? `lo hace ${t.proveedor}` : 'sin operarios')),
-      compacto ? null : el('span', { class: 'ct-sub ct-ctx' }, contextoTarea(t, { corto: true })),
+      ...(compacto ? [] : lineasContexto(t).map((l) => el('span', { class: 'ct-sub ct-ctx' }, ...l))),
     );
     c.style.setProperty('--c', t.orden_color);
     return c;

@@ -2006,7 +2006,8 @@ sepa cuándo lo abres.`,
       texto: `En Planificación, el botón <b>👁 Ver</b> (junto a Día · Semana · Mes) te deja elegir qué sale en cada tarea del
 calendario, además de su nombre: <b>código de la tarea, proyecto, partida, OT, obra y cliente</b>, en ese orden. Ahora
 también sale el <b>proyecto</b> al que pertenece. Vale para la vista por áreas, por operarios, semana y mes, y se guarda en
-tu navegador; «Por defecto» lo deja todo marcado.`,
+tu navegador; «Por defecto» lo deja todo marcado. Cada elemento sale en su propia línea y la tarea se hace más alta para
+que se vea entero: si quieres tareas más bajas, desmarca lo que no necesites.`,
     },
   ],
 };
