@@ -62,7 +62,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
       ORDER BY p.codigo, o.codigo`, [cerradas, proyectoId || null]);
   const otIds = ots.map((o) => o.id);
   const { rows: tareas } = otIds.length ? await query(
-    `SELECT t.id, t.orden_id, t.codigo, t.nombre, t.estado, t.duracion_h::float AS duracion_h, t.operarios_req, t.proveedor_id, t.ext_en_obra,
+    `SELECT t.id, t.orden_id, t.codigo, t.nombre, t.estado, t.duracion_h::float AS duracion_h, t.operarios_req, t.proveedor_id, t.ext_en_obra, t.fijada,
             t.ext_fin_prevista::text AS ext_fin, t.ext_estado, pv.nombre AS proveedor, l.nombre AS area, l.tipo AS area_tipo, t.baja_presupuesto,
             (SELECT bool_or(lw.tipo = 'transporte') FROM lineas lw WHERE lw.id = t.linea_id) AS es_transporte, pv.transportista
        FROM tareas t LEFT JOIN proveedores pv ON pv.id = t.proveedor_id LEFT JOIN lineas l ON l.id = t.linea_id
@@ -98,7 +98,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
     const externa = t.proveedor_id && !t.ext_en_obra;
     const falta_h = t.estado === 'hecha' || externa ? 0 : Math.max(0, Math.round((t.duracion_h - plan_h) * 10) / 10);
     const x = {
-      id: t.id, codigo: t.codigo, nombre: t.nombre, estado: t.estado, clase, hecha: t.estado === 'hecha' || ['terminado', 'entregado'].includes(t.ext_estado),
+      id: t.id, codigo: t.codigo, nombre: t.nombre, estado: t.estado, clase, fijada: !!t.fijada, hecha: t.estado === 'hecha' || ['terminado', 'entregado'].includes(t.ext_estado),
       area: t.area, proveedor: t.proveedor, segmentos: segs, plan_h, falta_h, ext_fin: t.ext_fin, sin_plan: !segs.length && t.estado !== 'hecha',
       primera: xs.length ? xs.map((y) => y.fecha).sort()[0] : null, duracion_h: t.duracion_h,
       gente: genteDe.has(t.id) ? { nombres: [...genteDe.get(t.id).nombres], falta: genteDe.get(t.id).falta, pide: genteDe.get(t.id).pide } : null,

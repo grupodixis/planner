@@ -197,7 +197,7 @@
           const ir = (f) => abrirTarea(t, f, o.color);
           filas.push(el('div', { class: 'gt-fila gt-t', 'data-t': t.id, style: `--c:${colorOT}` },
             el('div', { class: 'gt-lab' }, el('a', { class: 'gt-cuad', href: `/?tarea=${t.id}&fecha=${cerca}&periodo=dia`, title: 'Ver en el cuadrante', 'aria-label': `Ver ${t.codigo} en el cuadrante` }, '📋'),
-              el('button', { type: 'button', class: 'gt-t-n', title: 'Abrir la tarea', onclick: () => ir(cerca) }, el('b', { class: 'cod' }, t.codigo), ` ${t.nombre}`),
+              el('button', { type: 'button', class: 'gt-t-n', title: 'Abrir la tarea', onclick: () => ir(cerca) }, t.fijada ? '📌 ' : '', el('b', { class: 'cod' }, t.codigo), ` ${t.nombre}`),
               el('div', { class: 'gt-sub' }, [t.proveedor ? `${{ ext: '🏭', trp: '🚚', sub: '🏗' }[t.clase] || ''} ${t.proveedor}` : t.area, t.hecha ? '✔ hecha' : t.sin_plan ? 'sin planificar' : t.falta_h ? `faltan ${t.falta_h} h` : null].filter(Boolean).join(' · '))),
             el('div', { class: 'gt-tl' }, fondo(),
               t.segmentos.map(([a, b, hi, hf], i) => {
@@ -444,11 +444,14 @@
 
   /* ---------- reorganizar: correr lo que pisa a su previa, en cadena ---------- */
   const otPisa = (o) => { const ids = new Set(o.tareas.map((t) => t.id)); return (est.datos.deps || []).some((d) => ids.has(d.a) && pisa(d)); };
+  // desde.tras: tras mover a mano (la OT movida se respeta; solo se corre lo que va detrás) y en silencio si no hay nada
   async function reorganizar(desde, que) {
     let v;
     try { v = await api('POST', '/api/plan-vista/reorganizar', desde); } catch (e) { window.s360.aviso?.(e.message); return; }
-    if (!v.tareas.length) { window.s360.aviso?.('Nada que reorganizar: las dependencias ya se respetan (o lo que pisa no tiene nada que se pueda mover)'); return; }
-    const avisos = v.tareas.flatMap((t) => t.avisos || []);
+    if (!v.tareas.length && !(desde.tras && v.bloqueadas?.length)) { if (!desde.tras) window.s360.aviso?.('Nada que reorganizar: las dependencias ya se respetan (o lo que pisa no tiene nada que se pueda mover)'); return; }
+    const entregas = v.tareas.filter((t) => t.entrega && !t.entrega.ok).map((t) => ({ tipo: 'entrega', texto: `OT ${t.ot}: ${t.entrega.texto}` }));
+    const bloq = (v.bloqueadas || []).map((b) => ({ tipo: 'fijada', texto: `📌 ${b.codigo} está fijada el ${fmt(b.desde)} y necesitaría el ${fmt(b.necesita)}: no se mueve` }));
+    const avisos = [...bloq, ...entregas, ...v.tareas.flatMap((t) => t.avisos || [])];
     const d = dialogo('Reorganizar', 'chico');
     d.append(
       el('div', { class: 'gt-pl-cab' }, el('h2', {}, `⇉ Reorganizar ${que}`), el('button', { type: 'button', class: 'ghost', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
@@ -461,8 +464,8 @@
           el('td', { class: 'ayuda' }, t.tras ? `tras ${t.tras.codigo}${t.tras.espera_h ? ` +${t.tras.espera_h} h` : ''}` : '')))))),
       avisos.length ? el('div', { class: 'gt-pl-caja' }, el('b', {}, 'Avisos'), listaAvisos(avisos)) : null,
       el('div', { class: 'gt-pl-pie' },
-        el('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
-        el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
+        el('button', { type: 'button', onclick: () => d.close() }, desde.tras ? 'Dejarlo así' : 'Cancelar'),
+        v.tareas.length ? el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
           ev.target.disabled = true;
           try {
             const x = await api('POST', '/api/reorganizar', desde);
@@ -470,7 +473,7 @@
             d.close(); await cargar();
             avisoDeshacer(`⇉ Reorganizado: ${x.tareas} tarea${x.tareas > 1 ? 's' : ''}, ${x.tramos} tramos`, x.planificacion_id);
           } catch (e) { window.s360.aviso?.(e.message); ev.target.disabled = false; }
-        } }, '⇉ Reorganizar')));
+        } }, desde.tras ? '⇉ Correr la cadena' : '⇉ Reorganizar') : null));
     d.showModal();
   }
 
@@ -789,7 +792,7 @@
         el('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'),
         el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
           ev.target.disabled = true;
-          try { const x = await api('POST', `/api/ordenes/${o.id}/mover`, { dias: n }); est.fijas.add(o.id); d.close(); await cargar(); avisoDeshacer(`↔ ${x.ot.codigo} movida: ${x.n} tramos`, x.planificacion_id); }
+          try { const x = await api('POST', `/api/ordenes/${o.id}/mover`, { dias: n }); est.fijas.add(o.id); d.close(); await cargar(); avisoDeshacer(`↔ ${x.ot.codigo} movida: ${x.n} tramos`, x.planificacion_id); if (n > 0) await reorganizar({ orden_id: o.id, tras: true }, `lo que va detrás de ${x.ot.codigo}`); }
           catch (e) { window.s360.aviso?.(e.message); ev.target.disabled = false; }
         } }, 'Mover')));
     d.addEventListener('close', () => pintar());

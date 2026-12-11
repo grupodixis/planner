@@ -240,6 +240,8 @@ app.patch('/api/tareas/:id', auth.permiso('planificar', 'proyectos'), asyncH(asy
   }
   // Una tarea marcada «ya no está en el presupuesto» se puede volver a dar por buena
   if ('baja_presupuesto' in b) cambios.baja_presupuesto = !!b.baja_presupuesto;
+  // 📌 fijada: lo que se corre en cadena se para antes de ella
+  if ('fijada' in b) cambios.fijada = !!b.fijada;
   const requisitos = Array.isArray(b.requisitos) ? b.requisitos.map(Number) : null;
   const requisitosTipo = leerRequisitosTipo(b.requisitos_tipo);
   const capacidades = require('./capacidades').leer(b.capacidades);

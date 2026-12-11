@@ -793,7 +793,7 @@
       },
       ondragend: finArrastre,
     },
-      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
+      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), t.fijada ? el('span', { title: 'Fijada: no se corre en cadena' }, '📌') : null, conCodigo(t), ` ${t.nombre}`),
       ...contextoTarea(t),
       el('div', { class: 'hor' }, t.proveedor_id
         ? `día ${tr.indice} de ${t.tramos.length}${t.ext_nota ? ` · «${t.ext_nota}»` : ''}`
@@ -1207,6 +1207,8 @@
         estado.sel = { tipo: 'tramo', id: a.id };
         await accion(() => api('PATCH', `/api/tramos/${a.id}`, { fecha: estado.fecha, hora_inicio: h, linea_id: lineaId }),
           `Movido a las ${hhmm(h)}`);
+        const tid = estado.datos.tramos.find((x) => x.id === a.id)?.tarea_id;
+        if (tid) await revisarCadena(tid);
       }
     });
   }
@@ -1341,6 +1343,7 @@
           otraPersona ? `pasado a ${recurso.nombre}` : null,
           cambios.linea_id ? `área ${estado.datos.lineas.find((l) => l.id === lineaId)?.nombre}` : null].filter(Boolean).join(' · ');
       });
+      if (cambios.fecha) await revisarCadena(tr.tarea_id);
     });
   }
 
@@ -1711,6 +1714,12 @@
       t.condiciones_pendientes?.length ? el('dt', {}, 'Condiciones') : null,
       t.condiciones_pendientes?.length ? el('dd', {}, el('span', { class: 'dep-pend' }, 'Pendientes de confirmar en el proyecto:'),
         el('ul', { class: 'conds' }, t.condiciones_pendientes.map((c) => el('li', {}, c)))) : null,
+      el('dt', {}, 'Fecha'),
+      el('dd', {}, puedeEditar()
+        ? el('label', { class: 'chk', title: 'Una tarea fijada no se corre en cadena cuando mueves lo que va antes (fecha pactada con el cliente, taller confirmado…)' },
+          el('input', { type: 'checkbox', checked: !!t.fijada, onchange: (ev) => accion(() => api('PATCH', `/api/tareas/${t.id}`, { fijada: ev.target.checked }), ev.target.checked ? '📌 Fijada: no se correrá en cadena' : 'Ya no está fijada') }),
+          ' 📌 Fijada (no se corre en cadena)')
+        : (t.fijada ? '📌 Fijada' : 'Se puede correr en cadena')),
       t.baja_presupuesto ? el('dt', {}, 'Presupuesto') : null,
       t.baja_presupuesto ? el('dd', { class: 'baja-txt' }, 'Ya no está en el presupuesto (se conserva por tener planificación)') : null,
       t.operarios_req && !t.proveedor_id ? el('dt', {}, 'Horas-persona') : null,
@@ -2004,7 +2013,9 @@
             return `Tramo movido al ${fechaCorta(dest.fecha)} a las ${hhmm(dest.hora)}`;
           }),
         }, `Mover a ${fechaCorta(dest.fecha)} · ${hhmm(dest.hora)}`),
-        el('span', { class: 'ayuda' }, ` cuando ya ha terminado «${previa?.nombre || 'la previa'}»`));
+        el('span', { class: 'ayuda' }, ` cuando ya ha terminado «${previa?.nombre || 'la previa'}»`),
+        el('div', {}, el('button', { type: 'button', class: 'ghost mini', title: 'Correr esta y todo lo que va detrás, en cadena, con vista previa', onclick: () => revisarCadena(c.previa_id, { avisar: true }) }, '⇉ Correr la cadena'),
+          el('span', { class: 'ayuda' }, ' esta y lo que va detrás de ella')));
       }
       case 'puesto': {
         // dos trabajos a la vez en un puesto: retrasar este hasta que quede libre, o pasarlo a otro puesto libre
@@ -2135,7 +2146,7 @@
               await api('PATCH', `/api/tramos/${tr.id}`, { fecha: ev.target.value });
               estado.fecha = ev.target.value;
               return `Tramo movido al ${fechaCorta(ev.target.value)}`;
-            }),
+            }).then(() => revisarCadena(t.id)),
           })),
         el('button', {
           type: 'button', class: 'ghost borrar',
@@ -2237,6 +2248,44 @@
     aplicar();
     window.addEventListener('resize', aplicar);
   }
+
+  /* ⇉ Lo que va detrás: tras mover a mano una tarea, si alguna que depende de ella quedaría antes de que acabe, se
+     enseña qué se correría (días, personas que se quitan por no estar libres, entregas que no llegan, 📌 fijadas que
+     no caben) y se elige: correr la cadena o dejarlo así (queda el aviso de dependencia). Se puede deshacer. */
+  async function revisarCadena(tareaId, { avisar = false } = {}) {
+    if (!puedeEditar() || revisandoCadena) return;
+    revisandoCadena = true;
+    let v;
+    try { v = await api('POST', '/api/plan-vista/reorganizar', { tarea_id: tareaId, tras: true }); } catch { revisandoCadena = false; return; }
+    if (!v.tareas.length && !v.bloqueadas?.length) revisandoCadena = false;
+    if (!v.tareas.length && !v.bloqueadas?.length) { if (avisar) toast('No hay nada que se pueda correr (lo que pisa ya tiene horas reales o está cerrado)', true); return; }
+    const avisos = [...new Set(v.tareas.flatMap((t) => (t.avisos || []).map((a) => a.texto)))];
+    const entregas = v.tareas.filter((t) => t.entrega && !t.entrega.ok).map((t) => `OT ${t.ot}: ${t.entrega.texto}`);
+    const d = el('dialog', { class: 'dlg-cadena' },
+      el('h3', {}, '⇉ Lo que va detrás de esta tarea'),
+      v.tareas.length ? el('p', {}, `Al moverla, ${v.tareas.length} tarea${v.tareas.length > 1 ? 's que dependen' : ' que depende'} de ella empezaría${v.tareas.length > 1 ? 'n' : ''} antes de que acabe. Se pueden correr lo justo, en cadena (${v.n} tramos). Las personas se mantienen si ese día están libres.`) : null,
+      v.tareas.length ? el('table', { class: 'fc-tabla' }, el('tbody', {}, v.tareas.map((t) => el('tr', {},
+        el('td', {}, el('b', {}, t.codigo), ` ${t.nombre}`),
+        el('td', {}, `+${t.dias} día${t.dias > 1 ? 's' : ''}`),
+        el('td', {}, `${fechaCorta(t.desde)} → `, el('b', {}, fechaCorta(t.a))),
+        el('td', { class: 'ayuda' }, t.tras ? `tras ${t.tras.codigo}${t.tras.espera_h ? ` +${t.tras.espera_h} h` : ''}` : ''))))) : null,
+      v.bloqueadas?.length ? el('div', { class: 'cad-aviso r' }, el('b', {}, '📌 Fijadas que no caben (no se mueven):'),
+        el('ul', {}, v.bloqueadas.map((b) => el('li', {}, `${b.codigo} ${b.nombre}: está el ${fechaCorta(b.desde)} y necesitaría el ${fechaCorta(b.necesita)}`)))) : null,
+      entregas.length ? el('div', { class: 'cad-aviso r' }, el('b', {}, '⚠ Entregas:'), el('ul', {}, entregas.map((x) => el('li', {}, x)))) : null,
+      avisos.length ? el('div', { class: 'cad-aviso' }, el('b', {}, 'Avisos:'), el('ul', {}, avisos.map((x) => el('li', {}, x)))) : null,
+      el('div', { class: 'dlg-capsula-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => { d.close(); toast('Dejado así: la dependencia queda marcada en conflictos'); } }, 'Dejarlo así'),
+        v.tareas.length ? el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try {
+            const x = await api('POST', '/api/reorganizar', { tarea_id: tareaId, tras: true });
+            d.close(); toast(`⇉ ${x.resumen}. Se puede deshacer desde el historial de la OT.`);
+          } catch (e) { toast(e.message, true); ev.target.disabled = false; return; }
+          await cargar(); avisarPadre('cambio');
+        } }, '⇉ Correr la cadena') : null));
+    document.body.append(d); d.addEventListener('close', () => { d.remove(); revisandoCadena = false; }); d.showModal();
+  }
+  let revisandoCadena = false;
 
   async function accion(fn, okMsg) {
     try { const r = await fn(); toast(typeof r === 'string' ? r : okMsg); soloCambio = true; } catch (e) { toast(e.message, true); }

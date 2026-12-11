@@ -4806,3 +4806,11 @@ th.p2-orden { position: relative; }
 .dlg-capsula .chk { display: flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
 .dlg-capsula-pie { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .bloque .sub.ctx b, .chip-tr .ct-ctx b { font-weight: 600; }
+
+/* ⇉ lo que va detrás de una tarea movida */
+.dlg-cadena { display: grid; gap: 10px; width: min(720px, 94vw); position: fixed; inset: 0; margin: auto; height: fit-content; max-height: 90vh; overflow: auto; }
+.dlg-cadena[open] { display: grid; }
+.dlg-cadena h3 { margin: 0; }
+.cad-aviso { background: var(--naranja-bg); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.cad-aviso.r { background: var(--rojo-bg); }
+.cad-aviso ul { margin: 4px 0 0; padding-left: 18px; }

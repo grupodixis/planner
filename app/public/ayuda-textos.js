@@ -2009,5 +2009,19 @@ también sale el <b>proyecto</b> al que pertenece. Vale para la vista por áreas
 tu navegador; «Por defecto» lo deja todo marcado. Cada elemento sale en su propia línea y la tarea se hace más alta para
 que se vea entero: si quieres tareas más bajas, desmarca lo que no necesites.`,
     },
+    {
+      id: 178,
+      fecha: '2026-12-11',
+      si: ['planificar'],
+      titulo: '⇉ Mover una tarea y lo que va detrás',
+      texto: `Cuando mueves a mano una tarea en el cuadrante (arrastrándola o con «Mover a»), Planificación mira si alguna que
+depende de ella quedaría antes de que acabe. Si es así, te enseña <b>qué se correría y cuántos días</b>, si alguna OT
+<b>no llega a su entrega</b> y a quién se quitaría por no estar libre, y eliges: <b>⇉ Correr la cadena</b> o <b>Dejarlo
+así</b> (queda el aviso de dependencia, que desde «Solucionar» también puedes correr en cadena). Al correr, las
+personas se mantienen si ese día están libres; si no, se quitan y se dice a quién. Lo que se mueve tú no se toca, nada se
+adelanta, y lo que tiene horas reales o está cerrado se queda. Se puede deshacer desde el historial de la OT.
+<b>📌 Fijada</b>: en el detalle de una tarea puedes fijarla (fecha pactada con el cliente, taller confirmado…); la cadena
+no la mueve y te avisa si no cabe. En el <b>Gantt</b>, al mover una OT pasa lo mismo con lo que va detrás de ella.`,
+    },
   ],
 };

@@ -427,6 +427,8 @@ async function planMover(c, ordenId, dias, tareaId = null) {
 // empiezan antes de que acabe alguna previa + su espera: cada una, los días laborables justos. Lo que se corre se tiene en
 // cuenta para las siguientes (en cadena). Solo se mueven tramos de hoy en adelante sin horas reales ni cierre.
 //   desde: { tarea_id } → esa tarea y todo lo que va detrás de ella;  { orden_id } → las tareas de la OT y lo que va detrás
+//   desde.tras: solo lo que va DETRÁS (tras mover a mano una tarea u OT: lo movido se respeta tal cual)
+//   Las tareas 📌 fijadas no se corren: se devuelven en «bloqueadas» (no caben donde están fijadas).
 async function planReorganizar(c, desde) {
   const hoy = hoyMadrid();
   let proyecto; let semilla = [];
@@ -440,7 +442,7 @@ async function planReorganizar(c, desde) {
     proyecto = rows[0].proyecto_id; semilla = rows.map((r) => r.id);
   }
   const { rows: tareas } = await c.query(
-    `SELECT t.id, t.codigo, t.nombre, t.estado, t.orden_id,
+    `SELECT t.id, t.codigo, t.nombre, t.estado, t.orden_id, t.fijada,
             (SELECT json_build_object('fecha', x.fecha::text, 'hora', (x.hora_inicio + x.duracion_h)::float) FROM tramos x WHERE x.tarea_id = t.id ORDER BY x.fecha DESC, x.hora_inicio + x.duracion_h DESC LIMIT 1) AS fin,
             (SELECT json_build_object('fecha', x.fecha::text, 'hora', x.hora_inicio::float) FROM tramos x WHERE x.tarea_id = t.id AND x.fecha >= $2 AND x.cierre IS NULL
                AND NOT EXISTS (SELECT 1 FROM registros g WHERE g.tramo_id = x.id) ORDER BY x.fecha, x.hora_inicio LIMIT 1) AS ini_mov
@@ -464,11 +466,12 @@ async function planReorganizar(c, desde) {
   for (const t of tareas) visitar(t.id);
   const cal = await calendario(c, fecha(num(hoy) - 400), fecha(num(hoy) + 800));
   const tAbs = (u) => num(u.fecha) * 24 + Number(u.hora);
-  const finNuevo = new Map(); const cambios = [];
+  const finNuevo = new Map(); const cambios = []; const bloqueadas = [];
+  const semillaSet = new Set(semilla);
   for (const id of orden) {
     const t = porId.get(id);
     let fin = t.fin ? tAbs(t.fin) : null;
-    if (afect.has(id) && t.estado !== 'hecha' && t.ini_mov) {
+    if (afect.has(id) && t.estado !== 'hecha' && t.ini_mov && !(desde.tras && semillaSet.has(id))) {
       let necesita = null; let por = null;
       for (const d of previas.get(id) || []) {
         const p = porId.get(d.depende_de_id);
@@ -483,7 +486,8 @@ async function planReorganizar(c, desde) {
         let dia = fecha(Math.floor(n / 24));
         if (n - Math.floor(n / 24) * 24 > Number(t.ini_mov.hora) + 1e-9) dia = cal.sumarLab(dia, 1);
         const dias = cal.labEntre(t.ini_mov.fecha, dia);
-        if (dias > 0) {
+        if (dias > 0 && t.fijada) bloqueadas.push({ tarea_id: id, codigo: t.codigo, nombre: t.nombre, desde: t.ini_mov.fecha, necesita: dia, dias, tras: por });
+        else if (dias > 0) {
           cambios.push({ tarea_id: id, orden_id: t.orden_id, codigo: t.codigo, nombre: t.nombre, dias, desde: t.ini_mov.fecha, a: dia, tras: por });
           if (fin != null) fin = num(cal.sumarLab(t.fin.fecha, dias)) * 24 + Number(t.fin.hora);
         }
@@ -496,8 +500,9 @@ async function planReorganizar(c, desde) {
   for (const ch of cambios) {
     const p = await planMover(c, ch.orden_id, ch.dias, ch.tarea_id);
     // los avisos de dependencias no aplican: lo que va detrás ya se corre en cadena
-    movs.push({ ...ch, movidos: p.movidos, avisos: p.avisos.filter((x) => x.tipo !== 'dep'), n: p.n, fin: p.fin });
+    movs.push({ ...ch, movidos: p.movidos, avisos: p.avisos.filter((x) => x.tipo !== 'dep'), n: p.n, fin: p.fin, ot: p.ot.codigo, entrega: p.entrega });
   }
+  movs.bloqueadas = bloqueadas;
   return movs;
 }
 
@@ -662,10 +667,10 @@ function montar(app, asyncH) {
   }));
 
   // Reorganizar: corre la tarea (o las de la OT) y lo que va detrás para que se respeten las dependencias
-  const leerDesde = (req) => (req.body?.orden_id ? { orden_id: Number(req.body.orden_id) } : { tarea_id: Number(req.body?.tarea_id) });
+  const leerDesde = (req) => ({ ...(req.body?.orden_id ? { orden_id: Number(req.body.orden_id) } : { tarea_id: Number(req.body?.tarea_id) }), tras: !!req.body?.tras });
   app.post('/api/plan-vista/reorganizar', auth.permiso('planificar'), asyncH(async (req, res) => {
     const movs = await planReorganizar({ query }, leerDesde(req));
-    res.json({ tareas: movs.map((m) => ({ ...m, movidos: undefined })), n: movs.reduce((s2, m) => s2 + m.n, 0) });
+    res.json({ tareas: movs.map((m) => ({ ...m, movidos: undefined })), n: movs.reduce((s2, m) => s2 + m.n, 0), bloqueadas: movs.bloqueadas || [] });
   }));
   app.post('/api/reorganizar', auth.permiso('planificar'), asyncH(async (req, res) => {
     const out = await tx(async (c) => {
