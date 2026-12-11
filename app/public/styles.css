@@ -402,7 +402,7 @@ button.primario { background: var(--azul-bg); border-color: var(--azul); }
 .franja-txt.propia { color: var(--texto); }
 button.mini { padding: 0 6px; font-size: 11px; }
 
-.bloque.op { justify-content: center; }
+.bloque.op { justify-content: center; padding: 5px 10px; gap: 1px; }
 .bloque.op.sin-op { border-style: dashed; opacity: .85; }
 .fila.sin-operario .fila-nombre { color: var(--naranja); }
 .fila.sobrecarga .fila-nombre .ubic { color: var(--rojo); }

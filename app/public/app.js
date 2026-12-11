@@ -688,6 +688,8 @@
     ['obra', 'Obra', 'La localidad de la obra'],
     ['cliente', 'Cliente', 'Sin la forma jurídica'],
   ];
+  // alto de la tarea en la vista por operarios: título, contexto y horario, con su margen
+  const ALTO_OP = 58;
   const CAPSULA_DEF = ['codigo', 'proyecto', 'partida', 'ot', 'obra', 'cliente'];
   function capsula() {
     try { const v = JSON.parse(leerPref('capsula', 'null')); if (Array.isArray(v)) return new Set(v); } catch { /* por defecto */ }
@@ -1038,10 +1040,10 @@
       const items = lista.map((u) => ({
         ini: u.r ? u.r.desde : u.tr.hora_inicio,
         fin: u.r ? u.r.hasta : u.tr.hora_inicio + u.tr.duracion_h,
-        alto: 40,
+        alto: ALTO_OP,
         nodo: barraOperario(u.tr, u.r, solapados.has(`${u.r?.id}:${u.tr.id}`)),
       }));
-      const alto = apilar(items, pista, 40 + 2 * GAP);
+      const alto = apilar(items, pista, ALTO_OP + 2 * GAP);
       // ausencias de ese día: todo el día rayado, o solo sus horas
       for (const a of recurso ? ausenciasDe(recurso.id, estado.fecha) : []) {
         const ini = a.hora_desde ?? H_INI(), fin = a.hora_hasta ?? H_FIN();
@@ -1099,7 +1101,7 @@
     b.style.setProperty('--c', t.orden_color);
     b.style.left = pct(Math.max(ini, H_INI()));
     b.style.width = `calc(${((Math.min(fin, H_FIN()) - Math.max(ini, H_INI())) / SPAN()) * 100}% - 3px)`;
-    b.style.height = '40px';
+    b.style.height = `${ALTO_OP}px`;
     if (editar && r) {
       for (const lado of ['izq', 'der']) {
         b.append(el('span', {
