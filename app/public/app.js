@@ -678,13 +678,46 @@
   const recorta = (x, max) => (!x || x.length <= max ? x || '' : `${x.slice(0, max).replace(/\s+\S*$/, '')}…`);
   // código de la tarea (61.03.2) como etiqueta del color de su OT
   const codTarea = (t) => (t.codigo ? el('span', { class: 'cod-chip' }, t.codigo) : el('span', { class: 'cod-chip' }, t.orden_codigo));
-  // contexto en pequeño: OT, partida, obra y cliente
+  /* 👁 Qué se ve en cada cápsula del calendario: lo elige cada usuario (se guarda en este navegador). El nombre de la
+     tarea se ve siempre; el resto, en este orden, si está marcado. */
+  const CAMPOS_CAPSULA = [
+    ['codigo', 'Código de la tarea', 'La etiqueta de color: 61.03.2'],
+    ['proyecto', 'Proyecto', 'Código y nombre del proyecto'],
+    ['partida', 'Partida', 'Código y nombre de la partida'],
+    ['ot', 'OT', 'Código y título de la orden de trabajo'],
+    ['obra', 'Obra', 'La localidad de la obra'],
+    ['cliente', 'Cliente', 'Sin la forma jurídica'],
+  ];
+  const CAPSULA_DEF = ['codigo', 'proyecto', 'partida', 'ot', 'obra', 'cliente'];
+  function capsula() {
+    try { const v = JSON.parse(leerPref('capsula', 'null')); if (Array.isArray(v)) return new Set(v); } catch { /* por defecto */ }
+    return new Set(CAPSULA_DEF);
+  }
+  const proyectoTxt = (t) => (t.proyecto ? `${t.proyecto}${t.proyecto_nombre ? ` ${recorta(t.proyecto_nombre, 40)}` : ''}` : null);
+  // contexto en pequeño según lo elegido, de lo grande a lo pequeño: proyecto › partida › OT, obra y cliente
   function contextoTarea(t, { corto = false } = {}) {
+    const v = capsula();
     const partes = [
-      t.partida ? `${t.partida_codigo ? `${t.partida_codigo} ` : ''}${t.partida}` : null,
-      obraCorta(t.obra) || null, corto ? null : clienteCorto(t.cliente) || null,
+      v.has('proyecto') && proyectoTxt(t) ? [el('b', {}, t.proyecto), t.proyecto_nombre ? ` ${recorta(t.proyecto_nombre, 40)}` : ''] : null,
+      v.has('partida') && t.partida ? `${t.partida_codigo ? `${t.partida_codigo} ` : ''}${t.partida}` : null,
+      v.has('ot') ? [el('b', {}, `OT ${t.orden_codigo}`), ` ${t.orden_titulo}`] : null,
+      v.has('obra') ? obraCorta(t.obra) || null : null,
+      v.has('cliente') && !corto ? clienteCorto(t.cliente) || null : null,
     ].filter(Boolean);
-    return [el('b', {}, `OT ${t.orden_codigo}`), ` ${t.orden_titulo}`, ...partes.flatMap((x) => [el('span', { class: 'sep' }, '·'), x])];
+    return partes.flatMap((x, i) => [...(i ? [el('span', { class: 'sep' }, '·')] : []), ...[].concat(x)]);
+  }
+  const conCodigo = (t) => (capsula().has('codigo') ? codTarea(t) : null);
+  function ajustesCapsula() {
+    const v = capsula();
+    const d = el('dialog', { class: 'dlg-capsula' },
+      el('h3', {}, '👁 Qué ver en cada tarea del calendario'),
+      el('p', { class: 'ayuda' }, 'El nombre de la tarea se ve siempre. Lo que marques sale debajo, en este orden. Se guarda en este navegador.'),
+      ...CAMPOS_CAPSULA.map(([k, t, ti]) => el('label', { class: 'chk', title: ti },
+        el('input', { type: 'checkbox', checked: v.has(k), onchange: (ev) => { if (ev.target.checked) v.add(k); else v.delete(k); guardarPref('capsula', JSON.stringify([...v])); pintar(); } }), ` ${t}`)),
+      el('div', { class: 'dlg-capsula-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => { guardarPref('capsula', JSON.stringify(CAPSULA_DEF)); d.close(); pintar(); ajustesCapsula(); } }, 'Por defecto'),
+        el('button', { type: 'button', onclick: () => d.close() }, 'Hecho')));
+    document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal();
   }
   const contextoTxt = (t) => [`${t.proyecto || ''} ${t.proyecto_nombre || ''}`.trim(), t.partida ? `Partida ${t.partida_codigo ? `${t.partida_codigo} ` : ''}${t.partida}` : null,
     `OT ${t.orden_codigo} ${t.orden_titulo}`, [t.obra, t.cliente].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
@@ -756,7 +789,7 @@
       },
       ondragend: finArrastre,
     },
-      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), codTarea(t), ` ${t.nombre}`),
+      el('div', { class: 'tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
       el('div', { class: 'sub' }, contextoTarea(t)),
       el('div', { class: 'hor' }, t.proveedor_id
         ? `día ${tr.indice} de ${t.tramos.length}${t.ext_nota ? ` · «${t.ext_nota}»` : ''}`
@@ -1059,7 +1092,8 @@
       },
       ondragend: finArrastre,
     },
-      el('div', { class: 'tit' }, `${t.orden_codigo} · ${t.nombre}`),
+      el('div', { class: 'tit' }, conCodigo(t), ` ${t.nombre}`),
+      el('div', { class: 'sub' }, contextoTarea(t)),
       el('div', { class: 'sub' }, `${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)} · ${area}`),
     );
     b.style.setProperty('--c', t.orden_color);
@@ -1221,11 +1255,11 @@
       ondragend: finArrastre,
     },
       compacto
-        ? el('span', { class: 'ct-tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), el('span', { class: 'ct-hora' }, hhmm(ini)), ' ', codTarea(t), ` ${t.nombre}`)
-        : el('span', { class: 'ct-tit dos' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), codTarea(t), ` ${t.nombre}`),
+        ? el('span', { class: 'ct-tit' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), el('span', { class: 'ct-hora' }, hhmm(ini)), ' ', conCodigo(t), ` ${t.nombre}`)
+        : el('span', { class: 'ct-tit dos' }, marcaCierre(tr), iconoExt(t), iconoMat(t, tr.fecha), conCodigo(t), ` ${t.nombre}`),
       compacto ? null : el('span', { class: 'ct-sub' }, `${hhmm(ini)} · ${durTxt(fin - ini)} · `,
         estado.vista === 'operarios' && r !== null ? area : gente || (t.proveedor_id ? `lo hace ${t.proveedor}` : 'sin operarios')),
-      compacto ? null : el('span', { class: 'ct-sub ct-ctx' }, el('b', {}, t.orden_codigo), ` ${t.orden_titulo}${t.obra ? ` · ${t.obra}` : ''}`),
+      compacto ? null : el('span', { class: 'ct-sub ct-ctx' }, contextoTarea(t, { corto: true })),
     );
     c.style.setProperty('--c', t.orden_color);
     return c;
@@ -2302,6 +2336,7 @@
   }
   function prepararAreas() {
     $('#btn-areas').onclick = abrirAreas;
+    $('#btn-capsula').onclick = ajustesCapsula;
     $('#dlg-areas-cerrar').onclick = () => $('#dlg-areas').close();
   }
 

@@ -1999,5 +1999,14 @@ adjuntos; lo enviado queda en «Enviados» de la cuenta. Cada correo muestra su 
 contestaste) y su estado en Planéalo. Las imágenes de fuera se bloquean hasta que las pides, para que el remitente no
 sepa cuándo lo abres.`,
     },
+    {
+      id: 177,
+      fecha: '2026-12-11',
+      titulo: '👁 Elige qué ves en cada tarea del calendario',
+      texto: `En Planificación, el botón <b>👁 Ver</b> (junto a Día · Semana · Mes) te deja elegir qué sale en cada tarea del
+calendario, además de su nombre: <b>código de la tarea, proyecto, partida, OT, obra y cliente</b>, en ese orden. Ahora
+también sale el <b>proyecto</b> al que pertenece. Vale para la vista por áreas, por operarios, semana y mes, y se guarda en
+tu navegador; «Por defecto» lo deja todo marcado.`,
+    },
   ],
 };
