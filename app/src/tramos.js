@@ -130,7 +130,9 @@ const SQL_TRAMOS_DIA = `
                      'capacidades', COALESCE((SELECT json_agg(rc.capacidad_id) FROM recurso_capacidades rc WHERE rc.recurso_id = r.id AND rc.estado = 'validada'), '[]'))
                      ORDER BY r.tipo, r.nombre)
                      FROM tramo_asignaciones a JOIN recursos r ON r.id = a.recurso_id
-                    WHERE a.tramo_id = tr.id), '[]') AS asignados
+                    WHERE a.tramo_id = tr.id), '[]') AS asignados,
+         (SELECT json_build_object('estado', fa.estado, 'motivo', fa.motivo, 'pedido_por', (SELECT nombre FROM usuarios WHERE id = fa.pedido_por))
+            FROM festivo_autorizaciones fa WHERE fa.tramo_id = tr.id) AS festivo_aut
     FROM tramos tr`;
 
 /* ---------- Empujar: calcula qué tramos del día hay que retrasar ---------- */
@@ -416,6 +418,7 @@ module.exports = function montar(app, asyncH) {
                                  ORDER BY fecha DESC, hora_inicio DESC, id DESC LIMIT 1)`,
           [tramo.id, tareaId, req.usuario.id]);
       }
+      tramo.festivo_aut = await require('./festivos-autorizacion').comprobar(c, tramo.id, fecha, req.usuario, b);
       await registrar(c, req.usuario.id, tareaId, 'planificar', { tramo_id: tramo.id, fecha, hora_inicio: h, duracion_h: dur });
       const ex = await extras.sincronizar(c, tramo.id, req.usuario);
       return { tramo, pendientes: t.pendientes - dur, extras: ex };
@@ -449,6 +452,7 @@ module.exports = function montar(app, asyncH) {
 
       // Al mover el tramo entero (sin cambiar sus horas) las franjas se desplazan con él;
       // al redimensionar, se quedan donde estaban y solo se recortan a los nuevos límites.
+      if ('fecha' in cambios) await require('./festivos-autorizacion').comprobar(c, id, cambios.fecha, req.usuario, b);
       const soloMover = 'hora_inicio' in cambios && !('duracion_h' in cambios);
       await ajustarFranjas(c, id, soloMover ? ini - prev[0].hora_inicio : 0);
 

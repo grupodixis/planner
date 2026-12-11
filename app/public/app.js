@@ -150,6 +150,24 @@
     toast._t = setTimeout(() => (t.className = 'toast'), 2800);
   }
 
+  // Diálogo: «es festivo; ¿pedir autorización a Dirección?» → motivo (texto) o null si no
+  function pedirFestivo(f, texto) {
+    return new Promise((resolve) => {
+      const ta = el('textarea', { rows: 3, placeholder: 'Por qué hay que trabajar ese día (p. ej. entrega urgente pactada con el cliente)' });
+      let res = null;
+      const d = el('dialog', { class: 'dlg-cadena' },
+        el('h3', {}, `🎉 ${fechaCorta(f.fecha)} es festivo (${f.nombre})`),
+        el('p', {}, texto || 'Para programar ese día hace falta autorización de Dirección.'),
+        el('p', { class: 'ayuda' }, 'Si lo pides, el trabajo queda en el cuadrante «pendiente de autorizar» y se avisa a Dirección. Si no lo autoriza, se quita y sus horas vuelven a «Por planificar».'),
+        ta,
+        el('div', { class: 'dlg-capsula-pie' },
+          el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'No programar'),
+          el('button', { type: 'button', class: 'primario', onclick: () => { res = ta.value.trim(); d.close(); } }, 'Pedir autorización a Dirección')));
+      document.body.append(d); d.showModal(); ta.focus();
+      d.addEventListener('close', () => { d.remove(); resolve(res); });
+    });
+  }
+
   async function api(metodo, url, cuerpo) {
     const r = await fetch(url, {
       method: metodo,
@@ -159,6 +177,12 @@
     });
     if (r.status === 401) { location.href = '/login.html'; throw new Error('No autenticado'); }
     const data = await r.json().catch(() => ({}));
+    // 🎉 festivo: no se programa sin autorización de Dirección; se pide aquí mismo con un motivo y se reintenta
+    if (r.status === 409 && data.festivo && cuerpo && !('festivo_motivo' in cuerpo)) {
+      const motivo = await pedirFestivo(data.festivo, data.error);
+      if (motivo == null) throw new Error(`No programado: el ${fechaCorta(data.festivo.fecha)} es festivo`);
+      return api(metodo, url, { ...cuerpo, festivo_motivo: motivo });
+    }
     if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
     // tras un cambio del cuadrante: horas extra por pedir (diálogo)
     if (metodo !== 'GET') {
@@ -1830,7 +1854,7 @@
     const [a, b] = c.ids.map(tramo);
     return a && b && b.hora_inicio < a.hora_inicio ? a.id : c.ids[1];
   }
-  const tieneSolucion = (c) => ['documentos', 'incidencia', 'horas_extra', 'operarios', 'capacidad', 'requisito', 'requisito_tipo', 'solape', 'jornada', 'exceso', 'dependencia', 'puesto', 'ausencia'].includes(c.tipo);
+  const tieneSolucion = (c) => (c.tipo === 'festivo' && !c.leve) || ['documentos', 'incidencia', 'horas_extra', 'operarios', 'capacidad', 'requisito', 'requisito_tipo', 'solape', 'jornada', 'exceso', 'dependencia', 'puesto', 'ausencia'].includes(c.tipo);
   const recurso = (id) => estado.datos.recursos.find((r) => r.id === id);
   const activos = (tipo) => estado.datos.recursos.filter((r) => r.activo !== false && (!tipo || r.tipo === tipo));
   // Dónde está ocupado un recurso ese día (sin contar el tramo indicado)
@@ -2002,6 +2026,21 @@
             type: 'button', class: 'ghost mini',
             onclick: () => guardarResizeTramo(tr, ini, fin - tr.exceso),
           }, `Recortar este tramo ${durTxt(tr.exceso)}`) : null);
+      }
+      case 'festivo': {
+        const puede = window.s360.tiene('autorizar_horas_extra');
+        const mover = () => { const f = siguienteHueco(sumarDias(tr.fecha, 1), tr.hora_inicio).fecha; return el('button', { type: 'button', class: 'ghost mini', onclick: () => accion(async () => { await api('PATCH', `/api/tramos/${tr.id}`, { fecha: f }); if (estado.periodo === 'dia') estado.fecha = f; return `Movido al ${fechaCorta(f)}`; }) }, `Mover al ${fechaCorta(f)} (laborable)`); };
+        if (puede) {
+          return caja(tr.festivo_aut?.motivo ? el('p', { class: 'ayuda' }, `Motivo: «${tr.festivo_aut.motivo}»`) : null,
+            el('button', { type: 'button', class: 'primario mini', onclick: () => accion(() => api('POST', `/api/tramos/${tr.id}/festivo`, { decision: 'autorizar' }), '✔ Autorizado trabajar en festivo') }, '✔ Autorizar'),
+            el('button', { type: 'button', class: 'ghost mini peligro', onclick: () => accion(() => api('POST', `/api/tramos/${tr.id}/festivo`, { decision: 'rechazar' }), 'No autorizado: quitado del cuadrante, sus horas vuelven a «Por planificar»') }, '✕ No autorizar (quitarlo)'),
+            mover());
+        }
+        if (c.festivo_estado === 'pendiente') return caja(el('p', { class: 'ayuda' }, '⏳ Esperando a que Dirección lo autorice.'), mover());
+        return caja(el('button', { type: 'button', class: 'primario mini', onclick: async () => {
+          const m = await pedirFestivo({ fecha: tr.fecha, nombre: festivoDe(tr.fecha)?.nombre || 'festivo' }, 'Este trabajo está en un festivo sin autorización de Dirección.');
+          if (m != null) accion(() => api('POST', `/api/tramos/${tr.id}/festivo/pedir`, { motivo: m }), 'Autorización pedida a Dirección');
+        } }, 'Pedir autorización a Dirección'), mover());
       }
       case 'dependencia': {
         const previa = (t.dependencias || []).find((d) => d.id === c.previa_id);

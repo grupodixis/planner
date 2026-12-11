@@ -2385,6 +2385,12 @@ const MIGRACIONES = [
   `ALTER TABLE p2_articulos_propuestos ADD COLUMN IF NOT EXISTS parecidos JSONB, ADD COLUMN IF NOT EXISTS nombre_norm TEXT`,
   // ✉ hasta cuándo ha mirado cada usuario el correo (para el sobre con el número de la cabecera)
   `CREATE TABLE IF NOT EXISTS webmail_visto (usuario_id INT PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE, visto TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // 🎉 programar en festivo: con autorización de Dirección
+  `CREATE TABLE IF NOT EXISTS festivo_autorizaciones (
+     tramo_id INT PRIMARY KEY REFERENCES tramos(id) ON DELETE CASCADE, fecha DATE NOT NULL,
+     estado TEXT NOT NULL CHECK (estado IN ('pendiente', 'autorizada', 'rechazada')), motivo TEXT,
+     pedido_por INT REFERENCES usuarios(id) ON DELETE SET NULL, decidido_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     decidido_en TIMESTAMPTZ, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
 ];
 
 async function migrar() {

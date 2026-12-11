@@ -59,9 +59,16 @@ function dependencias(t, out) {
 function calcularConflictos(tramos, jornada, tiposDisponibles = new Set(), exclusivas = new Map(), dia = {}) {
   const out = [];
   // Día festivo: un aviso (leve) con todos los tramos del día
+  // (programar en festivo necesita autorización de Dirección: lo autorizado es un aviso leve; lo pendiente o sin autorizar, no)
   if (dia.festivo && tramos.length) {
-    out.push({ tipo: 'festivo', ids: tramos.map((t) => t.id), leve: true,
-      mensaje: `Festivo (${dia.festivo}): ${tramos.length} tramo${tramos.length > 1 ? 's' : ''} planificado${tramos.length > 1 ? 's' : ''}` });
+    const ok = tramos.filter((t) => t.festivo_aut?.estado === 'autorizada');
+    if (ok.length) out.push({ tipo: 'festivo', ids: ok.map((t) => t.id), leve: true,
+      mensaje: `Festivo (${dia.festivo}): ${ok.length} tramo${ok.length > 1 ? 's' : ''} autorizado${ok.length > 1 ? 's' : ''} por Dirección` });
+    for (const t of tramos.filter((x) => x.festivo_aut?.estado !== 'autorizada')) {
+      const pend = t.festivo_aut?.estado === 'pendiente';
+      out.push({ tipo: 'festivo', ids: [t.id], leve: false, festivo_estado: pend ? 'pendiente' : 'sin_autorizar',
+        mensaje: `Festivo (${dia.festivo}): ${pend ? `pendiente de autorizar por Dirección${t.festivo_aut.pedido_por ? ` (lo pidió ${t.festivo_aut.pedido_por})` : ''}` : 'programado sin autorización de Dirección'}` });
+    }
   }
   // Recurso asignado mientras está ausente (vacaciones, baja, avería…), en todo o parte de su franja
   if (dia.ausencias?.size) {

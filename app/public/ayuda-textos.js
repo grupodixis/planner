@@ -2065,5 +2065,18 @@ usar. Debajo está la lista <b>≈ Equivale a</b>: otros nombres con los que se 
 entrado en las cuentas desde la última vez que abriste el Correo. Se pone <b>en rojo</b> si alguno dio error al procesarse
 o si una cuenta no conecta (al pasar el ratón te dice qué). Al pulsarlo se abre el Correo y el número vuelve a cero.`,
     },
+    {
+      id: 183,
+      fecha: '2026-12-11',
+      si: ['planificar'],
+      titulo: '🎉 Festivos bloqueados: programar en festivo, con autorización de Dirección',
+      texto: `Los <b>festivos</b> ya no se pueden programar sin más. Si sueltas o mueves un trabajo a un festivo, sale un aviso:
+<b>«Pedir autorización a Dirección»</b> con el motivo. El trabajo queda en el cuadrante <b>pendiente de autorizar</b> (en rojo
+en los avisos) y a Dirección le llega un aviso. Dirección, desde el aviso del tramo («Solucionar»), lo <b>autoriza</b> o
+<b>no lo autoriza</b> (se quita y sus horas vuelven a «Por planificar»; se avisa a quien lo pidió). Quien tiene el permiso
+de autorizar horas extra lo programa directamente. Lo que ya estaba en un festivo sale como «sin autorización»: desde
+«Solucionar» se pide, se autoriza o se mueve al siguiente día laborable. Planificar, repartir y correr la cadena ya
+saltaban los festivos solos.`,
+    },
   ],
 };

@@ -397,6 +397,7 @@ function montar(app, asyncH) {
     if (auth.tiene(u, 'presupuestos')) out.leads = (await query(`SELECT count(*)::int AS n FROM p2_presupuestos WHERE estado = 'lead' AND (responsable_id IS NULL OR responsable_id = $1 AND (proximo_en IS NULL OR proximo_en <= current_date))`, [u.id])).rows[0].n;
     if (auth.tiene(u, 'documentos')) { const t = (await require('./documentos').panel(u).catch(() => null))?.totales; if (t) out.documentos = t.caducado + t.falta + t.sin_fecha + t.revisar; }
     if (auth.tiene(u, 'autorizar_horas_extra')) out.horas_extra = await require('./horas-extra').contarPendientes();
+    if (auth.tiene(u, 'autorizar_horas_extra')) out.festivos = await require('./festivos-autorizacion').contarPendientes();
     if (auth.tiene(u, 'autorizar_compras_locales')) out.cl_autorizar = (await query(`SELECT count(*)::int AS n FROM compras_locales WHERE estado = 'pendiente'`)).rows[0].n;
     res.json(out);
   }));
