@@ -430,4 +430,4 @@ function montar(app, asyncH, auth) {
   }));
 }
 
-module.exports = { rutaCorreo, montar, arrancarTodos, migrarSalida, archivar, moverEnDisco, absoluta, CARPETAS, conexiones };
+module.exports = { guardar, rutaCorreo, montar, arrancarTodos, migrarSalida, archivar, moverEnDisco, absoluta, CARPETAS, conexiones };

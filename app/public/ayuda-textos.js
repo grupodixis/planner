@@ -1984,5 +1984,20 @@ lo pida solo cuando algo le caduque. Y en cualquier ficha u obra, <b>✉ Enviar 
 elijas o el paquete de la obra a quien digas.`,
       ir: '/documentacion.html?ambito=subcontrata',
     },
+    {
+      id: 176,
+      fecha: '2026-12-11',
+      si: ['correo_buzones'],
+      titulo: '📬 Correo: las cuentas como un programa de correo, y el monitor',
+      texto: `Nuevo en Comercial › <b>📬 Correo</b>. El <b>📊 Monitor</b> enseña cada cuenta (conectada o con error, último
+correo, entrados y procesados en 24 h, en cola y con error) y lo último que ha entrado con lo que hizo Planéalo con cada
+correo. <b>🔎 ¿Hay algo sin procesar?</b> compara la bandeja de los últimos 7 días con lo que tiene Planéalo, y lo que
+falte se manda a procesar con un clic. Al abrir una cuenta tienes <b>toda la casilla</b>, con todas sus carpetas:
+leer, buscar, destacar, marcar como no leído, mover (también arrastrando a una carpeta) y eliminar (a la papelera; desde
+la papelera, para siempre). Y como en cualquier programa: <b>Redactar, Responder, Responder a todos y Reenviar</b>, con
+adjuntos; lo enviado queda en «Enviados» de la cuenta. Cada correo muestra su <b>conversación</b> (lo recibido y lo que
+contestaste) y su estado en Planéalo. Las imágenes de fuera se bloquean hasta que las pides, para que el remitente no
+sepa cuándo lo abres.`,
+    },
   ],
 };

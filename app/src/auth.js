@@ -30,6 +30,7 @@ const PERMISOS = {
   contabilidad: 'Contabilidad: plan de cuentas, categorías y centros de coste (obras internas, estructura) y sus códigos de Contasol',
   presupuestos: 'Presupuestos: prepararlos, pedir precio para presupuestar y recibir los avisos de las peticiones que llegan a presupuestos@',
   documentos: 'Documentación: documentos de la empresa, operarios, máquinas y subcontratas, con sus vencimientos (y sus avisos)',
+  correo_buzones: 'Correo: abrir las cuentas de correo de la empresa (todas sus carpetas), leer, responder, reenviar y mover, y el monitor de lo que entra',
   documentos_sensibles: 'Documentación: ver y subir los documentos sensibles (reconocimientos médicos)',
 };
 // Permisos de un usuario «u»: los de su rol más los de sus roles añadidos (varios roles)

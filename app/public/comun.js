@@ -112,6 +112,7 @@
     ['Comercial', [['/presupuestos2.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes: peticiones por correo, capturas del móvil, llamadas y visitas. Responsable, próximo paso y conversación'],
       ['/presupuestos2.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos y partidas con su descomposición del banco, agentes (Aparejador, Despiece, Interventor, Proyectista, Redactor), conversación con el cliente, PDF y aceptación'],
       ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
+      ['/buzon.html', '📬 Correo (cuentas y monitor)', 'correo_buzones', 'Las cuentas de correo de la empresa como en un programa de correo, y el monitor: qué ha entrado y qué ha hecho Planéalo con cada correo'],
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
 
       ['/rendimientos.html', '⏱ Rendimientos reales', ['componer', 'presupuestos', 'costes', 'proyectos'], 'Lo que cuesta de verdad cada concepto, medido en los partes: lo usan el compositor y el presupuestador']]],
