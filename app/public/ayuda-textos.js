@@ -2056,5 +2056,14 @@ Los agentes ya no pueden proponer algo que existe (ni lo que ya sustituiste o de
 usar. Debajo está la lista <b>≈ Equivale a</b>: otros nombres con los que se busca un artículo; puedes añadir a mano
 («autotaladrante EPDM» ≈ «Tornillo autotaladrante… 5,5×25») y el buscador y los agentes los encuentran.`,
     },
+    {
+      id: 182,
+      fecha: '2026-12-11',
+      si: ['correo_buzones'],
+      titulo: '✉ El sobre del correo, junto al logo',
+      texto: `Arriba a la izquierda, al lado de «Planéalo», hay un <b>✉ sobre</b> con el número de <b>correos nuevos</b> que han
+entrado en las cuentas desde la última vez que abriste el Correo. Se pone <b>en rojo</b> si alguno dio error al procesarse
+o si una cuenta no conecta (al pasar el ratón te dice qué). Al pulsarlo se abre el Correo y el número vuelve a cero.`,
+    },
   ],
 };

@@ -246,6 +246,7 @@
     const menu = document.querySelector('nav.menu');
     if (menu) pintarMenu(menu);
     refrescarPendientes();
+    sobreCorreo();
     const salir = document.getElementById('salir');
     if (salir && window.s360pwa && !document.getElementById('btn-avisos')) {
       const b = el('button', { type: 'button', class: 'ghost', id: 'btn-avisos', title: 'Avisos al móvil', 'aria-label': 'Avisos', onclick: () => window.s360pwa.ajustes() }, '🔔');
@@ -331,6 +332,34 @@
       return el('a', { href: src, target: '_blank', rel: 'noopener', title: a.nombre || 'Ver' },
         /^image\/(jpeg|png|webp)$/.test(a.tipo) ? el('img', { src, alt: a.nombre || 'foto', loading: 'lazy' }) : a.tipo === 'application/pdf' ? '📄 PDF' : `📄 ${a.nombre || 'documento'}`);
     }));
+  }
+
+  /* ---------- ✉ Sobre del correo junto al logo: correos nuevos desde la última vez que lo abriste ----------
+     Rojo si alguno dio error al procesarse o una cuenta no conecta. Pulsarlo abre el Correo (y cuenta como visto). */
+  function sobreCorreo() {
+    if (!usuario || !(usuario.permisos || []).includes('correo_buzones')) return;
+    const marca = document.querySelector('header.top h1.marca');
+    if (!marca || document.getElementById('sobre-correo')) return;
+    const n = el('span', { class: 'sobre-num', hidden: true });
+    const a = el('a', { id: 'sobre-correo', href: '/buzon.html', class: 'sobre-correo', title: 'Correo', 'aria-label': 'Correo' }, '✉', n);
+    marca.after(a);
+    const enCorreo = location.pathname === '/buzon.html';
+    const pintar = async () => {
+      if (document.hidden) return;
+      let r; try { r = await api('GET', '/api/webmail/resumen'); } catch { return; }
+      const cuantos = enCorreo ? 0 : r.nuevos;
+      const mal = r.errores > 0 || r.cuentas_error > 0;
+      n.hidden = !cuantos && !mal;
+      n.textContent = cuantos ? (cuantos > 99 ? '99+' : String(cuantos)) : '!';
+      a.classList.toggle('mal', mal);
+      a.title = [cuantos ? `${cuantos} correo(s) nuevo(s) desde la última vez que lo miraste` : 'Correo: nada nuevo',
+        r.en_cola ? `${r.en_cola} esperando a que la IA los lea` : null,
+        r.errores ? `⚠ ${r.errores} con error al procesarse` : null,
+        r.cuentas_error ? `⚠ ${r.cuentas_error} cuenta(s) sin conectar` : null].filter(Boolean).join('\n');
+    };
+    if (enCorreo) api('POST', '/api/webmail/visto').catch(() => {});
+    pintar(); setInterval(pintar, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pintar(); });
   }
 
   /* ---------- Contadores de lo que espera a este usuario (en el menú) ---------- */

@@ -2383,6 +2383,8 @@ const MIGRACIONES = [
      catalogo_id INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE, origen TEXT,
      usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `ALTER TABLE p2_articulos_propuestos ADD COLUMN IF NOT EXISTS parecidos JSONB, ADD COLUMN IF NOT EXISTS nombre_norm TEXT`,
+  // ✉ hasta cuándo ha mirado cada usuario el correo (para el sobre con el número de la cabecera)
+  `CREATE TABLE IF NOT EXISTS webmail_visto (usuario_id INT PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE, visto TIMESTAMPTZ NOT NULL DEFAULT now())`,
 ];
 
 async function migrar() {

@@ -4844,3 +4844,11 @@ th.p2-orden { position: relative; }
 .p2-elegir:hover { border-color: var(--azul); }
 .p2-fila-eq { display: flex; gap: 6px; margin: 8px 0; }
 .p2-fila-eq input { flex: 1; }
+
+/* ✉ sobre del correo junto al logo, con el número de correos nuevos */
+.sobre-correo { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; margin-left: 10px;
+  border: 1px solid var(--borde); border-radius: 8px; color: var(--suave); text-decoration: none; font-size: 17px; vertical-align: middle; }
+.sobre-correo:hover { color: var(--texto); border-color: var(--suave); }
+.sobre-num { position: absolute; top: -7px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--azul); color: #000;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.sobre-correo.mal .sobre-num { background: var(--rojo); }

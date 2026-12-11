@@ -143,6 +143,20 @@ function montar(app, asyncH) {
   const carpetaDe = (req) => String(req.query.carpeta || req.body?.carpeta || 'INBOX').slice(0, 300);
   const uidsDe = (req) => (req.body?.uids || []).map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 500);
 
+  // ✉ el sobre de la cabecera: correos nuevos desde la última vez que este usuario abrió el Correo, y los que dieron error
+  app.get('/api/webmail/resumen', ver, asyncH(async (req, res) => {
+    const { rows: [r] } = await query(`SELECT
+        count(*) FILTER (WHERE c.creado > COALESCE((SELECT visto FROM webmail_visto WHERE usuario_id = $1), now() - interval '24 hours'))::int AS nuevos,
+        count(*) FILTER (WHERE c.estado = 'error')::int AS errores, count(*) FILTER (WHERE c.estado IN ('nuevo', 'analizando'))::int AS en_cola,
+        max(c.creado) AS ultimo
+      FROM correos c JOIN buzones b ON b.id = c.buzon_id AND b.tipo = 'empresa'`, [req.usuario.id]);
+    const { rows: [cx] } = await query(`SELECT count(*) FILTER (WHERE activo AND entrada AND estado = 'error')::int AS cuentas_error FROM buzones WHERE tipo = 'empresa'`);
+    res.json({ ...r, cuentas_error: cx.cuentas_error });
+  }));
+  app.post('/api/webmail/visto', ver, asyncH(async (req, res) => {
+    await query(`INSERT INTO webmail_visto (usuario_id, visto) VALUES ($1, now()) ON CONFLICT (usuario_id) DO UPDATE SET visto = now()`, [req.usuario.id]);
+    res.json({ ok: true });
+  }));
   // 📊 monitor: cuentas y lo que ha entrado
   app.get('/api/webmail/monitor', ver, asyncH(async (req, res) => {
     const conex = require('./buzones').conexiones;
