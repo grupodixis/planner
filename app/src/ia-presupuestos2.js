@@ -134,7 +134,7 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     async run(ctx, a) {
       const r = await get(ctx, `/api/p2/conceptos?q=${encodeURIComponent(a.texto)}`);
       return cortar(r.map((c) => ({ tipo: c.tipo, catalogo_id: c.catalogo_id, tarifa_id: c.tarifa_id, codigo: c.codigo, concepto: c.resumen, unidad: c.unidad,
-        precio: r2(c.precio), kg_unidad: c.kg_unidad || undefined })), 20);
+        precio: r2(c.precio), kg_unidad: c.kg_unidad || undefined, equivale_a: c.equivale_a || undefined })), 20);
     },
   });
   lee({
@@ -480,13 +480,15 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
   });
   borrador({
     nombre: 'articulo_proponer',
-    descripcion: 'PROYECTISTA: propone dar de alta un artículo que falta en la lista de materiales (chapa, perfil, herraje…). Pablo lo revisa y lo da de alta o lo descarta. Pon el nombre como los de la lista («Chapa lagrimada 3/5 mm 1250×2500 galvanizada»), la unidad, un precio y peso de referencia si los tienes, y la fuente.',
+    descripcion: 'PROYECTISTA: propone dar de alta un artículo que falta en la lista de materiales (chapa, perfil, herraje…). ANTES busca con conceptos_buscar con varias formas de decirlo (también sale lo que «equivale a»): si ya existe, úsalo y no lo propongas. Si al proponerlo te dice que ya existe, usa el que te devuelve. Pablo lo revisa y lo da de alta, lo sustituye por uno de la lista o lo descarta. Pon el nombre como los de la lista («Chapa lagrimada 3/5 mm 1250×2500 galvanizada»), la unidad, un precio y peso de referencia si los tienes, y la fuente.',
     entrada: { nombre: { type: 'string' }, unidad: { type: 'string', description: 'ml, m2, ud, kg, barra…' }, precio_ref: { type: 'number', description: '€ por unidad, de referencia' },
       kg_unidad: { type: 'number' }, fuente: { type: 'string', description: 'URL o proveedor' }, motivo: { type: 'string', description: 'Para qué plantilla y por qué' }, plantilla: { type: 'string', description: 'Código de la plantilla que lo necesita' } },
     requeridos: ['nombre'],
     async run(ctx, a) {
       const r = await escribirBorrador(ctx, 'POST', '/api/p2/articulos-propuestos', a);
-      return { ok: true, id: r.id, ya_estaba: r.ya_estaba || undefined };
+      if (r.ya_existe) return { ok: false, ya_existe: true, usa: { catalogo_id: r.catalogo_id, nombre: r.nombre, unidad: r.unidad }, aviso: r.aviso };
+      return { ok: true, id: r.id, ya_estaba: r.ya_estaba || undefined, descartado: r.descartado || undefined, aviso: r.aviso || undefined,
+        parecidos_en_lista: r.parecidos?.length ? r.parecidos.map((p) => p.nombre) : undefined };
     },
   });
   /* --- El Proyectista con Pablo dentro de una plantilla del banco (sesión abierta desde la plantilla) --- */

@@ -4835,3 +4835,12 @@ th.p2-orden { position: relative; }
 .mat-ico.disponible, .mat-ico.pedido, .mat-ico.sin_revisar, .mat-ico.herr {
   background: transparent; color: var(--suave); font-weight: 400; opacity: .7; filter: grayscale(1); margin-right: 0; }
 .mat-ico.por_pedir, .mat-ico.tarde, .mat-ico.incid { margin-right: 0; }
+/* artículos propuestos: parecidos y sustituir; «equivale a» */
+.p2-parecidos { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
+.p2-parecidos .mini { font-size: 11px; }
+.p2-prop-acc { white-space: nowrap; }
+.p2-elegir-lista { display: grid; gap: 4px; max-height: 50vh; overflow: auto; margin: 8px 0; }
+.p2-elegir { text-align: left; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--panel); color: var(--texto); cursor: pointer; }
+.p2-elegir:hover { border-color: var(--azul); }
+.p2-fila-eq { display: flex; gap: 6px; margin: 8px 0; }
+.p2-fila-eq input { flex: 1; }

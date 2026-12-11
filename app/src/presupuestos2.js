@@ -1836,20 +1836,84 @@ function montar(app, asyncH) {
     }
     res.json({ codigo: c.codigo, unidad: c.unidad, casos: out });
   }));
+  // los más parecidos de la lista (el buscador pide todas las palabras: se prueba con el nombre entero y luego con menos)
+  async function parecidosDe(nombre) {
+    let out = [];
+    const palabras = String(nombre).replace(/(\d)\s*(mm|cm|m)\b/gi, '$1 $2').split(/\s+/).filter(Boolean);
+    for (let n = Math.min(palabras.length, 6); n >= 2 && !out.length; n--) {
+      out = (await require('./catalogo').buscarCatalogo(palabras.slice(0, n).join(' '), 'material', 4).catch(() => [])).map((c) => ({ id: c.id, nombre: c.nombre, unidad: c.unidad }));
+    }
+    return out;
+  }
   app.get('/api/p2/articulos-propuestos', ver, asyncH(async (req, res) => {
     const { rows } = await query(`SELECT a.*, u.nombre AS usuario FROM p2_articulos_propuestos a LEFT JOIN usuarios u ON u.id = a.usuario_id
       WHERE ($1::boolean OR a.estado = 'propuesto') ORDER BY a.estado = 'propuesto' DESC, a.id DESC LIMIT 200`, [req.query.todos === '1']);
+    // las propuestas de antes no tenían parecidos: se buscan una vez
+    for (const a of rows) if (a.estado === 'propuesto' && a.parecidos == null) {
+      a.parecidos = await parecidosDe(a.nombre);
+      await query('UPDATE p2_articulos_propuestos SET parecidos = $2, nombre_norm = $3 WHERE id = $1', [a.id, JSON.stringify(a.parecidos), normA(a.nombre)]);
+    }
     res.json(rows);
   }));
+  /* Proponer un artículo que falta. Antes de apuntarlo se mira que no exista ya, para no dar de alta dos veces lo mismo:
+     1) un «equivale a» con ese nombre, 2) un artículo de la lista con el mismo nombre (o la misma clave), 3) una propuesta
+     anterior igual (pendiente, dada de alta, sustituida por otro o descartada). Si existe, se devuelve el que hay que usar. */
+  const normA = (s) => require('./precios').norm(String(s || ''));
   app.post('/api/p2/articulos-propuestos', ver, asyncH(async (req, res) => {
     const b = req.body || {};
     const nombre = texto(b.nombre, 200); if (!nombre) throw fallo(400, 'Falta el nombre del artículo');
-    const { rows: [ya] } = await query(`SELECT id FROM p2_articulos_propuestos WHERE lower(nombre) = lower($1) AND estado = 'propuesto'`, [nombre]);
-    if (ya) return res.json({ id: ya.id, ya_estaba: true });
-    const { rows: [a] } = await query(`INSERT INTO p2_articulos_propuestos (nombre, unidad, precio_ref, kg_unidad, fuente, motivo, plantilla, agente, usuario_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [nombre, texto(b.unidad, 12), num(b.precio_ref), num(b.kg_unidad), texto(b.fuente, 500), texto(b.motivo, 1000),
-      texto(b.plantilla, 30), req.ia ? agenteDe(req) : null, req.usuario.id]);
-    res.status(201).json(a);
+    const nn = normA(nombre);
+    const usar = async (id, por) => {
+      const { rows: [c] } = await query('SELECT id, nombre, unidad FROM catalogo WHERE id = $1', [id]);
+      return res.json({ ya_existe: true, por, catalogo_id: c?.id, nombre: c?.nombre, unidad: c?.unidad,
+        aviso: `Ya existe en la lista: usa «${c?.nombre}» (catalogo_id ${c?.id}). No hace falta proponerlo.` });
+    };
+    const { rows: [eq] } = await query('SELECT catalogo_id FROM p2_equivalencias WHERE alias_norm = $1', [nn]);
+    if (eq) return usar(await require('./articulos').vivo(eq.catalogo_id), 'equivalencia');
+    const ex = await require('./articulos').existente('material', nombre);
+    if (ex) return usar(ex, 'lista');
+    const { rows: [prev] } = await query(`SELECT id, estado, catalogo_id FROM p2_articulos_propuestos WHERE (nombre_norm = $1 OR lower(nombre) = lower($2)) ORDER BY id DESC LIMIT 1`, [nn, nombre]);
+    if (prev?.catalogo_id && ['creado', 'sustituido'].includes(prev.estado)) return usar(prev.catalogo_id, prev.estado);
+    if (prev?.estado === 'propuesto') return res.json({ id: prev.id, ya_estaba: true, aviso: 'Ya está propuesto: espera a que Pablo lo revise.' });
+    if (prev?.estado === 'descartado') return res.json({ id: prev.id, descartado: true, aviso: 'Pablo ya lo descartó: no lo vuelvas a proponer; usa una línea auxiliar con su fuente en la nota.' });
+    // los más parecidos de la lista, para que Pablo pueda sustituirlo con un clic
+    const parecidos = await parecidosDe(nombre);
+    const { rows: [a] } = await query(`INSERT INTO p2_articulos_propuestos (nombre, unidad, precio_ref, kg_unidad, fuente, motivo, plantilla, agente, usuario_id, parecidos, nombre_norm)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [nombre, texto(b.unidad, 12), num(b.precio_ref), num(b.kg_unidad), texto(b.fuente, 500), texto(b.motivo, 1000),
+      texto(b.plantilla, 30), req.ia ? agenteDe(req) : null, req.usuario.id, JSON.stringify(parecidos), nn]);
+    res.status(201).json({ ...a, parecidos });
+  }));
+  /* Enlazar en la plantilla que lo pedía las líneas auxiliares con ese nombre al artículo de la lista (su precio pasa a
+     ser el de la lista). Devuelve cuántas. */
+  async function enlazarEnPlantilla(a, catalogoId) {
+    if (!a.plantilla) return 0;
+    const { rows } = await query(`UPDATE p2_lineas l SET tipo = 'material', catalogo_id = $1, precio = NULL
+       FROM p2_compuestos c WHERE l.compuesto_id = c.id AND c.codigo = $2 AND l.catalogo_id IS NULL AND l.tipo IN ('material', 'otro')
+         AND lower(trim(l.resumen)) = lower(trim($3)) RETURNING l.id`, [catalogoId, a.plantilla, a.nombre]);
+    return rows.length;
+  }
+  async function guardarEquivalencia(alias, catalogoId, origen, usuarioId) {
+    const nn = normA(alias); if (!nn) return;
+    await query(`INSERT INTO p2_equivalencias (alias, alias_norm, catalogo_id, origen, usuario_id) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (alias_norm) DO UPDATE SET catalogo_id = EXCLUDED.catalogo_id, alias = EXCLUDED.alias`, [texto(alias, 200), nn, catalogoId, origen, usuarioId]);
+  }
+  // «Equivale a»: lista, añadir y quitar
+  app.get('/api/p2/equivalencias', ver, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT e.id, e.alias, e.catalogo_id, c.nombre, c.unidad, e.origen, e.creado, u.nombre AS usuario
+      FROM p2_equivalencias e JOIN catalogo c ON c.id = e.catalogo_id LEFT JOIN usuarios u ON u.id = e.usuario_id ORDER BY lower(c.nombre), lower(e.alias)`);
+    res.json(rows);
+  }));
+  app.post('/api/p2/equivalencias', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    const alias = texto(req.body?.alias, 200); const cid = Number(req.body?.catalogo_id);
+    if (!alias || !cid) throw fallo(400, 'Falta el nombre equivalente o el artículo');
+    await guardarEquivalencia(alias, cid, 'manual', req.usuario.id);
+    res.json({ ok: true });
+  }));
+  app.delete('/api/p2/equivalencias/:id', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    await query('DELETE FROM p2_equivalencias WHERE id = $1', [Number(req.params.id)]);
+    res.json({ ok: true });
   }));
   // Pablo: darlo de alta en la lista (sin precio, o con el de referencia) o descartarlo
   app.put('/api/p2/articulos-propuestos/:id', ver, asyncH(async (req, res) => {
@@ -1858,7 +1922,17 @@ function montar(app, asyncH) {
     if (!a) throw fallo(404, 'No encontrado');
     const estado = req.body?.estado;
     if (estado === 'descartado') { await query(`UPDATE p2_articulos_propuestos SET estado = 'descartado' WHERE id = $1`, [a.id]); return res.json({ ok: true }); }
-    if (estado !== 'creado') throw fallo(400, 'Estado: creado o descartado');
+    // ⇄ sustituir por uno que ya está en la lista: queda como «equivale a» y se enlaza en la plantilla que lo pedía
+    if (estado === 'sustituido') {
+      const cid = await require('./articulos').vivo(Number(req.body?.catalogo_id));
+      const { rows: [c] } = cid ? await query(`SELECT id, nombre FROM catalogo WHERE id = $1 AND tipo = 'material'`, [cid]) : { rows: [] };
+      if (!c) throw fallo(400, 'Elige un artículo de la lista');
+      await query(`UPDATE p2_articulos_propuestos SET estado = 'sustituido', catalogo_id = $2 WHERE id = $1`, [a.id, c.id]);
+      if (req.body?.equivalencia !== false) await guardarEquivalencia(a.nombre, c.id, 'sustitucion', req.usuario.id);
+      const lineas = await enlazarEnPlantilla(a, c.id);
+      return res.json({ ok: true, catalogo_id: c.id, nombre: c.nombre, lineas });
+    }
+    if (estado !== 'creado') throw fallo(400, 'Estado: creado, sustituido o descartado');
     const art = await require('./catalogo').crearMaterial({ nombre: a.nombre, unidad: a.unidad || null, usuarioId: req.usuario.id });
     await query(`UPDATE p2_articulos_propuestos SET estado = 'creado', catalogo_id = $2 WHERE id = $1`, [a.id, art?.id || null]);
     res.json({ ok: true, catalogo_id: art?.id || null, nombre: art?.nombre, ya_existia: !!art?.ya_existia });
@@ -1893,6 +1967,16 @@ function montar(app, asyncH) {
       query(`SELECT id, nombre, clase, unidad FROM tarifa WHERE activo AND nombre ILIKE $1 ORDER BY length(nombre) LIMIT 8`, [like]),
       query(`SELECT id, codigo, resumen, unidad FROM p2_compuestos WHERE activo AND (resumen ILIKE $1 OR codigo ILIKE $1) ORDER BY length(resumen) LIMIT 8`, [like]),
     ]);
+    // «equivale a»: si lo buscado coincide con un nombre equivalente, su artículo va el primero
+    const qn = normA(q);
+    const { rows: eqs } = qn.length >= 3 ? await query(`SELECT e.alias, c.id, c.nombre, c.unidad, c.detalle FROM p2_equivalencias e JOIN catalogo c ON c.id = e.catalogo_id
+      WHERE e.alias_norm LIKE '%' || $1 || '%' OR $1 LIKE '%' || e.alias_norm || '%' ORDER BY length(e.alias_norm) LIMIT 5`, [qn]) : { rows: [] };
+    const equivDe = new Map();
+    for (const e of eqs.reverse()) {
+      equivDe.set(e.id, e.alias);
+      const i = mats.findIndex((m) => m.id === e.id); if (i >= 0) mats.splice(i, 1);
+      mats.unshift({ id: e.id, nombre: e.nombre, unidad: e.unidad, detalle: e.detalle });
+    }
     const ctx = await contexto();
     const out = [];
     for (const c of cmps) { const x = await precioCompuesto(c.id, ctx); out.push({ tipo: 'compuesto', compuesto_ref_id: c.id, codigo: c.codigo, resumen: c.resumen, unidad: c.unidad, precio: x.precio, kg_unidad: x.kg }); }
@@ -1909,7 +1993,7 @@ function montar(app, asyncH) {
       const un = bases.get(m.id) || U.unidad(m.unidad) || 'ud';
       const p = await precioMaterial(m.id, un, ctx);
       out.push({ tipo: 'material', catalogo_id: m.id, resumen: m.nombre, unidad: un, precio: p?.precio ?? null,
-        kg_unidad: await kgPorUnidad(m.id, un, ctx), detalle: m.detalle || null });
+        kg_unidad: await kgPorUnidad(m.id, un, ctx), detalle: m.detalle || null, ...(equivDe.has(m.id) ? { equivale_a: equivDe.get(m.id) } : {}) });
     }
     res.json(out);
   }));

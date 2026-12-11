@@ -2044,5 +2044,17 @@ distintos.`,
 <b>del mismo tipo libres a esa hora</b> (primero los que saben hacerla) para ponerlos con un clic. También puedes quitarla
 de la otra sin sustituto o <b>dejarlo así</b> (queda el aviso de solape con su «Solucionar»).`,
     },
+    {
+      id: 181,
+      fecha: '2026-12-11',
+      si: ['presupuestos'],
+      titulo: '⇄ Artículos propuestos: sin duplicados, sustituir y «equivale a»',
+      texto: `En el Banco, cada <b>artículo propuesto</b> por el Proyectista muestra los <b>parecidos que ya hay en la lista</b>
+(«¿Es alguno de estos?») y un botón <b>⇄ Sustituir</b> para elegir uno existente. Al sustituirlo no se da de alta nada:
+queda como <b>«equivale a»</b> y la línea de la plantilla que lo pedía pasa a usar el artículo de la lista con su precio.
+Los agentes ya no pueden proponer algo que existe (ni lo que ya sustituiste o descartaste): se les devuelve el que deben
+usar. Debajo está la lista <b>≈ Equivale a</b>: otros nombres con los que se busca un artículo; puedes añadir a mano
+(«autotaladrante EPDM» ≈ «Tornillo autotaladrante… 5,5×25») y el buscador y los agentes los encuentran.`,
+    },
   ],
 };

@@ -1531,24 +1531,70 @@
         : el('p', { class: 'ayuda' }, 'El banco está vacío. Compón una partida y pulsa «Guardar como compuesto», o crea uno aquí.'),
       await bloquePropuestos());
   }
-  /* Artículos que el Proyectista echa en falta en la lista: se dan de alta (sin precio; el precio se pone en la lista) o se descartan */
+  /* Artículos que el Proyectista echa en falta en la lista: se dan de alta (sin precio; el precio se pone en la lista), se
+     SUSTITUYEN por uno que ya existe (queda como «equivale a» y se enlaza en su plantilla) o se descartan.
+     Debajo, la lista de «equivale a»: otros nombres con los que se busca un artículo (los usan el buscador y los agentes). */
+  function elegirArticulo(titulo, inicial = '') {
+    return new Promise((resolve) => {
+      const inp = el('input', { type: 'search', placeholder: 'Busca en la lista de materiales: «tornillo autotaladrante 5,5»', value: inicial });
+      const lista = el('div', { class: 'p2-elegir-lista' });
+      let elegido = null;
+      const dlg = el('dialog', { class: 'p2-desp' }, el('h3', {}, titulo), inp, lista,
+        el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+      let t = null;
+      const buscar = async () => {
+        const q = inp.value.trim(); if (q.length < 2) { lista.replaceChildren(); return; }
+        const r = (await api('GET', `/api/p2/conceptos?q=${encodeURIComponent(q)}`).catch(() => [])).filter((c) => c.tipo === 'material');
+        lista.replaceChildren(...(r.length ? r.map((c) => el('button', { class: 'p2-elegir', onclick: () => { elegido = c; dlg.close(); } },
+          el('b', {}, c.resumen), el('small', { class: 'ayuda' }, ` · ${c.unidad}${c.precio != null ? ` · ${nf(c.precio)} €` : ' · sin precio'}${c.equivale_a ? ` · equivale a «${c.equivale_a}»` : ''}`)))
+          : [el('p', { class: 'ayuda' }, 'Nada con eso en la lista.')]));
+      };
+      inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(buscar, 250); });
+      document.body.append(dlg); dlg.showModal(); inp.focus(); if (inicial) buscar();
+      dlg.addEventListener('close', () => { setTimeout(() => dlg.remove(), 0); resolve(elegido); });
+    });
+  }
   async function bloquePropuestos() {
-    const ps = await api('GET', '/api/p2/articulos-propuestos').catch(() => []);
-    if (!ps.length) return null;
-    const accion = async (a, estado) => {
-      try { const r = await guardar('PUT', `/api/p2/articulos-propuestos/${a.id}`, { estado }, estado === 'creado' ? 'Dado de alta en la lista' : 'Descartado'); if (r?.ya_existia) aviso(`Ya estaba en la lista: ${r.nombre}`); verBanco(); } catch (e) { aviso(e.message, true); }
+    const [ps, eqs] = await Promise.all([api('GET', '/api/p2/articulos-propuestos').catch(() => []), api('GET', '/api/p2/equivalencias').catch(() => [])]);
+    const accion = async (a, estado, extra = {}) => {
+      try {
+        const r = await guardar('PUT', `/api/p2/articulos-propuestos/${a.id}`, { estado, ...extra },
+          estado === 'creado' ? 'Dado de alta en la lista' : estado === 'sustituido' ? 'Sustituido' : 'Descartado');
+        if (r?.ya_existia) aviso(`Ya estaba en la lista: ${r.nombre}`);
+        if (estado === 'sustituido') aviso(`«${a.nombre}» → «${r.nombre}»: queda como «equivale a»${r.lineas ? ` y ${r.lineas} línea(s) de ${a.plantilla} enlazadas` : ''}`);
+        verBanco();
+      } catch (e) { aviso(e.message, true); }
     };
-    return el('section', { class: 'p2-bloque' },
-      el('h3', {}, '🧾 Artículos propuestos', el('small', {}, ' · los echa en falta el Proyectista; al darlos de alta entran en la lista sin precio')),
+    const sustituir = async (a) => { const c = await elegirArticulo(`⇄ Sustituir «${a.nombre}» por uno de la lista`, a.nombre.split(/\s+/).slice(0, 2).join(' ')); if (c) accion(a, 'sustituido', { catalogo_id: c.catalogo_id }); };
+    const propuestos = ps.length ? el('section', { class: 'p2-bloque' },
+      el('h3', {}, '🧾 Artículos propuestos', el('small', {}, ' · los echa en falta el Proyectista. Si ya hay uno igual en la lista, ⇄ sustitúyelo: no se duplica y queda como «equivale a»')),
       el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
         el('thead', {}, el('tr', {}, el('th', {}, 'Artículo'), el('th', {}, 'Ud'), el('th', { class: 'n' }, 'Ref. €'), el('th', {}, 'Para'), el('th', {}, 'Por qué / fuente'), el('th', {}))),
         el('tbody', {}, ps.map((a) => el('tr', {},
-          el('td', {}, el('b', {}, a.nombre)), el('td', {}, a.unidad || '—'),
+          el('td', {}, el('b', {}, a.nombre),
+            (a.parecidos || []).length ? el('div', { class: 'p2-parecidos' }, el('small', { class: 'ayuda' }, '¿Es alguno de estos? '),
+              a.parecidos.map((c) => el('button', { class: 'ghost mini', title: `Sustituir por «${c.nombre}»`, onclick: () => accion(a, 'sustituido', { catalogo_id: c.id }) }, `⇄ ${c.nombre}`))) : null),
+          el('td', {}, a.unidad || '—'),
           el('td', { class: 'n' }, a.precio_ref != null ? nf(a.precio_ref) : '—'), el('td', {}, a.plantilla || '—'),
           el('td', {}, el('small', {}, a.motivo || ''), a.fuente ? el('small', { class: 'ayuda' }, ' · ', /^https?:/.test(a.fuente) ? el('a', { href: a.fuente, target: '_blank', rel: 'noopener' }, 'fuente') : a.fuente) : null),
-          el('td', { class: 'n' },
+          el('td', { class: 'n p2-prop-acc' },
+            el('button', { class: 'ghost mini', title: 'Elegir uno que ya está en la lista', onclick: () => sustituir(a) }, '⇄ Sustituir'),
             el('button', { class: 'ghost mini', onclick: () => accion(a, 'creado') }, '＋ Dar de alta'),
-            el('button', { class: 'ghost mini peligro', onclick: () => accion(a, 'descartado') }, '✕'))))))));
+            el('button', { class: 'ghost mini peligro', title: 'Descartar', onclick: () => accion(a, 'descartado') }, '✕')))))))) : null;
+    const aliasIn = el('input', { placeholder: 'Otro nombre: «autotaladrante 5,5x25 EPDM»' });
+    const equivalencias = el('section', { class: 'p2-bloque' },
+      el('details', {}, el('summary', {}, el('b', {}, `≈ Equivale a (${eqs.length})`), el('small', { class: 'ayuda' }, ' · otros nombres con los que se busca un artículo de la lista; los usan el buscador y los agentes')),
+        el('div', { class: 'p2-fila-eq' }, aliasIn, el('button', { class: 'ghost mini', onclick: async () => {
+          const alias = aliasIn.value.trim(); if (!alias) return aviso('Escribe el otro nombre', true);
+          const c = await elegirArticulo(`≈ «${alias}» equivale a…`); if (!c) return;
+          try { await guardar('POST', '/api/p2/equivalencias', { alias, catalogo_id: c.catalogo_id }, 'Equivalencia guardada'); verBanco(); } catch (e) { aviso(e.message, true); }
+        } }, '＋ Añadir')),
+        eqs.length ? el('table', { class: 'p2-tabla' }, el('tbody', {}, eqs.map((e) => el('tr', {},
+          el('td', {}, `«${e.alias}»`), el('td', {}, '≈'), el('td', {}, el('b', {}, e.nombre), el('small', { class: 'ayuda' }, ` · ${e.unidad || ''}`)),
+          el('td', { class: 'ayuda' }, e.origen === 'sustitucion' ? 'al sustituir' : 'a mano'),
+          el('td', { class: 'n' }, el('button', { class: 'ghost mini peligro', title: 'Quitar', onclick: async () => { try { await guardar('DELETE', `/api/p2/equivalencias/${e.id}`, null, 'Quitada'); verBanco(); } catch (x) { aviso(x.message, true); } } }, '✕'))))))
+          : el('p', { class: 'ayuda' }, 'Aún no hay ninguna.')));
+    return el('div', {}, propuestos, equivalencias);
   }
   async function proyectista(inicial = '', partida = null) {
     const m = await api('GET', '/api/p2/agentes-modelos').catch(() => null);

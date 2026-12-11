@@ -2376,6 +2376,13 @@ const MIGRACIONES = [
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS proyecto_id int REFERENCES proyectos(id) ON DELETE SET NULL`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
+  /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno
+     que ya existía, o lo que alguien añade a mano). Lo usan el buscador de conceptos y los agentes. */
+  `CREATE TABLE IF NOT EXISTS p2_equivalencias (
+     id SERIAL PRIMARY KEY, alias TEXT NOT NULL, alias_norm TEXT NOT NULL UNIQUE,
+     catalogo_id INT NOT NULL REFERENCES catalogo(id) ON DELETE CASCADE, origen TEXT,
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE p2_articulos_propuestos ADD COLUMN IF NOT EXISTS parecidos JSONB, ADD COLUMN IF NOT EXISTS nombre_norm TEXT`,
 ];
 
 async function migrar() {
