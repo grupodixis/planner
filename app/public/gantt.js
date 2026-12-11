@@ -201,7 +201,7 @@
               el('div', { class: 'gt-sub' }, [t.proveedor ? `${{ ext: '🏭', trp: '🚚', sub: '🏗' }[t.clase] || ''} ${t.proveedor}` : t.area, t.hecha ? '✔ hecha' : t.sin_plan ? 'sin planificar' : t.falta_h ? `faltan ${t.falta_h} h` : null].filter(Boolean).join(' · '))),
             el('div', { class: 'gt-tl' }, fondo(),
               t.segmentos.map(([a, b, hi, hf], i) => {
-                const n = barra(a, b, `${t.hecha ? 'hecha' : t.clase}`, i === 0 ? etiqueta(t) : null, null, ir, hi, hf);
+                const n = barra(a, b, `${t.hecha ? 'hecha' : t.clase}${!t.hecha && t.choques?.some((c) => c.fecha >= a && c.fecha <= b) ? ' choque' : ''}`, i === 0 ? etiqueta(t) : null, null, ir, hi, hf);
                 if (n) n.dataset.tid = t.id;
                 return n;
               }),
@@ -222,7 +222,7 @@
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb ot' }), 'OT (su color)'),
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb propia' }), 'sus tareas (más oscuro)'),
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb ext' }), 'rayado: 🏭 taller externo · 🚚 transporte · 🏗 subcontrata'),
-      el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb hecha' }), 'Hecho'), el('span', {}, el('i', { class: 'gt-bb falta' }), 'Falta planificar'), el('span', {}, '↳ dependencia', el('small', { class: 'gt-ley-mal' }, ' (roja si la de detrás empieza antes)')),
+      el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb hecha' }), 'Hecho'), el('span', {}, el('i', { class: 'gt-bb falta' }), 'Falta planificar'), el('span', {}, el('i', { class: 'gt-bb propia choque' }), 'alguien está a la vez en otra tarea'), el('span', {}, '↳ dependencia', el('small', { class: 'gt-ley-mal' }, ' (roja si la de detrás empieza antes)')),
       el('span', {}, el('b', { class: 'gt-hoy-ley' }), 'hoy'), el('span', {}, '⚑ entrega (roja si no llega)'));
   }
 
@@ -306,6 +306,7 @@
 
   /* ---------- datos en las barras y ficha al pasar el ratón ---------- */
   const puedeDeps = () => !!(window.s360.tiene?.('proyectos') || window.s360.tiene?.('planificar'));
+  const hh = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
   const iniciales = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
   function etiqueta(t) {
     if (t.clase !== 'propia') return `${{ ext: '🏭', trp: '🚚', sub: '🏗' }[t.clase] || ''} ${t.proveedor || ''}`;
@@ -314,7 +315,8 @@
     if (est.etiq !== 'personas' || !t.gente || t.hecha) return null;
     const ini = t.gente.nombres.map(iniciales).join(' · ');
     const chip = t.gente.falta > 0 ? el('i', { class: 'gt-falta' }, t.gente.nombres.length ? `👷 ${t.gente.pide - t.gente.falta}/${t.gente.pide}` : 'sin gente') : null;
-    return [ini, chip];
+    const choque = t.choques?.length ? el('i', { class: 'gt-choque', title: 'Alguien está a la misma hora en otra tarea' }, `⚠ ${[...new Set(t.choques.map((c) => iniciales(c.nombre)))].join(' · ')} a la vez`) : null;
+    return [ini, chip, choque];
   }
   function tareaPorId(id) { for (const o of est.datos.ots) for (const t of o.tareas) if (t.id === id) return t; return null; }
   function fichaTarea(t) {
@@ -330,7 +332,8 @@
       fila('Horas', t.clase === 'propia' || t.clase === 'sub' ? `${Math.round(t.plan_h * 10) / 10} h planificadas de ${t.duracion_h} h${t.falta_h ? ` · faltan ${t.falta_h} h` : ''}` : null),
       fila('Área', t.area),
       fila('Proveedor', t.proveedor),
-      t.gente ? fila('Personas', `${t.gente.nombres.join(', ') || 'nadie asignado'}${t.gente.falta > 0 ? ` · falta${t.gente.falta > 1 ? 'n' : ''} ${t.gente.falta} (pide ${t.gente.pide})` : ''}`, t.gente.falta > 0 ? 'mal' : '') : null,
+      t.gente ? fila('Personas', `${t.gente.nombres.map((n) => `${n}${t.gente.dias?.[n] ? ` (${t.gente.dias[n].map(fmt).join(', ')})` : ''}`).join(' · ') || 'nadie asignado'}${t.gente.falta > 0 ? ` · falta${t.gente.falta > 1 ? 'n' : ''} ${t.gente.falta} (pide ${t.gente.pide})` : ''}`, t.gente.falta > 0 ? 'mal' : '') : null,
+      t.choques?.length ? fila('⚠ A la vez', t.choques.slice(0, 4).map((c) => `${c.nombre} el ${fmt(c.fecha)} ${hh(c.i)}–${hh(c.f)} también está en ${c.otra} (${hh(c.i2)}–${hh(c.f2)})`).join(' · ') + (t.choques.length > 4 ? ` y ${t.choques.length - 4} más` : '') + ' · Pulsa y usa «Solucionar»', 'mal') : null,
       fila('Después de', prev.join(' · ')),
       fila('Antes de', sig.join(' · ')),
       fila('Estado', t.hecha ? '✔ hecha' : null),

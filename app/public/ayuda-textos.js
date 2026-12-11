@@ -2023,5 +2023,16 @@ adelanta, y lo que tiene horas reales o está cerrado se queda. Se puede deshace
 <b>📌 Fijada</b>: en el detalle de una tarea puedes fijarla (fecha pactada con el cliente, taller confirmado…); la cadena
 no la mueve y te avisa si no cabe. En el <b>Gantt</b>, al mover una OT pasa lo mismo con lo que va detrás de ella.`,
     },
+    {
+      id: 179,
+      fecha: '2026-12-11',
+      si: ['planificar'],
+      titulo: '⚠ El Gantt avisa si alguien está en dos sitios a la vez',
+      texto: `En el Gantt, una tarea donde alguien está asignado <b>a la misma hora</b> que en otra tarea sale con <b>borde rojo</b>
+y «⚠ AC a la vez». Al pasar el ratón ves quién, qué día y a qué hora, y en qué otra tarea; al pulsarla se abre la tarea
+con «Solucionar» (pasarlo a otra persona, moverlo o recortar su franja). En la ficha de cada tarea ahora sale también
+<b>qué días está cada persona</b>: que dos barras coincidan en el Gantt no es un choque si esa persona está en días u horas
+distintos.`,
+    },
   ],
 };

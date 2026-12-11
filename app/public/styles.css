@@ -4816,3 +4816,5 @@ th.p2-orden { position: relative; }
 .cad-aviso ul { margin: 4px 0 0; padding-left: 18px; }
 /* fila de la tarea que se abre desde el detalle («Ver en el Gantt») */
 .gt-fila.gt-resalta { outline: 2px solid var(--azul); outline-offset: -2px; background: var(--azul-bg); transition: background .4s; }
+.gt-bb .gt-choque { font-style: normal; background: var(--rojo); color: #000; font-weight: 700; border-radius: 7px; padding: 0 5px; margin-left: 4px; font-size: 9.5px; }
+.gt-bb.choque { outline: 2px solid var(--rojo); outline-offset: 1px; box-shadow: 0 0 6px var(--rojo); }

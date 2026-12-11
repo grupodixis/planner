@@ -73,18 +73,30 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
   for (const x of tramos) { if (!porTarea.has(x.tarea_id)) porTarea.set(x.tarea_id, []); porTarea.get(x.tarea_id).push(x); }
   // gente asignada (de hoy en adelante) y si algún tramo tiene menos personas de las que pide la tarea
   const { rows: gente } = otIds.length ? await query(
-    `SELECT x.tarea_id, x.id AS tramo_id, GREATEST(COALESCE(t.operarios_req, 1), 1) AS pide,
+    `SELECT x.tarea_id, x.id AS tramo_id, x.fecha::text AS fecha, GREATEST(COALESCE(t.operarios_req, 1), 1) AS pide,
             COALESCE(array_agg(r.nombre ORDER BY r.nombre) FILTER (WHERE r.id IS NOT NULL), '{}') AS nombres
        FROM tramos x JOIN tareas t ON t.id = x.tarea_id
        LEFT JOIN tramo_asignaciones a ON a.tramo_id = x.id LEFT JOIN recursos r ON r.id = a.recurso_id
       WHERE t.orden_id = ANY($1) AND x.fecha >= $2 AND t.proveedor_id IS NULL GROUP BY x.tarea_id, x.id, t.operarios_req`, [otIds, hoy]) : { rows: [] };
   const genteDe = new Map();
   for (const g of gente) {
-    const e = genteDe.get(g.tarea_id) || { nombres: new Set(), falta: 0, pide: g.pide };
-    for (const n of g.nombres) e.nombres.add(n);
+    const e = genteDe.get(g.tarea_id) || { nombres: new Set(), falta: 0, pide: g.pide, dias: {} };
+    for (const n of g.nombres) { e.nombres.add(n); (e.dias[n] ||= new Set()).add(g.fecha); }
     e.falta = Math.max(e.falta, g.pide - g.nombres.length);
     genteDe.set(g.tarea_id, e);
   }
+  // 👷 choques: una persona en dos tramos que se pisan a la misma hora (su franja, o el tramo entero), de hoy en adelante
+  const { rows: choques } = otIds.length ? await query(
+    `WITH f AS (
+       SELECT a.recurso_id, x.id AS tramo_id, x.tarea_id, x.fecha, COALESCE(a.desde, x.hora_inicio)::float AS i, COALESCE(a.hasta, x.hora_inicio + x.duracion_h)::float AS f
+         FROM tramo_asignaciones a JOIN tramos x ON x.id = a.tramo_id JOIN recursos r ON r.id = a.recurso_id AND r.tipo = 'operario'
+        WHERE x.fecha >= $2)
+     SELECT f1.tarea_id, r.nombre, f1.fecha::text AS fecha, f1.i, f1.f, t2.codigo AS otra, t2.nombre AS otra_nombre, f2.i AS i2, f2.f AS f2
+       FROM f f1 JOIN f f2 ON f2.recurso_id = f1.recurso_id AND f2.fecha = f1.fecha AND f2.tramo_id <> f1.tramo_id AND f1.i < f2.f AND f2.i < f1.f
+       JOIN tareas t1 ON t1.id = f1.tarea_id JOIN tareas t2 ON t2.id = f2.tarea_id JOIN recursos r ON r.id = f1.recurso_id
+      WHERE t1.orden_id = ANY($1) ORDER BY f1.fecha, f1.i`, [otIds, hoy]) : { rows: [] };
+  const choquesDe = new Map();
+  for (const c of choques) { if (!choquesDe.has(c.tarea_id)) choquesDe.set(c.tarea_id, []); choquesDe.get(c.tarea_id).push(c); }
   const av = await avance.resumen({ proyectoIds: [...new Set(ots.map((o) => o.proyecto_id))] }).catch(() => ({ ordenes: {} }));
 
   const tareasDe = new Map();
@@ -101,7 +113,9 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
       id: t.id, codigo: t.codigo, nombre: t.nombre, estado: t.estado, clase, fijada: !!t.fijada, hecha: t.estado === 'hecha' || ['terminado', 'entregado'].includes(t.ext_estado),
       area: t.area, proveedor: t.proveedor, segmentos: segs, plan_h, falta_h, ext_fin: t.ext_fin, sin_plan: !segs.length && t.estado !== 'hecha',
       primera: xs.length ? xs.map((y) => y.fecha).sort()[0] : null, duracion_h: t.duracion_h,
-      gente: genteDe.has(t.id) ? { nombres: [...genteDe.get(t.id).nombres], falta: genteDe.get(t.id).falta, pide: genteDe.get(t.id).pide } : null,
+      gente: genteDe.has(t.id) ? { nombres: [...genteDe.get(t.id).nombres], falta: genteDe.get(t.id).falta, pide: genteDe.get(t.id).pide,
+        dias: Object.fromEntries(Object.entries(genteDe.get(t.id).dias).map(([n, s]) => [n, [...s].sort()])) } : null,
+      choques: (choquesDe.get(t.id) || []).map((c) => ({ nombre: c.nombre, fecha: c.fecha, i: c.i, f: c.f, otra: c.otra, otra_nombre: c.otra_nombre, i2: c.i2, f2: c.f2 })),
     };
     if (!tareasDe.has(t.orden_id)) tareasDe.set(t.orden_id, []);
     tareasDe.get(t.orden_id).push(x);
