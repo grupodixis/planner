@@ -345,10 +345,20 @@ function construir(d, ctx) {
 }
 
 /* Nunca más horas que las vendidas: si una partida compuesta se pasa (la IA suma de más, o el redondeo de la duración a
-   0,5 h × operarios), se recortan sus tareas propias en proporción, a cuartos de hora y hacia abajo. Las de un taller
-   externo no se tocan. Devuelve los avisos de lo ajustado. */
+   0,5 h × operarios), se recortan sus tareas propias en proporción, a medias horas (la duración de una tarea va siempre
+   en múltiplos de 0,5 h) y hacia abajo; lo que sobra del redondeo se reparte de media en media hora a las tareas que más
+   perdieron, sin pasar de lo vendido. Las de un taller externo no se tocan. Antes, cualquier duración que no sea múltiplo
+   de 0,5 h (composiciones de antes) se baja a la media hora. Devuelve los avisos de lo ajustado. */
 function ajustarAVendido(archivo, partidas) {
   const out = [];
+  let medias = 0;
+  for (const part of archivo?.proyecto?.partidas || []) {
+    for (const t of (part.ots || []).flatMap((o) => o.tareas || [])) {
+      const h = Number(t.horas);
+      if (h > 0 && Math.abs(h * 2 - Math.round(h * 2)) > 1e-9) { t.horas = Math.max(0.5, Math.floor(h * 2) / 2); medias++; }
+    }
+  }
+  if (medias) out.push(`${medias} tarea(s) con duración que no era múltiplo de 0,5 h: bajadas a la media hora.`);
   for (const q of cuadre(archivo, partidas)) {
     if (!q.h_presupuesto || q.h_persona <= q.h_presupuesto + 0.25) continue;
     const part = archivo.proyecto.partidas.find((x) => x.codigo === q.partida);
@@ -357,11 +367,17 @@ function ajustarAVendido(archivo, partidas) {
     const propias = q.h_persona - fijas; const objetivo = q.h_presupuesto - fijas;
     if (!(propias > 0) || !(objetivo > 0)) continue;
     const f = objetivo / propias;
+    const ideal = new Map();
     for (const t of tareas) {
+      const x = t.horas * f; ideal.set(t, x);
+      t.horas = Math.max(0.5, Math.floor(x * 2) / 2);
+      if (Array.isArray(t.desglose)) for (const d of t.desglose) d.horas_persona = r2(d.horas_persona * f);
+    }
+    // lo perdido al redondear vuelve, de media en media hora, a las que más perdieron, sin pasar de lo vendido
+    let total = tareas.reduce((s, t) => s + t.horas * Math.max(1, t.operarios ?? 1), 0);
+    for (const t of [...tareas].sort((a, b) => (ideal.get(b) - b.horas) - (ideal.get(a) - a.horas))) {
       const op = Math.max(1, t.operarios ?? 1);
-      const h = Math.max(0.25, Math.floor((t.horas * f) * 4) / 4);
-      if (Array.isArray(t.desglose)) for (const x of t.desglose) x.horas_persona = r2(x.horas_persona * f);
-      t.horas = h; void op;
+      if (total + 0.5 * op <= objetivo + 1e-9 && ideal.get(t) - t.horas > 0.1) { t.horas += 0.5; total += 0.5 * op; }
     }
     const nuevo = cuadre(archivo, partidas).find((x) => x.partida === q.partida);
     out.push(`Partida ${q.partida}: ajustada a lo vendido · ${q.h_persona} → ${nuevo.h_persona} h-persona (presupuestadas ${q.h_presupuesto}). Revisa el reparto si alguna tarea ha quedado corta.`);
@@ -387,6 +403,11 @@ function cuadre(archivo, partidas) {
    pide): queda en extra.material_del_taller, y las tareas dejan de consumirlo. */
 function paraImportar(datos) {
   const d = JSON.parse(JSON.stringify(datos));
+  // la duración de una tarea va en medias horas: lo que venga con cuartos (composiciones de antes) se baja a la media hora
+  for (const p of d.proyecto?.partidas || []) for (const t of (p.ots || []).flatMap((o) => o.tareas || [])) {
+    const h = Number(t.horas);
+    if (h > 0 && Math.abs(h * 2 - Math.round(h * 2)) > 1e-9) t.horas = Math.max(0.5, Math.floor(h * 2) / 2);
+  }
   const fuera = new Set();
   for (const p of d.proyecto?.partidas || []) {
     const fab = p.extra?.fabricacion;
@@ -718,4 +739,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, generar, reanudar, sembrar, construir, cuadre, paraImportar, datosPresupuestoV2, REGLAS, TALLERES };
+module.exports = { montar, generar, reanudar, sembrar, construir, cuadre, ajustarAVendido, paraImportar, datosPresupuestoV2, REGLAS, TALLERES };
