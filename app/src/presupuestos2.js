@@ -734,6 +734,27 @@ function montar(app, asyncH) {
       [codigo, titulo, texto(b.obra, 200), num(b.cliente_id), num(b.obra_id), num(b.contacto_id)]);
     res.status(201).json(await cargar(p.id));
   }));
+  /* 🧾 Importar un presupuesto ya emitido en PDF: se crea uno nuevo con el PDF en el expediente y el Aparejador lo pasa
+     tal cual (capítulos, partidas, mediciones y precios del PDF). El cuerpo es el PDF. */
+  app.post('/api/p2/presupuestos/importar-pdf', ver, require('express').raw({ type: () => true, limit: 30 * 1024 * 1024 }), asyncH(async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.slice(0, 5).toString('latin1') !== '%PDF-') throw fallo(415, 'Sube el presupuesto en PDF');
+    const nombre = req.headers['x-nombre'] ? decodeURIComponent(String(req.headers['x-nombre'])).slice(0, 200) : 'presupuesto.pdf';
+    const { rows: [{ n }] } = await query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${new Date().getFullYear()}-%`]);
+    const codigo = `P2-${new Date().getFullYear()}-${String(n).padStart(4, '0')}`;
+    const { rows: [p] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, creado_por) VALUES ($1,$2,$3) RETURNING id`, [codigo, `Presupuesto importado · ${nombre.replace(/\.pdf$/i, '')}`.slice(0, 200), req.usuario.id]);
+    const adj = await require('./presupuestos-ia').guardarAdjunto({ datos: req.body, nombre, tipo: 'application/pdf', origen: 'importado', usuarioId: req.usuario.id, p2PresupuestoId: p.id });
+    await query('UPDATE presupuesto_adjuntos SET p2_presupuesto_id = $2 WHERE id = $1', [adj, p.id]).catch(() => {});
+    await anotar(req, p.id, null, 'importado', `PDF emitido «${nombre}»: el Aparejador lo pasa tal cual`);
+    const job = await require('./agentes-p2').lanzarTranscripcion(p.id, adj, req.usuario);
+    res.status(201).json({ id: p.id, codigo, agente: job });
+  }));
+  // un PDF del expediente que es un presupuesto ya emitido: el Aparejador lo pasa tal cual (solo si aún no hay partidas)
+  app.post('/api/p2/presupuestos/:id/transcribir', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const adj = Number(req.body?.adjunto_id);
+    const { rows: [a] } = await query('SELECT id FROM presupuesto_adjuntos WHERE id = $1 AND p2_presupuesto_id = $2', [adj, id]);
+    if (!a) throw fallo(404, 'Ese archivo no está en el expediente');
+    res.json({ agente: await require('./agentes-p2').lanzarTranscripcion(id, adj, req.usuario) });
+  }));
   app.get('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
     const p = await cargar(Number(req.params.id));
     if (!p) throw fallo(404, 'No encontrado');

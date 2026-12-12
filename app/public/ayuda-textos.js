@@ -2246,5 +2246,16 @@ durante 24 horas). Si tiene algo asociado —un proyecto o su composición, corr
 o hay peticiones de precio—, <b>se oculta</b>: deja de salir en listas, buscadores, leads, avisos y recordatorios al cliente, pero lo
 asociado sigue apuntando a algo que existe. Los ocultos están en <b>Presupuestos › 🗑 Ocultos</b>, desde donde se recuperan.`,
     },
+    {
+      id: 199,
+      fecha: '2026-12-12',
+      si: ['presupuestos', 'costes'],
+      titulo: '🧾 Importar presupuestos ya emitidos en PDF',
+      texto: `En <b>Presupuestos</b> hay un botón <b>🧾 Importar PDF emitido</b>: subes un presupuesto hecho en Factusol, Antigravity o
+como sea, y el <b>Aparejador lo pasa tal cual</b>, como si se hubiera hecho en Planéalo: capítulos, partidas con su descripción,
+medición, precio e importe, cliente, obra, IVA y condiciones, sin usar el banco. Toma el año y la fecha del PDF y comprueba que la suma
+cuadra con la base del PDF. El estado lo cambias tú, y lo vinculas a su proyecto desde <b>Proyecto › Presupuesto</b>, partida a partida.
+Si el PDF ya está en el expediente de un presupuesto vacío, pulsa <b>🧾 Pasarlo tal cual</b> junto al archivo.`,
+    },
   ],
 };

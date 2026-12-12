@@ -82,6 +82,20 @@
 
   const abierto = () => !est.p?.oculto_en && (est.p?.estado === 'preparacion' || est.p?.estado === 'lead');
   /* 🗑 Borrar: si tiene algo asociado (proyecto, correos, envío al cliente…) se oculta en vez de borrarse; se recupera */
+  // 🧾 un presupuesto ya emitido en PDF → presupuesto nuevo, transcrito tal cual por el Aparejador
+  function importarPDF() {
+    const inp = el('input', { type: 'file', accept: 'application/pdf' });
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      aviso('Subiendo el PDF…');
+      const r = await fetch('/api/p2/presupuestos/importar-pdf', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/pdf', 'X-Nombre': encodeURIComponent(f.name) }, body: f });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { aviso(d.error || 'No se ha podido importar', true); return; }
+      est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto();
+      seguirAgente(d.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto(); });
+    };
+    inp.click();
+  }
   async function borrarPresupuesto(p, tras) {
     let a; try { a = await api('GET', `/api/p2/presupuestos/${p.id}/asociaciones`); } catch (e) { aviso(e.message, true); return; }
     const msg = a.motivos.length
@@ -101,7 +115,7 @@
     try { est.p = await api('POST', `/api/p2/presupuestos/${p.id}/recuperar`); aviso('Recuperado: vuelve a estar en las listas'); verPresupuesto(); } catch (e) { aviso(e.message, true); }
   }
   const bandaOculto = (p) => (p.oculto_en ? el('div', { class: 'p2-oculto' }, `🗑 Oculto el ${new Date(p.oculto_en).toLocaleDateString('es-ES')}${p.oculto_motivo ? ` porque ${p.oculto_motivo}` : ''}. No sale en listas, buscadores ni avisos.`,
-    el('button', { class: 'mini', onclick: () => recuperarPresupuesto(p) }, '↺ Recuperar')) : null);
+    el('button', { class: 'mini', onclick: () => recuperarPresupuesto(p) }, '↺ Recuperar')) : '');
   const esLead = () => est.p?.estado === 'lead' || est.p?.estado === 'descartado';
 
   /* campo editable que guarda al salir o con Enter */
@@ -161,6 +175,7 @@
         ocultos ? el('button', { class: 'ghost', onclick: () => verLista() }, '← Todos') : null,
         el('button', { class: 'ghost', onclick: () => verLeads() }, `🎯 Leads${nl?.abiertos ? ` (${nl.abiertos})` : ''}`),
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco de conceptos'),
+        el('button', { class: 'ghost', title: 'Un presupuesto ya emitido en PDF (Factusol, Antigravity…): el Aparejador lo pasa tal cual al sistema', onclick: importarPDF }, '🧾 Importar PDF emitido'),
         el('button', { class: 'primario', onclick: nuevo }, '+ Nuevo presupuesto')),
       el('p', { class: 'ayuda' }, 'Capítulos y partidas, mediciones con uds × largo × ancho × alto y descomposición con los conceptos del banco. Las peticiones nuevas entran primero en 🎯 Leads. ',
         el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)'), ' · ',
@@ -984,6 +999,9 @@
           el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener',
             title: /\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? 'Ver la hoja aquí' : '',
             onclick: (ev) => { if (/\.(xlsx|xlsm|csv)$/i.test(a.nombre)) { ev.preventDefault(); verHoja(a); } } }, `${/\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? '📊' : '📄'} ${a.nombre}`),
+          abierto() && /\.pdf$/i.test(a.nombre) && !p.capitulos.some((c) => c.partidas.length) ? el('button', { class: 'ghost mini', title: 'Si este PDF es un presupuesto ya emitido (Factusol, Antigravity…), el Aparejador lo pasa tal cual: partidas, mediciones y precios', onclick: async () => {
+            try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/transcribir`, { adjunto_id: a.id }); seguirAgente(r.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); }); } catch (e) { aviso(e.message, true); }
+          } }, '🧾 Pasarlo tal cual') : null,
           abierto() ? el('button', { class: 'p2-x', title: 'Quitar del expediente', onclick: async () => { if (!confirm(`¿Quitar ${a.nombre}?`)) return; await api('DELETE', `/api/presupuestos-adjuntos/${a.id}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); } }, '✕') : null)),
         abierto() ? el('button', { class: 'ghost mini', onclick: () => input.click() }, '＋ Añadir archivos') : null, input),
       abierto() ? el('div', { class: 'p2-acc' },
