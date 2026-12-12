@@ -89,7 +89,8 @@ async function cargar(c, S, opciones = {}) {
     }
   }
   {
-    const { rows } = await c.query('DELETE FROM departamentos WHERE NOT (clave = ANY($1)) RETURNING nombre', [S.departamentos.map((d) => d.clave)]);
+    // (los creados a mano en Recursos › Áreas, con clave «m-…», no son del semillero: se respetan)
+    const { rows } = await c.query(`DELETE FROM departamentos WHERE NOT (clave = ANY($1)) AND clave NOT LIKE 'm-%' RETURNING nombre`, [S.departamentos.map((d) => d.clave)]);
     for (const r of rows) anota('departamentos', 'borrar', r.nombre);
   }
 
@@ -360,8 +361,35 @@ module.exports = function montar(app, asyncH) {
   }));
 
   app.get('/api/departamentos', asyncH(async (req, res) => {
-    const { rows } = await pool.query('SELECT id, clave, nombre, orden FROM departamentos ORDER BY orden, nombre');
+    const { rows } = await pool.query(`SELECT d.id, d.clave, d.nombre, d.orden,
+        (SELECT count(*)::int FROM lineas l WHERE l.departamento_id = d.id AND l.activo) AS areas,
+        (SELECT count(*)::int FROM recursos r WHERE r.departamento_id = d.id AND r.activo) AS recursos
+      FROM departamentos d ORDER BY d.orden, d.nombre`);
     res.json(rows);
+  }));
+  // Alta, cambio de nombre y baja de departamentos (los grupos del cuadrante). Al borrar uno, sus áreas y recursos se quedan
+  // sin departamento (no se borran).
+  const nombreDep = (v) => { const n = String(v || '').trim().replace(/\s+/g, ' ').slice(0, 80); if (!n) throw fallo(400, 'Falta el nombre del departamento'); return n; };
+  app.post('/api/departamentos', auth.permiso('recursos'), asyncH(async (req, res) => {
+    const nombre = nombreDep(req.body?.nombre);
+    const { rows: [ya] } = await pool.query('SELECT id FROM departamentos WHERE lower(nombre) = lower($1)', [nombre]);
+    if (ya) throw fallo(409, 'Ya hay un departamento con ese nombre');
+    const clave = `m-${nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}-${Date.now().toString(36)}`;
+    const { rows: [d] } = await pool.query(`INSERT INTO departamentos (clave, nombre, orden) VALUES ($1, $2, (SELECT COALESCE(max(orden), 0) + 1 FROM departamentos)) RETURNING *`, [clave, nombre]);
+    res.status(201).json(d);
+  }));
+  app.patch('/api/departamentos/:id', auth.permiso('recursos'), asyncH(async (req, res) => {
+    const nombre = nombreDep(req.body?.nombre);
+    const { rows: [ya] } = await pool.query('SELECT id FROM departamentos WHERE lower(nombre) = lower($1) AND id <> $2', [nombre, Number(req.params.id)]);
+    if (ya) throw fallo(409, 'Ya hay un departamento con ese nombre');
+    const { rows: [d] } = await pool.query('UPDATE departamentos SET nombre = $2 WHERE id = $1 RETURNING *', [Number(req.params.id), nombre]);
+    if (!d) throw fallo(404, 'Departamento no encontrado');
+    res.json(d);
+  }));
+  app.delete('/api/departamentos/:id', auth.permiso('recursos'), asyncH(async (req, res) => {
+    const { rows: [d] } = await pool.query('DELETE FROM departamentos WHERE id = $1 RETURNING nombre', [Number(req.params.id)]);
+    if (!d) throw fallo(404, 'Departamento no encontrado');
+    res.json({ ok: true });
   }));
 
   // Reordenar departamentos (grupos del cuadrante): lista de ids en el orden deseado

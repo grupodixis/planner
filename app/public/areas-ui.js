@@ -30,6 +30,10 @@
     const puedeAreas = () => window.s360.tiene('recursos');
 
     raiz.replaceChildren(
+      el('details', { id: 'dep-tipos', class: 'dep-tipos' }, el('summary', {}, el('b', {}, 'Departamentos y tipos de área'), el('span', { class: 'ayuda' }, ' · añadir, cambiar el nombre o borrar')),
+        el('div', { class: 'dep-tipos-cols' },
+          el('section', {}, el('h4', {}, 'Departamentos'), el('p', { class: 'ayuda' }, 'Los grupos del cuadrante. Al borrar uno, sus áreas y personas se quedan sin departamento.'), el('div', { id: 'lista-deps' })),
+          el('section', {}, el('h4', {}, 'Tipos de área'), el('p', { class: 'ayuda' }, 'Los del sistema (Taller, Oficina, Pintura…) se pueden renombrar pero no borrar: la planificación los usa. Al borrar uno propio, sus áreas pasan a «Otro».'), el('div', { id: 'lista-tipos' })))),
       el('p', { class: 'ayuda' }, 'Áreas fijas: cada una es una fila del calendario (una zona del taller, la cabina de pintura, la oficina técnica…). Los cambios se guardan al salir de cada campo. ',
         el('b', {}, 'Las obras no van aquí'), ': se crean en la ficha de su proyecto y salen solas del cuadrante cuando el proyecto se cierra.'),
       el('form', { id: 'form-area', class: 'form-area' },
@@ -60,11 +64,43 @@
       } catch (e) { toast(e.message, true); }
     });
 
+  /* ---------- Departamentos y tipos de área: alta, nombre y baja ---------- */
+  function listaEditable(caja, items, { nombre, nota, guardar, borrar, crear, placeholder, borrable }) {
+    const editar = puedeAreas();
+    const nuevo = el('input', { placeholder, maxlength: 80 });
+    caja.replaceChildren(
+      el('ul', { class: 'dep-lista' }, items.map((x) => {
+        const inp = el('input', { value: nombre(x), maxlength: 80, disabled: !editar });
+        inp.addEventListener('change', async () => { const v = inp.value.trim(); if (!v || v === nombre(x)) { inp.value = nombre(x); return; } try { await guardar(x, v); toast('Guardado'); await pintarAreas(); alCambiar(); } catch (e) { toast(e.message, true); inp.value = nombre(x); } });
+        return el('li', {}, inp, el('small', { class: 'ayuda' }, nota(x)),
+          editar && borrable(x) ? el('button', { type: 'button', class: 'ghost mini', title: 'Borrar', onclick: async () => {
+            if (!confirm(`¿Borrar «${nombre(x)}»?${nota(x) ? ` (${nota(x)})` : ''}`)) return;
+            try { await borrar(x); toast('Borrado'); await pintarAreas(); alCambiar(); } catch (e) { toast(e.message, true); }
+          } }, '✕') : el('span', { class: 'dep-fijo', title: 'Del sistema: se puede renombrar, no borrar' }, editar && !borrable(x) ? '🔒' : ''));
+      })),
+      editar ? el('form', { class: 'dep-nuevo', onsubmit: async (ev) => {
+        ev.preventDefault(); const v = nuevo.value.trim(); if (!v) return;
+        try { await crear(v); nuevo.value = ''; toast('Añadido'); await pintarAreas(); alCambiar(); } catch (e) { toast(e.message, true); }
+      } }, nuevo, el('button', { type: 'submit', class: 'ghost mini' }, '＋ Añadir')) : null);
+  }
+  async function pintarDepTipos(tiposLista) {
+    const deps = await api('GET', '/api/departamentos').catch(() => []);
+    listaEditable($('#lista-deps'), deps, {
+      nombre: (d) => d.nombre, nota: (d) => [d.areas ? `${d.areas} área(s)` : '', d.recursos ? `${d.recursos} persona(s)/máquina(s)` : ''].filter(Boolean).join(' · '),
+      guardar: (d, v) => api('PATCH', `/api/departamentos/${d.id}`, { nombre: v }), borrar: (d) => api('DELETE', `/api/departamentos/${d.id}`),
+      crear: (v) => api('POST', '/api/departamentos', { nombre: v }), placeholder: 'Nuevo departamento (p. ej. Carpintería)', borrable: () => true });
+    listaEditable($('#lista-tipos'), tiposLista, {
+      nombre: (t) => t.nombre, nota: (t) => (t.sistema ? 'del sistema' : ''),
+      guardar: (t, v) => api('PATCH', `/api/area-tipos/${encodeURIComponent(t.clave)}`, { nombre: v }), borrar: (t) => api('DELETE', `/api/area-tipos/${encodeURIComponent(t.clave)}`),
+      crear: (v) => api('POST', '/api/area-tipos', { nombre: v }), placeholder: 'Nuevo tipo (p. ej. Almacén)', borrable: (t) => !t.sistema });
+  }
+
   let areaEquipoAbierta = null, focoEquipoTexto = false;   // área con el editor de equipo fijo abierto (sigue abierto al guardar)
   async function pintarAreas() {
-    const { tipos, areas, departamentos = [], maquinas = [], obras_sin_proyecto: sueltas = [] } = await api('GET', '/api/areas');
+    const { tipos, areas, departamentos = [], maquinas = [], obras_sin_proyecto: sueltas = [], tipo_nombres: tipoNom = {}, tipos_lista: tiposLista = [] } = await api('GET', '/api/areas');
     const editar = puedeAreas();
-    const opciones = (sel) => tipos.map((t) => el('option', { value: t, selected: t === sel }, TIPO_TXT[t] || t));
+    pintarDepTipos(tiposLista);
+    const opciones = (sel) => tipos.map((t) => el('option', { value: t, selected: t === sel }, tipoNom[t] || TIPO_TXT[t] || t));
     const opcDep = (sel) => [el('option', { value: '' }, '—'), ...departamentos.map((d) => el('option', { value: d.id, selected: d.id === sel }, d.nombre.replace(/^Departamento (de |)/, '')))];
     $('#form-area select[name=tipo]').replaceChildren(...opciones('taller'));
     $('#form-area select[name=departamento_id]').replaceChildren(...opcDep(null));

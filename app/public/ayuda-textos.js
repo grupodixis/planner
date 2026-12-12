@@ -2089,5 +2089,15 @@ Se configura en ⚙ Ajustes › Planos y Onshape › <b>🏷 Rótulos de los pla
 las que tiene el modelo y eliges qué dato lleva cada una. En el proyecto, <b>🏷 Actualizar rótulos</b> los vuelve a escribir
 (también en documentos creados antes). Las casillas del rótulo del modelo tienen que ser propiedades, no texto escrito.`,
     },
+    {
+      id: 185,
+      fecha: '2026-12-12',
+      si: ['recursos'],
+      titulo: '🏢 Departamentos y tipos de área: añadir, renombrar y borrar',
+      texto: `En Recursos › Áreas de trabajo, arriba, <b>«Departamentos y tipos de área»</b>. Los <b>departamentos</b> (los grupos del
+cuadrante) se pueden añadir, renombrar y borrar; al borrar uno, sus áreas y personas se quedan sin departamento. Los
+<b>tipos de área</b> también: los del sistema (Taller, Oficina, Pintura, Transporte, Otro) se pueden renombrar pero no borrar,
+porque la planificación los usa; los tuyos (p. ej. Almacén) se añaden y se borran (sus áreas pasan a «Otro»).`,
+    },
   ],
 };

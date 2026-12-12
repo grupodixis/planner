@@ -434,7 +434,7 @@
     return ` fila-obra${primera ? ' primera-obra' : ''}`;
   };
   const etiquetaArea = (l) => el('span', { class: `tipo-area tipo-${l.tipo}` },
-    l.es_externo ? 'Taller externo · no ocupa a nadie de aquí' : l.es_obra ? (l.proyecto_codigo ? `Obra · ${l.proyecto_codigo}` : 'Obra sin proyecto') : TIPO_TXT[l.tipo] || l.tipo,
+    l.es_externo ? 'Taller externo · no ocupa a nadie de aquí' : l.es_obra ? (l.proyecto_codigo ? `Obra · ${l.proyecto_codigo}` : 'Obra sin proyecto') : l.tipo_nombre || TIPO_TXT[l.tipo] || l.tipo,
     l.obra_cerrada && l.proyecto_codigo ? ' · proyecto cerrado' : !l.activo ? ' · inactiva' : '');
 
   // Filas del calendario agrupadas por departamento (y las obras al final), en bloques plegables

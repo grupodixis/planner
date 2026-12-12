@@ -187,7 +187,7 @@ module.exports = function montar(app, asyncH) {
     const [lineas, recursos, tareas, tramos, ausencias, festivos, cerrados] = await Promise.all([
       // Áreas fijas activas + obras de proyectos activos (al final, por proyecto)
       // + cualquier área que tenga tramos en el rango (para no perder lo planificado)
-      query(`SELECT l.id, l.nombre, l.tipo, l.ubicacion, l.activo, l.proyecto_id, l.exclusiva, l.descripcion, l.equipamiento,
+      query(`SELECT l.id, l.nombre, l.tipo, (SELECT nombre FROM area_tipos WHERE clave = l.tipo) AS tipo_nombre, l.ubicacion, l.activo, l.proyecto_id, l.exclusiva, l.descripcion, l.equipamiento,
                     COALESCE((SELECT json_agg(json_build_object('id', r.id, 'nombre', r.nombre, 'tipo', r.tipo,
                                 'tipos', COALESCE((SELECT json_agg(rt.tipo_recurso_id) FROM recurso_tipos rt WHERE rt.recurso_id = r.id), '[]'))
                                 ORDER BY r.nombre)

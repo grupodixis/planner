@@ -2391,6 +2391,10 @@ const MIGRACIONES = [
      estado TEXT NOT NULL CHECK (estado IN ('pendiente', 'autorizada', 'rechazada')), motivo TEXT,
      pedido_por INT REFERENCES usuarios(id) ON DELETE SET NULL, decidido_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
      decidido_en TIMESTAMPTZ, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // Tipos de área: los del sistema (la lógica usa taller, obra, pintura…) se pueden renombrar; los propios se añaden y borran
+  `CREATE TABLE IF NOT EXISTS area_tipos (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, sistema BOOLEAN NOT NULL DEFAULT false, orden INT NOT NULL DEFAULT 0)`,
+  `INSERT INTO area_tipos (clave, nombre, sistema, orden) VALUES ('taller','Taller',true,1),('oficina','Oficina',true,2),('pintura','Pintura',true,3),
+     ('transporte','Transporte',true,4),('otro','Otro',true,9),('obra','Obra',true,10) ON CONFLICT (clave) DO NOTHING`,
 ];
 
 async function migrar() {

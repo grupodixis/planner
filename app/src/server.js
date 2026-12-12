@@ -81,6 +81,13 @@ require('./ausencias').montar(app, asyncH);   // vacaciones, bajas, averías y f
 /* ---------- Áreas de trabajo ---------- */
 
 const TIPOS_AREA = ['taller', 'obra', 'oficina', 'pintura', 'transporte', 'otro'];
+// tipos propios (los de la tabla area_tipos que no son del sistema): se cargan al pedir las áreas y al cambiar la lista
+let tiposPropios = new Set();
+async function cargarTipos() {
+  const { rows } = await query('SELECT clave, nombre, sistema, orden FROM area_tipos ORDER BY orden, nombre').catch(() => ({ rows: [] }));
+  tiposPropios = new Set(rows.filter((t) => !t.sistema).map((t) => t.clave));
+  return rows;
+}
 
 function leerArea(b, parcial) {
   const out = {};
@@ -91,7 +98,7 @@ function leerArea(b, parcial) {
   }
   if (!parcial || 'tipo' in b) {
     const tipo = b.tipo || 'taller';
-    if (!TIPOS_AREA.includes(tipo)) throw Object.assign(new Error('Tipo de área no válido'), { status: 400 });
+    if (!TIPOS_AREA.includes(tipo) && !tiposPropios.has(tipo)) throw Object.assign(new Error('Tipo de área no válido'), { status: 400 });
     out.tipo = tipo;
   }
   if ('ubicacion' in b) out.ubicacion = String(b.ubicacion || '').trim().slice(0, 200) || null;
@@ -107,6 +114,34 @@ function leerArea(b, parcial) {
   }
   return out;
 }
+
+// Tipos de área: renombrar cualquiera; añadir y borrar los propios (al borrar uno, sus áreas pasan a «Otro»)
+const nombreTipo = (v) => { const n = String(v || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (!n) throw Object.assign(new Error('Falta el nombre del tipo'), { status: 400 }); return n; };
+app.post('/api/area-tipos', auth.permiso('recursos'), asyncH(async (req, res) => {
+  const nombre = nombreTipo(req.body?.nombre);
+  const base = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'tipo';
+  const clave = TIPOS_AREA.includes(base) || base === 'externo' ? `${base}_2` : base;
+  const { rows: [ya] } = await query('SELECT clave FROM area_tipos WHERE clave = $1 OR lower(nombre) = lower($2)', [clave, nombre]);
+  if (ya) throw Object.assign(new Error('Ya hay un tipo con ese nombre'), { status: 409 });
+  await query(`INSERT INTO area_tipos (clave, nombre, sistema, orden) VALUES ($1, $2, false, (SELECT COALESCE(max(orden), 0) + 1 FROM area_tipos WHERE clave <> 'obra'))`, [clave, nombre]);
+  await cargarTipos();
+  res.status(201).json({ clave, nombre });
+}));
+app.patch('/api/area-tipos/:clave', auth.permiso('recursos'), asyncH(async (req, res) => {
+  const nombre = nombreTipo(req.body?.nombre);
+  const { rows: [t] } = await query('UPDATE area_tipos SET nombre = $2 WHERE clave = $1 RETURNING *', [req.params.clave, nombre]);
+  if (!t) throw Object.assign(new Error('Tipo no encontrado'), { status: 404 });
+  res.json(t);
+}));
+app.delete('/api/area-tipos/:clave', auth.permiso('recursos'), asyncH(async (req, res) => {
+  const { rows: [t] } = await query('SELECT * FROM area_tipos WHERE clave = $1', [req.params.clave]);
+  if (!t) throw Object.assign(new Error('Tipo no encontrado'), { status: 404 });
+  if (t.sistema) throw Object.assign(new Error('Este tipo lo usa el sistema (planificación, obras…): se puede renombrar, no borrar'), { status: 409 });
+  await query(`UPDATE lineas SET tipo = 'otro' WHERE tipo = $1`, [t.clave]);
+  await query('DELETE FROM area_tipos WHERE clave = $1', [t.clave]);
+  await cargarTipos();
+  res.json({ ok: true });
+}));
 
 // Áreas fijas (taller, cabina, oficina…). Las obras van con su proyecto (ficha del proyecto);
 // aquí solo se listan aparte las que se han quedado sin proyecto.
@@ -126,9 +161,12 @@ app.get('/api/areas', asyncH(async (req, res) => {
   // máquinas que se pueden dejar fijas en un área
   const { rows: maquinas } = await query(
     `SELECT r.id, r.nombre, r.linea_id, r.fijo_area FROM recursos r WHERE r.activo AND r.tipo = 'maquina' ORDER BY r.nombre`);
+  const listaTipos = await cargarTipos();
   res.json({
     departamentos, maquinas,
-    tipos: TIPOS_AREA.filter((t) => t !== 'obra'),
+    tipos: [...TIPOS_AREA.filter((t) => t !== 'obra'), ...listaTipos.filter((t) => !t.sistema).map((t) => t.clave)],
+    tipo_nombres: Object.fromEntries(listaTipos.map((t) => [t.clave, t.nombre])),
+    tipos_lista: listaTipos.filter((t) => t.clave !== 'obra'),
     areas: rows.filter((a) => a.tipo !== 'obra'),
     obras_sin_proyecto: rows.filter((a) => a.tipo === 'obra'),
   });
