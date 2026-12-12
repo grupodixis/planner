@@ -22,6 +22,8 @@
       ['Entrada con PIN y dispositivos autorizados', '/usuarios.html', 'usuarios', 'Operarios con PIN, tablets comunes y móviles']]],
     ['📐', 'Planos y Onshape', 'La conexión con Onshape para crear los documentos de los proyectos y traer sus planos', [
       ['Conexión con Onshape', '/onshape.html', 'usuarios', 'Claves de la API, documento modelo y carpeta de los clientes']]],
+    ['🤝', 'Comunicación con el cliente', 'Cuánto hace Planéalo solo con los clientes: acuses, preguntas, recordatorios, respuestas y envío del presupuesto', [
+      ['Nivel de automatización', '/comunicacion-cliente.html', 'usuarios', 'Manual, asistido (la IA lo prepara y tú lo envías) o automático, para cada tipo de correo']]],
     ['🛟', 'Copias de seguridad', 'Copias cifradas cada noche en vuestro Google Drive, y cómo recuperar todo si cae el servidor', [
       ['Copias de seguridad', '/copias.html', 'usuarios', 'Google Drive, contraseña de las copias, hora, estado y copias hechas'],
       ['♻ Recuperar desde una copia', '/recuperar.html', 'usuarios', 'Abrir una copia aparte y traer de ella un proyecto, un cliente, áreas enteras… con lo que haga falta y sus archivos; se puede deshacer'],

@@ -2099,5 +2099,19 @@ cuadrante) se pueden añadir, renombrar y borrar; al borrar uno, sus áreas y pe
 <b>tipos de área</b> también: los del sistema (Taller, Oficina, Pintura, Transporte, Otro) se pueden renombrar pero no borrar,
 porque la planificación los usa; los tuyos (p. ej. Almacén) se añaden y se borran (sus áreas pasan a «Otro»).`,
     },
+    {
+      id: 186,
+      fecha: '2026-12-12',
+      si: ['presupuestos', 'usuarios'],
+      titulo: '🤝 Cuánto hace Planéalo solo con los clientes',
+      texto: `En ⚙ Ajustes › <b>Comunicación con el cliente</b> eliges, para cada correo al cliente, su nivel:
+<b>✋ Manual</b> (lo escribes tú), <b>✍ Asistido</b> (la IA lo deja preparado en el presupuesto y te avisa; lo revisas y lo
+envías con un clic) o <b>⚡ Automático</b> (sale solo y te avisa). Correos: acuse de recibo y pedir los datos que faltan,
+preguntar las dudas del presupuesto, recordatorio si no contesta (a los días que digas, como mucho N), responder a sus
+correos y enviar el presupuesto (cuando todas sus partidas están revisadas). En automático, las <b>respuestas</b> pasan antes
+por un revisor de la IA: si comprometen algo (precios, plazos, descuentos, quejas…) se quedan para revisar y te dice por
+qué. Lo preparado sale en el presupuesto, en «✉ Conversación con el cliente». De momento todo está en Manual salvo el
+acuse de recibo (como hasta ahora).`,
+    },
   ],
 };

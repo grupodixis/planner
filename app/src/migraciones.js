@@ -1136,7 +1136,7 @@ const MIGRACIONES = [
   // comprada sin pedir antes autorización (escaneando el albarán al pedirla): la autorizan después en Facturas y gastos
   `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS sin_autorizar BOOLEAN NOT NULL DEFAULT FALSE`,
   // compra local para una OT entera o para un centro de coste (vehículo, máquina, taller…), no solo para una tarea
-  `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS orden_id INT REFERENCES ordenes(id) ON DELETE SET NULL`,   // (centro_id, tras crear centros_coste)
   // presupuesto vinculado a un proyecto hecho antes (proyecto-presupuesto.js)
   `ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS proyecto_id INT REFERENCES proyectos(id) ON DELETE SET NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS compras_locales_codigo_aut_idx ON compras_locales (codigo_aut) WHERE codigo_aut IS NOT NULL`,
@@ -1996,6 +1996,7 @@ const MIGRACIONES = [
      proyecto_id INT UNIQUE REFERENCES proyectos(id) ON DELETE SET NULL, recurso_id INT UNIQUE REFERENCES recursos(id) ON DELETE SET NULL,
      matricula TEXT, codigo_contable TEXT, notas TEXT, activo BOOLEAN NOT NULL DEFAULT TRUE, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `ALTER TABLE compras_locales ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
   `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS interno BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE documento_coste_imputaciones ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
   `CREATE INDEX IF NOT EXISTS dci_centro ON documento_coste_imputaciones (centro_id)`,
@@ -2397,8 +2398,19 @@ const MIGRACIONES = [
      ('transporte','Transporte',true,4),('otro','Otro',true,9),('obra','Obra',true,10) ON CONFLICT (clave) DO NOTHING`,
 ];
 
+// En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan
+// por eso (tabla o columna que aún no existe) se reintentan al final, hasta que no avancen. En una base al día, todas pasan.
 async function migrar() {
-  for (const sql of MIGRACIONES) await query(sql);
+  let pend = [];
+  for (const sql of MIGRACIONES) {
+    try { await query(sql); } catch (e) { if (['42P01', '42703', '42704'].includes(e.code)) pend.push(sql); else throw e; }
+  }
+  for (let vuelta = 0; pend.length && vuelta < 10; vuelta++) {
+    const quedan = []; let error = null;
+    for (const sql of pend) { try { await query(sql); } catch (e) { quedan.push(sql); error = e; } }
+    if (quedan.length === pend.length) throw error;
+    pend = quedan;
+  }
 }
 
 module.exports = { migrar };

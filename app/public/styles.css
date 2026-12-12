@@ -4873,3 +4873,20 @@ th.p2-orden { position: relative; }
 .dep-nuevo { display: flex; gap: 6px; }
 .dep-nuevo input { flex: 1; }
 @media (max-width: 800px) { .dep-tipos-cols { grid-template-columns: 1fr; } }
+/* 🤝 Ajustes › Comunicación con el cliente */
+.cc-leyenda { display: grid; gap: 4px; margin: 6px 0 14px; font-size: 13px; }
+.cc-lista { display: grid; gap: 8px; margin-bottom: 14px; }
+.cc-fila { display: grid; grid-template-columns: minmax(260px, 1fr) auto; gap: 16px; align-items: center; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
+.cc-que p { margin: 2px 0 0; }
+.cc-niveles { display: flex; gap: 4px; }
+.cc-nivel { display: flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; white-space: nowrap; font-size: 13px; }
+.cc-nivel input { margin: 0; }
+.cc-nivel:has(input:checked) { border-color: var(--azul); background: var(--azul-bg); }
+.cc-nivel.automatico:has(input:checked) { border-color: var(--naranja); background: var(--naranja-bg); }
+.cc-num { width: 64px; margin: 0 4px; }
+.cc-pant fieldset label { display: block; margin: 4px 0; }
+@media (max-width: 760px) { .cc-fila { grid-template-columns: 1fr; } .cc-niveles { flex-wrap: wrap; } }
+/* borradores al cliente en el presupuesto */
+.p2-borr { border: 1px dashed var(--naranja); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: var(--naranja-bg); }
+.p2-borr.auto { border-color: var(--borde); background: transparent; }
+.p2-borr .p2-acc { margin-top: 6px; }

@@ -488,8 +488,19 @@
   function bloqueConversacion(p) {
     const caja = el('details', { class: 'p2-bloque p2-conv' }, el('summary', {}, el('b', {}, '✉ Conversación con el cliente'), el('small', { class: 'ayuda' }, ' · cargando…')));
     (async () => {
-      const cv = await api('GET', `/api/p2/presupuestos/${p.id}/conversacion`).catch(() => null);
+      const [cv, borrs] = await Promise.all([api('GET', `/api/p2/presupuestos/${p.id}/conversacion`).catch(() => null), api('GET', `/api/p2/presupuestos/${p.id}/borradores-cliente`).catch(() => [])]);
       if (!cv) return;
+      // 🤝 lo que Planéalo ha preparado (para revisar) o enviado solo (⚙ Ajustes › Comunicación con el cliente)
+      const pendB = borrs.filter((b) => b.estado === 'pendiente'); const autoB = borrs.filter((b) => b.automatico);
+      const bloqueBorr = pendB.length || autoB.length ? el('div', {},
+        pendB.map((b) => el('div', { class: 'p2-borr' }, el('b', {}, `✍ Para revisar: ${b.titulo}`), el('small', { class: 'ayuda' }, ` · ${fechaCorta(b.creado)}${b.para ? ` · a ${b.para}` : ''}`),
+          b.por_que ? el('div', { class: 'ayuda' }, b.por_que) : null,
+          el('details', {}, el('summary', {}, b.asunto || '(sin asunto)'), el('div', { class: 'p2-pre' }, b.texto || '')),
+          el('div', { class: 'p2-acc' },
+            b.tipo === 'presupuesto' ? el('span', { class: 'ayuda' }, 'Envíalo con «📨 Enviar al cliente» del presupuesto. ') : el('button', { class: 'primario mini', onclick: () => escribirCliente(p, b.modo || 'libre', b) }, '✉ Revisar y enviar'),
+            el('button', { class: 'ghost mini', onclick: async () => { try { await api('POST', `/api/p2/borradores-cliente/${b.id}`, { estado: 'descartado' }); verPresupuesto(); } catch (e) { aviso(e.message, true); } } }, b.tipo === 'presupuesto' ? 'Visto' : 'Descartar')))),
+        autoB.length ? el('details', { class: 'ayuda' }, el('summary', {}, `⚡ Enviado solo por Planéalo (${autoB.length})`),
+          el('ul', {}, autoB.map((b) => el('li', {}, `${fechaCorta(b.creado)} · ${b.titulo}: «${b.asunto}» → ${b.para}`)))) : null) : null;
       const pend = (p.preguntas || []).filter((x) => x.estado !== 'contestada');
       const dias = p.cliente_estado_en ? Math.floor((Date.now() - new Date(p.cliente_estado_en)) / 86400000) : 0;
       const aviso2 = p.cliente_estado === 'contestado'
@@ -503,7 +514,7 @@
           dias >= 3 ? el('button', { class: 'mini p2-accion', onclick: () => escribirCliente(p, 'recordatorio') }, '⏰ Mandar un recordatorio') : null) : null;
       caja.replaceChildren(...[
         el('summary', {}, el('b', {}, '✉ Conversación con el cliente'), el('small', { class: 'ayuda' }, ` · ${cv.n} correo(s)${p.cliente_estado === 'contestado' ? ' · 📧 ha contestado' : p.cliente_estado === 'esperando' ? ' · ⏳ esperando' : ''}`)),
-        aviso2,
+        aviso2, bloqueBorr,
         el('div', { class: 'p2-acc' },
           el('button', { class: 'ghost', onclick: () => escribirCliente(p, 'libre') }, '✉ Escribir al cliente'),
           pend.length ? el('button', { class: 'ghost', onclick: () => escribirCliente(p, 'preguntas') }, `❓ Preguntarle lo pendiente (${pend.length})`) : null,
@@ -515,19 +526,19 @@
           el('details', { open: m === cv.mensajes[cv.mensajes.length - 1] }, el('summary', {}, String(m.texto || '').replace(/\s+/g, ' ').slice(0, 140) + (String(m.texto || '').length > 140 ? '…' : '')),
             el('div', { class: 'p2-pre' }, String(m.texto || '').slice(0, 6000)))))) : el('p', { class: 'ayuda' }, 'Aún no hay correos. Lo que llegue del cliente por correo (respondiendo a algo nuestro o con el código del presupuesto en el asunto) aparecerá aquí.'),
       ].filter(Boolean));
-      if (p.cliente_estado === 'contestado') caja.open = true;
+      if (p.cliente_estado === 'contestado' || pendB.length) caja.open = true;
     })();
     return caja;
   }
   // escribir al cliente: la IA deja el borrador (preguntas, recordatorio, seguimiento o libre) y lo envía una persona
-  async function escribirCliente(p, modo = 'libre') {
+  async function escribirCliente(p, modo = 'libre', borr = null) {
     const para = el('input', { class: 'p2-busca', placeholder: 'correo del cliente', 'aria-label': 'Para' });
     const cc = el('input', { class: 'p2-busca', placeholder: 'CC (opcional)', 'aria-label': 'CC' });
     const asunto = el('input', { class: 'p2-busca', 'aria-label': 'Asunto' });
     const cuerpo = el('textarea', { rows: 12, class: 'p2-desp-ta', 'aria-label': 'Texto' });
     const instr = el('input', { class: 'p2-busca', placeholder: 'Qué quieres decirle (opcional): la IA rehace el borrador con esto', 'aria-label': 'Indicación' });
     const porque = el('p', { class: 'ayuda' });
-    const marcar = el('input', { type: 'checkbox', checked: modo === 'preguntas' || modo === 'recordatorio' });
+    const marcar = el('input', { type: 'checkbox', checked: borr ? !!borr.marcar_preguntas : modo === 'preguntas' || modo === 'recordatorio' });
     const TIT = { libre: '✉ Escribir al cliente', preguntas: '❓ Preguntar al cliente', recordatorio: '⏰ Recordatorio', seguimiento: '📨 Seguimiento' };
     const generar = async () => {
       cuerpo.value = 'La IA está escribiendo el borrador…'; cuerpo.disabled = true;
@@ -550,13 +561,15 @@
         el('button', { class: 'primario', onclick: async () => {
           try {
             const r = await api('POST', `/api/p2/presupuestos/${p.id}/correo`, { para: para.value, cc: cc.value, asunto: asunto.value, texto: cuerpo.value, marcar_preguntas: marcar.checked });
+            if (borr) await api('POST', `/api/p2/borradores-cliente/${borr.id}`, { estado: 'enviado' }).catch(() => {});
             dlg.close(); aviso(`Enviado a ${r.para}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto();
           } catch (e) { aviso(e.message, true); }
         } }, 'Enviar')));
     document.body.append(dlg); dlg.showModal();
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
     para.value = p.contacto_email || p.cliente_email || '';
-    generar();
+    if (borr) { para.value = borr.para || para.value; asunto.value = borr.asunto || ''; cuerpo.value = borr.texto || ''; porque.textContent = borr.por_que || 'Preparado por Planéalo: revísalo antes de enviarlo.'; }
+    else generar();
   }
   /* ---------- 📄 El documento para el cliente: ✍️ Redactor, marca, formato, condiciones, PDF, envío y aceptación ---------- */
   function bloqueDocumento(p) {

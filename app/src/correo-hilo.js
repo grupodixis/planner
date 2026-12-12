@@ -210,7 +210,7 @@ async function borradorP2({ presId, modo = 'libre', instruccion = '' }) {
   if (!asunto.includes(p.codigo)) asunto = `${asunto} [${p.codigo}]`;
   return { para, asunto, texto: texto(d.texto, 8000) || '', por_que: texto(d.por_que, 300), pendientes, modelo: `${cfg.proveedor} · ${cfg.modelo}` };
 }
-async function escribirP2({ presId, para, cc, asunto, cuerpo, marcarPreguntas = false, usuario }) {
+async function escribirP2({ presId, para, cc, asunto, cuerpo, marcarPreguntas = false, usuario, esperar = true }) {
   const p = await datosP2(presId);
   const a = texto(asunto, 300); const t = texto(cuerpo, 20000); const to = texto(para, 300);
   if (!to || !/@/.test(to)) throw fallo(400, 'Falta el correo del cliente');
@@ -232,7 +232,8 @@ async function escribirP2({ presId, para, cc, asunto, cuerpo, marcarPreguntas = 
   // las preguntas pendientes quedan como enviadas, y el presupuesto, esperando al cliente
   const ps = Array.isArray(p.preguntas) ? p.preguntas : [];
   if (marcarPreguntas) for (const q of ps) if (q.estado !== 'contestada') { q.estado = 'enviada'; q.enviada_en = new Date(); }
-  await query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'esperando', cliente_estado_en = now() WHERE id = $1`, [presId, JSON.stringify(ps)]);
+  // (una respuesta suelta —«gracias, seguimos con ello»— no deja el presupuesto esperando al cliente)
+  if (esperar || marcarPreguntas) await query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'esperando', cliente_estado_en = now() WHERE id = $1`, [presId, JSON.stringify(ps)]);
   await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [presId, usuario?.id || null, 'correo al cliente', `${a} → ${to}`]).catch(() => {});
   return { enviado: true, para: to, asunto: a };
 }

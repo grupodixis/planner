@@ -365,6 +365,25 @@ async function congelar(p, buf, req, { nuevo = false } = {}) {
   return require('./presupuestos-aceptar').urlDe2(p.id, r.acept_nonce, req);
 }
 
+/* 📨 enviar al cliente: el correo del Redactor (o el que escribas), el PDF y el enlace para aceptarlo y firmarlo.
+   También lo usa «Comunicación con el cliente» en automático (usuario null, sin req: el enlace sale de APP_URL). */
+async function enviar(p, b, usuario, req = null) {
+  if (!p.partidas) throw fallo(400, 'El presupuesto no tiene partidas');
+  if (p.sin_precio) throw fallo(400, `Hay ${p.sin_precio} línea(s) sin precio: ponlas antes de enviarlo`);
+  const para = texto(b.para, 300); if (!para || !/@/.test(para)) throw fallo(400, 'Falta el correo del cliente');
+  const buf = await pdf(p, { formato: b.formato });
+  let url = b.enlace === false ? null : await congelar(p, buf, req);
+  if (url && !/^https?:/.test(url)) url = null;   // sin dirección pública conocida no se manda un enlace roto
+  let cuerpo = texto(b.cuerpo, 8000) || p.redaccion?.correo?.cuerpo || `Buenos días:\n\nLe adjuntamos el presupuesto ${p.codigo}.\n\nUn saludo.`;
+  if (url && !cuerpo.includes(url)) cuerpo += `\n\nPuede ver el presupuesto, aceptarlo y firmarlo en línea aquí:\n${url}`;
+  const buzon = await require('./presupuestos-enviar').cuenta().catch(() => null);
+  await require('./correo').enviarDesde({ buzon, para, cc: texto(b.cc, 300), asunto: texto(b.asunto, 200) || p.redaccion?.correo?.asunto || `Presupuesto ${p.codigo} · ${p.titulo}`,
+    texto: cuerpo, adjuntos: [{ nombre: `${p.codigo}.pdf`, datos: buf, tipo: 'application/pdf' }], ref: { tipo: 'presupuesto2', id: p.id }, usuarioId: usuario?.id || null });
+  await query(`UPDATE p2_presupuestos SET enviado_en = now(), cliente_estado = 'esperando', cliente_estado_en = now(), estado = CASE WHEN estado = 'preparacion' THEN 'enviado' ELSE estado END WHERE id = $1`, [p.id]);
+  await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [p.id, usuario?.id || null, 'enviado al cliente', `a ${para}${url ? ' con enlace de aceptación' : ''}${usuario ? '' : ' (automático)'}`]).catch(() => {});
+  return { ok: true, para, enlace: url };
+}
+
 function montar(app, asyncH) {
   const ver = auth.permiso('presupuestos', 'costes');
   const P2 = () => require('./presupuestos2');
@@ -456,21 +475,8 @@ function montar(app, asyncH) {
   }));
   // 📨 enviar al cliente: el correo del Redactor (o el que escribas), el PDF y el enlace para aceptarlo y firmarlo
   app.post('/api/p2/presupuestos/:id/enviar', ver, asyncH(async (req, res) => {
-    const b = req.body || {};
     const p = await cargar(Number(req.params.id));
-    if (!p.partidas) throw fallo(400, 'El presupuesto no tiene partidas');
-    if (p.sin_precio) throw fallo(400, `Hay ${p.sin_precio} línea(s) sin precio: ponlas antes de enviarlo`);
-    const para = texto(b.para, 300); if (!para || !/@/.test(para)) throw fallo(400, 'Falta el correo del cliente');
-    const buf = await pdf(p, { formato: b.formato });
-    const url = b.enlace === false ? null : await congelar(p, buf, req);
-    let cuerpo = texto(b.cuerpo, 8000) || p.redaccion?.correo?.cuerpo || `Buenos días:\n\nLe adjuntamos el presupuesto ${p.codigo}.\n\nUn saludo.`;
-    if (url && !cuerpo.includes(url)) cuerpo += `\n\nPuede ver el presupuesto, aceptarlo y firmarlo en línea aquí:\n${url}`;
-    const buzon = await require('./presupuestos-enviar').cuenta().catch(() => null);
-    await require('./correo').enviarDesde({ buzon, para, cc: texto(b.cc, 300), asunto: texto(b.asunto, 200) || p.redaccion?.correo?.asunto || `Presupuesto ${p.codigo} · ${p.titulo}`,
-      texto: cuerpo, adjuntos: [{ nombre: `${p.codigo}.pdf`, datos: buf, tipo: 'application/pdf' }], ref: { tipo: 'presupuesto2', id: p.id }, usuarioId: req.usuario.id });
-    await query(`UPDATE p2_presupuestos SET enviado_en = now(), cliente_estado = 'esperando', cliente_estado_en = now(), estado = CASE WHEN estado = 'preparacion' THEN 'enviado' ELSE estado END WHERE id = $1`, [p.id]);
-    await anotar(p.id, req.usuario, 'enviado al cliente', `a ${para}${url ? ' con enlace de aceptación' : ''}`);
-    res.json({ ok: true, para, enlace: url });
+    res.json(await enviar(p, req.body || {}, req.usuario, req));
   }));
   // el certificado de una aceptación
   app.get('/api/p2/presupuestos/:id/aceptacion/:aid/pdf', ver, asyncH(async (req, res) => {
@@ -483,4 +489,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, pdf, redactar, FORMATOS };
+module.exports = { montar, pdf, redactar, enviar, FORMATOS };

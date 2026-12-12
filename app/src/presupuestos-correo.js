@@ -107,6 +107,10 @@ async function cuentaDe(c) {
 
 async function acuse(c, p, cl, falta, obraFalta, tipoRef = 'acuse_presupuesto') {
   if (!c.de_email || NO_RESPONDER.test(c.de_email)) return null;
+  // 🤝 nivel de automatización (⚙ Ajustes › Comunicación con el cliente): manual = no se escribe; asistido = queda para revisar
+  const cc = require('./comunicacion-cliente');
+  const nivel = await cc.acuseNivel().catch(() => 'automatico');
+  if (nivel === 'manual') return null;
   const b = await cuentaDe(c);
   if (b && String(c.de_email).toLowerCase() === String(b.direccion || '').toLowerCase()) return null;   // nosotros mismos
   const aj = await require('./compras').ajustes();
@@ -129,6 +133,10 @@ ${emp}
 --
 Este correo lo ha generado automáticamente nuestro sistema con inteligencia artificial, al registrar su solicitud. Si responde, le leerá una persona.`;
   const asunto = `Re: ${String(c.asunto || 'Solicitud de presupuesto').replace(/^(re|aw):\s*/i, '')} [${p.codigo}]`;
+  if (nivel === 'asistido') {
+    if (tipoRef === 'p2_acuse') await cc.guardarAcuse(p.id, { para: c.de_email, asunto, cuerpo, correoId: c.id });
+    return null;
+  }
   await require('./correo').enviarDesde({ buzon: b, para: c.de_email, asunto, texto: cuerpo, enRespuestaA: c.message_id, referencias: [...(c.referencias || []), c.message_id].filter(Boolean),
     ref: { tipo: tipoRef, id: p.id } });
   return { asunto, pidos };
@@ -423,13 +431,16 @@ async function respuestaV2(c, d, limpio, pid, cerrar2, cfg) {
       }
     } catch (e) { console.warn('Respuestas del cliente:', e.message); }
   }
-  await query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'contestado', cliente_estado_en = now() WHERE id = $1`, [pid, JSON.stringify(ps)]);
+  await query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'contestado', cliente_estado_en = now(), recordatorios = 0 WHERE id = $1`, [pid, JSON.stringify(ps)]).catch(() =>
+    query(`UPDATE p2_presupuestos SET preguntas = $2, cliente_estado = 'contestado', cliente_estado_en = now() WHERE id = $1`, [pid, JSON.stringify(ps)]));
   const txt = [`📧 ${c.de_nombre || c.de_email} respondió: ${texto(d.resumen, 300) || texto(limpio, 300) || '(sin texto)'}`,
     contestadas ? `Contesta ${contestadas} de ${abiertas.length} pregunta(s) pendiente(s).` : null,
     puestos.length ? `Datos del cliente completados: ${puestos.join(', ')}.` : null, ids.length ? `${ids.length} adjunto(s) nuevo(s) en el expediente.` : null].filter(Boolean).join(' ');
   await hist(pid, 'respuesta del cliente', txt);
   notif.avisarLuego(comerciales(), 'presupuesto_correo', { titulo: `El cliente ha contestado · ${p.codigo}`, cuerpo: txt.slice(0, 180), url: urlV2(pid), tag: `p2-resp-${pid}` });
   await cerrar2('hecho', 'respuesta_presupuesto', pid, txt);
+  // 🤝 contestarle (según el nivel: nada, borrador para revisar o enviado solo si es seguro)
+  require('./comunicacion-cliente').alResponder(pid, c.id);
   return true;
 }
 

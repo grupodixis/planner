@@ -366,7 +366,8 @@ require('./rrhh-formularios').montar(app, asyncH);
 require('./doc-peticiones').montar(app, asyncH);
 require('./doc-subcontratas').montar(app, asyncH);
 require('./webmail').montar(app, asyncH);
-require('./festivos-autorizacion').montar(app, asyncH);   // 🎉 programar en festivo con autorización de Dirección   // 📬 las cuentas de correo como un programa de correo, y el monitor de lo que entra   // ✉ enviar documentación por correo y pedírsela a las subcontratas   // 📨 agente Documentación: peticiones de documentación por correo   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
+require('./festivos-autorizacion').montar(app, asyncH);
+require('./comunicacion-cliente').montar(app, asyncH);   // 🤝 nivel de automatización con el cliente   // 🎉 programar en festivo con autorización de Dirección   // 📬 las cuentas de correo como un programa de correo, y el monitor de lo que entra   // ✉ enviar documentación por correo y pedírsela a las subcontratas   // 📨 agente Documentación: peticiones de documentación por correo   // 🧑‍💼 agente RRHH: rellena formularios oficiales en PDF (AENA…)   // 📂 documentación con vencimientos: empresa, operarios, máquinas, subcontratas   // piezas fabricadas, entregas a obra y dossier EN 1090
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste
 require('./articulos').montar(app, asyncH);     // artículo único: repetidos de la lista de materiales
