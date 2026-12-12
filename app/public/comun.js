@@ -51,7 +51,27 @@
         el('button', { type: 'button', class: 'deshacer-x', 'aria-label': 'Cerrar', onclick: cerrar }, '✕'),
         el('i', { class: 'deshacer-barra', style: `animation-duration:${segundos}s` }));
       document.body.append(nodo);
+      colocar();
       t = setTimeout(cerrar, segundos * 1000);
+    }
+    // en el hueco libre de la barra de arriba (entre el menú y lo de la derecha); si no cabe, justo debajo de la barra
+    function colocar() {
+      const cab = document.querySelector('header.top'); if (!cab || !nodo || innerWidth <= 760) return;
+      const rc = cab.getBoundingClientRect(); if (rc.bottom <= 0) return;
+      const w = nodo.offsetWidth; const h = nodo.offsetHeight;
+      const hijos = [...cab.querySelectorAll(':scope > *, :scope > nav > *, :scope > .usuario > *')].map((x) => x.getBoundingClientRect()).filter((r) => r.width && r.height);
+      const fila1 = Math.min(...hijos.map((r) => r.top));
+      const enFila = hijos.filter((r) => r.top < fila1 + 20).sort((a, b) => a.left - b.left);
+      let mejor = null;
+      for (let i = 0; i < enFila.length - 1; i++) {
+        const ini = enFila[i].right + 12; const fin = enFila[i + 1].left - 12;
+        if (fin - ini >= w && (!mejor || fin - ini > mejor.fin - mejor.ini)) mejor = { ini, fin };
+      }
+      const der = enFila.length ? enFila[enFila.length - 1].right : 0;
+      if (!mejor && innerWidth - 12 - (der + 12) >= w) mejor = { ini: der + 12, fin: innerWidth - 12 };
+      nodo.style.transform = 'none';
+      if (mejor) { nodo.style.left = `${(mejor.ini + mejor.fin) / 2 - w / 2}px`; nodo.style.top = `${Math.max(4, fila1 + (enFila[0]?.height || h) / 2 - h / 2)}px`; }
+      else { nodo.style.left = `${Math.max(12, innerWidth / 2 - w / 2)}px`; nodo.style.top = `${rc.bottom + 6}px`; }
     }
     function servidor(d) {
       if (!d?.id) return;

@@ -5093,12 +5093,13 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 }
 
 /* ↶ Deshacer: botón azul en el centro de la pantalla, 20 s */
-.deshacer { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 90; display: flex; align-items: center; gap: 12px;
-  max-width: min(640px, calc(100vw - 24px)); padding: 12px 14px 14px 18px; border-radius: 12px; background: #1d4f91; color: #fff;
-  box-shadow: 0 12px 36px rgba(0,0,0,.45); overflow: hidden; animation: deshacer-in .18s ease-out; }
-@keyframes deshacer-in { from { opacity: 0; transform: translate(-50%, -46%); } }
-.deshacer-txt { font-size: 14px; flex: 1; min-width: 0; }
-.deshacer-bot { background: #fff; color: #1d4f91; border: 0; font-weight: 700; font-size: 15px; padding: 8px 16px; border-radius: 8px; white-space: nowrap; }
+.deshacer { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 10px;
+  max-width: min(640px, calc(100vw - 24px)); padding: 5px 8px 7px 14px; border-radius: 10px; background: #1d4f91; color: #fff;
+  box-shadow: 0 6px 20px rgba(0,0,0,.45); overflow: hidden; animation: deshacer-in .18s ease-out; }
+@keyframes deshacer-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+@media (max-width: 760px) { .deshacer { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); } }
+.deshacer-txt { font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deshacer-bot { background: #fff; color: #1d4f91; border: 0; font-weight: 700; font-size: 14px; padding: 5px 12px; border-radius: 7px; white-space: nowrap; }
 .deshacer-bot:hover { background: #e6f0fb; }
 .deshacer-x { background: transparent; border: 0; color: #fff; opacity: .7; font-size: 15px; padding: 4px 6px; }
 .deshacer-barra { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #8fc0ff; transform-origin: left; animation-name: deshacer-tiempo; animation-timing-function: linear; animation-fill-mode: forwards; }

@@ -2197,7 +2197,7 @@ La IA compone solo tareas de obra (sin taller), en el estado de proyectos el tal
       id: 194,
       fecha: '2026-12-12',
       titulo: '↶ Deshacer',
-      texto: `Si borras algo sin querer, sale en el centro de la pantalla un botón azul <b>↶ Deshacer</b> durante 20 segundos
+      texto: `Si borras algo sin querer, sale arriba, en la barra, un botón azul <b>↶ Deshacer</b> durante 20 segundos
 (también vale <b>Ctrl+Z</b> mientras se ve). En presupuestos: capítulos, partidas, mediciones y líneas; en proyectos: partidas, OTs y
 tareas; vuelve todo lo que colgaba de ello. En el <b>compositor</b>, Ctrl+Z deshace cualquier cambio, paso a paso.
 Si se te pasa, en <b>Administración › ↶ Deshacer borrados</b> tienes lo borrado en las últimas 24 horas.`,
