@@ -2259,5 +2259,17 @@ Puedes elegir <b>varios PDF a la vez</b> (un presupuesto y sus ampliaciones): va
 con sus capítulos. Si los PDF ya están en el expediente, pulsa <b>🧾 Pasarlo tal cual</b> junto a cada uno (o «Pasar los N PDF»): los ya
 pasados se marcan «✔ pasado» y no se repiten.`,
     },
+    {
+      id: 200,
+      fecha: '2026-12-12',
+      si: ['componer'],
+      titulo: '💬 Conversar con el compositor',
+      texto: `En cada borrador del compositor hay un botón <b>💬 Conversar</b>: le das datos o correcciones («la 04 y la 05 se fabrican en
+nuestro taller de aluminio», «los tres portes van en un solo viaje», «la entrega es el 15 de enero») y la IA <b>cambia solo lo
+necesario</b> y te dice qué ha hecho; lo cambiado se marca y con <b>↶ Deshacer</b> (o Ctrl+Z) lo vuelves atrás. Si falta un dato te
+pregunta, y si el cambio es grande te dice el alcance antes. Cada duda de la IA tiene <b>💬 Responder</b>. Cuando de lo que dices se saca
+una forma de trabajar, te propone <b>recordarla</b> para las próximas composiciones (Skills › «Aprendido conversando»). La conversación
+se guarda con el borrador.`,
+    },
   ],
 };

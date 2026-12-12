@@ -5162,3 +5162,20 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .rcb-rep-f { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .rcb-rep-f select { max-width: 340px; }
 .p2-oculto { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 8px 0; border-radius: 8px; background: rgba(229,83,75,.12); border: 1px solid rgba(229,83,75,.4); font-size: 13px; }
+
+/* 💬 Conversar con el compositor */
+.cmp-chat { position: fixed; right: 16px; bottom: 16px; z-index: 80; width: min(480px, calc(100vw - 24px)); height: min(72vh, 680px); display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.5); overflow: hidden; }
+.cmp-chat-cab { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--borde); }
+.cmp-chat-cab small { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-chat-log { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cmp-msg { max-width: 88%; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; }
+.cmp-msg.yo { align-self: flex-end; background: rgba(55,138,221,.22); }
+.cmp-msg.ia { align-self: flex-start; background: rgba(128,128,128,.14); }
+.cmp-msg.pensando { opacity: .6; }
+.cmp-msg-camb { margin: 6px 0 0 16px; padding: 0; font-size: 12.5px; white-space: normal; }
+.cmp-msg-regla { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(224,165,38,.14); font-size: 12.5px; white-space: normal; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.cmp-chat-pie { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--borde); align-items: flex-end; }
+.cmp-chat-pie textarea { flex: 1; resize: vertical; min-height: 54px; }
+.cmp-resp { margin-left: 6px; font-size: 11px; padding: 1px 6px; }
+.cmp-flash { outline: 2px solid #5aa6ec; outline-offset: 2px; transition: outline-color .4s; }

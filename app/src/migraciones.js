@@ -2388,6 +2388,8 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS papelera_creado ON papelera (creado DESC)`,
   // 🗑 Presupuesto borrado que tenía algo asociado (proyecto, correos, envío al cliente…): se oculta en lugar de borrarse
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS oculto_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS oculto_por INT, ADD COLUMN IF NOT EXISTS oculto_motivo TEXT`,
+  // 💬 Conversación con la IA dentro de una composición (mensajes, cambios aplicados, reglas propuestas)
+  `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS chat JSONB NOT NULL DEFAULT '[]'`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
   /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno
