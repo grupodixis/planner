@@ -312,6 +312,7 @@ async function cargar(id) {
   } else p.contactos = [];
   // expediente: los archivos que mandó el cliente (planos, mediciones, fotos)
   p.adjuntos = (await query('SELECT id, nombre, tipo, bytes, creado, en_pdf, pie, pagina FROM presupuesto_adjuntos WHERE p2_presupuesto_id = $1 ORDER BY nombre, id', [id]).catch(() => ({ rows: [] }))).rows;
+  p.transcritos = await require('./agentes-p2').transcritos(id).catch(() => []);
   // cuántos cambios ha hecho una persona en cada partida (para ver qué tocó Pablo encima de lo que hizo un agente)
   const { rows: tocadas } = await query(`SELECT partida_id, count(*)::int AS n FROM p2_historial
                                           WHERE presupuesto_id = $1 AND agente IS NULL AND partida_id IS NOT NULL
@@ -745,15 +746,21 @@ function montar(app, asyncH) {
     const adj = await require('./presupuestos-ia').guardarAdjunto({ datos: req.body, nombre, tipo: 'application/pdf', origen: 'importado', usuarioId: req.usuario.id, p2PresupuestoId: p.id });
     await query('UPDATE presupuesto_adjuntos SET p2_presupuesto_id = $2 WHERE id = $1', [adj, p.id]).catch(() => {});
     await anotar(req, p.id, null, 'importado', `PDF emitido «${nombre}»: el Aparejador lo pasa tal cual`);
-    const job = await require('./agentes-p2').lanzarTranscripcion(p.id, adj, req.usuario);
+    // ?pasar=0: se suben antes los demás PDF del mismo presupuesto y luego se pasan todos juntos
+    if (req.query.pasar === '0') return res.status(201).json({ id: p.id, codigo, adjunto_id: adj });
+    const job = await require('./agentes-p2').lanzarTranscripcion(p.id, [adj], req.usuario);
     res.status(201).json({ id: p.id, codigo, agente: job });
   }));
-  // un PDF del expediente que es un presupuesto ya emitido: el Aparejador lo pasa tal cual (solo si aún no hay partidas)
+  // uno o varios PDF del expediente que son presupuestos ya emitidos: el Aparejador los pasa tal cual, uno detrás de
+  // otro, añadiendo sus capítulos al presupuesto (los que ya se pasaron no se repiten)
   app.post('/api/p2/presupuestos/:id/transcribir', ver, asyncH(async (req, res) => {
-    const id = Number(req.params.id); const adj = Number(req.body?.adjunto_id);
-    const { rows: [a] } = await query('SELECT id FROM presupuesto_adjuntos WHERE id = $1 AND p2_presupuesto_id = $2', [adj, id]);
-    if (!a) throw fallo(404, 'Ese archivo no está en el expediente');
-    res.json({ agente: await require('./agentes-p2').lanzarTranscripcion(id, adj, req.usuario) });
+    const id = Number(req.params.id);
+    const { rows: [p] } = await query('SELECT oculto_en, estado FROM p2_presupuestos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'No encontrado'); editable(p);
+    const pedidos = [].concat(req.body?.adjunto_ids || req.body?.adjunto_id || []).map(Number).filter(Boolean);
+    const { rows: as } = await query('SELECT id FROM presupuesto_adjuntos WHERE id = ANY($1) AND p2_presupuesto_id = $2', [pedidos, id]);
+    if (!as.length) throw fallo(404, 'Esos archivos no están en el expediente');
+    res.json({ agente: await require('./agentes-p2').lanzarTranscripcion(id, as.map((a) => a.id), req.usuario) });
   }));
   app.get('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
     const p = await cargar(Number(req.params.id));

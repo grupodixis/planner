@@ -2255,7 +2255,9 @@ asociado sigue apuntando a algo que existe. Los ocultos están en <b>Presupuesto
 como sea, y el <b>Aparejador lo pasa tal cual</b>, como si se hubiera hecho en Planéalo: capítulos, partidas con su descripción,
 medición, precio e importe, cliente, obra, IVA y condiciones, sin usar el banco. Toma el año y la fecha del PDF y comprueba que la suma
 cuadra con la base del PDF. El estado lo cambias tú, y lo vinculas a su proyecto desde <b>Proyecto › Presupuesto</b>, partida a partida.
-Si el PDF ya está en el expediente de un presupuesto vacío, pulsa <b>🧾 Pasarlo tal cual</b> junto al archivo.`,
+Puedes elegir <b>varios PDF a la vez</b> (un presupuesto y sus ampliaciones): van al mismo presupuesto, uno detrás de otro, cada uno
+con sus capítulos. Si los PDF ya están en el expediente, pulsa <b>🧾 Pasarlo tal cual</b> junto a cada uno (o «Pasar los N PDF»): los ya
+pasados se marcan «✔ pasado» y no se repiten.`,
     },
   ],
 };

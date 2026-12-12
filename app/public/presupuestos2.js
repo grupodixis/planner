@@ -82,17 +82,33 @@
 
   const abierto = () => !est.p?.oculto_en && (est.p?.estado === 'preparacion' || est.p?.estado === 'lead');
   /* 🗑 Borrar: si tiene algo asociado (proyecto, correos, envío al cliente…) se oculta en vez de borrarse; se recupera */
-  // 🧾 un presupuesto ya emitido en PDF → presupuesto nuevo, transcrito tal cual por el Aparejador
+  // 🧾 uno o varios presupuestos ya emitidos en PDF → UN presupuesto nuevo; el Aparejador los pasa tal cual, uno detrás de otro
+  const subirPDF = async (url, f) => {
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/pdf', 'X-Nombre': encodeURIComponent(f.name) }, body: f });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `No se ha podido subir ${f.name}`);
+    return d;
+  };
+  const pasarPDFs = (id, ids) => api('POST', `/api/p2/presupuestos/${id}/transcribir`, { adjunto_ids: ids }).then((r) => {
+    seguirAgente(r.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${id}`); verPresupuesto(); });
+  });
   function importarPDF() {
-    const inp = el('input', { type: 'file', accept: 'application/pdf' });
+    const inp = el('input', { type: 'file', accept: 'application/pdf', multiple: true });
     inp.onchange = async () => {
-      const f = inp.files[0]; if (!f) return;
-      aviso('Subiendo el PDF…');
-      const r = await fetch('/api/p2/presupuestos/importar-pdf', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/pdf', 'X-Nombre': encodeURIComponent(f.name) }, body: f });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { aviso(d.error || 'No se ha podido importar', true); return; }
-      est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto();
-      seguirAgente(d.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto(); });
+      const fs = [...inp.files].filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!fs.length) return;
+      try {
+        aviso(fs.length > 1 ? `Subiendo ${fs.length} PDF…` : 'Subiendo el PDF…');
+        const d = await subirPDF(`/api/p2/presupuestos/importar-pdf${fs.length > 1 ? '?pasar=0' : ''}`, fs[0]);
+        if (fs.length > 1) {
+          const ids = [d.adjunto_id];
+          for (const f of fs.slice(1)) ids.push((await subirPDF(`/api/presupuestos-adjuntos?p2=${d.id}`, f)).id);
+          est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto();
+          await pasarPDFs(d.id, ids);
+        } else {
+          est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto();
+          seguirAgente(d.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${d.id}`); verPresupuesto(); });
+        }
+      } catch (e) { aviso(e.message, true); }
     };
     inp.click();
   }
@@ -999,11 +1015,14 @@
           el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener',
             title: /\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? 'Ver la hoja aquí' : '',
             onclick: (ev) => { if (/\.(xlsx|xlsm|csv)$/i.test(a.nombre)) { ev.preventDefault(); verHoja(a); } } }, `${/\.(xlsx|xlsm|csv)$/i.test(a.nombre) ? '📊' : '📄'} ${a.nombre}`),
-          abierto() && /\.pdf$/i.test(a.nombre) && !p.capitulos.some((c) => c.partidas.length) ? el('button', { class: 'ghost mini', title: 'Si este PDF es un presupuesto ya emitido (Factusol, Antigravity…), el Aparejador lo pasa tal cual: partidas, mediciones y precios', onclick: async () => {
-            try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/transcribir`, { adjunto_id: a.id }); seguirAgente(r.agente, null, '🧾 El Aparejador pasa el presupuesto emitido', async () => { est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); }); } catch (e) { aviso(e.message, true); }
-          } }, '🧾 Pasarlo tal cual') : null,
+          /\.pdf$/i.test(a.nombre) && (p.transcritos || []).includes(a.id) ? el('small', { class: 'ayuda', title: 'Sus partidas ya están en el presupuesto' }, ' ✔ pasado') : null,
+          abierto() && /\.pdf$/i.test(a.nombre) && !(p.transcritos || []).includes(a.id) ? el('button', { class: 'ghost mini', title: 'Si este PDF es un presupuesto ya emitido (Factusol, Antigravity…), el Aparejador lo pasa tal cual y añade sus capítulos al presupuesto', onclick: () => pasarPDFs(p.id, [a.id]).catch((e) => aviso(e.message, true)) }, '🧾 Pasarlo tal cual') : null,
           abierto() ? el('button', { class: 'p2-x', title: 'Quitar del expediente', onclick: async () => { if (!confirm(`¿Quitar ${a.nombre}?`)) return; await api('DELETE', `/api/presupuestos-adjuntos/${a.id}`); est.p = await api('GET', `/api/p2/presupuestos/${p.id}`); verPresupuesto(); } }, '✕') : null)),
-        abierto() ? el('button', { class: 'ghost mini', onclick: () => input.click() }, '＋ Añadir archivos') : null, input),
+        abierto() ? el('button', { class: 'ghost mini', onclick: () => input.click() }, '＋ Añadir archivos') : null, input,
+        (() => {
+          const pend = (p.adjuntos || []).filter((a) => /\.pdf$/i.test(a.nombre) && !(p.transcritos || []).includes(a.id));
+          return abierto() && pend.length > 1 ? el('button', { class: 'ghost mini', title: 'El Aparejador pasa tal cual todos los PDF que aún no están pasados, uno detrás de otro', onclick: () => pasarPDFs(p.id, pend.map((a) => a.id)).catch((e) => aviso(e.message, true)) }, `🧾 Pasar los ${pend.length} PDF tal cual`) : null;
+        })()),
       abierto() ? el('div', { class: 'p2-acc' },
         el('button', { class: 'primario', title: 'El Aparejador lee el encargo y los archivos y propone la lista de partidas con sus preguntas. No compone ni pone precios.', onclick: async () => {
           try {

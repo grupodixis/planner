@@ -866,90 +866,120 @@ Devuelve SOLO este JSON:
   "dudas": [ "lo que no se lee bien o no cuadra" ]
 }`;
 }
-async function transcribirPDF(jobId, usuario, presId, adjuntoId) {
-  const t0 = Date.now(); let error = null; let resumen = null; let cfg = null; let uso = 0;
-  const pasos = [];
-  const paso = async (t, ok = null, extra = {}) => { pasos.push({ herramienta: t, ok, ...extra }); await query('UPDATE p2_agentes SET pasos = $2 WHERE id = $1', [jobId, JSON.stringify(pasos)]).catch(() => {}); };
+// pasa UN PDF y añade sus capítulos al presupuesto (detrás de lo que ya haya); devuelve lo que ha hecho
+async function transcribirUno(cfg, usuario, presId, adjuntoId, paso, cierra) {
+  const { rows: [adj] } = await query('SELECT nombre FROM presupuesto_adjuntos WHERE id = $1', [adjuntoId]);
+  const nombre = adj?.nombre || 'PDF';
+  await paso(`Lee «${nombre}»`);
+  const { archivos } = await require('./presupuestos-ia').leerAdjuntos([adjuntoId]);
+  if (!archivos.length) throw new Error(`No se ha podido leer «${nombre}»`);
+  const r = await require('./correo-ia').llamarIA({ ...cfg }, instruccionesTranscribir(), 'Transcribe este presupuesto emitido.', archivos.slice(0, 1), { maxTokens: 24000, ms: 300000 });
+  const d = r.datos || {};
+  if (d.es_presupuesto === false) throw new Error(`«${nombre}» no parece un presupuesto`);
+  const caps = (Array.isArray(d.capitulos) ? d.capitulos : []).filter((c) => Array.isArray(c.partidas) && c.partidas.length);
+  if (!caps.length) throw new Error(`No se han encontrado partidas en «${nombre}»`);
+  cierra(true);
+  const nPart = caps.reduce((n, c) => n + c.partidas.length, 0);
+  await paso(`Añade ${caps.length} capítulo(s) y ${nPart} partida(s) de «${nombre}» tal cual`);
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const t = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
+  let suma = 0;
+  await tx(async (c) => {
+    const { rows: [{ k0 }] } = await c.query('SELECT COALESCE(max(orden), -1) + 1 AS k0 FROM p2_capitulos WHERE presupuesto_id = $1', [presId]);
+    const { rows: usados } = await c.query('SELECT codigo FROM p2_capitulos WHERE presupuesto_id = $1', [presId]);
+    const codigos = new Set(usados.map((x) => x.codigo));
+    for (const [ci, cap] of caps.entries()) {
+      // si el código del PDF ya está (segundo PDF con «01», «02»…), se numera detrás de los que hay
+      let cod = t(cap.codigo, 20); if (!cod || codigos.has(cod)) cod = String(k0 + ci + 1).padStart(2, '0');
+      codigos.add(cod);
+      const { rows: [cc] } = await c.query('INSERT INTO p2_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id',
+        [presId, cod, t(cap.nombre, 200) || (k0 ? `General · ${nombre}` : 'General'), k0 + ci]);
+      for (const [pi, x] of cap.partidas.entries()) {
+        let med = num(x.medicion); let pu = num(x.precio_ud); const imp = num(x.importe);
+        if (!(med > 0 || med < 0)) med = 1;
+        if (pu == null && imp != null) pu = imp / med;
+        if (pu == null) pu = 0;
+        suma += Math.round(med * pu * 100) / 100;
+        const { rows: [pa] } = await c.query(`INSERT INTO p2_partidas (capitulo_id, codigo, resumen, texto, unidad, orden, origen, fuente, margen_pct, margen_mat, margen_peq, margen_mo, margen_sub, dto_pct, agente_nota)
+          VALUES ($1,$2,$3,$4,$5,$6,'importado',$7,0,0,0,0,0,0,$8) RETURNING id`,
+        [cc.id, t(x.codigo, 30) || `${String(k0 + ci + 1).padStart(2, '0')}.${String(pi + 1).padStart(2, '0')}`, t(x.resumen, 300) || t(x.texto, 120) || 'Partida', t(x.texto, 8000), t(x.unidad, 12) || 'ud', pi,
+          `PDF emitido «${nombre}»${d.numero ? ` nº ${t(d.numero, 40)}` : ''}`, imp != null && Math.abs(imp - med * pu) > 0.02 ? `En el PDF el importe es ${imp}; medición × precio da ${Math.round(med * pu * 100) / 100}` : null]);
+        await c.query('INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1,$2,$3,0)', [pa.id, 'Del presupuesto emitido', med]);
+        await c.query(`INSERT INTO p2_lineas (partida_id, tipo, resumen, unidad, rendimiento, precio, orden) VALUES ($1,'otro','Precio del presupuesto emitido',$2,1,$3,0)`, [pa.id, t(x.unidad, 12) || 'ud', Math.round(pu * 10000) / 10000]);
+      }
+    }
+    // la cabecera: solo lo que esté vacío se rellena (el primer PDF manda); las notas se van sumando
+    const { rows: [p] } = await c.query('SELECT * FROM p2_presupuestos WHERE id = $1', [presId]);
+    const sets = []; const vals = [presId]; const poner = (col, v) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+    if ((!p.titulo || /^(Presupuesto importado|Sin título)/.test(p.titulo)) && t(d.titulo, 200)) poner('titulo', t(d.titulo, 200));
+    if (!p.obra && (d.obra?.nombre || d.obra?.direccion)) poner('obra', t([d.obra.nombre, d.obra.direccion, d.obra.localidad].filter(Boolean).join(', '), 200));
+    if (num(d.iva_pct) != null && !k0) poner('iva_pct', num(d.iva_pct));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) && !k0) {
+      poner('creado', `${d.fecha}T12:00:00Z`);
+      const anio = d.fecha.slice(0, 4);
+      if (!String(p.codigo || '').startsWith(`P2-${anio}-`)) {
+        const { rows: [{ n }] } = await c.query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${anio}-%`]);
+        poner('codigo', `P2-${anio}-${String(n).padStart(4, '0')}`);
+      }
+    }
+    poner('notas', [p.notas, `Importado de «${nombre}»${d.numero ? `, presupuesto nº ${t(d.numero, 40)}` : ''}${d.fecha ? ` del ${d.fecha.split('-').reverse().join('/')}` : ''}.`, d.condiciones ? `Condiciones de «${nombre}»:\n${t(d.condiciones, 6000)}` : null].filter(Boolean).join('\n\n'));
+    await c.query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
+  });
+  if (d.cliente?.nombre || d.cliente?.contacto_nombre) {
+    const { rows: [p] } = await query('SELECT cliente_id FROM p2_presupuestos WHERE id = $1', [presId]);
+    if (!p.cliente_id) {
+      const cid = await require('./presupuestos-leads').clienteDelLead(d.cliente).catch(() => null);
+      if (cid) await query('UPDATE p2_presupuestos SET cliente_id = $2 WHERE id = $1', [presId, cid]);
+    }
+  }
+  cierra(true);
+  const base = num(d.base);
+  const dif = base != null ? Math.round((suma - base) * 100) / 100 : null;
+  await paso(base == null ? `«${nombre}»: ${suma.toFixed(2)} € (el PDF no da la base)` : Math.abs(dif) <= 1 ? `✔ «${nombre}» cuadra: ${suma.toFixed(2)} € sin IVA` : `⚠ «${nombre}» no cuadra: partidas ${suma.toFixed(2)} € y el PDF dice ${base.toFixed(2)} € (diferencia ${dif.toFixed(2)} €)`, base == null || Math.abs(dif) <= 1);
+  return { nombre, numero: d.numero || null, partidas: nPart, suma, dif, dudas: Array.isArray(d.dudas) ? d.dudas : [], uso: r.uso || 0 };
+}
+async function transcribirPDF(jobId, usuario, presId, adjuntoIds) {
+  const t0 = Date.now(); let cfg = null; let uso = 0;
+  const pasos = []; const hechos = []; const fallos = [];
+  const paso = async (t, ok = null) => { pasos.push({ herramienta: t, ok }); await query('UPDATE p2_agentes SET pasos = $2 WHERE id = $1', [jobId, JSON.stringify(pasos)]).catch(() => {}); };
   const cierra = (ok, err) => { if (pasos.length) { pasos[pasos.length - 1].ok = ok; if (err) pasos[pasos.length - 1].error = err; } };
   try {
     cfg = await modeloDe('aparejador');
     await query('UPDATE p2_agentes SET proveedor = $2, modelo = $3 WHERE id = $1', [jobId, cfg.proveedor, cfg.modelo]);
-    await paso('Lee el PDF del presupuesto emitido');
-    const pia = require('./presupuestos-ia');
-    const { archivos } = await pia.leerAdjuntos([adjuntoId]);
-    if (!archivos.length) throw new Error('No se ha podido leer el PDF');
-    const r = await require('./correo-ia').llamarIA({ ...cfg }, instruccionesTranscribir(), 'Transcribe este presupuesto emitido.', archivos.slice(0, 1), { maxTokens: 24000, ms: 300000 });
-    uso = r.uso || 0;
-    const d = r.datos || {};
-    if (d.es_presupuesto === false) throw new Error('El documento no parece un presupuesto');
-    const caps = (Array.isArray(d.capitulos) ? d.capitulos : []).filter((c) => Array.isArray(c.partidas) && c.partidas.length);
-    if (!caps.length) throw new Error('No se han encontrado partidas en el PDF');
-    cierra(true);
-    await paso(`Crea ${caps.length} capítulo(s) y ${caps.reduce((n, c) => n + c.partidas.length, 0)} partida(s) tal cual`);
-    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
-    const t = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
-    let suma = 0;
-    await tx(async (c) => {
-      const { rows: [{ k0 }] } = await c.query('SELECT COALESCE(max(orden), -1) + 1 AS k0 FROM p2_capitulos WHERE presupuesto_id = $1', [presId]);
-      for (const [ci, cap] of caps.entries()) {
-        const { rows: [cc] } = await c.query('INSERT INTO p2_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id',
-          [presId, t(cap.codigo, 20) || String(k0 + ci + 1).padStart(2, '0'), t(cap.nombre, 200) || 'General', k0 + ci]);
-        for (const [pi, x] of cap.partidas.entries()) {
-          let med = num(x.medicion); let pu = num(x.precio_ud); const imp = num(x.importe);
-          if (!(med > 0 || med < 0)) med = 1;
-          if (pu == null && imp != null) pu = imp / med;
-          if (pu == null) pu = 0;
-          suma += Math.round(med * pu * 100) / 100;
-          const { rows: [pa] } = await c.query(`INSERT INTO p2_partidas (capitulo_id, codigo, resumen, texto, unidad, orden, origen, fuente, margen_pct, margen_mat, margen_peq, margen_mo, margen_sub, dto_pct, agente_nota)
-            VALUES ($1,$2,$3,$4,$5,$6,'importado',$7,0,0,0,0,0,0,$8) RETURNING id`,
-          [cc.id, t(x.codigo, 30) || `${String(ci + 1).padStart(2, '0')}.${String(pi + 1).padStart(2, '0')}`, t(x.resumen, 300) || t(x.texto, 120) || 'Partida', t(x.texto, 8000), t(x.unidad, 12) || 'ud', pi,
-            `PDF emitido${d.numero ? ` nº ${t(d.numero, 40)}` : ''}`, imp != null && Math.abs(imp - med * pu) > 0.02 ? `En el PDF el importe es ${imp}; medición × precio da ${Math.round(med * pu * 100) / 100}` : null]);
-          await c.query('INSERT INTO p2_mediciones (partida_id, comentario, uds, orden) VALUES ($1,$2,$3,0)', [pa.id, 'Del presupuesto emitido', med]);
-          await c.query(`INSERT INTO p2_lineas (partida_id, tipo, resumen, unidad, rendimiento, precio, orden) VALUES ($1,'otro','Precio del presupuesto emitido',$2,1,$3,0)`, [pa.id, t(x.unidad, 12) || 'ud', Math.round(pu * 10000) / 10000]);
-        }
-      }
-      // la cabecera: lo que esté vacío se rellena con el PDF (no se pisa lo que ya hay)
-      const { rows: [p] } = await c.query('SELECT * FROM p2_presupuestos WHERE id = $1', [presId]);
-      const sets = []; const vals = [presId]; const poner = (col, v) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
-      if ((!p.titulo || /^(Presupuesto importado|Sin título)/.test(p.titulo)) && t(d.titulo, 200)) poner('titulo', t(d.titulo, 200));
-      if (!p.obra && (d.obra?.nombre || d.obra?.direccion)) poner('obra', t([d.obra.nombre, d.obra.direccion, d.obra.localidad].filter(Boolean).join(', '), 200));
-      if (num(d.iva_pct) != null) poner('iva_pct', num(d.iva_pct));
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || ''))) {
-        poner('creado', `${d.fecha}T12:00:00Z`);
-        // el código lleva el año del presupuesto emitido, para que salga en su año
-        const anio = d.fecha.slice(0, 4);
-        if (!String(p.codigo || '').startsWith(`P2-${anio}-`)) {
-          const { rows: [{ n }] } = await c.query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${anio}-%`]);
-          poner('codigo', `P2-${anio}-${String(n).padStart(4, '0')}`);
-        }
-      }
-      poner('notas', [p.notas, `Importado del presupuesto emitido${d.numero ? ` nº ${t(d.numero, 40)}` : ''}${d.fecha ? ` del ${d.fecha.split('-').reverse().join('/')}` : ''}.`, d.condiciones ? `Condiciones del PDF:\n${t(d.condiciones, 6000)}` : null].filter(Boolean).join('\n\n'));
-      if (sets.length) await c.query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
-    });
-    if (d.cliente?.nombre || d.cliente?.contacto_nombre) {
-      const { rows: [p] } = await query('SELECT cliente_id FROM p2_presupuestos WHERE id = $1', [presId]);
-      if (!p.cliente_id) {
-        const cid = await require('./presupuestos-leads').clienteDelLead(d.cliente).catch(() => null);
-        if (cid) await query('UPDATE p2_presupuestos SET cliente_id = $2 WHERE id = $1', [presId, cid]);
-      }
+    // uno detrás de otro: cada PDF añade sus capítulos al final
+    for (const id of adjuntoIds) {
+      try { const r = await transcribirUno(cfg, usuario, presId, id, paso, cierra); hechos.push({ ...r, adjunto_id: id }); uso += r.uso; }
+      catch (e) { cierra(false, e.message); fallos.push({ adjunto_id: id, error: e.message }); console.error('Aparejador transcribir:', e.message); }
+      await query('UPDATE p2_agentes SET resultado = $2 WHERE id = $1', [jobId, JSON.stringify({ transcritos: hechos.map((h) => h.adjunto_id), fallos })]).catch(() => {});
     }
-    cierra(true);
-    const base = num(d.base);
-    const dif = base != null ? Math.round((suma - base) * 100) / 100 : null;
-    await paso(base == null ? `Suma de las partidas: ${suma.toFixed(2)} € (el PDF no da la base)` : Math.abs(dif) <= 1 ? `✔ Cuadra con el PDF: ${suma.toFixed(2)} € sin IVA` : `⚠ No cuadra: partidas ${suma.toFixed(2)} € y el PDF dice ${base.toFixed(2)} € (diferencia ${dif.toFixed(2)} €)`, base == null || Math.abs(dif) <= 1);
-    resumen = `Transcrito del PDF${d.numero ? ` nº ${d.numero}` : ''}: ${caps.reduce((n, c) => n + c.partidas.length, 0)} partida(s), ${suma.toFixed(2)} € sin IVA${dif != null && Math.abs(dif) > 1 ? ` · ⚠ diferencia de ${dif.toFixed(2)} € con el PDF` : ''}.${(d.dudas || []).length ? ` Dudas: ${d.dudas.slice(0, 4).join(' · ')}` : ''}`;
-    await query(`INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,'importado',$3)`, [presId, usuario?.id || null, resumen.slice(0, 500)]).catch(() => {});
-  } catch (e) { error = e.message; cierra(false, e.message); console.error('Aparejador transcribir:', e.message); }
-  await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, ms = $5, tokens_entrada = $6, pasos = $7 WHERE id = $1`,
-    [jobId, error ? 'error' : 'hecho', resumen, error, Date.now() - t0, uso, JSON.stringify(pasos)]);
+  } catch (e) { fallos.push({ error: e.message }); }
+  const suma = hechos.reduce((a, h) => a + h.suma, 0);
+  const resumen = hechos.length
+    ? `${hechos.length} PDF pasado(s) tal cual: ${hechos.reduce((a, h) => a + h.partidas, 0)} partida(s), ${suma.toFixed(2)} € sin IVA${hechos.some((h) => h.dif != null && Math.abs(h.dif) > 1) ? ' · ⚠ alguno no cuadra con su PDF' : ''}.${fallos.length ? ` ${fallos.length} no se ha(n) podido pasar.` : ''}`
+    : null;
+  if (resumen) await query(`INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,'importado',$3)`, [presId, usuario?.id || null, `${resumen} ${hechos.map((h) => `«${h.nombre}»${h.numero ? ` nº ${h.numero}` : ''}`).join(', ')}`.slice(0, 500)]).catch(() => {});
+  const error = hechos.length ? null : (fallos.map((f) => f.error).join(' · ') || 'No se ha podido pasar');
+  await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, ms = $5, tokens_entrada = $6, pasos = $7, resultado = $8 WHERE id = $1`,
+    [jobId, error ? 'error' : 'hecho', resumen, error, Date.now() - t0, uso, JSON.stringify(pasos), JSON.stringify({ transcritos: hechos.map((h) => h.adjunto_id), fallos })]);
 }
-async function lanzarTranscripcion(presId, adjuntoId, usuario = null) {
+// PDF ya pasados de un presupuesto (para no pasar dos veces el mismo)
+async function transcritos(presId) {
+  const { rows } = await query(`SELECT DISTINCT (jsonb_array_elements_text(resultado->'transcritos'))::int AS id FROM p2_agentes
+     WHERE presupuesto_id = $1 AND agente = 'aparejador' AND resultado ? 'transcritos'`, [presId]).catch(() => ({ rows: [] }));
+  return rows.map((r) => r.id);
+}
+async function lanzarTranscripcion(presId, adjuntoIds, usuario = null) {
   await preparar();
-  const { rows: [n] } = await query(`SELECT count(*)::int AS n FROM p2_partidas pa JOIN p2_capitulos c ON c.id = pa.capitulo_id WHERE c.presupuesto_id = $1`, [presId]);
-  if (n.n) throw Object.assign(new Error('Este presupuesto ya tiene partidas: el PDF emitido se pasa a un presupuesto vacío'), { status: 409 });
-  const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, presupuesto_id, usuario_id, encargo) VALUES ('aparejador',$1,$2,'Pasar tal cual un presupuesto emitido en PDF') RETURNING id`, [presId, usuario?.id || null]);
-  transcribirPDF(j.id, usuario, presId, adjuntoId).catch((e) => console.error('Aparejador transcribir:', e));
+  const ids = [...new Set([].concat(adjuntoIds).map(Number).filter(Boolean))];
+  const ya = await transcritos(presId);
+  const pend = ids.filter((x) => !ya.includes(x));
+  if (!pend.length) throw Object.assign(new Error(ids.length > 1 ? 'Esos PDF ya están pasados a este presupuesto' : 'Ese PDF ya está pasado a este presupuesto'), { status: 409 });
+  const { rows: [en] } = await query(`SELECT id FROM p2_agentes WHERE presupuesto_id = $1 AND agente = 'aparejador' AND estado = 'trabajando' AND encargo LIKE 'Pasar tal cual%' LIMIT 1`, [presId]);
+  if (en) throw Object.assign(new Error('El Aparejador ya está pasando otro PDF de este presupuesto: espera a que termine'), { status: 409 });
+  const { rows: [j] } = await query(`INSERT INTO p2_agentes (agente, presupuesto_id, usuario_id, encargo) VALUES ('aparejador',$1,$2,$3) RETURNING id`,
+    [presId, usuario?.id || null, `Pasar tal cual ${pend.length} presupuesto(s) emitido(s) en PDF`]);
+  transcribirPDF(j.id, usuario, presId, pend).catch((e) => console.error('Aparejador transcribir:', e));
   return j.id;
 }
-module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla, opciones, lanzarAparejador, lanzarTranscripcion };
+module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla, opciones, lanzarAparejador, lanzarTranscripcion, transcritos };
 // (también al borrar una plantilla del banco: puede ser el último borrador que faltaba de un encargo)
