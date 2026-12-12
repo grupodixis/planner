@@ -137,7 +137,7 @@ async function datosPresupuestoV2(pid) {
   };
   const partidas = p.capitulos.flatMap((c) => c.partidas.map((pa) => ({
     id: pa.id, codigo: pa.codigo, capitulo: c.nombre, nombre: pa.resumen, descripcion: pa.texto, unidad: pa.unidad, medicion: Number(pa.medicion) || 0,
-    venta: pa.venta, venta_ud: pa.venta_ud, kg: pa.kg || null, m2: null,
+    venta: pa.venta, venta_ud: pa.venta_ud, kg: pa.kg || null, m2: null, importado: pa.origen === 'importado',
     // una línea de medición por tramo → piezas T1, T2… del proyecto
     tramos: (pa.mediciones || []).length >= 2 ? pa.mediciones.filter((m) => Number(m.parcial) > 0).map((m, i) => ({ pieza: `T${i + 1}`, donde: m.comentario || null, medida: Number(m.parcial) })) : [],
     lineas: [],
@@ -231,6 +231,7 @@ Reglas:
 - La obra (montaje, anclajes, replanteo) va con area_tipo "obra". El transporte, en el área «Transporte».
 - PIEZAS: si una partida trae «tramos» (T1, T2… con dónde va y su medida), son piezas que se fabrican, se montan y se certifican por separado. En cada tarea de fabricación, pintura y montaje pon en «piezas» los tramos que cubre. Agrupa en una tarea los tramos que se hacen seguidos o el mismo día (misma zona, misma planta) y separa los que van en momentos distintos; las horas de cada tarea, en proporción a los metros que cubre. La oficina técnica puede cubrirlos todos. Usa solo los códigos que te paso.
 - Máquinas fijas → la tarea en su área; no las pidas como equipo.
+- Partida con «precio_cerrado_sin_desglose» (viene de un presupuesto emitido en PDF): no trae escandallo ni horas presupuestadas. NO la marques como suministro por eso: deduce de su descripción qué se fabrica (y dónde), qué se compra y qué se monta, y compón con horas razonables para su importe; di en «dudas» lo que hayas supuesto.
 - Partida de SOLO OBRA («solo_obra»: true, o el trabajo es todo en obra sin fabricar nada: demolición, desmontaje, reparación, mantenimiento, montar material que pone el cliente, PRL o supervisión): «fabricacion.donde» = "obra". No compongas tareas de taller (corte, soldadura, pintura en taller) ni de planos de fabricación: solo tareas de obra (area_tipo "obra" o "transporte"), con sus capacidades, equipos y subcontratas. Si además lleva alguna pieza a fabricar, NO es solo obra: usa "propio".
 - Partida de SOLO SUMINISTRO («solo_suministro»: true, o el encargo dice que se vende el producto sin fabricarlo: material, perfiles sueltos, una pieza comprada…): «fabricacion.donde» = "suministro". No compongas oficina técnica, taller, pintura ni montaje: una OT «Suministro» con UNA tarea «Preparar y entregar» (area_tipo "transporte", 1 operario, las horas justas de preparar el pedido y llevarlo). Si además se instala, añade la tarea de montaje en obra. El material va en el escandallo como siempre (es lo que se compra y se vende).
 - Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores» para taller_externo y subcontrata_obra. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
@@ -472,9 +473,10 @@ async function generar(id) {
     // partida sin horas de mano de obra ni subcontrata (solo material): se vende sin fabricar → solo suministro
     for (const pa of partidas) {
       const ls = pa.lineas || [];
-      pa.solo_suministro = ls.length > 0 && !ls.some((l) => ['mano_obra', 'subcontrata'].includes(l.tipo) && Number(l.cantidad_total) > 0);
+      // (las importadas de un PDF emitido no traen desglose: no se deduce nada de sus líneas)
+      pa.solo_suministro = !pa.importado && ls.some((l) => l.tipo === 'material' && Number(l.cantidad_total) > 0) && !ls.some((l) => ['mano_obra', 'subcontrata'].includes(l.tipo) && Number(l.cantidad_total) > 0);
       // mano de obra (o subcontrata) sin material que fabricar: el trabajo es todo en obra (demoler, desmontar, reparar…)
-      pa.solo_obra = !pa.solo_suministro && ls.some((l) => ['mano_obra', 'subcontrata'].includes(l.tipo) && Number(l.cantidad_total) > 0)
+      pa.solo_obra = !pa.importado && !pa.solo_suministro && ls.some((l) => ['mano_obra', 'subcontrata'].includes(l.tipo) && Number(l.cantidad_total) > 0)
         && !ls.some((l) => l.tipo === 'material' && Number(l.cantidad_total) > 0);
     }
     // sin presupuesto: el cliente y la obra los trae la propia composición (migración de Notion, petición suelta…)
@@ -502,6 +504,7 @@ async function generar(id) {
       kg: pa.kg || undefined, m2_pintura: pa.m2 || undefined,
       horas_presupuestadas: pa.lineas.filter((l) => l.tipo === 'mano_obra').map((l) => ({ categoria: l.concepto, horas: r2(Number(l.cantidad_total) || 0) })),
       ...(pa.solo_suministro ? { solo_suministro: true } : {}),
+      ...(pa.importado ? { precio_cerrado_sin_desglose: true } : {}),
       ...(pa.solo_obra ? { solo_obra: true } : {}),
       maquinaria_y_subcontratas: pa.lineas.filter((l) => ['maquinaria', 'subcontrata'].includes(l.tipo)).map((l) => `${l.concepto}: ${r2(Number(l.cantidad_total) || 0)} ${l.unidad}`),
       escandallo: (escandallos.get(pa.id) || []).map((m) => ({ ref: m.ref_externa.split('/').pop(), descripcion: m.descripcion, cantidad: m.cantidad, unidad: m.unidad, nota: m.nota })),
