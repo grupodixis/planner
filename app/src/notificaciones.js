@@ -31,6 +31,7 @@ const TIPOS = {
   compra_local: { txt: 'Compras locales: pedir autorización, autorizada o no, falta el ticket', para: () => true },
   coste_doc: { txt: 'Facturas y albaranes leídos por la IA, por revisar o con diferencias', para: (u) => auth.tiene(u, 'compras') },
   ext_seguimiento: { txt: 'Un taller externo dice cómo va (retrasos, entregas, fotos) o no da noticias', para: (u) => auth.tiene(u, 'planificar') },
+  pendientes: { txt: 'Pendientes: me pasan algo, la respuesta a lo que pedí y lo que tengo que autorizar', para: () => true },
   incidencia: { txt: 'Incidencias: nuevas en mi área, respuestas del proveedor, fechas y cierres', para: () => true },
   horas_extra: { txt: 'Horas extra: por autorizar (Dirección) o la respuesta a las que pedí', para: (u) => auth.tiene(u, 'autorizar_horas_extra') || auth.tiene(u, 'planificar') },
   oferta_recibida: { txt: 'Un proveedor responde una petición de precio en la plataforma', para: (u) => auth.tiene(u, 'compras') },

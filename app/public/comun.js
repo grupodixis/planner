@@ -228,7 +228,7 @@
       : pth === '/compras.html' && q.get('vista') === 'locales' ? 'compras'
         : pth === '/compras.html' && q.get('vista') === 'transportes' ? 'recibir'
           : pth === '/compras.html' && q.get('pedido') ? 'aprobar' : pth === '/recursos.html' && /calendario|extras/.test(q.get('tipo') || '') ? 'aprobar'
-            : pth === '/inventario.html' ? 'inventario' : null;
+            : pth === '/inventario.html' ? 'inventario' : pth === '/pendientes.html' ? 'pendientes' : null;
     if (pth === '/inventario.html' && q.get('codigo')) return `/mi-dia.html?codigo=${encodeURIComponent(q.get('codigo'))}`;
     return `/mi-dia.html${vista ? `?vista=${vista}` : ''}`;
   }
@@ -239,7 +239,7 @@
     // ventana de detalle dentro de otra pantalla (Gantt): sin menú, ayuda ni redirecciones
     if (document.body.classList.contains('solo-detalle')) return;
     // los operarios (solo «Mi día») no tienen nada que hacer en el resto de pantallas
-    if (u.solo_mi_dia && location.pathname !== '/mi-dia.html') { location.replace('/mi-dia.html'); return; }
+    if (u.solo_mi_dia && location.pathname !== '/mi-dia.html') { location.replace(versionMovil()); return; }
     // En el teléfono solo va la app móvil (Mi día con su menú: supervisar, autorizar, recibir, capturar…); el resto, en el ordenador
     if (esTelefono() && location.pathname !== '/mi-dia.html') { location.replace(versionMovil()); return; }
     pintarNombre();
@@ -247,6 +247,7 @@
     if (menu) pintarMenu(menu);
     refrescarPendientes();
     sobreCorreo();
+    iconoPendientes();
     const salir = document.getElementById('salir');
     if (salir && window.s360pwa && !document.getElementById('btn-avisos')) {
       const b = el('button', { type: 'button', class: 'ghost', id: 'btn-avisos', title: 'Avisos al móvil', 'aria-label': 'Avisos', onclick: () => window.s360pwa.ajustes() }, '🔔');
@@ -359,6 +360,29 @@
     };
     if (enCorreo) api('POST', '/api/webmail/visto').catch(() => {});
     pintar(); setInterval(pintar, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pintar(); });
+  }
+
+  /* ---------- 📋 Mis pendientes, junto al logo: lo prioritario y lo que frena a otros (rojo) y lo de hoy ---------- */
+  function iconoPendientes() {
+    if (!usuario || usuario.solo_mi_dia) return;
+    const ancla = document.getElementById('sobre-correo') || document.querySelector('header.top h1.marca');
+    if (!ancla || document.getElementById('icono-pend')) return;
+    const n = el('span', { class: 'sobre-num', hidden: true });
+    const a = el('a', { id: 'icono-pend', href: '/pendientes.html', class: 'sobre-correo', title: 'Mis pendientes', 'aria-label': 'Mis pendientes' }, '📋', n);
+    if (location.pathname === '/pendientes.html') a.setAttribute('aria-current', 'page');
+    ancla.after(a);
+    const pintar = async () => {
+      if (document.hidden) return;
+      let r; try { r = await api('GET', '/api/lista-pendientes/resumen'); } catch { return; }
+      const urgente = r.prioridad + r.frena + r.peticiones; const total = urgente + r.hoy;
+      n.hidden = !total;
+      n.textContent = total > 99 ? '99+' : String(total);
+      a.classList.toggle('mal', urgente > 0);
+      a.title = ['Mis pendientes', r.prioridad ? `★ ${r.prioridad} prioritario(s)` : null, r.frena ? `✋ ${r.frena} que frenan a otros` : null,
+        r.peticiones ? `🙋 ${r.peticiones} petición(es) por decidir` : null, r.hoy ? `☀ ${r.hoy} para hoy` : null].filter(Boolean).join('\n');
+    };
+    pintar(); setInterval(pintar, 120000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) pintar(); });
   }
 

@@ -118,6 +118,7 @@
     const recibirN = c.envios + c.pedidos;
     const hayRecibir = hayRecibirEnvios() || hayRecibirPedidos();
     return [
+      ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
       hayRecibir && ['📥', 'Recibir', recibirN ? [c.pedidos ? `${c.pedidos} pedido(s)` : null, c.envios ? `${c.envios} envío(s) o pieza(s)` : null].filter(Boolean).join(' · ')
         : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', recibirN, () => recibir(hayRecibirPedidos() ? 'pedidos' : 'envios')],
       s.aprobar && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
@@ -194,6 +195,7 @@
     const c = cuentas();
     const op = !ctx.oficina;
     const ops = [
+      !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
       op && ['📅', 'Mi mes', 'Lo planificado y lo trabajado', 0, () => mostrar('mes')],
       op && ['🌴', 'Vacaciones', g?.saldo ? `Te quedan ${num(g.saldo.quedan)} días` : 'Pedir días y ver tu saldo', 0, () => mostrar('vac')],
       op && ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', 0, () => mostrar('avisar')],

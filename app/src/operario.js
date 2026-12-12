@@ -371,9 +371,12 @@ function montar(app, asyncH) {
   }));
 
   // Contadores para el menú: lo que espera a este usuario
-  app.get('/api/pendientes', asyncH(async (req, res) => {
-    const u = req.usuario;
-    if (u.solo_mi_dia) return res.json({});
+  app.get('/api/pendientes', asyncH(async (req, res) => { res.json(await contadores(req.usuario)); }));
+}
+
+// Lo que espera a un usuario por su rol (contadores del menú; también entran en su lista de pendientes)
+async function contadores(u) {
+    if (u.solo_mi_dia) return {};
     const out = {};
     if (auth.tiene(u, 'vacaciones_ops') || auth.tiene(u, 'vacaciones_rrhh')) {
       const estados = [auth.tiene(u, 'vacaciones_ops') && 'pendiente_ops', auth.tiene(u, 'vacaciones_rrhh') && 'pendiente_rrhh'].filter(Boolean);
@@ -399,8 +402,8 @@ function montar(app, asyncH) {
     if (auth.tiene(u, 'autorizar_horas_extra')) out.horas_extra = await require('./horas-extra').contarPendientes();
     if (auth.tiene(u, 'autorizar_horas_extra')) out.festivos = await require('./festivos-autorizacion').contarPendientes();
     if (auth.tiene(u, 'autorizar_compras_locales')) out.cl_autorizar = (await query(`SELECT count(*)::int AS n FROM compras_locales WHERE estado = 'pendiente'`)).rows[0].n;
-    res.json(out);
-  }));
+    if (auth.tiene(u, 'aprobar_compras')) out.pedidos_aprobar = (await query(`SELECT count(*)::int AS n FROM pedidos_compra WHERE estado = 'por_aprobar'`)).rows[0].n;
+    return out;
 }
 
-module.exports = { montar, MOTIVOS_AVISO };
+module.exports = { montar, contadores, MOTIVOS_AVISO };

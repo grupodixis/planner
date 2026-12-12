@@ -2127,5 +2127,19 @@ por persona y en cada día solo el alias de la obra («— » si sigue de ayer).
 no tienen holgura y, si se retrasan, retrasan la entrega (solo en las OT con <b>fecha de entrega</b>: ponédsela para verlo). Arriba, la lista de bloqueos y ruta crítica de la semana; un clic
 abre el detalle. En el Gantt, las tareas críticas llevan ⚡ y borde naranja.`,
     },
+    {
+      id: 188,
+      fecha: '2026-12-12',
+      titulo: '📋 Mis pendientes: lo que te toca, por orden',
+      texto: `Nuevo icono <b>📋</b> arriba, junto al logo (en el móvil: Yo › Mis pendientes). Es una sola lista con todo lo que te
+toca en Planéalo: tus tareas del cuadrante, lo que te pasa el responsable, asuntos e incidencias, presupuestos por revisar,
+certificaciones y lo que te espera por tu función (aprobar, autorizar, clasificar…). Va <b>por orden</b>: arriba lo que el
+responsable marca como <b>★ prioritario</b>, luego lo que <b>frena a otros</b> (vencido, ruta crítica ⚡, la tarea de detrás
+empieza ya), hoy, esta semana y, aparte, lo que espera a otros. Cada fila tiene su botón para ir a hacerlo y <b>✔ Hecho</b>
+(queda hecho también en su sitio). Puedes reordenar la tuya con ▲▼.<br>
+Por <b>departamento</b>: el responsable ve la lista de todo el departamento, reparte (＋ Nuevo pendiente o «Asignar a…»),
+marca prioridades y autoriza a quien pide algo sin dueño con <b>🙋 La quiero yo</b>. El responsable de cada departamento y el
+departamento de la gente de oficina se ponen en <b>⚙ Equipo</b>.`,
+    },
   ],
 };
