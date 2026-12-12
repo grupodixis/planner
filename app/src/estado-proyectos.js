@@ -10,6 +10,7 @@ const hoyMadrid = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Euro
 const sumarDias = (f, n) => { const d = new Date(`${f}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const ddmm = (f) => (f ? `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}` : '');
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
+const DISENO = /plano|dise[ñn]|despiece|modelo|medici[oó]n|replanteo|levantamiento|c[aá]lculo/i;
 const FASES = [['oferta', 'Oferta'], ['diseno', 'Diseño'], ['compras', 'Compras'], ['taller', 'Taller'], ['obra', 'Obra'], ['cert', 'Certificación']];
 
 async function calcular(usuario) {
@@ -83,15 +84,19 @@ async function calcular(usuario) {
       const empezada = hechas || lista.some((t) => t.estado === 'en_curso' || (t.tr && t.tr.primera <= hoy));
       return empezada ? { e: 'curso', t: `${hechas} de ${lista.length} tareas hechas` } : { e: 'no', t: lista.some((t) => t.tr) ? `Planificado desde el ${ddmm(lista.filter((t) => t.tr).map((t) => t.tr.primera).sort()[0])}` : 'Sin planificar' };
     };
-    const taller = xs.filter((t) => t.tipo === 'taller' || !t.tipo);
-    const obra = xs.filter((t) => t.tipo === 'obra' || t.tipo === 'transporte');
+    // las tareas de oficina técnica (planos, diseño, despiece, modelo, medición) son de la fase de diseño
+    const esDiseno = (t) => DISENO.test(t.nombre || '');
+    const diseno = xs.filter(esDiseno);
+    const taller = xs.filter((t) => !esDiseno(t) && (t.tipo === 'taller' || !t.tipo));
+    const obra = xs.filter((t) => !esDiseno(t) && (t.tipo === 'obra' || t.tipo === 'transporte'));
     fases.taller = faseTareas(taller, 'taller');
     fases.obra = faseTareas(obra, 'obra');
     // ── diseño: planos del proyecto
     const np = planosDe.get(p.id) || 0;
     const fabEmpezada = [fases.taller, fases.obra].some((f) => ['curso', 'hecha', 'bloq'].includes(f.e));
     const planificado = fabEmpezada || xs.some((t) => t.tr);
-    fases.diseno = np ? { e: 'hecha', t: `${np} plano(s)` } : planificado ? { e: 'na', t: 'Sin planos en Planéalo' } : { e: 'no', t: 'Sin planos todavía' };
+    if (diseno.length) { fases.diseno = faseTareas(diseno, 'diseño'); if (np) fases.diseno.t += ` · ${np} plano(s)`; }
+    else fases.diseno = np ? { e: 'hecha', t: `${np} plano(s)` } : planificado ? { e: 'na', t: 'Sin planos en Planéalo' } : { e: 'no', t: 'Sin planos todavía' };
     // ── compras: material de las partidas
     const ms = (mP.get(p.id) || []).map((l) => ({ ...l, est: estadoMat(l) }));
     if (!ms.length) fases.compras = { e: 'na', t: 'Sin material en el escandallo' };
