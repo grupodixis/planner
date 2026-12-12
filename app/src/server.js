@@ -33,6 +33,7 @@ require('./transportes').montarPublico(app, asyncH);   // el transportista dice 
 require('./incidencias').montarPublico(app, asyncH);   // el proveedor responde a una incidencia (enlace sin sesión)
 require('./pedido-transporte').montarPublico(app, asyncH);   // el proveedor confirma el pedido y cómo lo envía (enlace sin sesión)
 require('./presupuestos-aceptar').montarPublico(app, asyncH, express);
+require('./recepciones').montarPublico(app, asyncH);   // el director de obra / contratista sube el acta y los certificados firmados (enlace sin sesión)
 require('./doc-subcontratas').montarPublico(app, asyncH);   // la subcontrata sube su documentación (enlace sin sesión)   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
 // etiqueta QR del inventario (/e/L-2611-014): en el móvil abre la app; en el ordenador, Inventario
 app.get('/e/:codigo', (req, res) => {
@@ -73,7 +74,8 @@ require('./compras').montar(app, asyncH);   // proveedores y pedidos de compra
 require('./solicitudes').montar(app, asyncH);
 require('./presupuestos2').montar(app, asyncH);
 require('./agentes-p2').montar(app, asyncH);
-require('./papelera').montar(app, asyncH);   // ↶ Deshacer borrados (24 h)
+require('./papelera').montar(app, asyncH);
+require('./recepciones').montar(app, asyncH);   // 📜 recepción de obra y certificados de buena ejecución (clasificación)   // ↶ Deshacer borrados (24 h)
 require('./leads-p2').montar(app, asyncH);   // 🎯 Leads: presupuestos v2 en estado «lead»
 require('./redactor-p2').montar(app, asyncH);   // ✍️ Redactor: el documento para el cliente, su PDF y el envío   // agentes de presupuestos v2 dentro de Planéalo (Despiece)
 setTimeout(() => require('./presupuestos2').repararPreciosCopiados().catch((e) => console.warn('reparación p2:', e.message)), 15000).unref?.();   // presupuestos v2: banco de conceptos, mediciones y descomposición (al lado del módulo actual)   // peticiones de precio a proveedores

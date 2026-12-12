@@ -45,6 +45,8 @@ async function calcular(usuario) {
   const { rows: sumi } = await query(`SELECT proyecto_id, count(*)::int AS n, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'suministro')::int AS s, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'obra')::int AS o
        FROM partidas WHERE proyecto_id = ANY($1) AND NOT COALESCE(baja_presupuesto, false) GROUP BY proyecto_id`, [ids]).catch(() => ({ rows: [] }));
   const sumiDe = new Map(sumi.map((r) => [r.proyecto_id, r]));
+  const { rows: recs } = await query('SELECT proyecto_id, estado FROM recepciones WHERE proyecto_id = ANY($1)', [ids]).catch(() => ({ rows: [] }));
+  const recDe = new Map(recs.map((r) => [r.proyecto_id, r.estado]));
   const rc = await require('./ruta-critica').calcular(ids);
   let cifras = new Map();
   if (auth.tiene(usuario, 'costes')) {
@@ -135,6 +137,11 @@ async function calcular(usuario) {
       : cs.some((c) => c.estado === 'borrador') ? { e: 'curso', t: 'Certificación en preparación' }
         : cs.some((c) => ['aprobada', 'facturada'].includes(c.estado)) ? { e: 'esperando', t: 'Certificado: pendiente de cobro' }
           : todoHecho ? { e: 'hecha', t: 'Certificado y cobrado' } : { e: 'curso', t: 'Certificando por periodos' };
+    // obra terminada sin acta de recepción y certificado de buena ejecución (clasificación)
+    const rec = recDe.get(p.id);
+    if (todoHecho && rec !== 'completa') frenos.push(rec === 'enviada'
+      ? { nivel: 1, espera: true, texto: 'Esperando el acta de recepción y el certificado firmados', quien: 'Cliente / dirección de obra', accion: 'Ver', url: `/recepciones.html?p=${p.id}` }
+      : { nivel: 2, texto: rec === 'revisar' ? 'Revisar el acta o el certificado firmados' : 'Terminada sin acta de recepción ni certificado de buena ejecución', quien: p.responsable || 'Responsable', accion: 'Preparar', url: `/recepciones.html?p=${p.id}` });
     if (todoHecho && !cs.length) frenos.push({ nivel: 1, texto: 'Trabajo terminado sin certificar', quien: p.responsable || 'Responsable', accion: 'Certificar', url: `/certificaciones.html?proyecto=${p.id}` });
     // ── frenos de las tareas
     const venc = xs.filter((t) => t.vencida).sort((a, b) => a.tr.ultima.localeCompare(b.tr.ultima));

@@ -111,6 +111,7 @@ async function activo() {
    ajustes.clave = 'ia_tareas' → { compositor: { modelo } }. Sin modelo elegido, la recomendación de la tarea (p. ej. el más fuerte). */
 const TAREAS = {
   compositor: { nombre: 'Compositor', que: 'Pasa un presupuesto o un encargo a proyecto: partidas, OTs, tareas y horas. Piensa mucho en una sola llamada larga.', recomienda: 'fuerte' },
+  recepcion_revisar: { nombre: 'Recepción: revisar acta y certificados', que: 'Comprueba que el acta de recepción y los certificados de buena ejecución firmados tienen todo lo que pide la clasificación (firmas, sellos, visto bueno, importes). Lee PDF escaneados.', recomienda: 'medio' },
   leads_estimar: { nombre: 'Leads: importe estimado', que: 'Estima de un vistazo cuánto puede valer cada lead (rango en k€), su plazo de oferta y la obra. Llamada corta y barata.', recomienda: 'rapido' },
 };
 async function leerTareas() {

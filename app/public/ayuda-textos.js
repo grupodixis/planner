@@ -2211,5 +2211,19 @@ Si se te pasa, en <b>Administración › ↶ Deshacer borrados</b> tienes lo bor
 <b>▸ Plegar partidas</b> y <b>▾ Desplegar</b>. En pantallas estrechas, la ficha de la tarea se abre como panel a la derecha, encima de la lista,
 en lugar de quedarse arriba o abajo.`,
     },
+    {
+      id: 196,
+      fecha: '2026-12-12',
+      si: ['proyectos', 'certificar'],
+      titulo: '📜 Recepción de obra y certificados de buena ejecución',
+      texto: `Nuevo en <b>Proyectos › 📜 Recepción y buena ejecución</b>, pensado para la <b>clasificación de la empresa</b>: cuando una obra
+se termina aparece en tu lista de pendientes y Planéalo prepara el <b>acta de recepción</b> y un <b>certificado de buena ejecución por
+subgrupo</b> (C-3 estructuras metálicas, C-9 carpintería metálica…) con el modelo de la clasificación de contratistas: fechas, importe
+sin IVA por años (de las certificaciones), naturaleza de la obra, unidades principales y el importe del subgrupo. Elige si sois
+contratista (firma el director de obra) o subcontrata (firma el técnico del contratista) y pulsa <b>Enviar para firmar</b>: le llega un
+enlace donde completa sus datos y sube lo firmado. La <b>IA revisa</b> cada documento (firmas, sellos, visto bueno, importes) y te dice
+si vale o qué le falta. Queda archivado en la documentación de la obra.`,
+      ir: '/recepciones.html',
+    },
   ],
 };

@@ -247,6 +247,24 @@ async function deCertificaciones(us) {
   }));
 }
 
+// 📜 Obras terminadas sin su acta de recepción y su certificado de buena ejecución (los pide la clasificación)
+async function deRecepciones(us) {
+  const ids = us.filter((u) => auth.tiene(u, 'proyectos') || auth.tiene(u, 'certificar')).map((u) => u.id);
+  if (!ids.length) return [];
+  let ls; try { ls = await require('./recepciones').lista(); } catch { return []; }
+  return ls.filter((x) => x.estado !== 'completa' && x.proyecto_estado === 'activo' && (x.responsable_id ? ids.includes(x.responsable_id) : true))
+    .map((x) => {
+      const espera = x.estado === 'enviada';
+      return nuevo({
+        clave: `rc:${x.id}`, tipo: 'recepcion', icono: '📜', alias: x.alias, proyecto_id: x.id, espera,
+        titulo: x.estado === 'sin_empezar' || x.estado === 'borrador' ? 'Recepción de obra: preparar el acta y el certificado de buena ejecución'
+          : espera ? 'Esperando el acta y el certificado firmados' : 'Revisar el acta o el certificado que han vuelto firmados',
+        fecha: x.enviada_en ? String(x.enviada_en).slice(0, 10) : null, duenos: x.responsable_id ? [x.responsable_id] : ids,
+        porque: 'Obra terminada: sin acta y certificado no cuenta para la clasificación', url: `/recepciones.html?p=${x.id}`, accion: espera ? 'Ver' : 'Preparar',
+      });
+    });
+}
+
 // Lo que le espera por su rol (aprobar, autorizar, clasificar…): una línea por cola, sin fecha (es de hoy)
 const COLAS = {
   vacaciones: ['🏖', (n) => `Dar paso a ${plural(n, 'petición', 'peticiones')} de vacaciones`, '/recursos.html?tipo=calendario', true, 'Revisar'],
@@ -319,7 +337,7 @@ async function lista(viewer, { usuarioId, depId }) {
   }
   const miDep = modo === 'departamento' ? depId : us[0]?.departamento_id || null;
   const opts = { depId: miDep, sinDueno: !!miDep };
-  const partes = await Promise.all([deTareas(us, opts), deManuales(us, opts), deAsuntos(us), dePresupuestos(us), deCertificaciones(us), deColas(us)]);
+  const partes = await Promise.all([deTareas(us, opts), deManuales(us, opts), deAsuntos(us), dePresupuestos(us), deCertificaciones(us), deRecepciones(us), deColas(us)]);
   let items = partes.flat();
   // prioridades del responsable, orden propio y peticiones
   const claves = items.map((x) => x.clave);
