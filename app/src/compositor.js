@@ -241,7 +241,7 @@ function construir(d, ctx) {
   const P = { ref_externa: base, nombre: texto(d.nombre_proyecto, 120) || ctx.titulo.slice(0, 120), partidas: [] };
   if (ctx.p?.cliente) P.cliente = String(ctx.p.cliente).slice(0, 120);
   const obra = ctx.p?.obra_direccion || ctx.p?.obra || null; if (obra) P.obra = String(obra).slice(0, 200);
-  const notas = texto(d.notas_proyecto, 4000); if (notas) P.notas = notas;
+  const notas = [ctx.notas, texto(d.notas_proyecto, 4000)].filter(Boolean).join('\n\n').slice(0, 4000); if (notas) P.notas = notas;
   const cond = (Array.isArray(d.condiciones) ? d.condiciones : []).map((x) => texto(x, 200)).filter(Boolean).slice(0, 12);
   if (cond.length) P.condiciones = cond;
   const clave2ref = new Map(); const pendientesDep = []; const matRefs = new Map();
@@ -464,6 +464,12 @@ async function generar(id) {
     await fase('leyendo el presupuesto');
     let p = null; let partidas = [];
     if (c.presupuesto_id || c.p2_presupuesto_id) ({ p, partidas } = await datosDe(c));
+    // sin presupuesto: el cliente y la obra los trae la propia composición (migración de Notion, petición suelta…)
+    let meta = p;
+    if (!p && (c.cliente_id || c.obra)) {
+      const { rows: [cl] } = c.cliente_id ? await query('SELECT nombre FROM clientes WHERE id = $1', [c.cliente_id]) : { rows: [] };
+      meta = { cliente: cl?.nombre || null, obra: c.obra || null };
+    }
     const escandallos = new Map();
     const base = p ? p.codigo : `COMP-${id}`;
     for (const pa of partidas) escandallos.set(pa.id, await escandallo(pa, `${base}/${String(pa.codigo || pa.id).replace(/\s+/g, '')}`));
@@ -487,7 +493,7 @@ async function generar(id) {
       ...(pa.tramos?.length ? { tramos: pa.tramos } : {}),
     });
     const comun = {
-      proyecto: { titulo: c.titulo, cliente: p?.cliente || null, obra: p?.obra_direccion || p?.obra || null, lo_que_se_pide: String(c.prompt || p?.prompt || '').slice(0, 6000),
+      proyecto: { titulo: c.titulo, cliente: meta?.cliente || null, obra: meta?.obra_direccion || meta?.obra || null, lo_que_se_pide: String(c.prompt || p?.prompt || '').slice(0, 6000),
         alcance: p?.alcance || null, plazo: p?.plazo || null, exclusiones: p?.exclusiones || null, condiciones: p?.condiciones || null },
       skills_del_compositor: skills.map((s) => ({ nombre: s.nombre, contenido: s.contenido })),
       rendimientos_reales: rend || undefined,
@@ -554,7 +560,7 @@ async function generar(id) {
       r = { modelo: ok[0].modelo };
     }
     await fase('montando el borrador');
-    const { archivo, avisos } = construir(d, { base, titulo: c.titulo, p, partidas, escandallos });
+    const { archivo, avisos } = construir(d, { base, titulo: c.titulo, p: meta, partidas, escandallos, notas: c.notas });
     if (!archivo.proyecto.partidas.length) throw fallo(502, 'La IA no ha devuelto ninguna partida con tareas');
     const dudas = (Array.isArray(d.dudas) ? d.dudas : []).map((x) => texto(typeof x === 'string' ? x : x?.texto, 600)).filter(Boolean);
     avisos.push(...ajustarAVendido(archivo, partidas));
@@ -607,7 +613,7 @@ function montar(app, asyncH) {
     const { rows } = await query(`SELECT c.id, c.titulo, c.estado, c.ia_estado, c.ia_fase, c.cambiado, c.presupuesto_id, c.p2_presupuesto_id, COALESCE(p2.codigo, p.codigo) AS presupuesto_codigo, cl.nombre AS cliente, pr.codigo AS proyecto_codigo, c.proyecto_id,
         (SELECT count(*) FROM jsonb_path_query(c.datos, '$.proyecto.partidas[*].ots[*].tareas[*]'))::int AS tareas
         FROM composiciones c LEFT JOIN presupuestos p ON p.id = c.presupuesto_id LEFT JOIN p2_presupuestos p2 ON p2.id = c.p2_presupuesto_id
-        LEFT JOIN clientes cl ON cl.id = COALESCE(p2.cliente_id, p.cliente_id) LEFT JOIN proyectos pr ON pr.id = c.proyecto_id
+        LEFT JOIN clientes cl ON cl.id = COALESCE(p2.cliente_id, p.cliente_id, c.cliente_id) LEFT JOIN proyectos pr ON pr.id = c.proyecto_id
        WHERE c.estado <> 'descartada' OR $1 ORDER BY c.estado = 'creada', c.cambiado DESC LIMIT 300`, [req.query.todas === '1']);
     res.json(rows);
   }));
@@ -641,13 +647,26 @@ function montar(app, asyncH) {
     } else if (!titulo && !texto(b.prompt, 10)) throw fallo(400, 'Elige un presupuesto o escribe qué hay que hacer');
     const ia = b.ia !== false;
     if (ia) { const cfg = await require('./ia-proveedores').activo(); if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)'); }
-    const { rows: [c] } = await query(`INSERT INTO composiciones (titulo, presupuesto_id, prompt, ia_estado, ia_fase, creado_por, cambiado_por, p2_presupuesto_id) VALUES ($1,$2,$3,$4,$5,$6,$6,$7) RETURNING id`,
-      [titulo || 'Proyecto nuevo', pid, texto(b.prompt, 20000), ia ? 'creando' : null, ia ? 'empezando' : null, req.usuario.id, p2id]);
+    if (b.ref_origen) {
+      const { rows: [ya] } = await query(`SELECT id FROM composiciones WHERE ref_origen = $1 AND estado <> 'descartada' LIMIT 1`, [texto(b.ref_origen, 200)]);
+      if (ya) return res.json({ id: ya.id, existia: true });
+    }
+    const { rows: [c] } = await query(`INSERT INTO composiciones (titulo, presupuesto_id, prompt, ia_estado, ia_fase, creado_por, cambiado_por, p2_presupuesto_id, cliente_id, obra, notas, ref_origen)
+      VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11) RETURNING id`,
+      [titulo || 'Proyecto nuevo', pid, texto(b.prompt, 20000), ia ? 'creando' : null, ia ? 'empezando' : null, req.usuario.id, p2id,
+        num(b.cliente_id), texto(b.obra, 200), texto(b.notas, 4000), texto(b.ref_origen, 200)]);
     const adj = (Array.isArray(b.adjunto_ids) ? b.adjunto_ids : []).map(Number).filter(Number.isInteger);
     if (adj.length) await query('UPDATE presupuesto_adjuntos SET composicion_id = $1 WHERE id = ANY($2) AND composicion_id IS NULL', [c.id, adj]);
     if (ia) setImmediate(() => generar(c.id));
     else {
-      const vacio = { formato: 's360-import/2', generado: new Date().toISOString(), proyecto: { ref_externa: `COMP-${c.id}`, nombre: (titulo || 'Proyecto nuevo').slice(0, 120), partidas: [{ ref_externa: `COMP-${c.id}/01`, codigo: '01', nombre: 'Partida 1', ots: [{ ref_externa: `COMP-${c.id}/01/OT1`, titulo: 'Fabricación', tareas: [{ ref_externa: `COMP-${c.id}/01/OT1/T1`, nombre: 'Plano de fabricación y despiece', horas: 1, operarios: 1, area_tipo: 'oficina' }] }] }] } };
+      // semilla: la que trae la petición (p. ej. las partidas de una obra de Notion) o una partida vacía
+      const semilla = b.datos?.proyecto && Array.isArray(b.datos.proyecto.partidas) && JSON.stringify(b.datos).length < 2_000_000 ? b.datos : null;
+      const vacio = semilla || { formato: 's360-import/2', generado: new Date().toISOString(), proyecto: { ref_externa: `COMP-${c.id}`, nombre: (titulo || 'Proyecto nuevo').slice(0, 120), partidas: [{ ref_externa: `COMP-${c.id}/01`, codigo: '01', nombre: 'Partida 1', ots: [{ ref_externa: `COMP-${c.id}/01/OT1`, titulo: 'Fabricación', tareas: [{ ref_externa: `COMP-${c.id}/01/OT1/T1`, nombre: 'Plano de fabricación y despiece', horas: 1, operarios: 1, area_tipo: 'oficina' }] }] }] } };
+      vacio.formato = 's360-import/2';
+      const { rows: [cl] } = num(b.cliente_id) ? await query('SELECT nombre FROM clientes WHERE id = $1', [num(b.cliente_id)]) : { rows: [] };
+      if (cl && !vacio.proyecto.cliente) vacio.proyecto.cliente = cl.nombre.slice(0, 120);
+      if (texto(b.obra, 200) && !vacio.proyecto.obra) vacio.proyecto.obra = texto(b.obra, 200);
+      if (texto(b.notas, 4000) && !vacio.proyecto.notas) vacio.proyecto.notas = texto(b.notas, 4000);
       await query('UPDATE composiciones SET datos = $2 WHERE id = $1', [c.id, JSON.stringify(vacio)]);
     }
     res.status(201).json({ id: c.id });
@@ -714,6 +733,10 @@ function montar(app, asyncH) {
       await query('INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,$3,$4)', [c.p2_presupuesto_id, req.usuario.id, 'proyecto creado', `Desde el Compositor (composición ${id})`]).catch(() => {});
     }
     await query(`UPDATE composiciones SET estado = 'creada', proyecto_id = COALESCE($2, proyecto_id), al_crear = datos, creada_en = now() WHERE id = $1`, [id, pid]);
+    // composición con su propio cliente (sin presupuesto): el proyecto queda enlazado con él y con las notas
+    const { rows: [cc] } = await query('SELECT cliente_id, notas FROM composiciones WHERE id = $1', [id]);
+    if (pid && cc?.cliente_id) await query('UPDATE proyectos SET cliente_id = COALESCE(cliente_id, $2) WHERE id = $1', [pid, cc.cliente_id]);
+    if (pid && cc?.notas) await query(`UPDATE proyectos SET notas = CASE WHEN COALESCE(notas, '') LIKE '%' || $2 || '%' THEN notas ELSE concat_ws(E'\n\n', NULLIF(notas, ''), $2) END WHERE id = $1`, [pid, cc.notas]);
     // 🧱 los tramos de cada partida pasan a piezas del proyecto, y cada tarea queda enlazada con los suyos
     let nPiezas = 0;
     if (pid) for (const p of c.datos?.proyecto?.partidas || []) {

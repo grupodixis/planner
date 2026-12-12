@@ -2375,6 +2375,9 @@ const MIGRACIONES = [
   `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
   `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS p2_presupuesto_id int REFERENCES p2_presupuestos(id) ON DELETE SET NULL`,
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS proyecto_id int REFERENCES proyectos(id) ON DELETE SET NULL`,
+  // Compositor sin presupuesto (p. ej. migrar una obra de Notion): el cliente, la obra y las notas del proyecto
+  `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS cliente_id int REFERENCES clientes(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS obra text, ADD COLUMN IF NOT EXISTS notas text, ADD COLUMN IF NOT EXISTS ref_origen text`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
   /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno
