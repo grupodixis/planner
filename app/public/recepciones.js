@@ -47,7 +47,7 @@
     history.replaceState(null, '', `/recepciones.html?p=${pid}`);
     try { R = await api('GET', `/api/recepciones/proyecto/${pid}`); } catch (e) { aviso(e.message); return; }
     pintarLista(); pintar();
-    if (R.documentos.some((d) => d.estado === 'leyendo')) sondeo = setTimeout(() => abrir(pid), 5000);
+    if (R.documentos.some((d) => d.estado === 'leyendo') || R.ia_subgrupos) sondeo = setTimeout(() => abrir(pid), 5000);
   }
   const put = async (b) => { try { R = await api('PUT', `/api/recepciones/${R.id}`, b); pintar(); aviso('Guardado'); cargarLista(); } catch (e) { aviso(e.message); } };
   const campo = (lbl, valor, guardar, o = {}) => el('label', { class: `rcb-campo ${o.ancho ? 'ancho' : ''}` }, el('span', {}, lbl),
@@ -99,15 +99,14 @@
 
       el('section', { class: 'rcb-sec' }, el('h3', {}, '3 · Importes y subgrupos de clasificación'),
         el('p', { class: 'ayuda' }, c.fuente === 'certificaciones' ? 'Importes ejecutados (IVA excluido) sacados de las certificaciones aprobadas, por año.' : '⚠ Sin certificaciones aprobadas: se usa el importe contratado de cada partida. Lo correcto es certificar antes de firmar.'),
-        el('table', { class: 'rcb-tab' }, el('thead', {}, el('tr', {}, el('th', {}, 'Partida'), el('th', { class: 'n' }, 'Importe'), el('th', {}, 'Subgrupo'))),
-          el('tbody', {}, c.filas.map((f) => el('tr', {}, el('td', {}, `${f.codigo || ''} ${f.nombre}`, f.suministro ? el('small', { class: 'ayuda' }, ' · solo suministro') : null),
-            el('td', { class: 'n' }, eur(f.importe)),
-            el('td', {}, el('select', { class: f.subgrupo_propuesto ? 'rcb-prop' : '', title: f.subgrupo_propuesto ? 'Propuesto: elige para confirmarlo' : '', onchange: async (ev) => { try { R = await api('PUT', `/api/recepciones/partidas/${f.id}/subgrupo`, { subgrupo: ev.target.value || null }); pintar(); } catch (e) { aviso(e.message); } } },
-              el('option', { value: '', selected: !f.subgrupo }, '— elige —'),
-              Object.entries(R.subgrupos).map(([k, n]) => el('option', { value: k, selected: f.subgrupo === k }, `${k} ${n}`)),
-              el('option', { value: 'no', selected: f.subgrupo === 'no' }, 'No es obra (no cuenta)')),
-            f.subgrupo_propuesto && f.subgrupo ? el('small', { class: 'ayuda' }, ' propuesto') : null)))),
+        el('div', { class: 'rcb-envio' },
+          el('small', { class: 'ayuda' }, 'Todo lo ejecutado se presenta en el subgrupo que le corresponde, sea cual sea; una partida puede repartirse entre varios. ',
+            R.ia_subgrupos ? '🤖 La IA está proponiendo los subgrupos…' : c.por_confirmar ? `${c.por_confirmar} partida(s) por confirmar.` : '✔ Todo confirmado.'),
+          el('button', { type: 'button', class: 'ghost mini', title: 'La IA vuelve a proponer los subgrupos de lo que no está confirmado', onclick: async () => { aviso('La IA lo está mirando…'); try { R = await api('POST', `/api/recepciones/${R.id}/proponer-subgrupos`); pintar(); } catch (e) { aviso(e.message); } } }, '🤖 Proponer otra vez')),
+        el('table', { class: 'rcb-tab' }, el('thead', {}, el('tr', {}, el('th', {}, 'Partida'), el('th', { class: 'n' }, 'Importe'), el('th', {}, 'Subgrupos'))),
+          el('tbody', {}, c.filas.map((f) => filaSg(f))),
           el('tfoot', {}, el('tr', {}, el('td', {}, el('b', {}, 'Total ejecutado')), el('td', { class: 'n' }, el('b', {}, eur(c.total))), el('td', { class: 'ayuda' }, Object.entries(c.por_anio).map(([a, v]) => `${a}: ${eur(v)}`).join(' · '))))),
+        c.grupos.length ? el('p', { class: 'ayuda' }, 'Certificados que salen: ', c.grupos.map((g) => `${g.subgrupo} ${g.nombre} (${eur(g.importe)})`).join(' · ')) : null,
         c.grupos.map((g) => el('div', { class: 'rcb-grupo' }, el('b', {}, `${g.subgrupo} ${g.nombre} · ${eur(g.importe)}`),
           campo('Naturaleza y dimensiones principales (punto 3º del certificado): qué se hizo, materiales, medidas, cantidades', (R.naturaleza || {})[g.subgrupo], (v) => put({ naturaleza: { [g.subgrupo]: v } }), { area: true, rows: 3, ancho: true, ph: `Si lo dejas vacío: ${(R.naturaleza_propuesta || {})[g.subgrupo] || ''}` })))),
 
@@ -134,6 +133,41 @@
           R.enlace ? el('button', { type: 'button', class: 'ghost', onclick: async () => { try { await navigator.clipboard.writeText(R.enlace); aviso('Enlace copiado'); } catch { prompt('Enlace de quien firma', R.enlace); } } }, '🔗 Copiar su enlace') : null,
           el('small', { class: 'ayuda' }, R.enviada_en ? `Enviado el ${fecha(R.enviada_en)}${R.recordatorios ? ` · ${R.recordatorios} recordatorio(s)` : ''}${R.vista_en ? ` · lo abrió el ${fecha(R.vista_en)}` : ''}` : ''))),
     ].filter(Boolean));
+  }
+  const ORIGEN = { confirmado: ['✔ confirmado', 'rcb-verde'], ia: ['🤖 propuesto por la IA', 'rcb-azul'], palabras: ['propuesto', 'rcb-gris'], propuesto: ['propuesto', 'rcb-gris'], sin: ['sin asignar', 'rcb-rojo'] };
+  const opcionesSg = (sel) => Object.entries(R.grupos_nombres).map(([g, n]) => el('optgroup', { label: `${g} · ${n}` },
+    Object.entries(R.subgrupos).filter(([k]) => k[0] === g).map(([k, v]) => el('option', { value: k, selected: k === sel }, `${k} ${v}`))));
+  const guardarSg = async (id, b) => { try { R = await api('PUT', `/api/recepciones/partidas/${id}/subgrupo`, b); pintar(); aviso('Guardado'); } catch (e) { aviso(e.message); } };
+  function filaSg(f) {
+    const ed = el('div', { class: 'rcb-rep', hidden: true });
+    const filas = el('div', {});
+    const linea = (sg = '', pct = 100) => {
+      const n = el('div', { class: 'rcb-rep-f' }, el('select', {}, el('option', { value: '' }, '— subgrupo —'), opcionesSg(sg)),
+        el('input', { type: 'number', min: 1, max: 100, value: pct, class: 'rcb-num' }), ' %', el('button', { type: 'button', class: 'ghost mini', onclick: () => n.remove() }, '✕'));
+      filas.append(n);
+    };
+    (f.reparto.length ? f.reparto : [{ sg: '', pct: 100 }]).forEach((r) => linea(r.sg, r.pct));
+    ed.append(filas, el('div', { class: 'rcb-envio' },
+      el('button', { type: 'button', class: 'ghost mini', onclick: () => linea('', 0) }, '＋ subgrupo'),
+      el('button', { type: 'button', class: 'mini', onclick: () => {
+        const rep = [...filas.children].map((x) => ({ sg: x.querySelector('select').value, pct: Number(x.querySelector('input').value) })).filter((x) => x.sg && x.pct > 0);
+        if (!rep.length) { aviso('Elige al menos un subgrupo'); return; }
+        const t = rep.reduce((a, x) => a + x.pct, 0);
+        if (Math.abs(t - 100) > 0.5 && !confirm(`Los porcentajes suman ${t} %: ¿los ajusto en proporción para que sumen 100?`)) return;
+        guardarSg(f.id, { reparto: rep });
+      } }, 'Guardar'),
+      el('button', { type: 'button', class: 'ghost mini', title: 'Solo suministro u otra cosa que no es obra: no se presenta', onclick: () => guardarSg(f.id, { subgrupo: 'no' }) }, 'No es obra')));
+    return el('tr', {},
+      el('td', {}, `${f.codigo || ''} ${f.nombre}`, f.suministro ? el('small', { class: 'ayuda' }, ' · solo suministro') : null),
+      el('td', { class: 'n' }, eur(f.importe)),
+      el('td', {},
+        f.no_obra ? el('span', { class: 'ayuda' }, 'No es obra: no se presenta ') : f.reparto.map((r) => el('span', { class: 'rcb-sg', title: R.subgrupos[r.sg] }, `${r.sg} ${R.subgrupos[r.sg]}${r.pct < 100 ? ` · ${String(r.pct).replace('.', ',')} %` : ''}`)),
+        el('span', { class: `rcb-chip ${(ORIGEN[f.origen] || ORIGEN.sin)[1]}`, title: f.motivo || '' }, (ORIGEN[f.origen] || ORIGEN.sin)[0]),
+        f.motivo && f.origen === 'ia' ? el('div', { class: 'ayuda rcb-motivo' }, f.motivo) : null,
+        el('div', { class: 'rcb-envio' },
+          f.origen !== 'confirmado' && (f.reparto.length || f.no_obra) ? el('button', { type: 'button', class: 'mini', onclick: () => guardarSg(f.id, { aceptar: true }) }, '✔ Aceptar') : null,
+          el('button', { type: 'button', class: 'ghost mini', onclick: () => { ed.hidden = !ed.hidden; } }, '✎ Cambiar')),
+        ed));
   }
   async function enviar(recordatorio) {
     if (!R.para) { aviso('Pon antes el correo de quien firma'); return; }

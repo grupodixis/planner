@@ -2225,5 +2225,16 @@ enlace donde completa sus datos y sube lo firmado. La <b>IA revisa</b> cada docu
 si vale o qué le falta. Queda archivado en la documentación de la obra.`,
       ir: '/recepciones.html',
     },
+    {
+      id: 197,
+      fecha: '2026-12-12',
+      si: ['proyectos', 'certificar'],
+      titulo: '📜 Todo lo ejecutado, en su subgrupo',
+      texto: `En <b>Recepción y buena ejecución</b>, cada partida se presenta en el subgrupo de clasificación que le corresponda, <b>sea cual
+sea</b> (están todos los grupos, de la A a la K), y una partida puede <b>repartirse entre varios</b> (una estructura con su pintura: C-3 y
+K-4). La <b>IA propone</b> el reparto mirando la partida, su material y sus tareas; tú lo <b>aceptas</b> o lo cambias. Sale un certificado
+de buena ejecución por cada subgrupo, para ir construyendo una clasificación real.`,
+      ir: '/recepciones.html',
+    },
   ],
 };

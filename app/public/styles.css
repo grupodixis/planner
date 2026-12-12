@@ -5156,3 +5156,8 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .rcb-aj > * { margin-top: 4px; }
 .rcb-vacio { padding: 30px; }
 @media (max-width: 900px) { .rcb-split { grid-template-columns: 1fr; } .rcb-izq { position: static; max-height: none; } }
+.rcb-sg { display: inline-block; font-size: 12px; padding: 1px 8px; margin: 0 4px 3px 0; border-radius: 6px; background: rgba(55,138,221,.14); }
+.rcb-motivo { font-size: 11.5px; margin-top: 2px; }
+.rcb-rep { margin-top: 6px; padding: 6px 8px; border: 1px dashed rgba(128,128,128,.4); border-radius: 8px; }
+.rcb-rep-f { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.rcb-rep-f select { max-width: 340px; }
