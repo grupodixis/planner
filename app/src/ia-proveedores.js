@@ -111,6 +111,7 @@ async function activo() {
    ajustes.clave = 'ia_tareas' → { compositor: { modelo } }. Sin modelo elegido, la recomendación de la tarea (p. ej. el más fuerte). */
 const TAREAS = {
   compositor: { nombre: 'Compositor', que: 'Pasa un presupuesto o un encargo a proyecto: partidas, OTs, tareas y horas. Piensa mucho en una sola llamada larga.', recomienda: 'fuerte' },
+  leads_estimar: { nombre: 'Leads: importe estimado', que: 'Estima de un vistazo cuánto puede valer cada lead (rango en k€), su plazo de oferta y la obra. Llamada corta y barata.', recomienda: 'rapido' },
 };
 async function leerTareas() {
   const { rows: [a] } = await require('./db').query(`SELECT valor FROM ajustes WHERE clave = 'ia_tareas'`).catch(() => ({ rows: [] }));
@@ -123,6 +124,7 @@ async function modelosDelActivo(cfg) {
 }
 function recomendado(tarea, modelos, cfg) {
   const t = TAREAS[tarea];
+  if (t?.recomienda === 'rapido') return cfg?.modelo || [...(modelos || [])].filter((m) => !RARO.test(m)).sort((a, b) => fuerza(a) - fuerza(b) || a.localeCompare(b))[0] || null;
   return (t?.recomienda === 'fuerte' ? masFuerte(modelos) : t?.recomienda === 'medio' ? equilibrado(modelos) : null) || cfg?.modelo || null;
 }
 // El proveedor y modelo con los que trabaja una tarea

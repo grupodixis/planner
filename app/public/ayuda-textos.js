@@ -2171,5 +2171,17 @@ llamada larga. Si prefieres otro, elígelo ahí. El asistente y el resto siguen 
 instala) y el material sigue yendo a Compras como siempre. Las partidas del presupuesto <b>sin horas de mano de obra</b> llegan
 ya marcadas así. Al certificar, esas partidas se proponen <b>por entrega</b>.`,
     },
+    {
+      id: 192,
+      fecha: '2026-12-12',
+      si: ['presupuestos'],
+      titulo: '🎯 Leads: lista compacta, importe estimado y misma obra',
+      texto: `La bandeja de <b>Leads</b> abre ahora en <b>lista compacta</b> (también hay ▦ Tarjetas y 👥 Por responsable).
+Cada lead lleva un <b>color según el importe que estima la IA</b> de un vistazo (gris &lt; 10 k€, azul 10–50 k€, verde 50–200 k€,
+ámbar &gt; 200 k€), con su rango y confianza: es orientativo, no un presupuesto. Ordena por <b>prioridad</b> (☆ fija un lead arriba),
+<b>importe</b>, <b>plazo de la oferta</b> (la IA lo saca del correo; en rojo si vence en menos de una semana) o <b>llegada</b>.
+Cuando varias constructoras piden la misma obra, se propone <b>🤝 ¿Misma obra?</b>: al agruparlos se presupuesta una vez para todas.
+Pasa el ratón por un lead para ver sus <b>fotos</b> o su resumen (en el móvil, mantén pulsado); pulsa una foto para verla en grande.`,
+    },
   ],
 };

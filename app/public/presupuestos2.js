@@ -36,6 +36,7 @@
      «atrás» vuelve a la anterior y la dirección se puede recargar o compartir. Volver a pintar la misma pantalla (al
      guardar algo) no añade entradas. */
   function marcar(estado) {
+    document.getElementById('p2-panel')?.classList.toggle('p2-ancho', estado.v === 'leads');
     const q = new URLSearchParams();
     if (estado.p) q.set('p', estado.p);
     if (estado.pa) q.set('pa', estado.pa);
@@ -383,40 +384,215 @@
     try { await api('POST', `/api/p2/leads/${l.id}/descartar`, { motivo: m }); aviso('Lead descartado'); tras(); } catch (e) { aviso(e.message, true); }
   }
   function telDe(l) { return l.contacto_telefono || l.cliente_telefono || l.lead_datos?.cliente?.telefono || null; }
+  /* La bandeja: lista compacta (por defecto), tarjetas o por responsable. Color por el importe que estima la IA
+     (solo lo ve Comercial), ⭐ prioridad, orden, «misma obra» y vista previa de los archivos al pasar el ratón. */
+  const TRAMOS = [[10, 'g', '< 10 k€'], [50, 'b', '10–50 k€'], [200, 'v', '50–200 k€'], [Infinity, 'a', '> 200 k€']];
+  const medio = (l) => { const e = l.lead_estim; return e && e.max_k != null ? (Number(e.min_k) + Number(e.max_k)) / 2 : null; };
+  const tramo = (l) => { const m = medio(l); return m == null ? null : TRAMOS.find(([t]) => m < t)[1]; };
+  const keur = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} M€` : `${Math.round(v).toLocaleString('es-ES')} k€`);
+  const num1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+  const rango = (e) => {
+    const a = Number(e.min_k); const b = Number(e.max_k);
+    if (a === b) return `≈ ${keur(b)}`;
+    if (a >= 1000) return `${num1(a / 1000)}–${num1(b / 1000)} M€`;
+    if (b >= 1000) return `${num1(a / 1000)}–${num1(b / 1000)} M€`;
+    return `${Math.round(a)}–${Math.round(b)} k€`;
+  };
+  const ddmm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '');
+  const diasA = (s) => (s ? Math.round((new Date(`${s}T12:00`) - new Date(`${hoyISO()}T12:00`)) / 86400000) : null);
+  const ORDENES = [['prio', 'Prioridad'], ['imp', 'Importe'], ['plazo', 'Plazo oferta'], ['fecha', 'Llegada']];
+  const VISTAS_L = [['lista', '☰ Lista'], ['tarjetas', '▦ Tarjetas'], ['resp', '👥 Por responsable']];
+  const pref = (k, def) => { try { return localStorage.getItem(`p2-leads-${k}`) || def; } catch { return def; } };
+  const fijar = (k, v) => { try { localStorage.setItem(`p2-leads-${k}`, v); } catch { /* sin almacenamiento */ } };
+  function ordenar(ls, o) {
+    const vence = (l) => !!(l.proximo_en && String(l.proximo_en).slice(0, 10) <= hoyISO());
+    const m = (l) => medio(l) ?? -1;
+    const cmp = {
+      prio: (a, b) => (b.lead_prioridad - a.lead_prioridad) || (vence(b) - vence(a)) || (m(b) - m(a)) || (new Date(b.lead_en) - new Date(a.lead_en)),
+      imp: (a, b) => (m(b) - m(a)) || (b.lead_prioridad - a.lead_prioridad),
+      plazo: (a, b) => String(a.lead_estim?.plazo_oferta || '9999').localeCompare(String(b.lead_estim?.plazo_oferta || '9999')) || (m(b) - m(a)),
+      fecha: (a, b) => new Date(b.lead_en) - new Date(a.lead_en),
+    }[o] || (() => 0);
+    const xs = [...ls].sort(cmp);
+    // los de un mismo grupo («misma obra») van juntos, donde cae el primero
+    const out = []; const hecho = new Set();
+    for (const l of xs) {
+      if (hecho.has(l.id)) continue;
+      if (l.lead_grupo) { const g = xs.filter((x) => x.lead_grupo === l.lead_grupo); g.forEach((x) => hecho.add(x.id)); out.push({ grupo: l.lead_grupo, leads: g }); }
+      else { hecho.add(l.id); out.push({ leads: [l] }); }
+    }
+    return out;
+  }
+  // Vista previa flotante: imágenes (y lightbox al pulsar), primera página de un PDF, o el resumen en texto
+  let prevNodo = null; let prevT = null; let prevDe = null;
+  function cerrarPrev() { clearTimeout(prevT); prevNodo?.remove(); prevNodo = null; prevDe = null; }
+  const esImg = (a) => /^image\//.test(a.tipo || '') || /\.(jpe?g|png|gif|webp|heic)$/i.test(a.nombre || '');
+  const esPdf = (a) => a.tipo === 'application/pdf' || /\.pdf$/i.test(a.nombre || '');
+  function lightbox(imgs, i = 0) {
+    cerrarPrev();
+    const img = el('img', { alt: '' }); const pie = el('div', { class: 'p2-lb-pie' });
+    const ir = (k) => { i = (k + imgs.length) % imgs.length; img.src = imgs[i].src; pie.textContent = `${imgs[i].nombre} · ${i + 1} de ${imgs.length}`; };
+    const dlg = el('dialog', { class: 'p2-lb', onclick: (ev) => { if (ev.target === dlg) dlg.close(); }, onclose: () => { document.removeEventListener('keydown', tecla); dlg.remove(); } },
+      el('button', { class: 'ghost p2-lb-x', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, '✕'),
+      imgs.length > 1 ? el('button', { class: 'ghost p2-lb-ant', 'aria-label': 'Anterior', onclick: () => ir(i - 1) }, '‹') : null,
+      img,
+      imgs.length > 1 ? el('button', { class: 'ghost p2-lb-sig', 'aria-label': 'Siguiente', onclick: () => ir(i + 1) }, '›') : null,
+      pie);
+    const tecla = (ev) => { if (ev.key === 'ArrowLeft') ir(i - 1); if (ev.key === 'ArrowRight') ir(i + 1); };
+    document.addEventListener('keydown', tecla);
+    document.body.append(dlg); ir(i); dlg.showModal();
+  }
+  function contenidoPrev(l) {
+    const arch = l.archivos || [];
+    const imgs = arch.filter(esImg).map((a) => ({ src: `/api/presupuestos-adjuntos/${a.id}`, nombre: a.nombre }));
+    const pdfs = arch.filter(esPdf).map((a) => ({ src: `/api/presupuestos-adjuntos/${a.id}/pagina/1?ancho=grande`, nombre: `${a.nombre} (pág. 1)` }));
+    const vis = [...imgs, ...pdfs];
+    const ld = l.lead_datos || {};
+    const texto = ld.resumen || String(l.encargo || '').replace(/\s+/g, ' ').slice(0, 700);
+    return el('div', {},
+      el('div', { class: 'p2-lprev-tit' }, l.titulo),
+      vis.length ? el('img', { class: 'p2-lprev-img', src: vis[0].src, alt: vis[0].nombre, title: 'Pulsa para verla grande', onclick: () => lightbox(vis, 0) }) : null,
+      vis.length > 1 ? el('div', { class: 'p2-lprev-mini' }, vis.slice(1, 8).map((v, k) => el('img', { src: v.src, alt: v.nombre, title: v.nombre, onclick: () => lightbox(vis, k + 1) }))) : null,
+      texto ? el('p', { class: 'p2-lprev-txt' }, texto) : null,
+      (ld.que_necesita || []).length ? el('p', { class: 'p2-lprev-txt ayuda' }, `Podría necesitar: ${ld.que_necesita.join(' · ')}`) : null,
+      l.lead_estim?.motivo ? el('p', { class: 'p2-lprev-txt ayuda' }, `💶 ${l.lead_estim.motivo}`) : null,
+      arch.length > vis.length ? el('p', { class: 'ayuda' }, `📎 ${arch.filter((a) => !esImg(a) && !esPdf(a)).map((a) => a.nombre).join(' · ')}`) : null);
+  }
+  function mostrarPrev(l, ancla, movil) {
+    cerrarPrev(); prevDe = l.id;
+    prevNodo = el('div', { class: `p2-lprev ${movil ? 'movil' : ''}`, onmouseenter: () => clearTimeout(prevT), onmouseleave: () => { prevT = setTimeout(cerrarPrev, 250); } },
+      movil ? el('button', { class: 'ghost p2-lb-x', 'aria-label': 'Cerrar', onclick: cerrarPrev }, '✕') : null, contenidoPrev(l));
+    document.body.append(prevNodo);
+    if (movil) return;
+    const r = ancla.getBoundingClientRect(); const w = Math.min(520, innerWidth - 24);
+    const izq = r.right + w + 16 < innerWidth ? Math.min(r.left + 320, innerWidth - w - 12) : Math.max(12, r.left + 40);
+    prevNodo.style.left = `${Math.max(12, Math.min(izq, innerWidth - w - 12))}px`;
+    // las fotos cargan después: se coloca contando con el alto que tendrá (y se recoloca al cargar)
+    const colocar = () => { if (!prevNodo) return; const alto = Math.max(prevNodo.offsetHeight, (l.archivos || []).some((a) => esImg(a) || esPdf(a)) ? 470 : 0);
+      prevNodo.style.top = `${Math.max(12, Math.min(r.bottom + 4, innerHeight - alto - 12))}px`; };
+    colocar(); prevNodo.querySelectorAll('img').forEach((i) => i.addEventListener('load', colocar));
+  }
+  function conVistaPrevia(nodo, l) {
+    nodo.addEventListener('mouseenter', (ev) => { if (ev.pointerType === 'touch') return; clearTimeout(prevT); if (prevDe === l.id) return; prevT = setTimeout(() => mostrarPrev(l, nodo), 350); });
+    nodo.addEventListener('mouseleave', () => { clearTimeout(prevT); prevT = setTimeout(cerrarPrev, 250); });
+    let pulsa = null;
+    nodo.addEventListener('touchstart', () => { pulsa = setTimeout(() => { pulsa = null; mostrarPrev(l, nodo, true); }, 500); }, { passive: true });
+    ['touchend', 'touchmove', 'touchcancel'].forEach((e) => nodo.addEventListener(e, () => clearTimeout(pulsa), { passive: true }));
+    nodo.addEventListener('contextmenu', (ev) => { if (prevDe === l.id) ev.preventDefault(); });
+    return nodo;
+  }
+  function chipImporte(l, conImporte) {
+    const e = l.lead_estim;
+    if (!conImporte) return null;
+    if (!e) return el('span', { class: 'p2-limp ayuda', title: 'La IA lo está estimando' }, '…');
+    if (e.error) return el('span', { class: 'p2-limp ayuda', title: e.error }, '—');
+    if (e.max_k == null) return el('span', { class: 'p2-limp ayuda', title: e.motivo || 'Sin datos para estimar' }, '¿?');
+    return el('span', { class: `p2-limp t-${tramo(l)}`, title: `Estimación rápida de la IA (${e.confianza}): ${e.motivo || ''}` },
+      el('b', {}, rango(e)), el('small', {}, ` ${e.confianza}`));
+  }
   async function verLeads(f = 'abiertos') {
     est.vista = 'leads'; est.p = null; marcar({ v: 'leads', f });
+    cerrarPrev();
     const d = await api('GET', `/api/p2/leads?vista=${f}`);
     const tras = () => verLeads(f);
-    $('#p2-panel').replaceChildren(
+    const panel = $('#p2-panel'); panel.classList.add('p2-ancho');
+    const vista = pref('vista', 'lista'); const orden = pref('orden', 'prio');
+    const imp = d.importe;
+    const put = (l, b, msg = 'Guardado') => api('PUT', `/api/p2/leads/${l.id}`, b).then(() => { aviso(msg); tras(); }).catch((e) => aviso(e.message, true));
+    const estrella = (l) => (l.estado === 'lead' ? el('button', { class: `ghost p2-lstar ${l.lead_prioridad ? 'on' : ''}`, title: l.lead_prioridad ? 'Quitar la prioridad' : 'Priorizar: siempre arriba',
+      'aria-label': 'Prioridad', 'aria-pressed': String(!!l.lead_prioridad), onclick: (ev) => { ev.stopPropagation(); put(l, { prioridad: !l.lead_prioridad }, l.lead_prioridad ? 'Sin prioridad' : '⭐ Priorizado'); } }, l.lead_prioridad ? '★' : '☆') : el('span', { class: 'p2-lstar' }));
+    const acciones = (l) => el('div', { class: 'p2-acc' },
+      el('button', { class: 'ghost mini', onclick: () => abrir(l.id) }, 'Abrir →'),
+      l.estado === 'lead' ? el('button', { class: 'mini p2-accion', onclick: () => prepararLead(l) }, '➜ Presupuestar') : null,
+      l.estado === 'lead' ? el('button', { class: 'ghost mini', title: 'Descartar', 'aria-label': 'Descartar', onclick: () => descartarLead(l, tras) }, '✕') : null,
+      l.estado === 'descartado' ? el('button', { class: 'ghost mini', onclick: async () => { await api('POST', `/api/p2/leads/${l.id}/reabrir`, {}); tras(); } }, '↺ Reabrir') : null,
+      !['lead', 'descartado'].includes(l.estado) ? el('span', { class: `p2-chip ${l.estado}` }, l.estado) : null);
+    const quien = (l) => l.cliente || l.lead_datos?.cliente?.nombre || l.lead_datos?.cliente?.contacto_nombre || 'sin identificar';
+    const plazo = (l) => {
+      const s = l.lead_estim?.plazo_oferta; if (!s) return el('span', { class: 'ayuda' }, '—');
+      const n = diasA(s);
+      return el('span', { class: `p2-lplazo ${n < 0 ? 'pasado' : n <= 6 ? 'pronto' : ''}`, title: `Plazo para entregar la oferta: ${s}` }, `${ddmm(s)}${n >= 0 && n <= 6 ? ` · ${n}d` : ''}`);
+    };
+    // fila de la lista compacta: responsable y próximo paso se editan al pulsar (✎ abre la gestión debajo)
+    const fila = (l) => {
+      const tel = telDe(l); const t = imp ? tramo(l) : null; const vence = l.proximo_en && String(l.proximo_en).slice(0, 10) <= hoyISO();
+      const gest = el('div', { class: 'p2-lrow-gest', hidden: true }, l.estado === 'lead' ? gestionLead(l, d.usuarios, tras) : null);
+      const resp = l.estado === 'lead' ? el('select', { class: 'p2-lresp', 'aria-label': 'Responsable', onchange: (ev) => put(l, { responsable_id: ev.target.value || null }) },
+        el('option', { value: '' }, 'sin asignar'), d.usuarios.map((u) => el('option', { value: u.id, selected: u.id === l.responsable_id }, u.nombre))) : el('span', { class: 'ayuda' }, l.responsable || '—');
+      const nArch = (l.archivos || []).length;
+      const row = el('div', { class: `p2-lrow ${t ? `t-${t}` : 'sin'} ${vence ? 'vence' : ''}` },
+        estrella(l),
+        el('div', { class: 'p2-lrow-imp' }, chipImporte(l, imp)),
+        conVistaPrevia(el('div', { class: 'p2-lrow-main' },
+          el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.titulo),
+          el('div', { class: 'p2-lrow-sub' }, el('span', { class: 'p2-chip' }, l.origen_txt || 'lead'), ' ', quien(l),
+            tel ? el('a', { href: `tel:${tel.replace(/\s/g, '')}`, class: 'p2-lead-tel' }, ` · 📞 ${tel}`) : null,
+            nArch ? ` · ${(l.archivos || []).some(esImg) ? '🖼' : '📎'} ${l.adjuntos}` : '', l.correos ? ` · ✉ ${l.correos}` : '',
+            l.cliente_estado === 'contestado' ? el('span', { class: 'p2-chip aceptado' }, ' 📧 ha contestado') : null,
+            ` · ${l.codigo} · ${hace(l.lead_en)}`)), l),
+        el('div', { class: 'p2-lrow-resp' }, resp),
+        el('button', { class: `ghost p2-lrow-paso ${vence ? 'p2-rojo' : ''}`, title: 'Próximo paso: pulsa para cambiarlo', onclick: () => { gest.hidden = !gest.hidden; } },
+          l.proximo_paso ? `${l.proximo_paso}${l.proximo_en ? ` · ${ddmm(String(l.proximo_en).slice(0, 10))}` : ''}` : el('span', { class: 'ayuda' }, '✎ próximo paso')),
+        el('div', { class: 'p2-lrow-plazo' }, plazo(l)),
+        acciones(l));
+      return el('div', {}, row, gest);
+    };
+    const tarjeta = (l) => {
+      const tel = telDe(l); const ld = l.lead_datos || {}; const t = imp ? tramo(l) : null;
+      const resumen = ld.resumen || String(l.encargo || '').replace(/\s+/g, ' ').slice(0, 220);
+      return el('article', { class: `p2-lead ${t ? `t-${t}` : ''} ${l.proximo_en && String(l.proximo_en).slice(0, 10) <= hoyISO() ? 'p2-lead-vence' : ''}` },
+        el('div', { class: 'p2-lead-cab' }, estrella(l), chipImporte(l, imp),
+          el('span', { class: 'p2-chip' }, l.origen_txt || 'lead'), el('small', { class: 'ayuda' }, ` ${l.codigo} · ${hace(l.lead_en)}${l.creado_por_nombre ? ` · ${l.creado_por_nombre}` : ''}`),
+          l.cliente_estado === 'contestado' ? el('span', { class: 'p2-chip aceptado' }, '📧 ha contestado') : l.cliente_estado === 'esperando' ? el('span', { class: 'p2-chip' }, '⏳ esperando al cliente') : null,
+          ld.leyendo ? el('small', { class: 'ayuda' }, ' · la IA lo está leyendo…') : null, l.lead_estim?.plazo_oferta ? plazo(l) : null),
+        conVistaPrevia(el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.titulo), l),
+        el('div', { class: 'p2-lead-quien' }, quien(l), l.contacto ? ` · ${l.contacto}` : '', tel ? el('a', { href: `tel:${tel.replace(/\s/g, '')}`, class: 'p2-lead-tel' }, ` 📞 ${tel}`) : null,
+          l.adjuntos ? el('small', { class: 'ayuda' }, ` · 📎 ${l.adjuntos}`) : null, l.correos ? el('small', { class: 'ayuda' }, ` · ✉ ${l.correos}`) : null),
+        resumen ? el('p', { class: 'p2-lead-res' }, resumen) : null,
+        l.estado === 'lead' ? gestionLead(l, d.usuarios, null) : null,
+        l.estado === 'descartado' ? el('p', { class: 'ayuda' }, `✕ Descartado${l.decision_nota ? `: ${l.decision_nota}` : ''}`) : null,
+        acciones(l));
+    };
+    const cabGrupo = (g) => el('div', { class: 'p2-lgrupo-cab' }, `🏢 ${g.grupo} · 1 obra · ${g.leads.length} peticiones · se presupuesta una vez para todas`,
+      el('button', { class: 'ghost mini', title: 'Deshacer el grupo', onclick: async () => { for (const l of g.leads) await api('POST', `/api/p2/leads/${l.id}/desagrupar`, {}); tras(); } }, 'Separar'));
+    const bloques = ordenar(d.leads, orden);
+    let cuerpo;
+    if (!d.leads.length) cuerpo = el('p', { class: 'ayuda' }, f === 'abiertos' ? 'No hay leads abiertos. Las peticiones que lleguen por correo y las capturas «🎯 Lead» del móvil aparecerán aquí.' : 'Ninguno.');
+    else if (vista === 'tarjetas') {
+      // los sueltos seguidos comparten rejilla; un grupo va en su recuadro
+      const trozos = [];
+      for (const b of bloques) {
+        if (b.grupo) trozos.push(el('div', { class: 'p2-lgrupo' }, cabGrupo(b), el('div', { class: 'p2-leads' }, b.leads.map(tarjeta))));
+        else { const ult = trozos[trozos.length - 1]; if (ult?.classList.contains('p2-leads-suelto')) ult.append(tarjeta(b.leads[0])); else trozos.push(el('div', { class: 'p2-leads p2-leads-suelto' }, tarjeta(b.leads[0]))); }
+      }
+      cuerpo = el('div', {}, trozos);
+    }
+    else if (vista === 'resp') {
+      const cols = [{ id: null, nombre: 'Sin asignar' }, ...d.usuarios].map((u) => ({ ...u, ls: bloques.flatMap((b) => b.leads).filter((l) => (l.responsable_id || null) === u.id) })).filter((c) => c.id == null || c.ls.length);
+      cuerpo = el('div', { class: 'p2-lresp-cols' }, cols.map((c) => el('div', { class: 'p2-lresp-col' }, el('h3', {}, `${c.nombre} `, el('small', { class: 'ayuda' }, String(c.ls.length))),
+        c.ls.length ? c.ls.map((l) => conVistaPrevia(el('div', { class: `p2-lmini ${imp && tramo(l) ? `t-${tramo(l)}` : 'sin'}`, onclick: () => abrir(l.id) },
+          el('div', {}, estrella(l), chipImporte(l, imp), ' ', plazo(l)), el('b', {}, l.titulo), el('small', { class: 'ayuda' }, quien(l)),
+          l.proximo_paso ? el('small', {}, `➜ ${l.proximo_paso}`) : null), l)) : el('p', { class: 'ayuda' }, 'Nada'))));
+    } else cuerpo = el('div', { class: 'p2-lrows' }, bloques.map((b) => (b.grupo ? el('div', { class: 'p2-lgrupo' }, cabGrupo(b), b.leads.map(fila)) : fila(b.leads[0]))));
+    const titulos = new Map(d.leads.map((l) => [l.id, l]));
+    const props = (d.propuestas || []).map((g) => el('div', { class: 'p2-lprop' },
+      el('span', {}, `🤝 ¿Misma obra? «${g.nombre}»: `, g.ids.map((id) => titulos.get(id)).filter(Boolean).map((l) => `${quien(l)} (${l.codigo})`).join(' · '),
+        g.a_grupo ? ' → al grupo que ya existe' : ''),
+      el('button', { class: 'mini p2-accion', onclick: async () => { await api('POST', '/api/p2/leads/agrupar', { ids: g.ids, nombre: g.nombre, anadir: !!g.a_grupo }); aviso('Agrupados'); tras(); } }, g.a_grupo ? 'Añadir al grupo' : 'Agrupar'),
+      el('button', { class: 'ghost mini', onclick: async () => { await api('POST', '/api/p2/leads/agrupar', { ids: g.ids.filter((id) => !titulos.get(id)?.lead_grupo), rechazar: true }); tras(); } }, 'No es la misma')));
+    panel.replaceChildren(
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
         el('h2', {}, '🎯 Leads'),
         el('button', { class: 'primario', onclick: () => nuevoLead(d.usuarios) }, '+ Nuevo lead')),
-      el('p', { class: 'ayuda' }, 'Posibles clientes que aún no son un presupuesto: peticiones por correo, capturas del móvil, llamadas y visitas. Asigna responsable y próximo paso; cuando haya algo que presupuestar, «➜ Presupuestar».'),
-      el('div', { class: 'p2-tabs' }, FILTROS_L.map(([k, t]) => el('button', { class: k === f ? 'activo' : 'ghost', onclick: () => verLeads(k) },
-        t, d.n[k] != null ? el('small', {}, ` ${d.n[k]}`) : null))),
-      d.leads.length ? el('div', { class: 'p2-leads' }, d.leads.map((l) => {
-        const tel = telDe(l); const ld = l.lead_datos || {};
-        const resumen = ld.resumen || String(l.encargo || '').replace(/\s+/g, ' ').slice(0, 220);
-        return el('article', { class: `p2-lead ${l.proximo_en && String(l.proximo_en).slice(0, 10) <= hoyISO() ? 'p2-lead-vence' : ''}` },
-          el('div', { class: 'p2-lead-cab' },
-            el('span', { class: 'p2-chip' }, l.origen_txt || 'lead'), el('small', { class: 'ayuda' }, ` ${l.codigo} · ${hace(l.lead_en)}${l.creado_por_nombre ? ` · ${l.creado_por_nombre}` : ''}`),
-            l.cliente_estado === 'contestado' ? el('span', { class: 'p2-chip aceptado' }, '📧 ha contestado') : l.cliente_estado === 'esperando' ? el('span', { class: 'p2-chip' }, '⏳ esperando al cliente') : null,
-            ld.leyendo ? el('small', { class: 'ayuda' }, ' · la IA lo está leyendo…') : null),
-          el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.titulo),
-          el('div', { class: 'p2-lead-quien' }, l.cliente || ld.cliente?.nombre || ld.cliente?.contacto_nombre || el('i', { class: 'ayuda' }, 'sin identificar'),
-            l.contacto ? ` · ${l.contacto}` : '', tel ? el('a', { href: `tel:${tel.replace(/\s/g, '')}`, class: 'p2-lead-tel' }, ` 📞 ${tel}`) : null,
-            l.adjuntos ? el('small', { class: 'ayuda' }, ` · 📎 ${l.adjuntos}`) : null, l.correos ? el('small', { class: 'ayuda' }, ` · ✉ ${l.correos}`) : null),
-          resumen ? el('p', { class: 'p2-lead-res' }, resumen) : null,
-          l.estado === 'lead' ? gestionLead(l, d.usuarios, null) : null,
-          l.estado === 'descartado' ? el('p', { class: 'ayuda' }, `✕ Descartado${l.decision_nota ? `: ${l.decision_nota}` : ''}`) : null,
-          el('div', { class: 'p2-acc' },
-            el('button', { class: 'ghost mini', onclick: () => abrir(l.id) }, 'Abrir →'),
-            l.estado === 'lead' ? el('button', { class: 'mini p2-accion', onclick: () => prepararLead(l) }, '➜ Presupuestar') : null,
-            l.estado === 'lead' ? el('button', { class: 'ghost mini', onclick: () => descartarLead(l, tras) }, '✕ Descartar') : null,
-            l.estado === 'descartado' ? el('button', { class: 'ghost mini', onclick: async () => { await api('POST', `/api/p2/leads/${l.id}/reabrir`, {}); tras(); } }, '↺ Reabrir') : null,
-            !['lead', 'descartado'].includes(l.estado) ? el('span', { class: `p2-chip ${l.estado}` }, l.estado) : null));
-      })) : el('p', { class: 'ayuda' }, f === 'abiertos' ? 'No hay leads abiertos. Las peticiones que lleguen por correo y las capturas «🎯 Lead» del móvil aparecerán aquí.' : 'Ninguno.'));
+      el('div', { class: 'p2-lbarra' },
+        el('div', { class: 'p2-tabs' }, FILTROS_L.map(([k, t]) => el('button', { class: k === f ? 'activo' : 'ghost', onclick: () => verLeads(k) }, t, d.n[k] != null ? el('small', {}, ` ${d.n[k]}`) : null))),
+        el('div', { class: 'p2-tabs' }, el('small', { class: 'ayuda' }, 'Ordenar '), ORDENES.map(([k, t]) => el('button', { class: k === orden ? 'activo' : 'ghost', onclick: () => { fijar('orden', k); tras(); } }, t))),
+        el('div', { class: 'p2-tabs' }, VISTAS_L.map(([k, t]) => el('button', { class: k === vista ? 'activo' : 'ghost', onclick: () => { fijar('vista', k); tras(); } }, t)))),
+      imp ? el('div', { class: 'p2-lleyenda ayuda' }, TRAMOS.map(([, k, t]) => el('span', {}, el('i', { class: `p2-ldot t-${k}` }), t)),
+        el('span', {}, '· importe estimado por la IA de un vistazo (rango y confianza): orientativo, no es un presupuesto · pasa el ratón por un lead para ver sus fotos o su resumen')) : null,
+      ...props,
+      cuerpo);
   }
   async function nuevoLead(usuarios) {
     const v = {};

@@ -132,7 +132,9 @@ function montar(app, asyncH) {
     const where = v === 'descartados' ? `p.estado = 'descartado'` : v === 'convertidos' ? `p.estado <> 'lead' AND p.estado <> 'descartado' AND p.lead_origen IS NOT NULL`
       : v === 'mios' ? `p.estado = 'lead' AND p.responsable_id = ${Number(req.usuario.id)}` : `p.estado = 'lead'`;
     const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, p.lead_origen, p.lead_datos, p.encargo, p.responsable_id, u.nombre AS responsable,
-        p.proximo_paso, p.proximo_en, COALESCE(p.lead_en, p.creado) AS lead_en, p.cliente_estado, p.cliente_estado_en, p.decision_nota, p.actualizado,
+        p.proximo_paso, p.proximo_en, COALESCE(p.lead_en, p.creado) AS lead_en, p.lead_estim, p.lead_prioridad, p.lead_grupo,
+        (SELECT json_agg(json_build_object('id', a.id, 'nombre', a.nombre, 'tipo', a.tipo) ORDER BY a.id) FROM (SELECT id, nombre, tipo FROM presupuesto_adjuntos
+           WHERE p2_presupuesto_id = p.id ORDER BY id LIMIT 12) a) AS archivos, p.cliente_estado, p.cliente_estado_en, p.decision_nota, p.actualizado,
         c.nombre AS cliente, c.telefono AS cliente_telefono, c.email AS cliente_email, k.nombre AS contacto, k.telefono AS contacto_telefono,
         cr.nombre AS creado_por_nombre,
         (SELECT count(*) FROM presupuesto_adjuntos a WHERE a.p2_presupuesto_id = p.id)::int AS adjuntos,
@@ -143,7 +145,14 @@ function montar(app, asyncH) {
         COALESCE(p.lead_en, p.creado) DESC LIMIT 300`);
     const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado = 'lead')::int AS abiertos, count(*) FILTER (WHERE estado = 'lead' AND responsable_id = $1)::int AS mios,
         count(*) FILTER (WHERE estado = 'descartado')::int AS descartados FROM p2_presupuestos`, [req.usuario.id]);
-    res.json({ leads: rows.map((r) => ({ ...r, origen_txt: ORIGENES[r.lead_origen] || r.lead_origen || '' })), n, usuarios: await usuariosComerciales() });
+    const est = require('./leads-estimar');
+    // el importe estimado solo lo ve Comercial (permiso «presupuestos»)
+    const importe = auth.tiene(req.usuario, 'presupuestos');
+    if (v === 'abiertos' || v === 'mios') setImmediate(() => est.barrer(rows).catch((e) => console.warn('leads barrer', e.message)));
+    const grupos = v === 'abiertos' ? est.propuestas(rows) : [];
+    const limpiar = (e) => (!e ? null : importe ? e : { plazo_oferta: e.plazo_oferta, obra: e.obra });
+    res.json({ leads: rows.map((r) => ({ ...r, lead_estim: limpiar(r.lead_estim), origen_txt: ORIGENES[r.lead_origen] || r.lead_origen || '' })),
+      n, usuarios: await usuariosComerciales(), importe, propuestas: grupos });
   }));
   app.get('/api/p2/leads/usuarios', puede, asyncH(async (req, res) => res.json(await usuariosComerciales())));
   // Alta a mano: una llamada, una visita, la web…
@@ -171,6 +180,7 @@ function montar(app, asyncH) {
     if ('proximo_paso' in b) poner('proximo_paso', texto(b.proximo_paso, 400));
     if ('proximo_en' in b) poner('proximo_en', texto(b.proximo_en, 10));
     if ('titulo' in b && texto(b.titulo, 200)) poner('titulo', texto(b.titulo, 200));
+    if ('prioridad' in b) poner('lead_prioridad', !!b.prioridad);
     if (b.cliente || b.obra) {
       const d = { ...(p.lead_datos || {}) };
       if (b.cliente) d.cliente = { ...(d.cliente || {}), ...b.cliente };
@@ -190,6 +200,31 @@ function montar(app, asyncH) {
     await query(`UPDATE p2_presupuestos SET lead_datos = COALESCE(lead_datos, '{}'::jsonb) || '{"leyendo":true}' WHERE id = $1`, [p.id]);
     setImmediate(() => leer(p.id).catch(() => {}));
     res.json({ ok: true });
+  }));
+  // «Misma obra»: confirmar un grupo propuesto (o añadir a uno), sacar a un lead de su grupo, o rechazar la propuesta
+  app.post('/api/p2/leads/agrupar', puede, asyncH(async (req, res) => {
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger).slice(0, 40);
+    const nombre = texto(req.body?.nombre, 80);
+    if (!ids.length) throw fallo(400, 'Sin leads');
+    if (req.body?.rechazar) { await query(`UPDATE p2_presupuestos SET lead_grupo = '' WHERE id = ANY($1) AND estado = 'lead'`, [ids]); return res.json({ ok: true }); }
+    if (!nombre || ids.length < 2 && !req.body?.anadir) throw fallo(400, 'Un grupo necesita nombre y al menos dos leads');
+    await query(`UPDATE p2_presupuestos SET lead_grupo = $2 WHERE id = ANY($1)`, [ids, nombre]);
+    for (const id of ids) await hist(id, req.usuario.id, 'misma obra', `Agrupado en «${nombre}»`);
+    res.json({ ok: true });
+  }));
+  app.post('/api/p2/leads/:id/desagrupar', puede, asyncH(async (req, res) => {
+    const p = await lead(req.params.id);
+    await query(`UPDATE p2_presupuestos SET lead_grupo = '' WHERE id = $1`, [p.id]);
+    // un grupo que se queda con uno solo deja de ser grupo
+    if (p.lead_grupo) await query(`UPDATE p2_presupuestos SET lead_grupo = '' WHERE lead_grupo = $1 AND (SELECT count(*) FROM p2_presupuestos WHERE lead_grupo = $1) < 2`, [p.lead_grupo]);
+    await hist(p.id, req.usuario.id, 'misma obra', `Sacado de «${p.lead_grupo || ''}»`);
+    res.json({ ok: true });
+  }));
+  app.post('/api/p2/leads/:id/estimar', puede, asyncH(async (req, res) => {
+    const p = await lead(req.params.id);
+    await require('./leads-estimar').estimar(p.id);
+    const { rows: [x] } = await query('SELECT lead_estim FROM p2_presupuestos WHERE id = $1', [p.id]);
+    res.json(x.lead_estim || {});
   }));
   app.post('/api/p2/leads/:id/preparar', puede, asyncH(async (req, res) => res.json(await preparar(Number(req.params.id), req.usuario))));
   app.post('/api/p2/leads/:id/descartar', puede, asyncH(async (req, res) => {
