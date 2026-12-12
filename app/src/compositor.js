@@ -459,7 +459,8 @@ async function generar(id) {
   const { rows: [c] } = await query('SELECT * FROM composiciones WHERE id = $1', [id]);
   if (!c) return;
   try {
-    const cfg = await require('./ia-proveedores').activo();
+    // el modelo del compositor (Recursos › IA › Modelo por tarea; si no, el más fuerte del proveedor)
+    const cfg = await require('./ia-proveedores').paraTarea('compositor');
     if (!cfg?.clave) throw fallo(400, 'No hay proveedor de IA configurado (Recursos › IA)');
     await fase('leyendo el presupuesto');
     let p = null; let partidas = [];

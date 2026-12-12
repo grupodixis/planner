@@ -136,6 +136,25 @@
   }
 
 
+  // Modelo por tarea (el compositor, de momento): el elegido o el recomendado del proveedor activo
+  async function pintarTareas() {
+    if (!est.d.puede_admin) return;
+    let v;
+    try { v = await api('GET', '/api/ia/tareas'); } catch { return; }
+    $('#ia-tareas-sec').hidden = false;
+    if (!v.proveedor) { $('#ia-tareas').replaceChildren(el('p', { class: 'ayuda' }, 'Primero configura el proveedor de IA.')); return; }
+    $('#ia-tareas').replaceChildren(...v.tareas.map((t) => el('div', { class: 'ia-prov-fila' },
+      el('div', {}, el('b', {}, t.nombre), el('div', { class: 'ayuda' }, t.que)),
+      el('label', {}, 'Modelo ',
+        el('select', { 'aria-label': `Modelo de ${t.nombre}`, onchange: async (ev) => {
+          try { await api('PUT', `/api/ia/tareas/${t.id}`, { modelo: ev.target.value }); toast('Modelo guardado'); } catch (e) { toast(e.message, true); }
+          pintarTareas();
+        } },
+        el('option', { value: '', selected: !t.elegido }, `Recomendado: ${t.recomendado || '—'}`),
+        v.modelos.map((m) => el('option', { value: m, selected: m === t.elegido }, `${m}${m === v.modelo_asistente ? ' (el del asistente)' : ''}`)))),
+      el('span', { class: 'ayuda' }, `Usa ahora: ${t.elegido || t.recomendado || v.modelo_asistente}`))));
+  }
+
   // Proveedor de IA: clave de API (cifrada en el servidor; aquí solo «…abcd»), modelo y cuál usa el asistente
   async function pintarProv() {
     if (!est.d.puede_admin) return;
@@ -144,7 +163,7 @@
     try { v = await api('GET', '/api/ia/proveedores'); } catch (e) { $('#ia-prov').replaceChildren(el('p', {}, e.message)); return; }
     const act = v.proveedores.find((p) => p.id === v.activo);
     $('#ia-prov-activo').textContent = act ? `El asistente usará: ${act.nombre} · ${act.modelo || 'sin modelo'}` : 'Sin configurar';
-    const tras = async (prom, ok) => { try { await prom; if (ok) toast(ok); } catch (e) { toast(e.message, true); } pintarProv(); };
+    const tras = async (prom, ok) => { try { await prom; if (ok) toast(ok); } catch (e) { toast(e.message, true); } pintarProv(); pintarTareas(); };
     $('#ia-prov').replaceChildren(...v.proveedores.map((p) => {
       const inp = el('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: p.configurada ? 'Pegar otra para cambiarla' : 'Pega aquí la clave de API', 'aria-label': `Clave de ${p.nombre}`, class: 'ia-prov-clave' });
       const guardar = async (ev) => {
@@ -195,7 +214,7 @@
     window.s360.iniciar(yo);
     try { est.d = await api('GET', '/api/ia'); }
     catch (e) { document.querySelector('.ia-main').replaceChildren(el('section', { class: 'panel' }, el('p', {}, e.message))); return; }
-    pintarEstado(); pintarProv(); pintarHerr(); pintarMcp(); cargarRegistro();
+    pintarEstado(); pintarProv(); pintarTareas(); pintarHerr(); pintarMcp(); cargarRegistro();
   }
   iniciar();
 })();

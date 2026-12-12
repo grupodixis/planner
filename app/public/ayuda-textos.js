@@ -2152,5 +2152,14 @@ avance por horas y por coste, y <b>qué lo frena</b>: quién tiene que actuar y 
 cambias con un botón: <b>☰ Lista</b> (una fila por proyecto) y <b>▥ Tablero</b> (cada proyecto en la columna de la fase
 en la que está: se ve dónde se atasca el trabajo). Por defecto, solo lo que necesita atención.`,
     },
+    {
+      id: 190,
+      fecha: '2026-12-12',
+      si: ['usuarios', 'componer'],
+      titulo: '🧠 Modelo de IA para el compositor',
+      texto: `En Recursos › IA hay un apartado nuevo, <b>Modelo para cada tarea</b>. El compositor ya no usa el modelo del asistente:
+por defecto usa el <b>más potente</b> del proveedor (ahora, Gemini 4 Neon), porque compone todo el proyecto en una sola
+llamada larga. Si prefieres otro, elígelo ahí. El asistente y el resto siguen con el suyo.`,
+    },
   ],
 };

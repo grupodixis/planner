@@ -107,6 +107,33 @@ async function activo() {
   return { proveedor: id, modelo, reserva: reservaDe(id, v.p[id] || {}, modelo), clave };
 }
 
+/* ---------- Modelo por tarea (Recursos › IA): las tareas que piensan mucho no tienen por qué usar el modelo del asistente ----------
+   ajustes.clave = 'ia_tareas' → { compositor: { modelo } }. Sin modelo elegido, la recomendación de la tarea (p. ej. el más fuerte). */
+const TAREAS = {
+  compositor: { nombre: 'Compositor', que: 'Pasa un presupuesto o un encargo a proyecto: partidas, OTs, tareas y horas. Piensa mucho en una sola llamada larga.', recomienda: 'fuerte' },
+};
+async function leerTareas() {
+  const { rows: [a] } = await require('./db').query(`SELECT valor FROM ajustes WHERE clave = 'ia_tareas'`).catch(() => ({ rows: [] }));
+  let v = a?.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  return v && typeof v === 'object' ? v : {};
+}
+async function modelosDelActivo(cfg) {
+  const v = await leer();
+  return [...new Set([...(v.p[cfg.proveedor]?.modelos || []), ...(PROV[cfg.proveedor]?.modelos || [])])];
+}
+function recomendado(tarea, modelos, cfg) {
+  const t = TAREAS[tarea];
+  return (t?.recomienda === 'fuerte' ? masFuerte(modelos) : t?.recomienda === 'medio' ? equilibrado(modelos) : null) || cfg?.modelo || null;
+}
+// El proveedor y modelo con los que trabaja una tarea
+async function paraTarea(tarea) {
+  const cfg = await activo();
+  if (!cfg) return null;
+  const elegido = (await leerTareas())[tarea]?.modelo;
+  const modelo = elegido || recomendado(tarea, await modelosDelActivo(cfg), cfg);
+  return { ...cfg, modelo, reserva: modelo === cfg.modelo ? cfg.reserva : (cfg.modelo || cfg.reserva) };
+}
+
 async function vista() {
   const v = await leer();
   const act = await activo();
@@ -152,6 +179,23 @@ async function probar(id, usuario) {
 function montar(app, asyncH, auth) {
   const admin = auth.permiso('usuarios');
   app.get('/api/ia/proveedores', admin, asyncH(async (req, res) => res.json(await vista())));
+
+  // Modelo por tarea
+  app.get('/api/ia/tareas', admin, asyncH(async (req, res) => {
+    const cfg = await activo(); const elegidos = await leerTareas();
+    const modelos = cfg ? await modelosDelActivo(cfg) : [];
+    res.json({ proveedor: cfg?.proveedor || null, modelo_asistente: cfg?.modelo || null, modelos,
+      tareas: Object.entries(TAREAS).map(([id, t]) => ({ id, nombre: t.nombre, que: t.que, elegido: elegidos[id]?.modelo || null, recomendado: recomendado(id, modelos, cfg) })) });
+  }));
+  app.put('/api/ia/tareas/:id', admin, asyncH(async (req, res) => {
+    const id = req.params.id; if (!TAREAS[id]) throw fallo(404, 'Tarea desconocida');
+    const m = req.body?.modelo ? String(req.body.modelo).trim() : '';
+    if (m && !/^[\w.:/-]{2,80}$/.test(m)) throw fallo(400, 'Nombre de modelo no válido');
+    const v = await leerTareas();
+    if (m) v[id] = { modelo: m }; else delete v[id];
+    await require('./db').query(`INSERT INTO ajustes (clave, valor) VALUES ('ia_tareas', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
+    res.json({ ok: true });
+  }));
 
   app.put('/api/ia/proveedores/:id', admin, asyncH(async (req, res) => {
     const id = req.params.id; const d = PROV[id]; if (!d) throw fallo(404, 'Proveedor desconocido');
@@ -233,4 +277,4 @@ function montar(app, asyncH, auth) {
   }));
 }
 
-module.exports = { montar, claveDe, activo, PROV, vista, masFuerte, equilibrado };
+module.exports = { montar, claveDe, activo, paraTarea, PROV, vista, masFuerte, equilibrado };

@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
   <title>Planéalo · IA</title>
-  <link rel="stylesheet" href="styles.css?v=202612121357">
+  <link rel="stylesheet" href="styles.css?v=202612121448">
 </head>
 <body class="ia-pant">
   <header class="top">
@@ -29,6 +29,11 @@
       <p class="ayuda">La clave con la que <b>el asistente de la app</b> hablará con la IA (lo paga la empresa según uso). Se guarda <b>cifrada</b> y no se vuelve a mostrar: solo sus 4 últimos caracteres. Claude Code / Antigravity usan su propia cuenta y no la necesitan.</p>
       <div id="ia-prov" class="ia-prov"></div>
     </section>
+    <section class="panel" aria-labelledby="ia-tit-tareas" id="ia-tareas-sec" hidden>
+      <div class="cab-panel"><h2 id="ia-tit-tareas">🧠 Modelo para cada tarea</h2></div>
+      <p class="ayuda">Las tareas que piensan mucho pueden usar un modelo más potente que el del asistente. Si no eliges ninguno, se usa el recomendado. Los agentes de presupuestos tienen el suyo en Presupuestos › 🤖 Agentes › Ajustes.</p>
+      <div id="ia-tareas" class="ia-prov"></div>
+    </section>
     <section class="panel" aria-labelledby="ia-tit-herr" data-ayuda="ia-herramientas">
       <div class="cab-panel"><h2 id="ia-tit-herr">Herramientas</h2><span class="ayuda" id="ia-herr-n"></span></div>
       <div class="tabla-scroll"><table class="ia-tabla" id="ia-herr"></table></div>
@@ -44,10 +49,10 @@
   </main>
   <dialog id="ia-dlg" class="ia-dlg" aria-labelledby="ia-dlg-tit"></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612121357"></script>
-  <script src="comun.js?v=202612121357"></script>
-  <script src="ayuda-textos.js?v=202612121357"></script>
-  <script src="ayuda.js?v=202612121357"></script>
-  <script src="ia.js?v=202612121357"></script>
+  <script src="pwa.js?v=202612121448"></script>
+  <script src="comun.js?v=202612121448"></script>
+  <script src="ayuda-textos.js?v=202612121448"></script>
+  <script src="ayuda.js?v=202612121448"></script>
+  <script src="ia.js?v=202612121448"></script>
 </body>
 </html>
