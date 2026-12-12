@@ -2141,5 +2141,16 @@ Por <b>departamento</b>: el responsable ve la lista de todo el departamento, rep
 marca prioridades y autoriza a quien pide algo sin dueño con <b>🙋 La quiero yo</b>. El responsable de cada departamento y el
 departamento de la gente de oficina se ponen en <b>⚙ Equipo</b>.`,
     },
+    {
+      id: 189,
+      fecha: '2026-12-12',
+      titulo: '🚦 Estado de los proyectos de un vistazo',
+      texto: `En <b>Proyectos › 🚦 Estado de los proyectos</b> (en el móvil: Gestionar). Arriba, cuántos proyectos hay
+<b>bloqueados</b>, <b>en riesgo</b> y <b>a tiempo</b> (pulsa para filtrar). Por cada proyecto, sus fases (oferta, diseño,
+compras, taller, obra y certificación: hecha, en curso, esperando, bloqueada o sin empezar), la entrega con su margen, el
+avance por horas y por coste, y <b>qué lo frena</b>: quién tiene que actuar y el botón para hacerlo. Dos vistas que
+cambias con un botón: <b>☰ Lista</b> (una fila por proyecto) y <b>▥ Tablero</b> (cada proyecto en la columna de la fase
+en la que está: se ve dónde se atasca el trabajo). Por defecto, solo lo que necesita atención.`,
+    },
   ],
 };

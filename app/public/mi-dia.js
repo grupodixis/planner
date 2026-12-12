@@ -421,7 +421,7 @@
     if (vq === 'inventario') window.midiaInv?.porCompletar();
     if (vq === 'recibir') window.midiaNav?.recibir('envios');
     else if (vq === 'stock') window.midiaStock?.ver('recibir', true);
-    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes'].includes(vq)) window.midiaMas.mostrar(vq);
+    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes', 'estado'].includes(vq)) window.midiaMas.mostrar(vq);
     // ayuda: novedades y recorrido de la primera vez (el «?» está en el menú)
     window.s360ayuda?.iniciar({ sinBoton: true, sinPista: estado.oficina, permisos: yo.permisos || [] }).catch(() => {});
     if (estado.d.comun) vigilarInactividad();

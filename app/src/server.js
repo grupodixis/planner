@@ -368,7 +368,8 @@ require('./doc-subcontratas').montar(app, asyncH);
 require('./webmail').montar(app, asyncH);
 require('./festivos-autorizacion').montar(app, asyncH);
 require('./comunicacion-cliente').montar(app, asyncH);
-require('./lista-pendientes').montar(app, asyncH);   // 📋 lista de pendientes por persona y departamento
+require('./lista-pendientes').montar(app, asyncH);
+require('./estado-proyectos').montar(app, asyncH);   // 🚦 estado de los proyectos de un vistazo   // 📋 lista de pendientes por persona y departamento
 require('./alias-proyecto').montar();   // 🏷 alias de los proyectos (de la obra y el cliente)
 require('./articulo-categorias').montar(app, asyncH);   // categorías de los artículos (materia prima, ferretería, repuestos…)
 require('./contabilidad').montar(app, asyncH);   // plan de cuentas y centros de coste

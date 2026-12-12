@@ -39,12 +39,12 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { pendientes: '📋 Mis pendientes', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa' , gestionar: '🧰 Gestionar', yo: '👤 Yo' };
+  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa' , gestionar: '🧰 Gestionar', yo: '👤 Yo' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['pendientes', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
     // la pestaña de abajo que se ilumina: la vista o la sección de la que cuelga
-    const PADRE = { pendientes: 'yo', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar',
+    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar',
       vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: document.querySelector('.md-tabs button[data-vista="mes"]') ? 'mes' : 'yo' };
     const tab = document.querySelector(`.md-tabs button[data-vista="${vista}"]`) ? vista : PADRE[vista];
     document.querySelectorAll('.md-tabs button').forEach((b) => {
@@ -55,6 +55,10 @@
     $('#titulo-vista').textContent = TITULOS[vista] || '';
     window.scrollTo(0, 0);
     window.midiaNav?.alMostrar(vista);
+    if (vista === 'estado') {
+      if (!est.estado) est.estado = window.EstadoProyectos.montar($('#v-estado'), { movil: true });
+      else est.estado.recargar();
+    }
     if (vista === 'pendientes') {
       if (!est.pendientes) est.pendientes = window.Pendientes.montar($('#v-pendientes'), { movil: true, toast });
       else est.pendientes.recargar();

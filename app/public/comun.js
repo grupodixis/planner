@@ -116,7 +116,8 @@
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
 
       ['/rendimientos.html', '⏱ Rendimientos reales', ['componer', 'presupuestos', 'costes', 'proyectos'], 'Lo que cuesta de verdad cada concepto, medido en los partes: lo usan el compositor y el presupuestador']]],
-    ['Proyectos', [['/proyectos.html', 'Proyectos y OTs', null, 'Partidas, OTs, tareas, escandallo e importación'],
+    ['Proyectos', [['/estado.html', '🚦 Estado de los proyectos', null, 'De un vistazo: en qué fase está cada proyecto, si va a tiempo y qué lo frena ahora'],
+      ['/proyectos.html', 'Proyectos y OTs', null, 'Partidas, OTs, tareas, escandallo e importación'],
       ['/compositor.html', '🏗 Compositor', 'componer', 'Presupuesto → borrador de proyecto (partidas, OTs, tareas con tiempos y recursos) que revisas y creas'],
       ['/obras.html', 'Obras', null, 'Direcciones con sus proyectos, contacto en obra y lo próximo'],
       ['/certificaciones.html', '📑 Certificaciones', ['certificar', 'costes'], 'Preparar y aprobar las certificaciones de cada proyecto, con su factura y su cobro']]],
@@ -228,7 +229,7 @@
       : pth === '/compras.html' && q.get('vista') === 'locales' ? 'compras'
         : pth === '/compras.html' && q.get('vista') === 'transportes' ? 'recibir'
           : pth === '/compras.html' && q.get('pedido') ? 'aprobar' : pth === '/recursos.html' && /calendario|extras/.test(q.get('tipo') || '') ? 'aprobar'
-            : pth === '/inventario.html' ? 'inventario' : pth === '/pendientes.html' ? 'pendientes' : null;
+            : pth === '/inventario.html' ? 'inventario' : pth === '/pendientes.html' ? 'pendientes' : pth === '/estado.html' ? 'estado' : null;
     if (pth === '/inventario.html' && q.get('codigo')) return `/mi-dia.html?codigo=${encodeURIComponent(q.get('codigo'))}`;
     return `/mi-dia.html${vista ? `?vista=${vista}` : ''}`;
   }

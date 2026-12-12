@@ -119,6 +119,7 @@
     const hayRecibir = hayRecibirEnvios() || hayRecibirPedidos();
     return [
       ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
+      ctx.oficina && ['🚦', 'Estado de los proyectos', 'Qué va bien, qué está en riesgo y qué lo frena', 0, () => mostrar('estado')],
       hayRecibir && ['📥', 'Recibir', recibirN ? [c.pedidos ? `${c.pedidos} pedido(s)` : null, c.envios ? `${c.envios} envío(s) o pieza(s)` : null].filter(Boolean).join(' · ')
         : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', recibirN, () => recibir(hayRecibirPedidos() ? 'pedidos' : 'envios')],
       s.aprobar && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],

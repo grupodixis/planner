@@ -397,4 +397,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar };
+module.exports = { montar, calcular, cerrar, sumar, vacio };
