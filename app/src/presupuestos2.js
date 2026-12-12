@@ -625,7 +625,7 @@ async function controlPartida(pa, ctx, refs) {
 function montar(app, asyncH) {
   const ver = auth.permiso('presupuestos', 'costes');
 
-  const editable = (p) => { if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
+  const editable = (p) => { if (p.oculto_en) throw fallo(409, 'Este presupuesto está oculto: recupéralo para cambiarlo'); if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
   const tocar = (id) => query('UPDATE p2_presupuestos SET actualizado = now() WHERE id = $1', [id]);
   /* Historial: quién ha hecho qué en el presupuesto, persona o agente. Un agente entra por la pasarela de IA con su
      nombre (x-ia-agente: despiece, aparejador…); una persona, con su sesión. */
@@ -718,8 +718,8 @@ function montar(app, asyncH) {
                                     FROM p2_presupuestos p
                                     LEFT JOIN clientes c ON c.id = p.cliente_id
                                     LEFT JOIN obras o ON o.id = p.obra_id
-                                   WHERE p.estado NOT IN ('lead', 'descartado') OR $1
-                                   ORDER BY p.actualizado DESC LIMIT 2000`, [req.query.todos === '1']);
+                                   WHERE (p.estado NOT IN ('lead', 'descartado') OR $1) AND (p.oculto_en IS NOT NULL) = $2
+                                   ORDER BY p.actualizado DESC LIMIT 2000`, [req.query.todos === '1', req.query.ocultos === '1']);
     // los que nunca se han abierto desde que existe el importe guardado: se calculan ahora, unos pocos por llamada
     for (const r of rows.filter((x) => x.venta == null && x.capitulos).slice(0, 15)) { try { r.venta = (await cargar(r.id)).venta; } catch { /* se queda sin importe */ } }
     res.json(rows);
@@ -915,6 +915,8 @@ function montar(app, asyncH) {
     res.json(await cargar(o.presupuesto_id));
   }));
   app.put('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
+    const { rows: [oc] } = await query('SELECT oculto_en FROM p2_presupuestos WHERE id = $1', [Number(req.params.id)]);
+    if (oc?.oculto_en) throw fallo(409, 'Este presupuesto está oculto: recupéralo para cambiarlo');
     const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
     const poner = (c, v) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
     if ('titulo' in b) poner('titulo', texto(b.titulo, 200) || 'Sin título');
@@ -932,8 +934,45 @@ function montar(app, asyncH) {
     if (sets.length) await query(`UPDATE p2_presupuestos SET ${sets.join(', ')}, actualizado = now() WHERE id = $1`, vals);
     res.json(await cargar(Number(req.params.id)));
   }));
+  /* Borrar un presupuesto. Si tiene algo asociado fuera de él (un proyecto o su composición, correos con el cliente o
+     con proveedores, se le envió al cliente o lo aceptó, vino de una captura del móvil, peticiones de precio), NO se
+     borra: se OCULTA, para que no salga en listas, buscadores, avisos ni automatismos, y lo asociado siga apuntando a
+     algo que existe. Se recupera cuando se quiera. Si no tiene nada asociado se borra de verdad (↶ Deshacer 24 h). */
+  async function asociaciones(id) {
+    const n = async (sql) => Number((await query(sql, [id]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0]?.n) || 0;
+    const { rows: [p] } = await query('SELECT * FROM p2_presupuestos WHERE id = $1', [id]);
+    if (!p) throw fallo(404, 'No encontrado');
+    const out = [];
+    if (p.proyecto_id || await n('SELECT count(*) AS n FROM partida_presupuesto2 WHERE p2_presupuesto_id = $1')) out.push('tiene un proyecto');
+    if (await n(`SELECT count(*) AS n FROM composiciones WHERE p2_presupuesto_id = $1`)) out.push('tiene una composición');
+    if (p.enviado_en || ['enviado', 'aceptado', 'rechazado'].includes(p.estado)) out.push('se envió al cliente');
+    if (await n('SELECT count(*) AS n FROM presupuesto_aceptaciones WHERE p2_presupuesto_id = $1')) out.push('tiene una aceptación del cliente');
+    const co = await n('SELECT count(*) AS n FROM correos WHERE p2_presupuesto_id = $1');
+    const ce = await n(`SELECT count(*) AS n FROM correo_enviados WHERE ref_id = $1 AND tipo LIKE 'p2%'`);
+    if (co || ce) out.push(`tiene ${co + ce} correo(s)`);
+    if (await n('SELECT count(*) AS n FROM capturas WHERE p2_presupuesto_id = $1')) out.push('viene de una captura del móvil');
+    if (await n(`SELECT count(*) AS n FROM solicitudes_precio WHERE p2_presupuesto_id = $1`)) out.push('tiene peticiones de precio a proveedores');
+    return { p, motivos: out };
+  }
+  app.get('/api/p2/presupuestos/:id/asociaciones', ver, asyncH(async (req, res) => { const { p, motivos } = await asociaciones(Number(req.params.id)); res.json({ codigo: p.codigo, oculto: !!p.oculto_en, motivos }); }));
   app.delete('/api/p2/presupuestos/:id', ver, asyncH(async (req, res) => {
-    await query('DELETE FROM p2_presupuestos WHERE id = $1', [req.params.id]); res.json({ ok: true });
+    const id = Number(req.params.id);
+    const { p, motivos } = await asociaciones(id);
+    if (motivos.length) {
+      await query(`UPDATE p2_presupuestos SET oculto_en = now(), oculto_por = $2, oculto_motivo = $3, actualizado = now() WHERE id = $1`, [id, req.usuario.id, motivos.join(', ')]);
+      await anotar(req, id, null, 'oculto', `Borrado por ${req.usuario.nombre}: se oculta porque ${motivos.join(', ')}`);
+      return res.json({ oculto: true, motivos });
+    }
+    const t = `Presupuesto ${p.codigo} «${p.titulo || ''}» borrado`;
+    const d = await require('./papelera').capturar('p2_presupuestos', id, { titulo: t, url: `/presupuestos2.html?p=${id}`, permiso: 'presupuestos', usuario: req.usuario });
+    await query('DELETE FROM p2_presupuestos WHERE id = $1', [id]);
+    res.json({ borrado: true, _deshacer: require('./papelera').aviso(d, t) });
+  }));
+  app.post('/api/p2/presupuestos/:id/recuperar', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    await query('UPDATE p2_presupuestos SET oculto_en = NULL, oculto_por = NULL, oculto_motivo = NULL, actualizado = now() WHERE id = $1', [id]);
+    await anotar(req, id, null, 'recuperado', `Vuelve a estar visible (${req.usuario.nombre})`);
+    res.json(await cargar(id));
   }));
 
   /* --- capítulos --- */

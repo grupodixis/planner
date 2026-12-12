@@ -141,10 +141,10 @@ function montar(app, asyncH) {
         (SELECT count(*) FROM correos x WHERE x.p2_presupuesto_id = p.id)::int AS correos
       FROM p2_presupuestos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN cliente_contactos k ON k.id = p.contacto_id
       LEFT JOIN usuarios u ON u.id = p.responsable_id LEFT JOIN usuarios cr ON cr.id = p.creado_por
-      WHERE ${where} ORDER BY (p.proximo_en IS NOT NULL AND p.proximo_en <= current_date) DESC, p.cliente_estado = 'contestado' DESC NULLS LAST,
+      WHERE (${where}) AND p.oculto_en IS NULL ORDER BY (p.proximo_en IS NOT NULL AND p.proximo_en <= current_date) DESC, p.cliente_estado = 'contestado' DESC NULLS LAST,
         COALESCE(p.lead_en, p.creado) DESC LIMIT 300`);
     const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado = 'lead')::int AS abiertos, count(*) FILTER (WHERE estado = 'lead' AND responsable_id = $1)::int AS mios,
-        count(*) FILTER (WHERE estado = 'descartado')::int AS descartados FROM p2_presupuestos`, [req.usuario.id]);
+        count(*) FILTER (WHERE estado = 'descartado')::int AS descartados FROM p2_presupuestos WHERE oculto_en IS NULL`, [req.usuario.id]);
     const est = require('./leads-estimar');
     // el importe estimado solo lo ve Comercial (permiso «presupuestos»)
     const importe = auth.tiene(req.usuario, 'presupuestos');

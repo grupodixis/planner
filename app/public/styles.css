@@ -5161,3 +5161,4 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .rcb-rep { margin-top: 6px; padding: 6px 8px; border: 1px dashed rgba(128,128,128,.4); border-radius: 8px; }
 .rcb-rep-f { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .rcb-rep-f select { max-width: 340px; }
+.p2-oculto { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 8px 0; border-radius: 8px; background: rgba(229,83,75,.12); border: 1px solid rgba(229,83,75,.4); font-size: 13px; }

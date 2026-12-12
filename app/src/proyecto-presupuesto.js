@@ -234,7 +234,7 @@ function montar(app, asyncH) {
         SELECT pr.id, true AS v2, pr.codigo, pr.titulo, pr.estado, c.nombre AS cliente, COALESCE(o.nombre, pr.obra) AS obra,
           (pr.cliente_id = $1 OR pr.obra_id = $2) AS mismo, pr.proyecto_id, pr.creado
         FROM p2_presupuestos pr LEFT JOIN clientes c ON c.id = pr.cliente_id LEFT JOIN obras o ON o.id = pr.obra_id
-        WHERE pr.estado NOT IN ('lead', 'descartado', 'perdido')
+        WHERE pr.estado NOT IN ('lead', 'descartado', 'perdido') AND pr.oculto_en IS NULL
         UNION ALL
         SELECT pr.id, false, pr.codigo, pr.titulo, pr.estado, c.nombre, o.nombre, (pr.cliente_id = $1 OR pr.obra_id = $2), pr.proyecto_id, pr.creado
         FROM presupuestos pr LEFT JOIN clientes c ON c.id = pr.cliente_id LEFT JOIN obras o ON o.id = pr.obra_id

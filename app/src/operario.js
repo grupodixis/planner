@@ -397,7 +397,7 @@ async function contadores(u) {
     out.incidencias = await require('./incidencias').contar(u);
     if (auth.tiene(u, 'compras')) out.costes_docs = (await query(`SELECT count(*)::int AS n FROM documentos_coste WHERE estado IN ('por_revisar', 'diferencias', 'duplicado', 'error')`)).rows[0].n;
     if (auth.tiene(u, 'compras')) out.correo = (await query(`SELECT count(*)::int AS n FROM correos WHERE estado IN ('revisar','sin_asignar','error')`)).rows[0].n;
-    if (auth.tiene(u, 'presupuestos')) out.leads = (await query(`SELECT count(*)::int AS n FROM p2_presupuestos WHERE estado = 'lead' AND (responsable_id IS NULL OR responsable_id = $1 AND (proximo_en IS NULL OR proximo_en <= current_date))`, [u.id])).rows[0].n;
+    if (auth.tiene(u, 'presupuestos')) out.leads = (await query(`SELECT count(*)::int AS n FROM p2_presupuestos WHERE estado = 'lead' AND oculto_en IS NULL AND (responsable_id IS NULL OR responsable_id = $1 AND (proximo_en IS NULL OR proximo_en <= current_date))`, [u.id])).rows[0].n;
     if (auth.tiene(u, 'documentos')) { const t = (await require('./documentos').panel(u).catch(() => null))?.totales; if (t) out.documentos = t.caducado + t.falta + t.sin_fecha + t.revisar; }
     if (auth.tiene(u, 'autorizar_horas_extra')) out.horas_extra = await require('./horas-extra').contarPendientes();
     if (auth.tiene(u, 'autorizar_horas_extra')) out.festivos = await require('./festivos-autorizacion').contarPendientes();

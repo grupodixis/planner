@@ -2236,5 +2236,15 @@ K-4). La <b>IA propone</b> el reparto mirando la partida, su material y sus tare
 de buena ejecución por cada subgrupo, para ir construyendo una clasificación real.`,
       ir: '/recepciones.html',
     },
+    {
+      id: 198,
+      fecha: '2026-12-12',
+      si: ['presupuestos', 'costes'],
+      titulo: '🗑 Borrar presupuestos sin romper datos',
+      texto: `Cada presupuesto y cada lead tiene ahora <b>🗑 Borrar</b>. Si no tiene nada asociado, se borra de verdad (con ↶ Deshacer
+durante 24 horas). Si tiene algo asociado —un proyecto o su composición, correos, se envió o lo aceptó el cliente, vino de una captura
+o hay peticiones de precio—, <b>se oculta</b>: deja de salir en listas, buscadores, leads, avisos y recordatorios al cliente, pero lo
+asociado sigue apuntando a algo que existe. Los ocultos están en <b>Presupuestos › 🗑 Ocultos</b>, desde donde se recuperan.`,
+    },
   ],
 };

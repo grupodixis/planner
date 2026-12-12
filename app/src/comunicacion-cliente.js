@@ -129,7 +129,7 @@ async function repasar() {
     if (aj.horario && !enHorario()) return;
     // ❓ dudas: preguntas abiertas sin preguntar, el presupuesto sin tocar desde hace 30 min (que no se envíe a medias)
     if (aj.niveles.dudas !== 'manual') {
-      const { rows } = await query(`SELECT id FROM p2_presupuestos p WHERE p.estado = 'preparacion' AND COALESCE(p.cliente_estado, '') <> 'esperando'
+      const { rows } = await query(`SELECT id FROM p2_presupuestos p WHERE p.oculto_en IS NULL AND p.estado = 'preparacion' AND COALESCE(p.cliente_estado, '') <> 'esperando'
           AND p.actualizado < now() - interval '30 minutes' AND p.actualizado > now() - interval '14 days'
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(p.preguntas, '[]'::jsonb)) q WHERE COALESCE(q->>'estado', 'abierta') = 'abierta')
           AND NOT EXISTS (SELECT 1 FROM p2_borradores_cliente b WHERE b.presupuesto_id = p.id AND ((b.tipo IN ('dudas', 'acuse') AND b.estado = 'pendiente') OR (b.tipo = 'dudas' AND b.creado > now() - interval '1 day')))
@@ -138,7 +138,7 @@ async function repasar() {
     }
     // ⏰ recordatorios: esperando al cliente desde hace N días laborables
     if (aj.niveles.recordatorio !== 'manual') {
-      const { rows } = await query(`SELECT id, estado, preguntas FROM p2_presupuestos p WHERE p.cliente_estado = 'esperando' AND p.estado IN ('preparacion', 'enviado')
+      const { rows } = await query(`SELECT id, estado, preguntas FROM p2_presupuestos p WHERE p.oculto_en IS NULL AND p.cliente_estado = 'esperando' AND p.estado IN ('preparacion', 'enviado')
           AND p.cliente_estado_en < now() - make_interval(days => $1) AND p.recordatorios < $2
           AND NOT EXISTS (SELECT 1 FROM p2_borradores_cliente b WHERE b.presupuesto_id = p.id AND b.tipo = 'recordatorio' AND (b.estado = 'pendiente' OR b.creado > now() - make_interval(days => $1)))
         LIMIT 5`, [aj.recordatorio_dias, aj.recordatorios_max]);
@@ -150,7 +150,7 @@ async function repasar() {
     }
     // 📨 presupuesto listo: todas sus partidas revisadas (por una persona), con precio, sin enviar, revisado hace 15 min
     if (aj.niveles.presupuesto !== 'manual') {
-      const { rows } = await query(`SELECT p.id FROM p2_presupuestos p WHERE p.estado = 'preparacion' AND p.enviado_en IS NULL
+      const { rows } = await query(`SELECT p.id FROM p2_presupuestos p WHERE p.oculto_en IS NULL AND p.estado = 'preparacion' AND p.enviado_en IS NULL
           AND EXISTS (SELECT 1 FROM p2_partidas pa WHERE pa.presupuesto_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM p2_partidas pa WHERE pa.presupuesto_id = p.id AND NOT COALESCE(pa.revisada, false))
           AND (SELECT max(pa.revisada_en) FROM p2_partidas pa WHERE pa.presupuesto_id = p.id) < now() - interval '15 minutes'

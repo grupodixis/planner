@@ -638,7 +638,7 @@ function montar(app, asyncH) {
     const { rows } = await query(`SELECT * FROM (
         SELECT p.id, p.codigo, p.titulo, p.estado, cl.nombre AS cliente, true AS v2, p.actualizado AS cambiado,
           (SELECT max(id) FROM composiciones c WHERE c.p2_presupuesto_id = p.id AND c.estado <> 'descartada') AS composicion_id
-          FROM p2_presupuestos p LEFT JOIN clientes cl ON cl.id = p.cliente_id WHERE p.estado IN ('aceptado', 'enviado', 'preparacion')
+          FROM p2_presupuestos p LEFT JOIN clientes cl ON cl.id = p.cliente_id WHERE p.estado IN ('aceptado', 'enviado', 'preparacion') AND p.oculto_en IS NULL
         UNION ALL
         SELECT p.id, p.codigo, p.titulo, p.estado, cl.nombre, false, p.cambiado,
           (SELECT max(id) FROM composiciones c WHERE c.presupuesto_id = p.id AND c.estado <> 'descartada')

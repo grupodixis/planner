@@ -216,7 +216,7 @@ async function dePresupuestos(us) {
            (SELECT count(*)::int FROM p2_partidas pa JOIN p2_capitulos ca ON ca.id = pa.capitulo_id WHERE ca.presupuesto_id = b.id AND NOT COALESCE(pa.revisada, false)) AS sin_revisar,
            (SELECT count(*)::int FROM p2_borradores_cliente x WHERE x.presupuesto_id = b.id AND x.estado = 'pendiente') AS borradores
       FROM p2_presupuestos b
-     WHERE b.responsable_id = ANY($1) AND b.estado IN ('lead', 'preparacion', 'enviado')`, [ids]).catch(() => ({ rows: [] }));
+     WHERE b.responsable_id = ANY($1) AND b.estado IN ('lead', 'preparacion', 'enviado') AND b.oculto_en IS NULL`, [ids]).catch(() => ({ rows: [] }));
   const out = [];
   for (const b of rows) {
     const base = { alias: b.alias, duenos: [b.responsable_id], url: `/presupuestos2.html?p=${b.id}` };

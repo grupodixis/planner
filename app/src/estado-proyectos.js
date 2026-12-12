@@ -31,7 +31,7 @@ async function calcular(usuario) {
              FROM tramos tr JOIN tareas t ON t.id = tr.tarea_id JOIN ordenes o ON o.id = t.orden_id
              LEFT JOIN tramo_asignaciones a ON a.tramo_id = tr.id LEFT JOIN recursos r ON r.id = a.recurso_id
             WHERE o.proyecto_id = ANY($1) GROUP BY tr.tarea_id`, [ids]),
-    query(`SELECT proyecto_id, estado, codigo, id FROM p2_presupuestos WHERE proyecto_id = ANY($1) ORDER BY id DESC`, [ids]).catch(() => ({ rows: [] })),
+    query(`SELECT proyecto_id, estado, codigo, id FROM p2_presupuestos WHERE proyecto_id = ANY($1) AND oculto_en IS NULL ORDER BY id DESC`, [ids]).catch(() => ({ rows: [] })),
     query(`SELECT proyecto_id, estado FROM presupuestos WHERE proyecto_id = ANY($1) ORDER BY id DESC`, [ids]).catch(() => ({ rows: [] })),
     query(`SELECT proyecto_id, count(*)::int AS n FROM planos WHERE proyecto_id = ANY($1) AND activo GROUP BY proyecto_id`, [ids]).catch(() => ({ rows: [] })),
     query(`SELECT pa.proyecto_id, e.descripcion, e.cantidad::float, e.stock::float, e.compra, e.fecha_prevista::text AS prevista,

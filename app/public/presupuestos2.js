@@ -80,7 +80,28 @@
   // familias del banco: sugeridas, pero el campo es libre (se puede escribir otra)
   const FAMILIAS = ['Barandillas', 'Escaleras', 'Puertas y portones', 'Rejas y cerramientos', 'Estructura de obra', 'Pérgolas y cubiertas', 'Acabados y tratamientos', 'Varios'];
 
-  const abierto = () => est.p?.estado === 'preparacion' || est.p?.estado === 'lead';
+  const abierto = () => !est.p?.oculto_en && (est.p?.estado === 'preparacion' || est.p?.estado === 'lead');
+  /* 🗑 Borrar: si tiene algo asociado (proyecto, correos, envío al cliente…) se oculta en vez de borrarse; se recupera */
+  async function borrarPresupuesto(p, tras) {
+    let a; try { a = await api('GET', `/api/p2/presupuestos/${p.id}/asociaciones`); } catch (e) { aviso(e.message, true); return; }
+    const msg = a.motivos.length
+      ? `${p.codigo} ${a.motivos.join(', ')}.\n\nPara no romper esos datos no se borra: se OCULTA (no saldrá en listas, buscadores, avisos ni recordatorios al cliente). Lo puedes recuperar desde «🗑 Ocultos».\n\n¿Ocultarlo?`
+      : `¿Borrar ${p.codigo} «${p.titulo || ''}»? Se borra con sus capítulos, partidas, expediente e historial (↶ Deshacer durante 24 h).`;
+    if (!confirm(msg)) return;
+    try {
+      const r = await api('DELETE', `/api/p2/presupuestos/${p.id}`);
+      if (r.oculto) {
+        aviso(`${p.codigo} oculto`);
+        window.s360.deshacer?.mostrar({ texto: `${p.codigo} oculto`, accion: async () => { await api('POST', `/api/p2/presupuestos/${p.id}/recuperar`); aviso('Recuperado'); (tras || verLista)(); } });
+      } else aviso(`${p.codigo} borrado`);
+      (tras || verLista)();
+    } catch (e) { aviso(e.message, true); }
+  }
+  async function recuperarPresupuesto(p) {
+    try { est.p = await api('POST', `/api/p2/presupuestos/${p.id}/recuperar`); aviso('Recuperado: vuelve a estar en las listas'); verPresupuesto(); } catch (e) { aviso(e.message, true); }
+  }
+  const bandaOculto = (p) => (p.oculto_en ? el('div', { class: 'p2-oculto' }, `🗑 Oculto el ${new Date(p.oculto_en).toLocaleDateString('es-ES')}${p.oculto_motivo ? ` porque ${p.oculto_motivo}` : ''}. No sale en listas, buscadores ni avisos.`,
+    el('button', { class: 'mini', onclick: () => recuperarPresupuesto(p) }, '↺ Recuperar')) : null);
   const esLead = () => est.p?.estado === 'lead' || est.p?.estado === 'descartado';
 
   /* campo editable que guarda al salir o con Enter */
@@ -130,17 +151,21 @@
   }
 
   /* ---------- lista de presupuestos ---------- */
-  async function verLista() {
+  async function verLista(ocultos = false) {
+    if (typeof ocultos !== 'boolean') ocultos = false;
     est.vista = 'lista'; est.p = null; est.partida = null; marcar({ v: 'lista' });
-    const [ps, nl] = await Promise.all([api('GET', '/api/p2/presupuestos'), api('GET', '/api/p2/leads?vista=ninguna').then((r) => r.n).catch(() => null)]);
+    const [ps, nl] = await Promise.all([api('GET', `/api/p2/presupuestos${ocultos ? '?ocultos=1&todos=1' : ''}`), api('GET', '/api/p2/leads?vista=ninguna').then((r) => r.n).catch(() => null)]);
     $('#p2-panel').replaceChildren(
       el('div', { class: 'p2-barra' },
-        el('h2', {}, 'Presupuestos'),
+        el('h2', {}, ocultos ? '🗑 Presupuestos ocultos' : 'Presupuestos'),
+        ocultos ? el('button', { class: 'ghost', onclick: () => verLista() }, '← Todos') : null,
         el('button', { class: 'ghost', onclick: () => verLeads() }, `🎯 Leads${nl?.abiertos ? ` (${nl.abiertos})` : ''}`),
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco de conceptos'),
         el('button', { class: 'primario', onclick: nuevo }, '+ Nuevo presupuesto')),
       el('p', { class: 'ayuda' }, 'Capítulos y partidas, mediciones con uds × largo × ancho × alto y descomposición con los conceptos del banco. Las peticiones nuevas entran primero en 🎯 Leads. ',
-        el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)')),
+        el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)'), ' · ',
+        el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); verLista(true); } }, '🗑 Ocultos')),
+      ocultos ? el('p', { class: 'ayuda' }, 'Presupuestos y leads borrados que tenían algo asociado (proyecto, correos, envío al cliente…): no se borran para no romper esos datos. Ábrelos para recuperarlos.') : null,
       ps.length ? listaPresupuestos(ps) : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
   }
 
@@ -296,7 +321,9 @@
         !p.proyecto_id && (p.composicion_id || p.estado === 'aceptado') && window.s360.tiene('componer')
           ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', title: 'El Compositor convierte las partidas, horas y material de este presupuesto en el plan de trabajo (partidas › OTs › tareas)', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` },
             p.composicion_id ? '🏗 Ver la composición' : '🏗 Componer el proyecto') : null,
-        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco')),
+        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco'),
+        !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el presupuesto (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p) }, '🗑 Borrar') : null),
+      bandaOculto(p),
       el('div', { class: 'p2-cab p2-cab-ficha' },
         fichaCampo({
           etiqueta: 'Cliente', abierto: abierto(), id: p.cliente_id, nombre: p.cliente,
@@ -624,7 +651,9 @@
     $('#p2-panel').replaceChildren(
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: () => verLeads() }, '← Leads'),
-        el('h2', {}, `🎯 ${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: p.estado !== 'lead' }))),
+        el('h2', {}, `🎯 ${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: p.estado !== 'lead' || !!p.oculto_en })),
+        !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el lead (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p, () => verLeads()) }, '🗑 Borrar') : null),
+      bandaOculto(p),
       el('section', { class: 'p2-bloque p2-lead-ficha' },
         el('div', { class: 'p2-lead-cab' }, el('span', { class: 'p2-chip' }, ({ correo: '📧 Correo', captura: '📱 Móvil', telefono: '📞 Teléfono', visita: '🚗 Visita', web: '🌐 Web', v1: '↪ Antiguo' })[p.lead_origen] || '✎ A mano'),
           el('small', { class: 'ayuda' }, ` desde ${new Date(p.lead_en || p.creado).toLocaleDateString('es-ES')}`),

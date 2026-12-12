@@ -628,12 +628,12 @@ function montar(app, asyncH) {
     }
     // leads: sin responsable, o míos con el próximo paso para hoy (o pasado)
     const { rows: [ld] } = await query(`SELECT count(*) FILTER (WHERE responsable_id IS NULL)::int AS sin, count(*) FILTER (WHERE responsable_id = $1 AND proximo_en <= current_date)::int AS hoy
-      FROM p2_presupuestos WHERE estado = 'lead'`, [req.usuario.id]).catch(() => ({ rows: [{}] }));
+      FROM p2_presupuestos WHERE estado = 'lead' AND oculto_en IS NULL`, [req.usuario.id]).catch(() => ({ rows: [{}] }));
     if (ld?.sin) tuyo.push({ tipo: 'lead', icono: '🎯', texto: `${ld.sin} lead(s) sin responsable`, url: '/presupuestos2.html?vista=leads' });
     if (ld?.hoy) tuyo.push({ tipo: 'lead', icono: '📅', texto: `${ld.hoy} lead(s) tuyos con el próximo paso para hoy`, url: '/presupuestos2.html?vista=leads&f=mios' });
     // el cliente ha contestado, o lleva días sin contestar
     const { rows: ce } = await query(`SELECT id, codigo, cliente_estado, cliente_estado_en, extract(day from now() - cliente_estado_en)::int AS dias FROM p2_presupuestos
-      WHERE estado IN ('preparacion', 'enviado') AND (cliente_estado = 'contestado' OR (cliente_estado = 'esperando' AND cliente_estado_en < now() - interval '4 days')) ORDER BY cliente_estado_en DESC LIMIT 15`).catch(() => ({ rows: [] }));
+      WHERE estado IN ('preparacion', 'enviado') AND oculto_en IS NULL AND (cliente_estado = 'contestado' OR (cliente_estado = 'esperando' AND cliente_estado_en < now() - interval '4 days')) ORDER BY cliente_estado_en DESC LIMIT 15`).catch(() => ({ rows: [] }));
     for (const x of ce) tuyo.push(x.cliente_estado === 'contestado'
       ? { tipo: 'cliente', icono: '📧', texto: `${x.codigo}: el cliente ha contestado`, url: url(x.id) }
       : { tipo: 'esperando', icono: '⏰', texto: `${x.codigo}: ${x.dias} días esperando respuesta del cliente (¿recordatorio?)`, url: url(x.id) });
@@ -655,7 +655,7 @@ function montar(app, asyncH) {
        GROUP BY p.id, p.codigo ORDER BY p.id DESC LIMIT 10`).catch(() => ({ rows: [] }));
     for (const o of ofs) tuyo.push({ tipo: 'oferta', icono: '📨', texto: `${o.codigo}: ${o.n} oferta(s) de proveedor recibidas, sin aplicar al precio`, url: url(o.id, o.pa) });
     const { rows: pq } = await query(`SELECT id, codigo, (SELECT count(*)::int FROM jsonb_array_elements(COALESCE(preguntas, '[]'::jsonb)) q WHERE q->>'estado' IS DISTINCT FROM 'contestada') AS n
-       FROM p2_presupuestos WHERE estado = 'preparacion'`).catch(() => ({ rows: [] }));
+       FROM p2_presupuestos WHERE estado = 'preparacion' AND oculto_en IS NULL`).catch(() => ({ rows: [] }));
     for (const q of pq.filter((x) => x.n > 0)) tuyo.push({ tipo: 'preguntas', icono: '❓', texto: `${q.codigo}: ${q.n} pregunta(s) al cliente sin contestar`, url: url(q.id) });
     const { rows: pe } = await query(`SELECT DISTINCT c.presupuesto_id, p.codigo FROM p2_esperas e JOIN p2_partidas pa ON pa.id = e.partida_id JOIN p2_capitulos c ON c.id = pa.capitulo_id
       JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE e.estado = 'esperando' AND p.estado = 'preparacion'`);

@@ -2386,6 +2386,8 @@ const MIGRACIONES = [
     id serial PRIMARY KEY, creado timestamptz NOT NULL DEFAULT now(), usuario_id int, tabla text NOT NULL, registro_id bigint,
     titulo text NOT NULL, url text, permiso text, filas int NOT NULL DEFAULT 0, datos jsonb NOT NULL, restaurado_en timestamptz, restaurado_por int)`,
   `CREATE INDEX IF NOT EXISTS papelera_creado ON papelera (creado DESC)`,
+  // 🗑 Presupuesto borrado que tenía algo asociado (proyecto, correos, envío al cliente…): se oculta en lugar de borrarse
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS oculto_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS oculto_por INT, ADD COLUMN IF NOT EXISTS oculto_motivo TEXT`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
   /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno
