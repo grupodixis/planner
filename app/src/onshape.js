@@ -84,11 +84,18 @@ function montar(app, asyncH) {
     res.json(publico(v));
   }));
   // 🏷 las propiedades que tiene el modelo (planos y piezas), para elegir cuáles rellena Planéalo en los rótulos
+  //   (?url=<documento> para leer otro documento, p. ej. uno de proyecto ya hecho con su rótulo)
   app.get('/api/onshape/propiedades', admin, asyncH(async (req, res) => {
     const v = await cargar();
-    const d = docDeUrl(v.modelo_url);
+    const d = docDeUrl(req.query.url || v.modelo_url);
     if (!d || d.tipo !== 'w') throw fallo(400, 'Pon antes el enlace del documento modelo (…/documents/…/w/…)');
     res.json(await propiedades(v, d.did, d.wid));
+  }));
+  // buscar documentos por nombre (para encontrar el modelo o uno de proyecto)
+  app.get('/api/onshape/buscar', admin, asyncH(async (req, res) => {
+    const v = await cargar();
+    const r = await llamar(v, 'GET', `/documents?q=${encodeURIComponent(String(req.query.q || '').slice(0, 100))}&filter=0&limit=20`);
+    res.json((r?.items || []).map((x) => ({ nombre: x.name, url: x.defaultWorkspace?.id ? `${BASE}/documents/${x.id}/w/${x.defaultWorkspace.id}` : null, modificado: x.modifiedAt })));
   }));
   app.post('/api/onshape/probar', admin, asyncH(async (req, res) => {
     const v = await cargar();
