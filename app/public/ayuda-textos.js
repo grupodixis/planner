@@ -2183,5 +2183,15 @@ Cada lead lleva un <b>color según el importe que estima la IA</b> de un vistazo
 Cuando varias constructoras piden la misma obra, se propone <b>🤝 ¿Misma obra?</b>: al agruparlos se presupuesta una vez para todas.
 Pasa el ratón por un lead para ver sus <b>fotos</b> o su resumen (en el móvil, mantén pulsado); pulsa una foto para verla en grande.`,
     },
+    {
+      id: 193,
+      fecha: '2026-12-12',
+      si: ['componer', 'presupuestos', 'certificar'],
+      titulo: '🏗 Partidas solo en obra',
+      texto: `En el compositor, el selector de cada partida se llama ahora <b>Dónde se hace</b> y tiene una opción nueva:
+<b>🏗 solo en obra (no se fabrica)</b>, para demoliciones, desmontajes, reparaciones, mantenimiento o montar lo que pone el cliente.
+La IA compone solo tareas de obra (sin taller), en el estado de proyectos el taller sale como «no aplica» y se certifica por avance
+(o por medición si la partida se mide en ml, m² o kg). Las partidas del presupuesto con mano de obra y sin material llegan ya marcadas así.`,
+    },
   ],
 };

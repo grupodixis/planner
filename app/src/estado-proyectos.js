@@ -42,7 +42,7 @@ async function calcular(usuario) {
     query(`SELECT proyecto_id, estado, codigo, id FROM certificaciones WHERE proyecto_id = ANY($1) AND estado <> 'anulada' ORDER BY numero DESC`, [ids]).catch(() => ({ rows: [] })),
   ]);
   // partidas de solo suministro (no se fabrican): el taller no aplica
-  const { rows: sumi } = await query(`SELECT proyecto_id, count(*)::int AS n, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'suministro')::int AS s
+  const { rows: sumi } = await query(`SELECT proyecto_id, count(*)::int AS n, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'suministro')::int AS s, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'obra')::int AS o
        FROM partidas WHERE proyecto_id = ANY($1) AND NOT COALESCE(baja_presupuesto, false) GROUP BY proyecto_id`, [ids]).catch(() => ({ rows: [] }));
   const sumiDe = new Map(sumi.map((r) => [r.proyecto_id, r]));
   const rc = await require('./ruta-critica').calcular(ids);
@@ -96,11 +96,13 @@ async function calcular(usuario) {
     fases.taller = faseTareas(taller, 'taller');
     fases.obra = faseTareas(obra, 'obra');
     const sm = sumiDe.get(p.id);
-    if (sm?.s) {
-      const todo = sm.s === sm.n;
-      if (fases.taller.e === 'na') fases.taller.t = todo ? 'No aplica: solo suministro' : `Sin tareas de taller (${sm.s} partida(s) de solo suministro)`;
-      else if (!todo) fases.taller.t += ` · ${sm.s} de suministro`;
-      if (fases.obra.e === 'na' && todo) fases.obra.t = 'No aplica: solo suministro';
+    // partidas sin taller: solo en obra (demoler, reparar…) o solo suministro
+    if (sm && (sm.s || sm.o)) {
+      const sinTaller = sm.s + sm.o === sm.n;
+      const que = sm.o && sm.s ? 'solo obra y suministro' : sm.o ? 'solo obra' : 'solo suministro';
+      if (fases.taller.e === 'na') fases.taller.t = sinTaller ? `No aplica: ${que}` : `Sin tareas de taller (${sm.s + sm.o} partida(s) ${que})`;
+      else if (!sinTaller) fases.taller.t += ` · ${sm.s + sm.o} sin taller`;
+      if (fases.obra.e === 'na' && sm.s === sm.n) fases.obra.t = 'No aplica: solo suministro';
     }
     // ── diseño: planos del proyecto
     const np = planosDe.get(p.id) || 0;
