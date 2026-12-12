@@ -245,9 +245,9 @@ async function crearDocumento(proyectoId, usuario) {
   if (!did || !wid) throw fallo(502, 'Onshape no devolvió el documento creado');
   // 🏷 rótulos de los planos con los datos del proyecto (si el modelo tiene esas propiedades)
   let rotulos = null;
-  if (modelo) {
+  if ((v.rotulo || []).length) {
     try { rotulos = await rellenarRotulos(v, did, wid, p, usuario); } catch (e) { rotulos = { cambiadas: 0, aviso: e.message.slice(0, 200) }; }
-    if (rotulos?.aviso && (v.rotulo || []).length) aviso = [aviso, `Rótulos: ${rotulos.aviso}`].filter(Boolean).join(' · ');
+    if (rotulos?.aviso && modelo) aviso = [aviso, `Rótulos: ${rotulos.aviso}`].filter(Boolean).join(' · ');
   }
   await query(`UPDATE proyectos SET onshape_did = $2, onshape_wid = $3, onshape_en = now(), onshape_por = $4, onshape_aviso = $5 WHERE id = $1`, [p.id, did, wid, usuario.nombre, aviso]);
   return { url: urlDoc(did, wid), aviso, nombre, rotulos };
