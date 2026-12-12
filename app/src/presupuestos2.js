@@ -960,8 +960,10 @@ function montar(app, asyncH) {
   app.delete('/api/p2/capitulos/:id', ver, asyncH(async (req, res) => {
     const { rows: [c] } = await query(`SELECT c.*, p.estado FROM p2_capitulos c JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE c.id = $1`, [req.params.id]);
     if (!c) throw fallo(404, 'No encontrado'); editable(c);
+    const t = `Capítulo «${[c.codigo, c.nombre || c.titulo].filter(Boolean).join(' ')}» borrado`;
+    const d = await require('./papelera').capturar('p2_capitulos', c.id, { titulo: t, url: `/presupuestos2.html?p=${c.presupuesto_id}`, permiso: 'presupuestos', usuario: req.usuario });
     await query('DELETE FROM p2_capitulos WHERE id = $1', [c.id]);
-    await tocar(c.presupuesto_id); res.json(await cargar(c.presupuesto_id));
+    await tocar(c.presupuesto_id); res.json({ ...(await cargar(c.presupuesto_id)), _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   /* --- partidas --- */
@@ -1010,8 +1012,10 @@ function montar(app, asyncH) {
   app.delete('/api/p2/partidas/:id', ver, asyncH(async (req, res) => {
     const pa = await dePartida(Number(req.params.id));
     await anotar(req, pa.presupuesto_id, null, 'partida borrada', `${pa.codigo || ''} ${pa.resumen}`.trim());
+    const t = `Partida «${`${pa.codigo || ''} ${pa.resumen}`.trim()}» borrada`;
+    const d = await require('./papelera').capturar('p2_partidas', pa.id, { titulo: t, url: `/presupuestos2.html?p=${pa.presupuesto_id}`, permiso: 'presupuestos', usuario: req.usuario });
     await query('DELETE FROM p2_partidas WHERE id = $1', [pa.id]);
-    await tocar(pa.presupuesto_id); res.json(await cargar(pa.presupuesto_id));
+    await tocar(pa.presupuesto_id); res.json({ ...(await cargar(pa.presupuesto_id)), _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   /* --- mediciones --- */
@@ -1065,8 +1069,10 @@ function montar(app, asyncH) {
     const { rows: [m] } = await query(`SELECT m.*, c.presupuesto_id, p.estado FROM p2_mediciones m JOIN p2_partidas pa ON pa.id = m.partida_id
                                          JOIN p2_capitulos c ON c.id = pa.capitulo_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE m.id = $1`, [req.params.id]);
     if (!m) throw fallo(404, 'No encontrado'); editable(m);
+    const t = `Medición${m.comentario ? ` «${m.comentario}»` : ''} borrada`;
+    const d = await require('./papelera').capturar('p2_mediciones', m.id, { titulo: t, url: `/presupuestos2.html?p=${m.presupuesto_id}`, permiso: 'presupuestos', usuario: req.usuario });
     await query('DELETE FROM p2_mediciones WHERE id = $1', [m.id]);
-    await tocar(m.presupuesto_id); res.json(await cargar(m.presupuesto_id));
+    await tocar(m.presupuesto_id); res.json({ ...(await cargar(m.presupuesto_id)), _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   /* --- líneas de descomposición (de una partida o de un compuesto del banco) --- */
@@ -1457,9 +1463,11 @@ function montar(app, asyncH) {
     const paL = await deLinea(l);
     if (!paL) await iaEnBanco(req, l.compuesto_id);
     if (paL) await anotar(req, paL.presupuesto_id, paL.id, 'línea quitada', l.resumen);
+    const t = `Línea «${l.resumen || ''}» quitada`;
+    const d = await require('./papelera').capturar('p2_lineas', l.id, { titulo: t, url: paL ? `/presupuestos2.html?p=${paL.presupuesto_id}` : null, permiso: 'presupuestos', usuario: req.usuario });
     await query('DELETE FROM precios WHERE p2_linea_id = $1', [l.id]).catch(() => {});
     await query('DELETE FROM p2_lineas WHERE id = $1', [l.id]);
-    res.json(await dondeVive(l));
+    res.json({ ...(await dondeVive(l)), _deshacer: require('./papelera').aviso(d, t) });
   }));
   // devuelve el presupuesto o el compuesto al que pertenece la línea, ya recalculado
   async function dondeVive(l) {

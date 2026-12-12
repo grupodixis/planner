@@ -22,8 +22,47 @@
     if (r.status === 401) { location.href = '/login.html'; throw new Error('No autenticado'); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+    if (data && data._deshacer) setTimeout(() => deshacer.servidor(data._deshacer), 0);
     return data;
   }
+
+  /* ↶ Deshacer: botón azul en el centro de la pantalla durante 20 s tras borrar algo (o Ctrl+Z mientras se ve).
+     deshacer.mostrar({ texto, accion }) para lo que se deshace en la propia pantalla (el compositor);
+     deshacer.servidor({ id, texto }) para un borrado guardado en el servidor (la papelera, 24 h).
+     Tras deshacer en el servidor, la pantalla se recarga (o llama a s360.alDeshacer si la pantalla lo define). */
+  const deshacer = (() => {
+    let nodo = null; let t = null; let accion = null;
+    const cerrar = () => { clearTimeout(t); nodo?.remove(); nodo = null; accion = null; };
+    const hacer = async () => {
+      const a = accion; cerrar(); if (!a) return;
+      try { await a(); } catch (e) { aviso(e.message); }
+    };
+    document.addEventListener('keydown', (ev) => {
+      if (!nodo || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z' || ev.shiftKey) return;
+      const a = document.activeElement;
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;   // en un campo, Ctrl+Z deshace el texto
+      ev.preventDefault(); hacer();
+    });
+    function mostrar({ texto, accion: fn, segundos = 20 }) {
+      cerrar(); accion = fn;
+      nodo = el('div', { class: 'deshacer', role: 'status' },
+        el('span', { class: 'deshacer-txt' }, texto || 'Hecho'),
+        el('button', { type: 'button', class: 'deshacer-bot', onclick: hacer }, '↶ Deshacer'),
+        el('button', { type: 'button', class: 'deshacer-x', 'aria-label': 'Cerrar', onclick: cerrar }, '✕'),
+        el('i', { class: 'deshacer-barra', style: `animation-duration:${segundos}s` }));
+      document.body.append(nodo);
+      t = setTimeout(cerrar, segundos * 1000);
+    }
+    function servidor(d) {
+      if (!d?.id) return;
+      mostrar({ texto: d.texto, accion: async () => {
+        const r = await api('POST', `/api/papelera/${d.id}/restaurar`);
+        aviso(`↶ Deshecho: ${r.titulo || ''}`);
+        if (typeof window.s360?.alDeshacer === 'function') await window.s360.alDeshacer(r); else setTimeout(() => location.reload(), 400);
+      } });
+    }
+    return { mostrar, servidor, cerrar };
+  })();
 
   let usuario = null;
   const tiene = (permiso) => !!usuario && (usuario.permisos || []).includes(permiso);
@@ -140,7 +179,8 @@
     ['Administración', [['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y tickets leídos por la IA: cuadre, cuenta, centro de coste y aprobación'],
       ['/costes.html', '📊 Control de costes', 'costes', 'Presupuesto, real, previsión y margen por proyecto, y el cierre del proyecto'],
       ['/contabilidad.html', '🧮 Centros de coste', ['contabilidad', 'costes', 'compras', 'usuarios'], 'Lo gastado y lo certificado por centro: proyectos, vehículos, máquinas, obras internas y estructura'],
-      ['/informes.html', 'Informes de horas', 'informes', 'Horas, avance y planificación por periodo']]],
+      ['/informes.html', 'Informes de horas', 'informes', 'Horas, avance y planificación por periodo'],
+      ['/papelera.html', '↶ Deshacer borrados', ['presupuestos', 'proyectos', 'costes'], 'Lo borrado en las últimas 24 horas (partidas, líneas, OTs, tareas…): vuelve a ponerlo como estaba']]],
     ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, uso y ausencias'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],
       ['/capacidades.html', 'Capacidades', ['recursos', 'planificar'], 'Lo que sabe hacer cada uno'],
@@ -662,5 +702,5 @@
   if (fondoLeer().length) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fondoPintar) : setTimeout(fondoPintar, 800));
 
   window.s360 = { fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
-    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad };
+    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer };
 })();

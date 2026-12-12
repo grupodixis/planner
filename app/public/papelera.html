@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#141414">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Planéalo">
+  <title>Planéalo · Deshacer borrados</title>
+  <link rel="stylesheet" href="styles.css?v=202612121826">
+</head>
+<body>
+  <header class="top">
+    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· deshacer borrados</span></h1>
+    <nav class="menu" aria-label="Pantallas">
+      <a href="/">Cuadrante</a>
+      <a href="/proyectos.html">Proyectos</a>
+      <a href="/recursos.html">Recursos</a>
+    </nav>
+    <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
+  </header>
+
+  <main class="p2-pant" id="panel-pap" aria-live="polite"></main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="pwa.js?v=202612121826"></script>
+  <script src="comun.js?v=202612121826"></script>
+  <script src="ayuda-textos.js?v=202612121826"></script>
+  <script src="ayuda.js?v=202612121826"></script>
+  <script>
+    (async () => {
+      let yo; try { yo = await window.s360.api('GET', '/api/me'); } catch { return; }
+      window.s360.iniciar(yo);
+      const { api, aviso } = window.s360;
+      const caja = document.getElementById('panel-pap');
+      const el = (t, a = {}, ...h) => { const n = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (v != null && v !== false) n.setAttribute(k, v); } n.append(...h.flat().filter((x) => x != null && x !== false)); return n; };
+      const hora = (f) => new Date(f).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      async function pintar() {
+        const xs = await api('GET', '/api/papelera');
+        caja.replaceChildren(el('h2', {}, '↶ Deshacer borrados'),
+          el('p', { class: 'ayuda' }, 'Lo que se ha borrado en las últimas 24 horas en presupuestos y proyectos (capítulos, partidas, mediciones, líneas, OTs y tareas), con lo que colgaba de ello. «Deshacer» lo vuelve a poner como estaba. Pasadas 24 horas ya no se puede.'),
+          xs.length ? el('div', {}, xs.map((x) => el('div', { class: `pap-fila ${x.restaurado_en ? 'hecho' : ''}` },
+            el('small', { class: 'ayuda' }, hora(x.creado)),
+            el('div', {}, x.url ? el('a', { href: x.url }, x.titulo) : x.titulo, el('small', { class: 'ayuda' }, ` · ${x.filas} fila(s)`)),
+            el('small', { class: 'ayuda' }, x.usuario || ''),
+            x.restaurado_en ? el('small', { class: 'ayuda' }, `deshecho ${hora(x.restaurado_en)}${x.restaurado_por_nombre ? ` por ${x.restaurado_por_nombre}` : ''}`)
+              : el('button', { type: 'button', class: 'mini', onclick: async (ev) => { ev.target.disabled = true; try { const r = await api('POST', `/api/papelera/${x.id}/restaurar`); aviso(`↶ Deshecho: ${r.titulo}`); } catch (e) { aviso(e.message); } pintar(); } }, '↶ Deshacer'))))
+            : el('p', { class: 'ayuda' }, 'No se ha borrado nada en las últimas 24 horas.'));
+      }
+      pintar();
+    })();
+  </script>
+</body>
+</html>

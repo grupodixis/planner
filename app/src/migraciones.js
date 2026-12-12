@@ -2381,6 +2381,11 @@ const MIGRACIONES = [
   // 🎯 Leads: importe estimado por la IA (rango, confianza, plazo de oferta, obra), ⭐ prioridad y grupo de «misma obra»
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS lead_estim jsonb, ADD COLUMN IF NOT EXISTS lead_prioridad boolean NOT NULL DEFAULT false,
      ADD COLUMN IF NOT EXISTS lead_grupo text`,
+  // ↶ Deshacer borrados: la foto de lo que se borró (con lo que cae en cascada), 24 horas
+  `CREATE TABLE IF NOT EXISTS papelera (
+    id serial PRIMARY KEY, creado timestamptz NOT NULL DEFAULT now(), usuario_id int, tabla text NOT NULL, registro_id bigint,
+    titulo text NOT NULL, url text, permiso text, filas int NOT NULL DEFAULT 0, datos jsonb NOT NULL, restaurado_en timestamptz, restaurado_por int)`,
+  `CREATE INDEX IF NOT EXISTS papelera_creado ON papelera (creado DESC)`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
   /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno

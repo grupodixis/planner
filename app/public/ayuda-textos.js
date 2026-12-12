@@ -2193,5 +2193,14 @@ Pasa el ratón por un lead para ver sus <b>fotos</b> o su resumen (en el móvil,
 La IA compone solo tareas de obra (sin taller), en el estado de proyectos el taller sale como «no aplica» y se certifica por avance
 (o por medición si la partida se mide en ml, m² o kg). Las partidas del presupuesto con mano de obra y sin material llegan ya marcadas así.`,
     },
+    {
+      id: 194,
+      fecha: '2026-12-12',
+      titulo: '↶ Deshacer',
+      texto: `Si borras algo sin querer, sale en el centro de la pantalla un botón azul <b>↶ Deshacer</b> durante 20 segundos
+(también vale <b>Ctrl+Z</b> mientras se ve). En presupuestos: capítulos, partidas, mediciones y líneas; en proyectos: partidas, OTs y
+tareas; vuelve todo lo que colgaba de ello. En el <b>compositor</b>, Ctrl+Z deshace cualquier cambio, paso a paso.
+Si se te pasa, en <b>Administración › ↶ Deshacer borrados</b> tienes lo borrado en las últimas 24 horas.`,
+    },
   ],
 };

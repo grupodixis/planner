@@ -232,8 +232,11 @@ module.exports = function montar(app, asyncH) {
     const id = Number(req.params.id);
     const { rows } = await query('SELECT count(*)::int AS n FROM ordenes WHERE partida_id = $1', [id]);
     if (rows[0].n) throw fallo(409, `La partida tiene ${rows[0].n} OT(s): muévelas a otra partida antes de borrarla`);
+    const { rows: [pa] } = await query('SELECT codigo, nombre, proyecto_id FROM partidas WHERE id = $1', [id]);
+    const t = `Partida «${[pa?.codigo, pa?.nombre].filter(Boolean).join(' ')}» borrada`;
+    const d = await require('./papelera').capturar('partidas', id, { titulo: t, url: pa ? `/proyectos.html?p=${pa.proyecto_id}` : null, permiso: 'proyectos', usuario: req.usuario });
     await query('DELETE FROM partidas WHERE id = $1', [id]);
-    res.json({ ok: true });
+    res.json({ ok: true, _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   app.put('/api/proyectos/:id/partidas/orden', auth.permiso('proyectos'), asyncH(async (req, res) => {
@@ -392,8 +395,11 @@ module.exports = function montar(app, asyncH) {
       `SELECT count(*)::int AS n FROM tareas t WHERE t.orden_id = $1
           AND (t.estado <> 'pendiente' OR EXISTS (SELECT 1 FROM tramos x WHERE x.tarea_id = t.id))`, [id]);
     if (rows[0].n) throw fallo(409, 'La OT tiene tareas planificadas o hechas: ciérrala en lugar de borrarla');
+    const { rows: [o] } = await query('SELECT codigo, titulo, proyecto_id FROM ordenes WHERE id = $1', [id]);
+    const t = `OT «${[o?.codigo, o?.titulo].filter(Boolean).join(' ')}» borrada`;
+    const d = await require('./papelera').capturar('ordenes', id, { titulo: t, url: o ? `/proyectos.html?p=${o.proyecto_id}` : null, permiso: 'proyectos', usuario: req.usuario });
     await query('DELETE FROM ordenes WHERE id = $1', [id]);
-    res.json({ ok: true });
+    res.json({ ok: true, _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   /* ---------- Tareas de una OT ---------- */
@@ -432,8 +438,11 @@ module.exports = function montar(app, asyncH) {
     if (['en_curso', 'hecha'].includes(rows[0].estado)) throw fallo(409, 'No se puede borrar una tarea en curso o hecha');
     const { rows: reg } = await query('SELECT 1 FROM registros WHERE tarea_id = $1 LIMIT 1', [id]);
     if (reg.length) throw fallo(409, 'Tiene horas reales registradas: no se puede borrar');
+    const { rows: [ta] } = await query('SELECT t.nombre, o.proyecto_id FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [id]);
+    const t = `Tarea «${ta?.nombre || id}» borrada`;
+    const d = await require('./papelera').capturar('tareas', id, { titulo: t, url: ta ? `/proyectos.html?p=${ta.proyecto_id}` : null, permiso: 'proyectos', usuario: req.usuario });
     await query('DELETE FROM tareas WHERE id = $1', [id]);
-    res.json({ ok: true });
+    res.json({ ok: true, _deshacer: require('./papelera').aviso(d, t) });
   }));
 
   /* ---------- Dependencias entre tareas (editar a mano) ---------- */

@@ -398,7 +398,41 @@
     if (p !== x.p) { aviso('Solo se mueve entre OTs de la misma partida (el material es de la partida)'); return; }
     x.ot.tareas.splice(x.ot.tareas.indexOf(x.t), 1); ot.tareas.push(x.t); cambio();
   }
-  function cambio() { render(); programarGuardado(); }
+  /* ↶ Historial del editor: los últimos 30 estados. Ctrl+Z (fuera de un campo) vuelve atrás; si lo último quitó
+     algo (partida, OT, tarea, material, recurso), sale además el botón azul «Deshacer» 20 s. */
+  let pila = []; let foto = null; let enLote = 0;   // enLote: varios pasos que cuentan como uno (quitar una OT con sus tareas)
+  const instantanea = () => { if (!DATA) return null; const o = exportar(); delete o.generado; return JSON.stringify(o); };
+  const cuenta = (j) => {
+    const d = JSON.parse(j); const ps = d.proyecto?.partidas || []; const ots = ps.flatMap((p) => p.ots || []); const ts = ots.flatMap((o) => o.tareas || []);
+    const rec = ts.reduce((n, t) => n + ['capacidades', 'equipos', 'subcontratas', 'materiales', 'requisitos', 'requisitos_tipo'].reduce((m, k) => m + (Array.isArray(t[k]) ? t[k].length : 0), 0), 0);
+    return [['partida', ps.length], ['OT', ots.length], ['tarea', ts.length], ['material', ps.reduce((n, p) => n + (p.materiales || []).length, 0)], ['recurso de una tarea', rec]];
+  };
+  function cambio() {
+    if (enLote) return;
+    const ahora = instantanea();
+    if (foto && ahora && ahora !== foto) {
+      pila.push(foto); if (pila.length > 30) pila.shift();
+      try {
+        const a = cuenta(foto); const b = cuenta(ahora);
+        const quitado = a.map(([k, n], i) => [k, n - b[i][1]]).find(([, n]) => n > 0);
+        if (quitado) window.s360.deshacer.mostrar({ texto: `Quitad${quitado[0] === 'partida' || quitado[0] === 'OT' || quitado[0] === 'tarea' ? 'a' : 'o'} ${quitado[1] > 1 ? `${quitado[1]} × ` : ''}${quitado[0]}`, accion: atras });
+      } catch { /* sin botón */ }
+    }
+    foto = ahora;
+    render(); programarGuardado();
+  }
+  function atras() {
+    if (!pila.length) { aviso('No hay nada que deshacer'); return; }
+    const s = pila.pop();
+    try { setData(JSON.parse(s)); } catch (e) { aviso(e.message); return; }
+    foto = s; render(); programarGuardado(); aviso('↶ Deshecho');
+  }
+  document.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || !DATA || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z' || ev.shiftKey) return;
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    ev.preventDefault(); window.s360.deshacer.cerrar(); atras();
+  });
   function programarGuardado() {
     estadoGuardado = 'Guardando…'; const g = $('#cmp-guardado'); if (g) g.textContent = estadoGuardado;
     clearTimeout(guardarT); guardarT = setTimeout(guardar, 700);
@@ -485,7 +519,8 @@
       if (tg.matches('[data-otadd]')) { const p = Pp(tg); const usadas = refsUsadas(); const ref = nextRef(p.ref_externa, 'OT', (r) => usadas.has(r)); p.ots.push({ ref_externa: ref, titulo: 'OT nueva', tareas: [] }); nuevaTarea(p.ots[p.ots.length - 1]); return; }
       if (tg.matches('[data-otdel]')) {
         const { p, ot } = OT(tg); if (ot.tareas.length && !confirm(`¿Quitar la OT «${ot.titulo}» y sus ${ot.tareas.length} tareas?`)) return;
-        [...ot.tareas].forEach((t) => deleteTask(t.ref_externa)); p.ots.splice(p.ots.indexOf(ot), 1); cambio(); return;
+        enLote++; try { [...ot.tareas].forEach((t) => deleteTask(t.ref_externa)); } finally { enLote--; }
+        p.ots.splice(p.ots.indexOf(ot), 1); cambio(); return;
       }
       if (tg.matches('[data-tadd]')) { nuevaTarea(OT(tg).ot); return; }
       if (tg.matches('[data-padd]')) {
@@ -575,6 +610,7 @@
     try { C = await api('GET', `/api/composiciones/${id}`); } catch (e) { aviso(e.message); return; }
     history.replaceState(null, '', `/compositor.html?id=${id}`);
     DATA = null; SEL = null; if (C.datos) { try { setData(C.datos); } catch (e) { aviso(e.message); } }
+    pila = []; foto = instantanea();
     estadoGuardado = C.cambiado ? `Guardado ${fecha(C.cambiado)}` : '';
     pintarFicha(); pintarLista();
     if (C.ia_estado === 'creando') sondeo = setTimeout(() => abrir(id), 2500);

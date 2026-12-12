@@ -5091,3 +5091,17 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
   .p2-lrow-imp { grid-area: i; } .p2-lrow-resp { grid-area: r; } .p2-lrow-paso { grid-area: p; } .p2-lrow-plazo { display: none; }
   .p2-lrow .p2-acc .p2-accion { display: none; }
 }
+
+/* ↶ Deshacer: botón azul en el centro de la pantalla, 20 s */
+.deshacer { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 90; display: flex; align-items: center; gap: 12px;
+  max-width: min(640px, calc(100vw - 24px)); padding: 12px 14px 14px 18px; border-radius: 12px; background: #1d4f91; color: #fff;
+  box-shadow: 0 12px 36px rgba(0,0,0,.45); overflow: hidden; animation: deshacer-in .18s ease-out; }
+@keyframes deshacer-in { from { opacity: 0; transform: translate(-50%, -46%); } }
+.deshacer-txt { font-size: 14px; flex: 1; min-width: 0; }
+.deshacer-bot { background: #fff; color: #1d4f91; border: 0; font-weight: 700; font-size: 15px; padding: 8px 16px; border-radius: 8px; white-space: nowrap; }
+.deshacer-bot:hover { background: #e6f0fb; }
+.deshacer-x { background: transparent; border: 0; color: #fff; opacity: .7; font-size: 15px; padding: 4px 6px; }
+.deshacer-barra { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #8fc0ff; transform-origin: left; animation-name: deshacer-tiempo; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes deshacer-tiempo { to { transform: scaleX(0); } }
+.pap-fila { display: grid; grid-template-columns: 120px minmax(0, 1fr) 160px auto; gap: 12px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(128,128,128,.2); }
+.pap-fila.hecho { opacity: .55; }

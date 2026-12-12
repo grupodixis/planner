@@ -34,6 +34,7 @@
     if (r.status === 401) { location.href = '/login.html'; throw new Error('No autenticado'); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+    if (data && data._deshacer) setTimeout(() => window.s360?.deshacer?.servidor(data._deshacer), 0);
     return data;
   }
 
