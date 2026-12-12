@@ -53,7 +53,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
 
   const { rows: ots } = await query(
     `SELECT o.id, o.codigo, o.titulo, o.prioridad, o.estado, o.color, o.fecha_entrega::text AS entrega, o.proyecto_id,
-            p.codigo AS p_codigo, p.nombre AS p_nombre, p.cliente, p.cliente_id, p.obra_id, ob.nombre AS obra, p.estado AS p_estado,
+            p.codigo AS p_codigo, p.nombre AS p_nombre, p.alias AS p_alias, p.cliente, p.cliente_id, p.obra_id, ob.nombre AS obra, p.estado AS p_estado,
             (SELECT count(*)::int FROM planificaciones pl WHERE pl.orden_id = o.id OR o.id = ANY(pl.ordenes)) AS planif_n,
             o.partida_id, (SELECT COALESCE(NULLIF(pa.codigo, '') || ' · ', '') || pa.nombre FROM partidas pa WHERE pa.id = o.partida_id) AS partida
        FROM ordenes o JOIN proyectos p ON p.id = o.proyecto_id LEFT JOIN obras ob ON ob.id = p.obra_id
@@ -98,6 +98,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
   const choquesDe = new Map();
   for (const c of choques) { if (!choquesDe.has(c.tarea_id)) choquesDe.set(c.tarea_id, []); choquesDe.get(c.tarea_id).push(c); }
   const av = await avance.resumen({ proyectoIds: [...new Set(ots.map((o) => o.proyecto_id))] }).catch(() => ({ ordenes: {} }));
+  const rc = await require('./ruta-critica').calcular([...new Set(ots.map((o) => o.proyecto_id))]).catch(() => new Map());
 
   const tareasDe = new Map();
   for (const t of tareas) {
@@ -110,7 +111,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
     const externa = t.proveedor_id && !t.ext_en_obra;
     const falta_h = t.estado === 'hecha' || externa ? 0 : Math.max(0, Math.round((t.duracion_h - plan_h) * 10) / 10);
     const x = {
-      id: t.id, codigo: t.codigo, nombre: t.nombre, estado: t.estado, clase, fijada: !!t.fijada, hecha: t.estado === 'hecha' || ['terminado', 'entregado'].includes(t.ext_estado),
+      id: t.id, codigo: t.codigo, nombre: t.nombre, estado: t.estado, clase, fijada: !!t.fijada, critica: !!rc.get(t.id)?.critica, holgura: rc.get(t.id)?.holgura ?? null, hecha: t.estado === 'hecha' || ['terminado', 'entregado'].includes(t.ext_estado),
       area: t.area, proveedor: t.proveedor, segmentos: segs, plan_h, falta_h, ext_fin: t.ext_fin, sin_plan: !segs.length && t.estado !== 'hecha',
       primera: xs.length ? xs.map((y) => y.fecha).sort()[0] : null, duracion_h: t.duracion_h,
       gente: genteDe.has(t.id) ? { nombres: [...genteDe.get(t.id).nombres], falta: genteDe.get(t.id).falta, pide: genteDe.get(t.id).pide,
@@ -140,7 +141,7 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
     else { riesgo = 'a_tiempo'; txt = falta_h ? `a tiempo · faltan ${falta_h} h` : 'a tiempo'; }
     salida.push({
       id: o.id, codigo: o.codigo, titulo: o.titulo, prioridad: o.prioridad, color: o.color, entrega: o.entrega, estado: o.estado,
-      proyecto: { id: o.proyecto_id, codigo: o.p_codigo, nombre: o.p_nombre, cliente: o.cliente, cliente_id: o.cliente_id, obra: o.obra, obra_id: o.obra_id, estado: o.p_estado },
+      proyecto: { id: o.proyecto_id, codigo: o.p_codigo, nombre: o.p_nombre, alias: o.p_alias, cliente: o.cliente, cliente_id: o.cliente_id, obra: o.obra, obra_id: o.obra_id, estado: o.p_estado },
       inicio: ini, fin, falta_h, riesgo, riesgo_txt: txt, planif_n: o.planif_n, partida_id: o.partida_id, partida: o.partida, avance: av.ordenes?.[o.id] || null, tareas: ts,
     });
   }

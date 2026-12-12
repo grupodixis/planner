@@ -4818,6 +4818,7 @@ th.p2-orden { position: relative; }
 .gt-fila.gt-resalta { outline: 2px solid var(--azul); outline-offset: -2px; background: var(--azul-bg); transition: background .4s; }
 .gt-bb .gt-choque { font-style: normal; background: var(--rojo); color: #000; font-weight: 700; border-radius: 7px; padding: 0 5px; margin-left: 4px; font-size: 9.5px; }
 .gt-bb.choque { outline: 2px solid var(--rojo); outline-offset: 1px; box-shadow: 0 0 6px var(--rojo); }
+.gt-bb.critica:not(.choque) { outline: 2px solid var(--naranja); outline-offset: 1px; }
 /* ⚠ choque al asignar: elegir dónde se queda la persona */
 .choq-op { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choq-t { text-align: left; display: grid; gap: 3px; padding: 10px 12px; border: 1.5px solid var(--borde); border-radius: 10px; background: var(--panel); color: var(--texto); cursor: pointer; }
@@ -4890,3 +4891,19 @@ th.p2-orden { position: relative; }
 .p2-borr { border: 1px dashed var(--naranja); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: var(--naranja-bg); }
 .p2-borr.auto { border-color: var(--borde); background: transparent; }
 .p2-borr .p2-acc { margin-top: 6px; }
+
+/* 🧾 Pizarra de la semana */
+.pzr-resumen { padding: 8px 0 10px; border-bottom: 1px solid var(--linea); }
+.pzr-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pzr-lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.pzr-lista li { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--borde); cursor: pointer; font-size: 13px; }
+.pzr-lista li.bloq { border-color: var(--rojo); background: var(--rojo-bg); }
+.pzr-lista li.crit:not(.bloq) { border-color: var(--naranja); }
+.pzr-motivos { font-size: 12px; color: var(--rojo); margin-top: 2px; }
+.pzr-fila .celda { display: flex; flex-direction: column; gap: 3px; padding: 6px; }
+.pzr-item { text-align: left; border: 0; background: transparent; color: var(--texto); font: 500 15px/1.25 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', system-ui, sans-serif; padding: 2px 4px; border-radius: 6px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
+.pzr-item:hover { background: var(--panel); }
+.pzr-item.sigue { color: var(--suave); font-weight: 400; }
+.pzr-item.crit { color: var(--naranja); }
+.pzr-item.bloq { color: var(--rojo); background: var(--rojo-bg); }
+.pzr-fila.sin-operario .pzr-item { color: var(--rojo); }

@@ -103,7 +103,7 @@
     est.ocultas = est.soloRiesgo ? d.ots.filter((o) => !conRiesgo(o)).length : 0;
     controles();
     let ots = d.ots.filter((o) => (!est.soloRiesgo || conRiesgo(o))
-      && (!q || [o.codigo, o.titulo, o.proyecto.codigo, o.proyecto.nombre, o.proyecto.cliente, o.proyecto.obra].join(' ').toLowerCase().includes(q)));
+      && (!q || [o.codigo, o.titulo, o.proyecto.codigo, o.proyecto.nombre, o.proyecto.alias, o.proyecto.cliente, o.proyecto.obra].join(' ').toLowerCase().includes(q)));
     const cmp = {
       entrega: (a, b) => (a.entrega || '9999').localeCompare(b.entrega || '9999') || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }),
       riesgo: (a, b) => RIESGO[a.riesgo][1] - RIESGO[b.riesgo][1] || (a.entrega || '9999').localeCompare(b.entrega || '9999'),
@@ -112,7 +112,7 @@
     ots = ots.sort(cmp);
     const grupos = new Map();
     const claveDe = (o) => ({
-      proyecto: [`p${o.proyecto.id}`, `${o.proyecto.codigo} ${o.proyecto.nombre}`, [o.proyecto.cliente, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'sin obra'].filter(Boolean).join(' · '), `/proyectos.html?p=${o.proyecto.id}`],
+      proyecto: [`p${o.proyecto.id}`, `${o.proyecto.codigo} ${o.proyecto.alias || o.proyecto.nombre}`, [o.proyecto.cliente, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'sin obra'].filter(Boolean).join(' · '), `/proyectos.html?p=${o.proyecto.id}`],
       obra: [`o${o.proyecto.obra_id || 0}`, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'Sin obra', '', o.proyecto.obra_id ? `/obras.html?id=${o.proyecto.obra_id}` : null],
       cliente: [`c${o.proyecto.cliente_id || 0}`, o.proyecto.cliente || 'Sin cliente', '', o.proyecto.cliente_id ? `/clientes.html?id=${o.proyecto.cliente_id}` : null],
       ninguno: ['todas', null, '', null],
@@ -197,11 +197,11 @@
           const ir = (f) => abrirTarea(t, f, o.color);
           filas.push(el('div', { class: 'gt-fila gt-t', 'data-t': t.id, style: `--c:${colorOT}` },
             el('div', { class: 'gt-lab' }, el('a', { class: 'gt-cuad', href: `/?tarea=${t.id}&fecha=${cerca}&periodo=dia`, title: 'Ver en el cuadrante', 'aria-label': `Ver ${t.codigo} en el cuadrante` }, '📋'),
-              el('button', { type: 'button', class: 'gt-t-n', title: 'Abrir la tarea', onclick: () => ir(cerca) }, t.fijada ? '📌 ' : '', el('b', { class: 'cod' }, t.codigo), ` ${t.nombre}`),
+              el('button', { type: 'button', class: 'gt-t-n', title: 'Abrir la tarea', onclick: () => ir(cerca) }, t.fijada ? '📌 ' : '', !t.hecha && t.critica ? el('span', { title: t.holgura < 0 ? `⚡ Ruta crítica: va ${-t.holgura} día(s) tarde para la entrega` : '⚡ Ruta crítica: sin holgura, si se retrasa se retrasa la entrega' }, '⚡') : '', el('b', { class: 'cod' }, t.codigo), ` ${t.nombre}`),
               el('div', { class: 'gt-sub' }, [t.proveedor ? `${{ ext: '🏭', trp: '🚚', sub: '🏗' }[t.clase] || ''} ${t.proveedor}` : t.area, t.hecha ? '✔ hecha' : t.sin_plan ? 'sin planificar' : t.falta_h ? `faltan ${t.falta_h} h` : null].filter(Boolean).join(' · '))),
             el('div', { class: 'gt-tl' }, fondo(),
               t.segmentos.map(([a, b, hi, hf], i) => {
-                const n = barra(a, b, `${t.hecha ? 'hecha' : t.clase}${!t.hecha && t.choques?.some((c) => c.fecha >= a && c.fecha <= b) ? ' choque' : ''}`, i === 0 ? etiqueta(t) : null, null, ir, hi, hf);
+                const n = barra(a, b, `${t.hecha ? 'hecha' : t.clase}${!t.hecha && t.choques?.some((c) => c.fecha >= a && c.fecha <= b) ? ' choque' : ''}${!t.hecha && t.critica ? ' critica' : ''}`, i === 0 ? etiqueta(t) : null, null, ir, hi, hf);
                 if (n) n.dataset.tid = t.id;
                 return n;
               }),
@@ -222,7 +222,7 @@
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb ot' }), 'OT (su color)'),
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb propia' }), 'sus tareas (más oscuro)'),
       el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb ext' }), 'rayado: 🏭 taller externo · 🚚 transporte · 🏗 subcontrata'),
-      el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb hecha' }), 'Hecho'), el('span', {}, el('i', { class: 'gt-bb falta' }), 'Falta planificar'), el('span', {}, el('i', { class: 'gt-bb propia choque' }), 'alguien está a la vez en otra tarea'), el('span', {}, '↳ dependencia', el('small', { class: 'gt-ley-mal' }, ' (roja si la de detrás empieza antes)')),
+      el('span', { style: '--c:#5aa9f0' }, el('i', { class: 'gt-bb hecha' }), 'Hecho'), el('span', {}, el('i', { class: 'gt-bb falta' }), 'Falta planificar'), el('span', {}, el('i', { class: 'gt-bb propia choque' }), 'alguien está a la vez en otra tarea'), el('span', {}, el('i', { class: 'gt-bb propia critica' }), '⚡ ruta crítica (si se retrasa, se retrasa la entrega)'), el('span', {}, '↳ dependencia', el('small', { class: 'gt-ley-mal' }, ' (roja si la de detrás empieza antes)')),
       el('span', {}, el('b', { class: 'gt-hoy-ley' }), 'hoy'), el('span', {}, '⚑ entrega (roja si no llega)'));
   }
 

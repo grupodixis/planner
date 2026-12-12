@@ -70,6 +70,8 @@ module.exports = function montar(app, asyncH) {
     const p = {};
     if (!parcial || 'codigo' in b) p.codigo = texto(b.codigo, 30, false, 'Código');
     if (!parcial || 'nombre' in b) p.nombre = texto(b.nombre, 120, true, 'El nombre');
+    // alias: como se le llama en el taller; escrito a mano queda fijo (vacío = vuelve a calcularse de la obra y el cliente)
+    if ('alias' in b) { p.alias = texto(b.alias, 40, false, 'Alias'); p.alias_auto = !p.alias; }
     for (const [k, max] of [['cliente', 120], ['obra', 200], ['notas', 2000]]) {
       if (!parcial || k in b) p[k] = texto(b[k], max, false, k);
     }
@@ -118,6 +120,7 @@ module.exports = function montar(app, asyncH) {
       if (req.body?.cliente_id) await oc.asignarCliente(c, rows[0].id, Number(req.body.cliente_id));
       await oc.adoptar(c, rows[0].id);
     });
+    await require('./alias-proyecto').rellenar({ ids: [rows[0].id] }).catch(() => {});
     res.status(201).json(rows[0]);
   }));
 
@@ -129,6 +132,11 @@ module.exports = function montar(app, asyncH) {
     const { rows } = await query(`UPDATE proyectos SET ${s.sql} WHERE id = $1 RETURNING *`, [Number(req.params.id), ...s.vals]);
     if (!rows.length) throw fallo(404, 'Proyecto no encontrado');
     if (p.obra || p.cliente) await tx((c) => require('./obras-clientes').adoptar(c, rows[0].id));
+    // alias automático: se rehace si cambian obra o cliente (o si se ha borrado el escrito a mano)
+    if ('obra' in p || 'cliente' in p || ('alias' in p && !p.alias)) {
+      await require('./alias-proyecto').rellenar({ ids: [rows[0].id], rehacer: true }).catch(() => {});
+      return res.json((await query('SELECT * FROM proyectos WHERE id = $1', [rows[0].id])).rows[0]);
+    }
     res.json(rows[0]);
   }));
 

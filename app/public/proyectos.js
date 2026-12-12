@@ -64,7 +64,7 @@
   }
 
   /* ---------- campo editable que guarda al salir ---------- */
-  function campo({ etiqueta, valor, tipo = 'text', opciones, max, ancho, guardar, obligatorio, filas }) {
+  function campo({ etiqueta, valor, tipo = 'text', opciones, max, ancho, guardar, obligatorio, filas, placeholder, ayuda }) {
     const id = `c-${Math.random().toString(36).slice(2, 8)}`;
     let input;
     if (opciones) {
@@ -74,8 +74,9 @@
       input = el('textarea', { id, rows: filas, maxlength: max });
       input.value = valor ?? '';
     } else {
-      input = el('input', { id, type: tipo, maxlength: max, value: valor ?? '' });
+      input = el('input', { id, type: tipo, maxlength: max, value: valor ?? '', placeholder: placeholder || null });
     }
+    if (ayuda) input.title = ayuda;
     input.disabled = !puedeEditar();
     let previo = input.value;
     input.addEventListener('change', async () => {
@@ -138,12 +139,14 @@
       const r = await api('PATCH', `/api/proyectos/${p.id}`, { [k]: v });
       Object.assign(p, r);
       $('#proyecto-titulo').textContent = `${p.codigo} · ${p.nombre || ''}`;
-      if (k === 'estado') pintarFichaProyecto();
+      if (k === 'estado' || k === 'alias') pintarFichaProyecto();
       pintarProyectos();
     };
     $('#proyecto-campos').replaceChildren(
       campo({ etiqueta: 'Código', valor: p.codigo, max: 30, ancho: 'c1', obligatorio: true, guardar: guardar('codigo') }),
       campo({ etiqueta: 'Nombre', valor: p.nombre, max: 120, ancho: 'c3', obligatorio: true, guardar: guardar('nombre') }),
+      campo({ etiqueta: `Alias${p.alias && p.alias_auto !== false ? ' (automático)' : ''}`, valor: p.alias, max: 40, ancho: 'c1', placeholder: 'de la obra y el cliente',
+        ayuda: 'Cómo se le llama en el taller: sale en el cuadrante, la pizarra y el Gantt. Se calcula solo de la obra y el cliente; si lo escribes, queda fijo. Vacío = automático.', guardar: guardar('alias') }),
       elegirFicha(p, 'cliente'),
       elegirFicha(p, 'obra'),
       campo({ etiqueta: 'Notas', valor: p.notas, max: 2000, ancho: 'c3', filas: 2, guardar: guardar('notas') }),

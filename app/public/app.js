@@ -48,6 +48,7 @@
     filtro: '',
     vista: leerPref('vista', 'areas'),   // 'areas' | 'operarios'
   };
+  if (estado.vista === 'pizarra' && estado.periodo === 'dia') estado.periodo = 'semana';   // la pizarra es de la semana
   // ?tarea=ID (con ?fecha): abre esa tarea seleccionada. Con ?solo=detalle (dentro de otra pantalla, p. ej. el Gantt)
   // solo se ve su ventana de detalle; al cerrarla o cambiar algo se avisa a la pantalla que la contiene.
   const tareaURL = Number(params.get('tarea')) || null;
@@ -725,7 +726,7 @@
   function lineasContexto(t, { corto = false } = {}) {
     const v = capsula();
     return [
-      v.has('proyecto') && t.proyecto ? [el('b', {}, t.proyecto), t.proyecto_nombre ? ` ${t.proyecto_nombre}` : ''] : null,
+      v.has('proyecto') && t.proyecto ? [el('b', {}, t.proyecto), (t.proyecto_alias || t.proyecto_nombre) ? ` ${t.proyecto_alias || t.proyecto_nombre}` : ''] : null,
       v.has('partida') && t.partida ? [el('b', {}, t.partida_codigo || 'Partida'), ` ${t.partida}`] : null,
       v.has('ot') ? [el('b', {}, `OT ${t.orden_codigo}`), ` ${t.orden_titulo}`] : null,
       v.has('obra') && t.obra ? [`📍 ${obraCorta(t.obra)}`] : null,
@@ -1396,6 +1397,10 @@
     };
 
     let filas;
+    if (estado.vista === 'pizarra') {
+      $('#cal-body').replaceChildren(...pizarra(dias, celda, filaSemana));
+      return;
+    }
     if (estado.vista === 'operarios') {
       const operarios = estado.datos.recursos.filter((r) => r.tipo === 'operario');
       filas = operarios.map((o) => {
@@ -1435,6 +1440,73 @@
       if (!estado.datos.lineas.length) filas = [el('p', { class: 'cal-vacio' }, 'No hay áreas de trabajo activas. Crea una con el botón «Áreas de trabajo».')];
     }
     $('#cal-body').replaceChildren(...filas);
+  }
+
+  /* 🧾 Pizarra de la semana: como la pizarra de rotulador de un departamento. Una fila por persona, en cada día solo
+     el ALIAS de la obra (si sigue de ayer, con raya), ⚡ si la tarea es de la ruta crítica (no puede retrasarse sin
+     retrasar la entrega) y ⛔ en rojo si algo la bloquea. Abajo, lo sin asignar y la lista de bloqueos y ruta crítica. */
+  function pizarra(dias, celda, filaSemana) {
+    const deps = new Map();
+    for (const l of estado.datos.lineas) if (l.departamento_id) deps.set(l.departamento_id, l.departamento);
+    const dep = estado.pzDep ?? (Number(leerPref('pizarra_dep', '')) || null);
+    const depDeTramo = (tr) => estado.datos.lineas.find((l) => l.id === tr.linea_id)?.departamento_id || null;
+    const operarios = estado.datos.recursos.filter((r) => r.tipo === 'operario' && r.activo !== false && (!dep || r.departamento_id === dep));
+    const aliasDe = (t) => t.proyecto_alias || t.proyecto || t.orden_titulo || '—';
+    const bloqueosDe = (tr) => conflictosDe(tr.id).filter((c) => !c.leve).map((c) => c.mensaje);
+    // los tramos de una celda, agrupados por obra (alias)
+    const grupos = (lista) => {
+      const m = new Map();
+      for (const tr of lista) {
+        const t = tarea(tr.tarea_id); if (!t) continue;
+        const a = aliasDe(t);
+        const g = m.get(a) || { alias: a, tramos: [], critica: false, tarde: false, bloqueos: [] };
+        g.tramos.push(tr); g.critica ||= !!t.critica; g.tarde ||= t.holgura < 0; g.bloqueos.push(...bloqueosDe(tr));
+        m.set(a, g);
+      }
+      return [...m.values()];
+    };
+    const item = (g, sigue) => el('button', {
+      type: 'button', class: `pzr-item${g.bloqueos.length ? ' bloq' : ''}${g.critica ? ' crit' : ''}${sigue ? ' sigue' : ''}`,
+      title: [...g.tramos.map((tr) => { const t = tarea(tr.tarea_id); return `${t.codigo || ''} ${t.nombre} · ${hhmm(tr.hora_inicio)} · ${durTxt(tr.duracion_h)}${t.holgura != null ? ` · holgura ${t.holgura} día(s)` : ''}`; }),
+        ...(g.critica ? [g.tarde ? '⚡ Ruta crítica: ya va tarde para la entrega' : '⚡ Ruta crítica: si se retrasa, se retrasa la entrega'] : []),
+        ...[...new Set(g.bloqueos)].map((x) => `⛔ ${x}`)].join('\n'),
+      onclick: () => seleccionar({ tipo: 'tramo', id: g.tramos[0].id }),
+    }, g.bloqueos.length ? '⛔ ' : '', g.critica ? '⚡' : '', sigue ? '— ' : '', g.alias);
+    const tramosDia = (f, filtro) => estado.datos.tramos.filter((tr) => tr.fecha === f && filtro(tr)).sort((a, b) => a.hora_inicio - b.hora_inicio);
+    const fila = (nombre, sub, clase, filtro, opts) => {
+      let previo = new Set();
+      const celdas = dias.map((f) => {
+        const gs = grupos(tramosDia(f, filtro));
+        const out = celda(f, gs.map((g) => item(g, previo.has(g.alias))), null, opts);
+        previo = new Set(gs.map((g) => g.alias));
+        return out;
+      });
+      return filaSemana(nombre, sub, `pzr-fila ${clase}`, celdas);
+    };
+    const filas = operarios.map((o) => fila([nombreOperario(o)], '', '', (tr) => tr.asignados.some((r) => r.id === o.id), { modo: 'operario', recurso: o, ausencia: undefined }));
+    const sinAsignar = (tr) => !operariosDe(tr).length && !tarea(tr.tarea_id)?.proveedor_id && (!dep || depDeTramo(tr) === dep);
+    if (estado.datos.tramos.some(sinAsignar)) filas.push(fila(['Sin asignar'], 'arrastra a una persona', 'sin-operario', sinAsignar, { modo: 'operario' }));
+    // ⛔ y ⚡ de la semana (de lo de este departamento)
+    const enDep = (tr) => !dep || depDeTramo(tr) === dep || tr.asignados.some((r) => operarios.some((o) => o.id === r.id));
+    const porTarea = new Map();
+    for (const tr of estado.datos.tramos.filter((x) => dias.includes(x.fecha) && enDep(x))) {
+      const t = tarea(tr.tarea_id); if (!t || t.estado === 'hecha') continue;
+      const b = bloqueosDe(tr);
+      if (!b.length && !t.critica) continue;
+      const x = porTarea.get(t.id) || { t, tr, bloqueos: new Set() };
+      b.forEach((m) => x.bloqueos.add(m)); porTarea.set(t.id, x);
+    }
+    const lista = [...porTarea.values()].sort((a, b) => (b.bloqueos.size > 0 && b.t.critica) - (a.bloqueos.size > 0 && a.t.critica) || (b.t.critica - a.t.critica) || (b.bloqueos.size - a.bloqueos.size) || (a.tr.fecha < b.tr.fecha ? -1 : 1));
+    const selDep = el('select', { class: 'pzr-dep', 'aria-label': 'Departamento', onchange: (ev) => { estado.pzDep = Number(ev.target.value) || null; guardarPref('pizarra_dep', ev.target.value); pintar(); } },
+      el('option', { value: '' }, 'Todos los departamentos'), [...deps].map(([id, n]) => el('option', { value: id, selected: id === dep }, String(n).replace(/^Departamento (de |)/, ''))));
+    const resumen = el('div', { class: 'pzr-resumen' },
+      el('div', { class: 'pzr-cab' }, selDep, el('span', { class: 'ayuda' }, ' · ⚡ ruta crítica (si se retrasa, se retrasa la entrega) · ⛔ bloqueado · — sigue de ayer')),
+      lista.length ? el('ul', { class: 'pzr-lista' }, lista.slice(0, 30).map((x) => el('li', { class: `${x.bloqueos.size ? 'bloq' : ''}${x.t.critica ? ' crit' : ''}`, onclick: () => seleccionar({ tipo: 'tramo', id: x.tr.id }) },
+        el('b', {}, `${x.bloqueos.size ? '⛔ ' : ''}${x.t.critica ? '⚡ ' : ''}${aliasDe(x.t)}`), ` · ${x.t.codigo || ''} ${x.t.nombre}`,
+        x.t.critica ? el('span', { class: 'ayuda' }, x.t.holgura < 0 ? ` · va ${-x.t.holgura} día(s) tarde` : ' · sin holgura') : null,
+        x.bloqueos.size ? el('div', { class: 'pzr-motivos' }, [...x.bloqueos].slice(0, 3).join(' · ')) : null)))
+        : el('p', { class: 'ayuda' }, 'Esta semana no hay bloqueos ni tareas de ruta crítica.'));
+    return [resumen, ...filas];
   }
 
   function pintarMes() {
@@ -1665,8 +1737,8 @@
     $('#det-migas').replaceChildren(
       t.proyecto ? el('span', { title: `${t.proyecto} ${t.proyecto_nombre || ''}\n${[t.cliente, t.obra].filter(Boolean).join('\n')}` },
         el('b', {}, t.proyecto), ` ${recorta(t.proyecto_nombre || '', 34)}`) : el('span', {}, 'Sin proyecto'),
-      t.partida ? el('span', { class: 'sep' }, ' › ') : null,
-      t.partida ? el('span', { title: t.partida }, `${t.partida_codigo ? t.partida_codigo + ' ' : ''}${recorta(t.partida, 30)}`) : null);
+      t.partida ? el('span', { class: 'sep' }, ' › ') : '',
+      t.partida ? el('span', { title: t.partida }, `${t.partida_codigo ? t.partida_codigo + ' ' : ''}${recorta(t.partida, 30)}`) : '');
     $('#det-tit').replaceChildren(el('span', { class: 'punto', 'aria-hidden': 'true' }), `${t.orden_codigo} · ${t.orden_titulo}`);
     $('#det-meta').textContent = [
       { 1: 'Urgente', 2: 'Prioridad alta', 3: null, 4: 'Prioridad baja' }[t.prioridad],
@@ -2540,7 +2612,12 @@
     prepararAreas();
     prepararDivisores();
     document.querySelectorAll('#vista-sel button').forEach((b) => {
-      b.onclick = () => { estado.vista = b.dataset.vista; guardarPref('vista', estado.vista); pintar(); };
+      b.onclick = () => {
+        estado.vista = b.dataset.vista; guardarPref('vista', estado.vista);
+        // la pizarra es de la semana
+        if (estado.vista === 'pizarra' && estado.periodo !== 'semana') return irAPeriodo('semana', estado.fecha);
+        pintar();
+      };
     });
 
     await cargar();

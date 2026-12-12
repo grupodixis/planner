@@ -2113,5 +2113,19 @@ por un revisor de la IA: si comprometen algo (precios, plazos, descuentos, queja
 qué. Lo preparado sale en el presupuesto, en «✉ Conversación con el cliente». De momento todo está en Manual salvo el
 acuse de recibo (como hasta ahora).`,
     },
+    {
+      id: 187,
+      fecha: '2026-12-12',
+      si: ['planificar', 'proyectos'],
+      titulo: '🧾 Pizarra de la semana, alias de obra y ruta crítica ⚡',
+      texto: `Cada proyecto tiene ahora un <b>alias</b>: el nombre corto con el que lo llamáis («Garcia Cala Blanca»,
+«Juzgados»). Sale solo del cliente y la obra; si prefieres otro, cámbialo en la ficha del proyecto (si lo borras, vuelve el
+automático). Se usa en las cápsulas del cuadrante y en el Gantt.<br>
+En el cuadrante hay una vista nueva, <b>Pizarra</b>: la semana de un departamento como en la pizarra de rotulador, una fila
+por persona y en cada día solo el alias de la obra («— » si sigue de ayer). <b>⛔ en rojo</b> lo que está bloqueado
+(solapes, falta gente, festivo…; pasa el ratón para ver por qué) y <b>⚡</b> las tareas de la <b>ruta crítica</b>: las que
+no tienen holgura y, si se retrasan, retrasan la entrega. Arriba, la lista de bloqueos y ruta crítica de la semana; un clic
+abre el detalle. En el Gantt, las tareas críticas llevan ⚡ y borde naranja.`,
+    },
   ],
 };

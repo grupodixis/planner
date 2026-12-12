@@ -76,7 +76,7 @@ const SQL_TAREAS = `
          t.codigo, o.codigo_antiguo AS orden_codigo_antiguo,
          o.proyecto_id, o.id AS orden_id, o.codigo AS orden_codigo, o.color AS orden_color, o.titulo AS orden_titulo,
          o.prioridad, o.partida_id, pa.codigo AS partida_codigo, pa.nombre AS partida, pa.orden AS partida_orden, o.fecha_entrega,
-         p.codigo AS proyecto, p.nombre AS proyecto_nombre, p.cliente, p.obra,
+         p.codigo AS proyecto, p.nombre AS proyecto_nombre, p.alias AS proyecto_alias, p.cliente, p.obra,
          COALESCE((SELECT json_agg(json_build_object('id', r.id, 'nombre', r.nombre, 'tipo', r.tipo) ORDER BY r.tipo, r.nombre)
                      FROM tarea_requisitos tr JOIN recursos r ON r.id = tr.recurso_id
                     WHERE tr.tarea_id = t.id), '[]') AS requisitos,
@@ -344,6 +344,9 @@ module.exports = function montar(app, asyncH) {
     }
 
     // Incidencias abiertas (material, transporte, calidad, subcontrata…) que afectan a la tarea: aviso en sus tramos de hoy en adelante
+    // ⚡ ruta crítica de los proyectos que salen (holgura en días laborables hasta la entrega)
+    const rc = await require('./ruta-critica').calcular([...new Set(tareas.rows.map((t) => t.proyecto_id).filter(Boolean))]).catch((e) => { console.warn('ruta crítica', e.message); return new Map(); });
+    for (const t of tareas.rows) { const x = rc.get(t.id); if (x) { t.holgura = x.holgura; t.critica = x.critica; } }
     const incT = await require('./incidencias').porTareas(tareas.rows.map((t) => t.id));
     for (const t of tareas.rows) t.incidencias = incT.get(t.id) || [];
     for (const tr of tramos.rows) {
