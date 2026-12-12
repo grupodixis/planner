@@ -137,7 +137,14 @@
       const os = est.onshape;
       const lineaOs = !os ? null : os.url
         ? el('p', { class: 'pl-onshape' }, '🟦 Onshape: ', el('a', { href: os.url, target: '_blank', rel: 'noopener' }, 'abrir el documento del proyecto ↗'),
-          os.por ? el('span', { class: 'ayuda' }, ` · creado por ${os.por}`) : null, os.aviso ? el('div', { class: 'pl-aviso' }, `⚠ ${os.aviso}`) : null)
+          os.por ? el('span', { class: 'ayuda' }, ` · creado por ${os.por}`) : null,
+          !o.orden_id && o.editar ? el('button', { type: 'button', class: 'ghost mini', title: 'Volver a escribir en los rótulos de sus planos el cliente, el código, el responsable… (como esté ahora en Planéalo)', onclick: async (ev) => {
+            ev.target.disabled = true;
+            try { const r = await api('POST', `/api/proyectos/${o.proyecto_id}/onshape/rotulos`); toast(r.aviso ? `Rótulos: ${r.aviso}` : `🏷 Rótulos actualizados: ${r.cambiadas} dato(s) en ${r.elementos} elemento(s)`, !!r.aviso && !r.cambiadas); }
+            catch (e) { toast(e.message, true); }
+            ev.target.disabled = false;
+          } }, '🏷 Actualizar rótulos') : null,
+          os.aviso ? el('div', { class: 'pl-aviso' }, `⚠ ${os.aviso}`) : null)
         : !o.orden_id && o.editar ? (os.conectado
           ? el('p', { class: 'pl-onshape' }, el('button', { type: 'button', class: 'ghost', onclick: async (ev) => {
             ev.target.disabled = true; ev.target.textContent = 'Creando en Onshape…';

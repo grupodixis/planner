@@ -4852,3 +4852,11 @@ th.p2-orden { position: relative; }
 .sobre-num { position: absolute; top: -7px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--azul); color: #000;
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .sobre-correo.mal .sobre-num { background: var(--rojo); }
+
+/* 🏷 Ajustes › Onshape: rótulos de los planos */
+.os-rotulo { display: grid; gap: 6px; margin: 8px 0; }
+.os-r-fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.os-r-fila .os-r-prop { flex: 1 1 200px; } .os-r-fila select { flex: 1 1 220px; } .os-r-fila .os-r-fijo { flex: 1 1 160px; }
+.os-props { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.os-props .os-no-edit { opacity: .45; }
+.pl-onshape .mini { margin-left: 8px; }

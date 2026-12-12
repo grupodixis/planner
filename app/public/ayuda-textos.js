@@ -2078,5 +2078,16 @@ de autorizar horas extra lo programa directamente. Lo que ya estaba en un festiv
 «Solucionar» se pide, se autoriza o se mueve al siguiente día laborable. Planificar, repartir y correr la cadena ya
 saltaban los festivos solos.`,
     },
+    {
+      id: 184,
+      fecha: '2026-12-12',
+      si: ['usuarios', 'proyectos', 'escandallo'],
+      titulo: '🏷 Rótulos de los planos de Onshape rellenados desde Planéalo',
+      texto: `Al crear el documento de Onshape de un proyecto, Planéalo escribe en las <b>propiedades</b> de sus planos, ensamblajes y
+estudios de piezas el cliente, el código, el nombre, quién lo dibuja, el responsable, la fecha… y el <b>rótulo</b> los enseña solo.
+Se configura en ⚙ Ajustes › Planos y Onshape › <b>🏷 Rótulos de los planos</b>: «🔎 Leer las propiedades del modelo» enseña
+las que tiene el modelo y eliges qué dato lleva cada una. En el proyecto, <b>🏷 Actualizar rótulos</b> los vuelve a escribir
+(también en documentos creados antes). Las casillas del rótulo del modelo tienen que ser propiedades, no texto escrito.`,
+    },
   ],
 };

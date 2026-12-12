@@ -7,7 +7,7 @@ const auth = require('./auth');
 const { cifrar, descifrar } = require('./correo');
 
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
-const BASE = 'https://cad.onshape.com';
+const BASE = process.env.ONSHAPE_URL || 'https://cad.onshape.com';   // (ONSHAPE_URL solo para pruebas)
 
 async function cargar() {
   const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'onshape'`);
@@ -19,7 +19,8 @@ async function guardar(v) {
 // lo que se enseña (sin la secreta)
 function publico(v) {
   return { access: v.access || '', secreta: v.secret ? v.secret_final : null, modelo_url: v.modelo_url || '', modelo: v.modelo || null,
-    carpeta_url: v.carpeta_url || '', por: v.por || null, en: v.en || null, prueba: v.prueba || null };
+    carpeta_url: v.carpeta_url || '', por: v.por || null, en: v.en || null, prueba: v.prueba || null,
+    rotulo: v.rotulo || [], campos: CAMPOS };
 }
 // /documents/<did>/w/<wid>  ·  ?nodeId=<fid>&resourceType=folder  ·  /documents?...folder...
 function docDeUrl(u) {
@@ -69,6 +70,10 @@ function montar(app, asyncH) {
     if (b.borrar_secreta) { delete v.secret; delete v.secret_final; }
     if (b.modelo_url !== undefined) v.modelo_url = String(b.modelo_url).trim().slice(0, 400) || null;
     if (b.carpeta_url !== undefined) v.carpeta_url = String(b.carpeta_url).trim().slice(0, 400) || null;
+    if (Array.isArray(b.rotulo)) {
+      v.rotulo = b.rotulo.map((r) => ({ prop: String(r.prop || '').trim().slice(0, 80), campo: CAMPOS.some((c) => c.k === r.campo) ? r.campo : 'fijo',
+        fijo: String(r.fijo || '').slice(0, 200) })).filter((r) => r.prop).slice(0, 30);
+    }
     Object.assign(v, { por: req.usuario.nombre, en: new Date().toISOString() });
     // con las dos claves se prueba sola
     if (v.access && v.secret) {
@@ -78,6 +83,13 @@ function montar(app, asyncH) {
     await guardar(v);
     res.json(publico(v));
   }));
+  // 🏷 las propiedades que tiene el modelo (planos y piezas), para elegir cuáles rellena Planéalo en los rótulos
+  app.get('/api/onshape/propiedades', admin, asyncH(async (req, res) => {
+    const v = await cargar();
+    const d = docDeUrl(v.modelo_url);
+    if (!d || d.tipo !== 'w') throw fallo(400, 'Pon antes el enlace del documento modelo (…/documents/…/w/…)');
+    res.json(await propiedades(v, d.did, d.wid));
+  }));
   app.post('/api/onshape/probar', admin, asyncH(async (req, res) => {
     const v = await cargar();
     try { v.prueba = await probar(v); if (v.prueba.modelo) v.modelo = v.prueba.modelo; }
@@ -85,6 +97,66 @@ function montar(app, asyncH) {
     await guardar(v);
     res.json(publico(v));
   }));
+}
+
+/* ---------- 🏷 rótulos de los planos ----------
+   El rótulo de un plano de Onshape enseña PROPIEDADES (del plano o de lo que dibuja): Proyecto, Nº de pieza, Dibujó…
+   En ⚙ Ajustes se dice qué propiedad lleva qué dato de Planéalo; al crear el documento del proyecto (y con «Actualizar
+   rótulos») se escriben en todos sus planos, ensamblajes y estudios de piezas con la API de metadatos. Las piezas
+   sueltas no se tocan (su descripción y número son de cada pieza). */
+const CAMPOS = [
+  { k: 'cliente', t: 'Cliente' }, { k: 'codigo', t: 'Código del proyecto (P-2026-0067)' }, { k: 'nombre', t: 'Nombre del proyecto' },
+  { k: 'codigo_nombre', t: 'Código · nombre del proyecto' }, { k: 'obra', t: 'Obra' }, { k: 'cliente_obra', t: 'Cliente · obra' },
+  { k: 'usuario', t: 'Quien crea el documento' }, { k: 'responsable', t: 'Responsable del proyecto' }, { k: 'comercial', t: 'Comercial del proyecto' },
+  { k: 'fecha', t: 'Fecha de hoy (dd/mm/aaaa)' }, { k: 'fijo', t: 'Texto fijo…' },
+];
+const normP = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+async function elementosConPropiedades(v, did, wid) {
+  const els = await llamar(v, 'GET', `/documents/d/${did}/w/${wid}/elements`);
+  return (els || []).filter((e) => /PARTSTUDIO|ASSEMBLY/i.test(e.elementType) || /drawing/i.test(e.dataType || ''))
+    .map((e) => ({ id: e.id, nombre: e.name, tipo: /drawing/i.test(e.dataType || '') ? 'plano' : /ASSEMBLY/i.test(e.elementType) ? 'ensamblaje' : 'estudio' }));
+}
+async function propiedades(v, did, wid) {
+  const els = await elementosConPropiedades(v, did, wid);
+  const porNombre = new Map();
+  for (const e of els) {
+    let m; try { m = await llamar(v, 'GET', `/metadata/d/${did}/w/${wid}/e/${e.id}`); } catch { continue; }
+    for (const p of m?.properties || []) {
+      const k = p.name; if (!k) continue;
+      const x = porNombre.get(k) || { nombre: k, editable: !!p.editable, tipo: p.valueType, en: [], ejemplo: null };
+      x.en.push(`${e.tipo} «${e.nombre}»`); if (p.value != null && p.value !== '' && x.ejemplo == null) x.ejemplo = typeof p.value === 'object' ? JSON.stringify(p.value).slice(0, 60) : String(p.value).slice(0, 80);
+      x.editable = x.editable || !!p.editable; porNombre.set(k, x);
+    }
+  }
+  return { elementos: els, propiedades: [...porNombre.values()].sort((a, b) => (b.editable - a.editable) || a.nombre.localeCompare(b.nombre, 'es')) };
+}
+function valoresRotulo(v, p, usuario) {
+  const hoy = new Date(); const f = `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`;
+  const dato = { cliente: p.cliente, codigo: p.codigo, nombre: p.nombre, codigo_nombre: [p.codigo, p.nombre].filter(Boolean).join(' · '), obra: p.obra,
+    cliente_obra: [p.cliente, p.obra].filter(Boolean).join(' · '), usuario: usuario?.nombre, responsable: p.responsable, comercial: p.comercial, fecha: f };
+  const out = new Map();
+  for (const r of v.rotulo || []) {
+    const val = r.campo === 'fijo' ? r.fijo : dato[r.campo];
+    if (val != null && String(val).trim() !== '') out.set(normP(r.prop), String(val).trim());
+  }
+  return out;
+}
+async function rellenarRotulos(v, did, wid, p, usuario) {
+  const vals = valoresRotulo(v, p, usuario);
+  if (!vals.size) return { cambiadas: 0, elementos: 0, aviso: 'No hay propiedades del rótulo configuradas (⚙ Ajustes › Planos y Onshape)' };
+  const els = await elementosConPropiedades(v, did, wid);
+  let cambiadas = 0; let tocados = 0; const fallos = [];
+  for (const e of els) {
+    try {
+      const m = await llamar(v, 'GET', `/metadata/d/${did}/w/${wid}/e/${e.id}`);
+      const props = (m?.properties || []).filter((x) => x.editable !== false && vals.has(normP(x.name)))
+        .map((x) => ({ propertyId: x.propertyId, value: vals.get(normP(x.name)) }));
+      if (!props.length) continue;
+      await llamar(v, 'POST', `/metadata/d/${did}/w/${wid}/e/${e.id}`, { jsonType: 'metadata-element', properties: props });
+      cambiadas += props.length; tocados++;
+    } catch (x) { fallos.push(`${e.nombre}: ${x.message.slice(0, 100)}`); }
+  }
+  return { cambiadas, elementos: tocados, aviso: fallos.length ? `No se pudo rellenar en ${fallos.join(' · ')}` : (!cambiadas ? 'El modelo no tiene ninguna de las propiedades configuradas (¿el rótulo usa propiedades o texto fijo?)' : null) };
 }
 
 /* ---------- documento del proyecto ----------
@@ -123,7 +195,8 @@ async function carpeta(v, padre, nombre) {
 async function datosProyecto(id) {
   await preparar();
   const { rows: [p] } = await query(`SELECT p.id, p.codigo, p.nombre, p.onshape_did, p.onshape_wid, p.onshape_en, p.onshape_por, p.onshape_aviso,
-       COALESCE(cl.nombre_comercial, cl.nombre, p.cliente) AS cliente, COALESCE(ob.nombre, p.obra) AS obra
+       COALESCE(cl.nombre_comercial, cl.nombre, p.cliente) AS cliente, COALESCE(ob.nombre, p.obra) AS obra,
+       (SELECT nombre FROM usuarios WHERE id = p.responsable_id) AS responsable, (SELECT nombre FROM usuarios WHERE id = p.comercial_id) AS comercial
      FROM proyectos p LEFT JOIN clientes cl ON cl.id = p.cliente_id LEFT JOIN obras ob ON ob.id = p.obra_id WHERE p.id = $1`, [id]);
   return p;
 }
@@ -163,14 +236,26 @@ async function crearDocumento(proyectoId, usuario) {
     did = r.id; wid = r.defaultWorkspace?.id;
   }
   if (!did || !wid) throw fallo(502, 'Onshape no devolvió el documento creado');
+  // 🏷 rótulos de los planos con los datos del proyecto (si el modelo tiene esas propiedades)
+  let rotulos = null;
+  if (modelo) {
+    try { rotulos = await rellenarRotulos(v, did, wid, p, usuario); } catch (e) { rotulos = { cambiadas: 0, aviso: e.message.slice(0, 200) }; }
+    if (rotulos?.aviso && (v.rotulo || []).length) aviso = [aviso, `Rótulos: ${rotulos.aviso}`].filter(Boolean).join(' · ');
+  }
   await query(`UPDATE proyectos SET onshape_did = $2, onshape_wid = $3, onshape_en = now(), onshape_por = $4, onshape_aviso = $5 WHERE id = $1`, [p.id, did, wid, usuario.nombre, aviso]);
-  return { url: urlDoc(did, wid), aviso, nombre };
+  return { url: urlDoc(did, wid), aviso, nombre, rotulos };
 }
 
 function montarProyecto(app, asyncH) {
   const crear = auth.permiso('proyectos', 'escandallo');
   app.get('/api/proyectos/:id/onshape', asyncH(async (req, res) => res.json(await estado(Number(req.params.id)))));
   app.post('/api/proyectos/:id/onshape', crear, asyncH(async (req, res) => res.json(await crearDocumento(Number(req.params.id), req.usuario))));
+  // 🏷 volver a escribir los rótulos (cambió el cliente, el responsable…, o el documento es de antes)
+  app.post('/api/proyectos/:id/onshape/rotulos', crear, asyncH(async (req, res) => {
+    const v = await cargar(); const p = await datosProyecto(Number(req.params.id));
+    if (!p?.onshape_did) throw fallo(409, 'Este proyecto no tiene documento de Onshape');
+    res.json(await rellenarRotulos(v, p.onshape_did, p.onshape_wid, p, req.usuario));
+  }));
   // por si se borró en Onshape o se quiere enlazar otro: se quita el enlace (el documento de Onshape no se toca)
   app.delete('/api/proyectos/:id/onshape', crear, asyncH(async (req, res) => {
     await preparar();
@@ -179,4 +264,4 @@ function montarProyecto(app, asyncH) {
   }));
 }
 
-module.exports = { montar, montarProyecto, llamar, cargar, docDeUrl, carpetaDeUrl, estado };
+module.exports = { montar, montarProyecto, llamar, cargar, docDeUrl, carpetaDeUrl, estado, propiedades, rellenarRotulos };
