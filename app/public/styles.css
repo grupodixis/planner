@@ -4572,7 +4572,9 @@ select.p2-pasar { font-weight: 600; }
 #cmp[data-vista=arbol] .otblk .task { margin-left: 14px; }
 #cmp .pill.a { background: rgba(45,212,191,.14); color: #5eead4; } #cmp .pill.h { background: var(--newbg); color: #c4b5fd; } #cmp .pill.d { background: var(--warnbg); color: #fbbf24; }
 #cmp .cmp-split { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 12px; align-items: start; }
-#cmp .cmp-lado { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
+#cmp .cmp-lado { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+/* el panel recorta en horizontal sin ser contenedor de scroll: así la ficha de la tarea se queda a la vista al bajar */
+#cmp.panel { overflow: clip visible; }
 #cmp .cmp-lado .lado-t { margin: 0; } #cmp .cmp-lado .lh { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px 4px; } #cmp .cmp-lado .lh .n { font-weight: 600; font-size: 15px; }
 #cmp .cmp-lado .pills { margin: 0; padding: 0 12px 8px; } #cmp .cmp-lado .row { grid-template-columns: 1fr; gap: 2px; } #cmp .cmp-lado .inl .tn { min-width: 0; }
 #cmp .cmp-lado .add input { width: 170px; } #cmp .lado-vacio { border: 1px dashed var(--line); border-radius: 8px; padding: 18px; }
