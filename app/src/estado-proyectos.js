@@ -41,6 +41,10 @@ async function calcular(usuario) {
             WHERE pa.proyecto_id = ANY($1) AND NOT COALESCE(e.baja_presupuesto, false) AND NOT COALESCE(pa.baja_presupuesto, false)`, [ids]).catch(() => ({ rows: [] })),
     query(`SELECT proyecto_id, estado, codigo, id FROM certificaciones WHERE proyecto_id = ANY($1) AND estado <> 'anulada' ORDER BY numero DESC`, [ids]).catch(() => ({ rows: [] })),
   ]);
+  // partidas de solo suministro (no se fabrican): el taller no aplica
+  const { rows: sumi } = await query(`SELECT proyecto_id, count(*)::int AS n, count(*) FILTER (WHERE extra->'fabricacion'->>'donde' = 'suministro')::int AS s
+       FROM partidas WHERE proyecto_id = ANY($1) AND NOT COALESCE(baja_presupuesto, false) GROUP BY proyecto_id`, [ids]).catch(() => ({ rows: [] }));
+  const sumiDe = new Map(sumi.map((r) => [r.proyecto_id, r]));
   const rc = await require('./ruta-critica').calcular(ids);
   let cifras = new Map();
   if (auth.tiene(usuario, 'costes')) {
@@ -91,6 +95,13 @@ async function calcular(usuario) {
     const obra = xs.filter((t) => !esDiseno(t) && (t.tipo === 'obra' || t.tipo === 'transporte'));
     fases.taller = faseTareas(taller, 'taller');
     fases.obra = faseTareas(obra, 'obra');
+    const sm = sumiDe.get(p.id);
+    if (sm?.s) {
+      const todo = sm.s === sm.n;
+      if (fases.taller.e === 'na') fases.taller.t = todo ? 'No aplica: solo suministro' : `Sin tareas de taller (${sm.s} partida(s) de solo suministro)`;
+      else if (!todo) fases.taller.t += ` · ${sm.s} de suministro`;
+      if (fases.obra.e === 'na' && todo) fases.obra.t = 'No aplica: solo suministro';
+    }
     // ── diseño: planos del proyecto
     const np = planosDe.get(p.id) || 0;
     const fabEmpezada = [fases.taller, fases.obra].some((f) => ['curso', 'hecha', 'bloq'].includes(f.e));
