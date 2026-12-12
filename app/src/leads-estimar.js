@@ -46,12 +46,13 @@ async function estimar(pid) {
       hoy: new Date().toISOString().slice(0, 10),
     };
     const t0 = Date.now();
-    const r = await require('./correo-ia').llamarIA({ ...cfg }, instrucciones(), JSON.stringify(datos), [], { maxTokens: 600, ms: 45000 });
+    const r = await require('./correo-ia').llamarIA({ ...cfg }, instrucciones(), JSON.stringify(datos), [], { maxTokens: 1500, ms: 45000 });
     const d = r.datos || {};
     const n = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v) * 10) / 10 : null);
     let min = n(d.min_k); let max = n(d.max_k);
     if (min != null && max != null && min > max) [min, max] = [max, min];
     if (min == null && max != null) min = max; if (max == null && min != null) max = min;
+    if (!max) { min = null; max = null; }   // «0» = no hay con qué estimar
     const plazo = /^\d{4}-\d{2}-\d{2}$/.test(String(d.plazo_oferta || '')) ? d.plazo_oferta : null;
     await query('UPDATE p2_presupuestos SET lead_estim = $2 WHERE id = $1', [pid, JSON.stringify({
       min_k: min, max_k: max, confianza: ['alta', 'media', 'baja'].includes(d.confianza) ? d.confianza : 'baja',
