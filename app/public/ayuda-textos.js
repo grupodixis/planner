@@ -2202,5 +2202,14 @@ La IA compone solo tareas de obra (sin taller), en el estado de proyectos el tal
 tareas; vuelve todo lo que colgaba de ello. En el <b>compositor</b>, Ctrl+Z deshace cualquier cambio, paso a paso.
 Si se te pasa, en <b>Administración › ↶ Deshacer borrados</b> tienes lo borrado en las últimas 24 horas.`,
     },
+    {
+      id: 195,
+      fecha: '2026-12-12',
+      si: ['componer'],
+      titulo: '🏗 Compositor: partidas plegables',
+      texto: `Cada partida del compositor se pliega con <b>▾</b> (queda una línea con sus OT, tareas y horas), y arriba tienes
+<b>▸ Plegar partidas</b> y <b>▾ Desplegar</b>. En pantallas estrechas, la ficha de la tarea se abre como panel a la derecha, encima de la lista,
+en lugar de quedarse arriba o abajo.`,
+    },
   ],
 };

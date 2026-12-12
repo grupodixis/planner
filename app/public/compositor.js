@@ -148,11 +148,14 @@
 
   /* ---------- pintar el editor ---------- */
   const unidadTxt = (q, u) => { u = (u || '').trim(); if (!u || ['ud', 'uds', 'unidad', 'unidades'].includes(u)) return q == 1 ? 'unidad' : 'unidades'; return u; };
+  const plegada = (p) => open.has(`pc:${p.ref_externa}`);
   function partHead(p) {
     const pi = DATA.proyecto.partidas.indexOf(p); const x = p.extra || {}; const q = x.cantidad; const ed = open.has(`pe:${p.ref_externa}`);
-    return `<div class="part" data-p="${pi}"><span class="pc">Partida ${esc(p.codigo || '')}</span><span>${esc(p.nombre)}</span>${q != null ? `<span class="pu">(${fmt(q)} ${esc(unidadTxt(q, x.unidad))})</span>` : ''}${p.pvp != null ? `<span class="pv">PVP ${coma(p.pvp)} €</span>` : ''}<button type="button" data-pedit>${ed ? 'Cerrar' : 'Editar'}</button><button type="button" data-otadd title="Añadir una OT a esta partida">＋ OT</button></div>
-      ${fabHTML(p, pi)}
-      <div class="pedit ${ed ? 'on' : ''}" data-p="${pi}"><label>Nombre</label><input class="pn" maxlength="120" value="${esc(p.nombre)}" data-pf="nombre"><label>Código</label><input class="pq" maxlength="30" value="${esc(p.codigo || '')}" data-pf="codigo">
+    const pleg = open.has(`pc:${p.ref_externa}`);
+    const nT = p.ots.reduce((n, o) => n + o.tareas.length, 0);
+    return `<div class="part ${pleg ? 'plegada' : ''}" data-p="${pi}"><button type="button" class="pfold" data-pfold aria-expanded="${!pleg}" title="${pleg ? 'Desplegar la partida' : 'Plegar la partida'}">${pleg ? '▸' : '▾'}</button><span class="pc">Partida ${esc(p.codigo || '')}</span><span>${esc(p.nombre)}</span>${q != null ? `<span class="pu">(${fmt(q)} ${esc(unidadTxt(q, x.unidad))})</span>` : ''}${p.pvp != null ? `<span class="pv">PVP ${coma(p.pvp)} €</span>` : ''}${pleg ? `<span class="hint pplegada">${p.ots.length} OT · ${nT} tareas · ${coma(p.ots.reduce((h, o) => h + hpOT(o), 0))} h-p</span></div>` : `<button type="button" data-pedit>${ed ? 'Cerrar' : 'Editar'}</button><button type="button" data-otadd title="Añadir una OT a esta partida">＋ OT</button></div>
+      ${fabHTML(p, pi)}`}
+      <div class="pedit ${ed && !pleg ? 'on' : ''}" data-p="${pi}"><label>Nombre</label><input class="pn" maxlength="120" value="${esc(p.nombre)}" data-pf="nombre"><label>Código</label><input class="pq" maxlength="30" value="${esc(p.codigo || '')}" data-pf="codigo">
         <button type="button" class="del" data-pdel>Quitar partida</button></div>`;
   }
   function fabHTML(p, pi) {
@@ -316,6 +319,7 @@
     let nT = 0; let h = '';
     if (VISTA === 'arbol') {
       DATA.proyecto.partidas.forEach((p, pi) => {
+        if (plegada(p)) { h += `<section class="pblk">${partHead(p)}</section>`; return; }
         h += `<section class="pblk">${partHead(p)}${cabPartida(p)}${escandallo(p)}`;
         p.ots.forEach((ot, oi) => {
           h += `<div class="otblk">${cabOT(ot, pi, oi)}`;
@@ -335,6 +339,7 @@
       let izq = '';
       if (VISTA === 'tablero') {
         DATA.proyecto.partidas.forEach((p, pi) => {
+          if (plegada(p)) { izq += `<section class="pblk">${partHead(p)}</section>`; return; }
           izq += `<section class="pblk">${partHead(p)}${cabPartida(p)}${escandallo(p)}<div class="kcols">`;
           p.ots.forEach((ot, oi) => {
             izq += `<div class="kcol" data-ot="${pi}:${oi}" data-otcol><div class="kcab"><span class="otc">OT ${oi + 1}</span>
@@ -354,6 +359,7 @@
         izq += `<table class="ttab"><thead><tr><th>Tarea</th><th>Área / quién</th><th class="n">Horas × op</th><th class="n">h-p</th><th>Capacidades</th><th class="n">Mat.</th><th>Después de</th><th></th></tr></thead><tbody>`;
         const nombreDe = new Map(all.map(({ t }) => [t.ref_externa, t.nombre]));
         DATA.proyecto.partidas.forEach((p, pi) => {
+          if (plegada(p)) { izq += `<tr class="gp"><td colspan="8">${partHead(p)}</td></tr>`; return; }
           izq += `<tr class="gp"><td colspan="8">${partHead(p)}${cabPartida(p)}${escandallo(p)}</td></tr>`;
           p.ots.forEach((ot, oi) => {
             izq += `<tr class="go"><td colspan="8">${cabOT(ot, pi, oi)}</td></tr>`;
@@ -380,7 +386,7 @@
           <div class="pills">${pillsTarea(sel.t, W.get(sel.t))}</div>
           <div class="tb">${cuerpoTarea(sel.t, W.get(sel.t))}</div></div>`
         : '<p class="hint lado-vacio">Pulsa una tarea para ver y cambiar su ficha aquí: quién la hace, horas, área, capacidades, materiales y de qué depende.</p>';
-      h = `<div class="cmp-split"><div class="cmp-izq">${izq}</div><aside class="cmp-lado">${lado}</aside></div>`;
+      h = `<div class="cmp-split"><div class="cmp-izq">${izq}</div><aside class="cmp-lado ${sel ? 'con-ficha' : 'vacio'}">${lado}</aside></div>`;
     }
     if (!nT && (q || onlyW)) h += '<p class="hint">Ninguna tarea coincide con el filtro.</p>';
     cont.innerHTML = h;
@@ -499,6 +505,7 @@
       const th = tg.closest('.th'); if (th) { const t = T(th); open.has(t.ref_externa) ? open.delete(t.ref_externa) : open.add(t.ref_externa); guardarOpen(); th.parentElement.classList.toggle('open'); return; }
       if (tg.matches('[data-mdel]')) { const p = Pp(tg); const m = p.materiales[+tg.closest('tr').dataset.m]; p.materiales.splice(p.materiales.indexOf(m), 1); tasks().forEach(({ t }) => { t._mat = t._mat.filter((x) => x.ref !== m.ref_externa); }); cambio(); return; }
       if (tg.matches('[data-maddbtn]')) { addMat(tg.previousElementSibling); return; }
+      if (tg.matches('[data-pfold]')) { const p = Pp(tg); const k = `pc:${p.ref_externa}`; open.has(k) ? open.delete(k) : open.add(k); guardarOpen(); render(); return; }
       if (tg.matches('[data-pedit]')) { const p = Pp(tg); const k = `pe:${p.ref_externa}`; open.has(k) ? open.delete(k) : open.add(k); guardarOpen(); render(); return; }
       if (tg.matches('[data-pdel]')) {
         const p = Pp(tg); if (DATA.proyecto.partidas.length === 1) { aviso('Es la única partida'); return; }
@@ -659,6 +666,8 @@
             .map(([k, t, ti]) => el('button', { type: 'button', class: `ghost ${VISTA === k ? 'activo' : ''}`, 'data-vista': k, title: ti, onclick: () => { VISTA = k; ponerLocal('vista', k); render(); } }, t))),
         bot('Abrir todas', () => { tasks().forEach(({ t }) => open.add(t.ref_externa)); guardarOpen(); render(); }),
         bot('Cerrar todas', () => { tasks().forEach(({ t }) => open.delete(t.ref_externa)); guardarOpen(); render(); }),
+        bot('▸ Plegar partidas', () => { DATA.proyecto.partidas.forEach((p) => open.add(`pc:${p.ref_externa}`)); guardarOpen(); render(); }),
+        bot('▾ Desplegar', () => { DATA.proyecto.partidas.forEach((p) => open.delete(`pc:${p.ref_externa}`)); guardarOpen(); render(); }),
         el('label', { class: 'hint' }, el('input', { type: 'checkbox', id: 'cmp-onlyw', onchange: render }), ' Solo con avisos'),
         el('span', { class: 'legend' }, el('span', { class: 'chip cat' }, 'en catálogo'), el('span', { class: 'chip nw' }, 'nueva (se creará)'), el('span', { class: 'chip w' }, 'revisar'))),
       el('div', { class: 'sum', id: 'cmp-sum' }), el('div', { id: 'cmp-editor' })));

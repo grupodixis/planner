@@ -5105,3 +5105,14 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 @keyframes deshacer-tiempo { to { transform: scaleX(0); } }
 .pap-fila { display: grid; grid-template-columns: 120px minmax(0, 1fr) 160px auto; gap: 12px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(128,128,128,.2); }
 .pap-fila.hecho { opacity: .55; }
+
+/* Compositor: partidas plegables y ficha de la tarea como panel lateral en pantallas estrechas */
+#cmp .part .pfold { border: 0; background: transparent; padding: 0 6px 0 0; font-size: 14px; line-height: 1; opacity: .8; }
+#cmp .part.plegada { opacity: .9; }
+#cmp .part .pplegada { margin-left: 8px; }
+#cmp .cmp-lado.vacio .lado-vacio { margin: 0; }
+@media (max-width: 1100px) {
+  #cmp .cmp-lado.vacio { display: none; }
+  #cmp .cmp-lado.con-ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); max-height: none; z-index: 70; overflow: auto;
+    background: var(--panel); border-left: 1px solid var(--borde); box-shadow: -12px 0 30px rgba(0,0,0,.45); }
+}
