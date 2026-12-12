@@ -2161,5 +2161,15 @@ en la que está: se ve dónde se atasca el trabajo). Por defecto, solo lo que ne
 por defecto usa el <b>más potente</b> del proveedor (ahora, Gemini 4 Neon), porque compone todo el proyecto en una sola
 llamada larga. Si prefieres otro, elígelo ahí. El asistente y el resto siguen con el suyo.`,
     },
+    {
+      id: 191,
+      fecha: '2026-12-12',
+      si: ['componer', 'presupuestos', 'certificar'],
+      titulo: '📦 Partidas de solo suministro',
+      texto: `Cuando vendemos el producto sin fabricarlo, en el compositor elige en la partida <b>Se fabrica › 📦 no se fabrica
+(solo suministro)</b>. La IA no compone taller ni montaje: deja una tarea <b>«Preparar y entregar»</b> (y el montaje, si se
+instala) y el material sigue yendo a Compras como siempre. Las partidas del presupuesto <b>sin horas de mano de obra</b> llegan
+ya marcadas así. Al certificar, esas partidas se proponen <b>por entrega</b>.`,
+    },
   ],
 };

@@ -57,6 +57,8 @@ function contrato(pa) {
 }
 // criterio y plantilla que se proponen para una partida sin ellos (por las palabras clave de su nombre)
 function adivinar(pa, pls) {
+  // partida de solo suministro (no se fabrica): se certifica por entrega
+  if (pa.extra?.fabricacion?.donde === 'suministro') { const sum = pls.find((p) => p.criterio === 'entrega'); return { criterio: 'entrega', plantilla_id: sum && sum.criterio === 'fases' ? sum.id : null }; }
   const n = ` ${norm(`${pa.nombre} ${pa.extra?.descripcion || ''}`)} `;
   // la plantilla cuya palabra clave sale antes en el nombre («Barandilla escalera» es una barandilla)
   let pl = null; let mejor = Infinity;

@@ -156,9 +156,10 @@
         <button type="button" class="del" data-pdel>Quitar partida</button></div>`;
   }
   function fabHTML(p, pi) {
-    const f = p.extra?.fabricacion; const ext = f?.donde === 'externo';
+    const f = p.extra?.fabricacion; const ext = f?.donde === 'externo'; const sum = f?.donde === 'suministro';
     return `<div class="fab ${ext ? 'ext' : ''}" data-p="${pi}"><span class="hint">Se fabrica</span>
-      <select data-fab="donde"><option value="propio" ${ext ? '' : 'selected'}>🏠 en nuestro taller</option><option value="externo" ${ext ? 'selected' : ''}>🏭 en un taller externo</option></select>
+      <select data-fab="donde"><option value="propio" ${ext || sum ? '' : 'selected'}>🏠 en nuestro taller</option><option value="externo" ${ext ? 'selected' : ''}>🏭 en un taller externo</option><option value="suministro" ${sum ? 'selected' : ''}>📦 no se fabrica (solo suministro)</option></select>
+      ${sum ? '<span class="ayuda">Se compra y se entrega: sin taller ni montaje (deja «Preparar y entregar»; añade el montaje si se instala). Se certifica por entrega.</span>' : ''}
       ${ext ? `<input list="dlProv" data-fab="taller" value="${esc(f.taller || '')}" placeholder="Taller (proveedor)…" class="${f.taller && !PROV.has(norm(f.taller)) ? 'malo' : ''}">
         <select data-fab="material"><option value="taller" ${f.material !== 'nosotros' ? 'selected' : ''}>el material lo pone el taller</option><option value="nosotros" ${f.material === 'nosotros' ? 'selected' : ''}>el material lo ponemos nosotros</option></select>
         <button type="button" data-fabaplicar title="Pone ese taller en las tareas de fabricación que aún no tienen a nadie">Aplicar a sus tareas…</button>` : ''}</div>`;
@@ -520,7 +521,7 @@
       if (n.matches('[data-pf]')) { const p = Pp(n); const v = n.value.trim(); if (v) p[n.dataset.pf] = v.slice(0, n.dataset.pf === 'codigo' ? 30 : 120); cambio(); return; }
       if (n.matches('[data-fab]')) {
         const p = Pp(n); p.extra = p.extra || {}; const k = n.dataset.fab; const v = n.value.trim();
-        if (k === 'donde') { if (v === 'externo') p.extra.fabricacion = { donde: 'externo', taller: null, material: 'taller' }; else delete p.extra.fabricacion; }
+        if (k === 'donde') { if (v === 'externo') p.extra.fabricacion = { donde: 'externo', taller: null, material: 'taller' }; else if (v === 'suministro') p.extra.fabricacion = { donde: 'suministro' }; else delete p.extra.fabricacion; }
         else if (p.extra.fabricacion) {
           p.extra.fabricacion[k] = v || null;
           if (k === 'taller') { const pv = PROV.get(norm(v)); if (pv) { p.extra.fabricacion.taller = pv.nombre; p.extra.fabricacion.material = pv.zona === 'peninsula' ? 'taller' : 'nosotros'; } }
