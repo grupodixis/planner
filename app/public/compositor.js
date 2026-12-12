@@ -644,7 +644,7 @@
     d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
   }
   async function rehacer() {
-    const ta = el('textarea', { rows: 5, placeholder: 'Indicaciones para la IA (opcional): «separa la pintura en otra OT», «montaje con 3 operarios»…' }, C.prompt || '');
+    const ta = el('textarea', { rows: C.prompt && C.prompt.length > 300 ? 20 : 5, placeholder: 'Indicaciones para la IA (opcional): «separa la pintura en otra OT», «montaje con 3 operarios»…' }, C.prompt || '');
     const d = el('dialog', { class: 'dlg-cos cmp-dlg' }, el('h2', {}, '🤖 Rehacer con IA'),
       el('p', { class: 'ayuda' }, `Vuelve a componer el proyecto${C.presupuesto_id ? ` desde el presupuesto ${C.presupuesto_codigo}` : ''}. Lo que hayas editado en el borrador se pierde.`), ta,
       el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
