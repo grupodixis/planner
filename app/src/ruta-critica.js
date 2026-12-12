@@ -2,7 +2,7 @@
    Con lo planificado (primer y último día de cada tarea), las dependencias (y su espera) y la entrega de cada OT:
    el último día en que puede acabar cada tarea sin retrasar a las que van detrás ni a la entrega. La holgura es la
    diferencia, en días laborables (sin fines de semana ni festivos). Holgura 0 → crítica; negativa → ya va tarde.
-   Si la OT no tiene entrega, cuenta como entrega el final planificado del proyecto (la cadena más larga es la crítica).
+   Si la OT no tiene fecha de entrega (ni la tienen las que van detrás), no hay ruta crítica: no se marca.
    Las tareas sin planificar no entran (salen como bloqueo aparte). */
 const { query } = require('./db');
 
@@ -36,16 +36,13 @@ async function calcular(proyectoIds) {
     if (!sucesores.has(d.depende_de_id)) sucesores.set(d.depende_de_id, []);
     sucesores.get(d.depende_de_id).push({ id: d.tarea_id, lag: Math.ceil(d.espera_h / 24) });
   }
-  // fin del proyecto (si la OT no tiene entrega)
-  const finProy = new Map();
-  for (const t of tarea.values()) finProy.set(t.proyecto_id, Math.max(finProy.get(t.proyecto_id) || 0, I(t.fin)));
   const lf = new Map(); const visitando = new Set();
   const ultimoFin = (id) => {
     if (lf.has(id)) return lf.get(id);
     if (visitando.has(id)) return Infinity;   // (ciclo: no se sigue)
     visitando.add(id);
     const t = tarea.get(id);
-    let lim = t.entrega ? I(t.entrega) : finProy.get(t.proyecto_id);
+    let lim = t.entrega ? I(t.entrega) : Infinity;   // sin entrega no hay a qué llegar tarde
     for (const s of sucesores.get(id) || []) {
       const st = tarea.get(s.id); if (!st) continue;
       const dur = I(st.fin) - I(st.ini);
