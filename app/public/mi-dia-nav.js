@@ -41,6 +41,8 @@
       justif: g?.justificantes_pendientes?.length || 0,
       perfil: window.midiaMenu?.faltan?.().length || 0,
       eq: ctx.equipo ? window.midiaEquipo?.ultimo?.() || null : null,
+      ob: ctx.obras ? window.midiaObras?.ultimo?.() || null : null,
+      cg: ctx.logistica ? window.midiaCarga?.ultimo?.() || null : null,
     };
   }
   const hayRecibirEnvios = () => !!window.midiaSuper?.ultimo?.()?.recibir;
@@ -50,6 +52,8 @@
     await Promise.all([
       window.midiaSuper?.resumen(),
       ctx.equipo ? window.midiaEquipo?.resumen() : null,
+      ctx.obras ? window.midiaObras?.resumen() : null,
+      ctx.logistica ? window.midiaCarga?.resumen() : null,
       ctx.logistica ? window.midiaStock?.cuentas().catch(() => {}) : null,
       ctx.compras ? window.midiaCompras?.precargar() : null,
       ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
@@ -76,12 +80,15 @@
       !a && c.porAutorizar && [1, '✔', `Autorizar compras · ${c.porAutorizar}`, 'Compras locales esperando tu sí', () => mostrar('compras')],
       c.eq?.cambios && [1, '🔁', `Cambios de los encargados · ${c.eq.cambios}`, 'Lo que han cambiado desde el móvil: visto o deshacer', () => mostrar('equipo-cambios')],
       c.eq && !c.eq.todas && !c.eq.sin_area && [2, '👷', `Tu equipo hoy · ${c.eq.areas.join(', ')}`, [c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null, c.eq.sin_tareas ? pl(c.eq.sin_tareas, 'persona sin tareas', 'personas sin tareas') : null].filter(Boolean).join(' · ') || `${pl(c.eq.personas, 'persona', 'personas')} · todo repartido`, () => mostrar('equipo')],
+      (ctx.equipo || ctx.ops) && c.ob?.riesgo && [1, '⏰', `${pl(c.ob.riesgo, 'OT con la entrega justa', 'OT con la entrega justa')}`, c.ob.riesgo_txt || '', () => { window.midiaObras.filtrar('riesgo'); mostrar('obras'); }],
+      ctx.tecnico && c.ob?.incidencias && [1, '⚠', `Incidencias de material · ${c.ob.incidencias}`, 'Resuélvelas desde la OT', () => { window.midiaObras.filtrar('incid'); mostrar('obras'); }],
       c.retrasos && [1, '⚠', pl(c.retrasos, 'retraso', 'retrasos'), 'Algo no llega a tiempo a obra', () => mostrar('donde')],
       recibirN && [2, '📥', `Recibir · ${recibirN}`, [c.pedidos ? pl(c.pedidos, 'pedido por llegar', 'pedidos por llegar') : null, c.envios ? pl(c.envios, 'envío o pieza en Maó', 'envíos o piezas en Maó') : null].filter(Boolean).join(' · '),
         () => recibir(c.envios && !c.pedidos ? 'envios' : 'pedidos')],
       c.ticket && [2, '🧾', 'Sube el ticket', `${pl(c.ticket, 'compra autorizada', 'compras autorizadas')}: haz la foto del ticket`, () => mostrar('compras')],
       c.parteN && [3, '🧾', `Parte de hoy · ${c.parteN}`, `${pl(c.parteN, 'apunte', 'apuntes')} por confirmar${c.s.parte?.sin_apuntar ? ` · ${c.s.parte.sin_apuntar} sin apuntar` : ''}`, () => mostrar('parte')],
       invRes?.por_ubicar && [3, '🏷', `Ubicar y etiquetar · ${invRes.por_ubicar}`, 'Material recibido que espera en Recepción', () => window.midiaInv?.porCompletar()],
+      c.cg && c.cg.total > c.cg.cargados && [2, '🚚', `Carga de mañana · ${c.cg.total - c.cg.cargados} por cargar`, `${pl(c.cg.obras, 'obra', 'obras')} · marca lo que ya está en la furgoneta`, () => mostrar('carga')],
       c.revisar && [3, '📦', `Revisar stock · ${c.revisar}`, 'Mira en el almacén cuánto hay', () => window.midiaStock.ver('revisar', true)],
       planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
         planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
@@ -123,6 +130,7 @@
     const hayRecibir = hayRecibirEnvios() || hayRecibirPedidos();
     return [
       ctx.equipo && ['👷', 'Equipo y semana', c.eq ? [c.eq.todas ? 'Todas las áreas' : c.eq.areas.join(', '), c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null].filter(Boolean).join(' · ') : 'Repartir y cambiar el trabajo', c.eq?.por_asignar || 0, () => mostrar('equipo')],
+      ctx.obras && ['🏗', 'Obras y sus OT', c.ob ? [`${pl(c.ob.obras, 'obra', 'obras')}`, c.ob.riesgo ? `⏰ ${c.ob.riesgo} justa${c.ob.riesgo > 1 ? 's' : ''}` : null, c.ob.incidencias ? `⚠ ${c.ob.incidencias} incidencia${c.ob.incidencias > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') : 'Proyectos, OT, material y planos', (c.ob?.riesgo || 0) + (ctx.tecnico ? c.ob?.incidencias || 0 : 0), () => { window.midiaObras.filtrar('todas'); mostrar('obras'); }],
       ctx.equipo && ['💬', 'Copiar para WhatsApp', 'Hoy, mañana o la semana, con recursos y herramientas', 0, () => mostrar('whatsapp')],
       ctx.ops && ['🔁', 'Cambios de los encargados', c.eq?.cambios ? `${c.eq.cambios} sin ver` : 'Nada nuevo', c.eq?.cambios || 0, () => mostrar('equipo-cambios')],
       ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
@@ -131,6 +139,7 @@
         : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', recibirN, () => recibir(hayRecibirPedidos() ? 'pedidos' : 'envios')],
       s.aprobar && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
       ctx.logistica && ['🏷', 'Recibido por ubicar', inv.por_ubicar || inv.sin_etiqueta ? [inv.por_ubicar ? `${inv.por_ubicar} en Recepción` : null, inv.sin_etiqueta ? `${inv.sin_etiqueta} sin etiqueta` : null].filter(Boolean).join(' · ') : 'Todo ubicado y etiquetado', inv.por_ubicar || 0, () => window.midiaInv?.porCompletar()],
+      ctx.logistica && ['🚚', 'Preparar la carga', c.cg ? (c.cg.total ? `${c.cg.cargados} de ${c.cg.total} cargado · ${pl(c.cg.obras, 'obra', 'obras')}` : 'Mañana no sale nada a obra') : 'Lo que sale mañana a cada obra', c.cg ? c.cg.total - c.cg.cargados : 0, () => mostrar('carga')],
       ctx.logistica && ['📦', 'Cargar stock', 'Meter lo que hay en el almacén, en ráfaga, con su precio', 0, () => window.midiaInv?.cargarStock()],
       (ctx.logistica || s.parte || s.donde) && ['🚚', 'Entregas a obra', 'Albarán escaneando las piezas que cargas', 0, () => window.midiaInv?.entregas()],
       ctx.logistica && ['📦', 'Revisar stock', c.revisar ? 'Mira en el almacén cuánto hay' : 'Nada por revisar', c.revisar, () => window.midiaStock.ver('revisar', true)],
@@ -181,6 +190,7 @@
     return [
       ['📷', 'Foto o nota', 'A la bandeja del encargado', cap(null)],
       ['⚠', 'Incidencia', 'Avería, falta material, calidad…', cap('incidencia')],
+      ctx.obras ? ['📐', 'Medidas de obra', 'Fotos con cotas para una OT', cap('medidas')] : null,
       ['🔍', 'Leer etiqueta', 'QR de un lote o una ubicación', () => { cerrarMas(); window.midiaInv?.leer(); }],
       window.s360Escaner && !ctx.comun ? ['📄', 'Escanear documento', 'Albarán, factura o ticket', () => { cerrarMas(); window.midiaMas.escanear(); }] : null,
       ctx.compras ? ['🛒', 'Compra local', 'Pedir permiso para comprar', () => { cerrarMas(); mostrar('compras'); }] : null,
@@ -257,7 +267,7 @@
   function iniciar(c) {
     ctx = { ...ctx, ...c };
     const s = window.midiaSuper?.ultimo?.() || {};
-    gestion = !ctx.comun && !!(ctx.equipo || ctx.logistica || s.recibir || s.parte || s.aprobar || s.donde || (ctx.compras && ctx.autoriza));
+    gestion = !ctx.comun && !!(ctx.equipo || ctx.obras || ctx.logistica || s.recibir || s.parte || s.aprobar || s.donde || (ctx.compras && ctx.autoriza));
     document.body.classList.toggle('md-comun', !!ctx.comun);
     document.body.classList.toggle('md-gestiona', gestion);
     const t2 = $('#tab-2');

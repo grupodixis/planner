@@ -341,7 +341,15 @@
     if (vista === 'equipo-cambios') return cargarCambios();
     return null;
   }
+  // desde una OT: asignar una tarea que no tiene día (abre la hoja con los datos del equipo de hoy)
+  async function asignarTarea(tareaId) {
+    est.fecha = est.fecha || new Date().toLocaleDateString('sv-SE');
+    est.d = await api('GET', `/api/equipo?fecha=${est.fecha}&dias=1`);
+    const p = est.d.pendientes.find((x) => x.tarea_id === tareaId);
+    if (!p) throw new Error('Esa tarea no aparece por asignar en tu área');
+    return new Promise((ok) => { const dlg = $('#eq-hoja'); dlg.addEventListener('close', () => ok(), { once: true }); hoja({ pendiente: p }); });
+  }
   function iniciar(ctx) { est.ctx = ctx || {}; return resumen(); }
 
-  window.midiaEquipo = { iniciar, resumen, ultimo, cargar };
+  window.midiaEquipo = { iniciar, resumen, ultimo, cargar, asignarTarea };
 })();

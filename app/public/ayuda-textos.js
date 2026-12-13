@@ -2284,5 +2284,16 @@ Cada cambio de un encargado llega a Operaciones, que lo ve en Hoy (<b>🔁 Cambi
 de una obra) con horas, dirección y mapa, recursos y herramientas; Planéalo no envía nada solo. El encargado también confirma el
 <b>Parte de hoy</b> de su área.`,
     },
+    {
+      id: 202,
+      fecha: '2026-12-13',
+      si: ['planificar', 'asignar_equipo', 'ver_obras', 'proyectos', 'escandallo', 'logistica'],
+      titulo: '🏗 Obras y sus OT en el móvil · 🚚 Preparar la carga',
+      texto: `En el móvil, <b>🧰 Gestionar › 🏗 Obras y sus OT</b>: cada obra con una barra por OT (hecha, en curso, sin asignar, espera
+material) y la entrega, en rojo si va <b>justa</b>. Dentro de una OT, las <b>tareas en orden</b> con quién y cuándo (y <b>Asignar</b> lo
+que no tiene día), el <b>material</b> con su estado, los <b>planos</b> y las <b>📐 medidas de obra</b> (foto con cotas, también desde ＋).
+El Técnico <b>resuelve las incidencias de material</b> desde la propia OT. Logística tiene <b>🚚 Preparar la carga</b>: lo que sale
+mañana a cada obra (recursos, herramientas y material) para ir marcando lo cargado, copiar la lista o avisar de que falta algo.`,
+    },
   ],
 };

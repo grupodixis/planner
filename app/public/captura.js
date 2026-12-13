@@ -45,7 +45,7 @@
   }
 
   function montar(caja, { toast, tramoId = null } = {}) {
-    const est = { op: null, adjuntos: [], categoria: null, grabando: null, tramoInicial: tramoId };
+    const est = { op: null, adjuntos: [], categoria: null, grabando: null, tramoInicial: tramoId, otInicial: null };
 
     /* ---------- formulario ---------- */
     const texto = el('textarea', { rows: 3, maxlength: 2000, placeholder: '¿Qué pasa? Escríbelo, o graba un audio o un vídeo…', 'aria-label': 'Qué pasa' });
@@ -228,7 +228,7 @@
       const maqSel = selMaq.value;
       selMaq.replaceChildren(el('option', { value: '' }, '¿Qué máquina?'), ...o.maquinas.map((m) => el('option', { value: m.id }, m.nombre)));
       selMaq.value = maqSel;
-      const dondeSel = selDonde.value || (est.tramoInicial ? `t${est.tramoInicial}` : o.tramos_hoy.length ? `t${o.tramos_hoy[0].id}` : '');
+      const dondeSel = est.otInicial ? `p${est.otInicial.pid}` : selDonde.value || (est.tramoInicial ? `t${est.tramoInicial}` : o.tramos_hoy.length ? `t${o.tramos_hoy[0].id}` : '');
       selDonde.replaceChildren(
         el('option', { value: '' }, 'Sin indicar'),
         o.tramos_hoy.length ? el('optgroup', { label: 'Lo que estoy haciendo hoy' },
@@ -236,6 +236,7 @@
         el('optgroup', { label: 'Otro proyecto' }, o.proyectos.map((p) => el('option', { value: `p${p.id}` }, `${p.codigo} · ${p.nombre || ''}`))));
       selDonde.value = dondeSel;
       pintarOTs();
+      if (est.otInicial) { selOT.value = String(est.otInicial.oid); est.otInicial = null; }
     }
     function pintarOTs() {
       const v = selDonde.value;
@@ -300,6 +301,8 @@
     recargar().catch((e) => toast(e.message, true));
     return {
       recargar,
+      // desde una OT (📐 Medidas de obra): el proyecto y la OT ya elegidos
+      elegirOT: (pid, oid) => { est.otInicial = { pid, oid }; if (est.op) pintarOpciones(); },
       elegirTramo: (id) => { est.tramoInicial = id; if (est.op) { selDonde.value = `t${id}`; pintarOTs(); } texto.focus(); },
       // desde un plano («⚠ Esto no cuadra»): el texto empieza con qué plano es
       ponerTexto: (t) => { texto.value = t; texto.focus(); texto.setSelectionRange(t.length, t.length); },

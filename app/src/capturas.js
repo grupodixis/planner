@@ -25,6 +25,7 @@ const CATEGORIAS = {
   calidad: 'Problema de calidad / error',
   seguridad: 'Seguridad',
   mejora: 'Idea / mejora',
+  medidas: '📐 Medidas de obra',
   lead: '🎯 Lead (posible cliente)',
   otro: 'Otro',
 };

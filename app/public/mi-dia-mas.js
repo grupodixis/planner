@@ -39,12 +39,12 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
+  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras y sus OT', ot: '🏗 OT', carga: '🚚 Preparar la carga', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
     // la pestaña de abajo que se ilumina: la vista o la sección de la que cuelga
-    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar', equipo: 'gestionar', whatsapp: 'gestionar', 'equipo-cambios': 'gestionar',
+    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar', equipo: 'gestionar', obras: 'gestionar', ot: 'gestionar', carga: 'gestionar', whatsapp: 'gestionar', 'equipo-cambios': 'gestionar',
       vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: document.querySelector('.md-tabs button[data-vista="mes"]') ? 'mes' : 'yo' };
     const tab = document.querySelector(`.md-tabs button[data-vista="${vista}"]`) ? vista : PADRE[vista];
     document.querySelectorAll('.md-tabs button').forEach((b) => {
@@ -67,6 +67,8 @@
     if (vista === 'perfil' || vista === 'caps') window.midiaMenu?.cargar(vista).catch((e) => toast(e.message, true));
     if (vista === 'stock') window.midiaStock?.cargar().catch((e) => toast(e.message, true));
     if (vista === 'compras') window.midiaCompras?.cargar().catch((e) => toast(e.message, true));
+    if (vista === 'carga') window.midiaCarga?.cargar()?.catch((e) => toast(e.message, true));
+    if (['obras', 'ot'].includes(vista)) window.midiaObras?.cargar(vista)?.catch((e) => toast(e.message, true));
     if (['equipo', 'whatsapp', 'equipo-cambios'].includes(vista)) window.midiaEquipo?.cargar(vista)?.catch((e) => toast(e.message, true));
     if (['recibir', 'parte', 'aprobar', 'donde'].includes(vista)) window.midiaSuper?.cargar(vista)?.catch((e) => toast(e.message, true));
     if (vista === 'vac' || vista === 'avisar') cargarGestiones().catch((e) => toast(e.message, true));
@@ -290,6 +292,7 @@
   // desde el ＋: capturar ya con un tipo, o escanear un documento
   function categoria(k) { est.captura?.elegirCategoria?.(k); }
   function texto(t) { est.captura?.ponerTexto?.(t); }
+  function ot(pid, oid) { est.captura?.elegirOT?.(pid, oid); }
   function escanear() {
     window.s360Escaner.abrir({
       alEnviar: async ({ ids, tipo, nota }) => {
@@ -299,6 +302,6 @@
     });
   }
 
-  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, texto, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
+  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, texto, ot, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
     recargar: () => (est.vista === 'mes' ? cargarMes() : ['gestionar', 'yo'].includes(est.vista) ? window.midiaNav?.refrescar() : ['dia', 'perfil', 'caps'].includes(est.vista) ? null : est.vista === 'stock' ? window.midiaStock?.cargar() : est.vista === 'compras' ? window.midiaCompras?.cargar() : ['recibir', 'parte', 'aprobar', 'donde'].includes(est.vista) ? window.midiaSuper?.cargar(est.vista) : est.vista === 'capturar' ? est.captura?.recargar() : cargarGestiones()) };
 })();

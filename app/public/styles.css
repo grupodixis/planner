@@ -5270,3 +5270,54 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 #v-equipo-cambios { display: grid; gap: 8px; align-content: start; }
 #v-equipo-cambios[hidden] { display: none; }
 .pin-roles { display: grid; gap: 4px; }
+
+/* 🏗 Obras y sus OT en el móvil (mi-dia-obras.js) */
+#v-obras, #v-ot { display: grid; gap: 10px; align-content: start; }
+#v-obras[hidden], #v-ot[hidden] { display: none; }
+.ob-card { padding: 0; overflow: hidden; }
+.ob-cab { display: grid; gap: 7px; width: 100%; text-align: left; border: 0; background: transparent; padding: 11px 12px; border-radius: 0; }
+.ob-cab > small { color: var(--suave); }
+.ob-nom { display: grid; min-width: 0; } .ob-nom b { font-size: 15.5px; } .ob-nom small { color: var(--suave); }
+.ob-barra { display: flex; gap: 3px; height: 8px; } .ob-barra i { flex: 1; border-radius: 3px; }
+.ob-ots { border-top: 1px solid var(--linea); padding: 0 12px 6px; }
+.ob-ot { display: grid; grid-template-columns: 5px 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; text-align: left; border: 0; border-bottom: 1px solid var(--linea); background: transparent; padding: 8px 0; border-radius: 0; }
+.ob-ot:last-child { border-bottom: 0; }
+.eq-chip.az { background: #1b2a3a; color: #7cc0f7; }
+.ob-volver { justify-self: start; border: 0; background: transparent; color: #7cc0f7; padding: 4px 0; font-size: 14px; }
+.ob-tabs { grid-auto-columns: auto; overflow-x: auto; }
+.ob-tabs button { white-space: nowrap; padding: 0 10px; font-size: 13px; }
+.ob-cadena { list-style: none; margin: 0; padding: 0; }
+.ob-paso { display: grid; grid-template-columns: 26px 1fr; gap: 12px; position: relative; padding-bottom: 16px; }
+.ob-paso::before { content: ''; position: absolute; left: 12px; top: 28px; bottom: 0; width: 2px; background: #3a3a3a; }
+.ob-paso:last-child::before { display: none; }
+.ob-paso.hecha::before { background: #5cc07a; }
+.ob-punto { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #6a6a6a; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: #161616; z-index: 1; }
+.ob-paso.hecha .ob-punto { background: #5cc07a; border-color: #5cc07a; color: #0f2a17; }
+.ob-paso.plan .ob-punto { border: 3px solid #4aa3f0; }
+.ob-paso.sin .ob-punto { border: 2px dashed #e6a740; }
+.ob-paso.externo .ob-punto { border-color: #8a8a8a; background: #2a2a2a; }
+.ob-paso-txt { display: grid; gap: 3px; min-width: 0; }
+.ob-paso-txt > small { color: var(--suave); }
+.ob-paso.sin .ob-paso-txt > small:first-of-type { color: #f0c46c; }
+.ob-cuando { color: #c9c9c9 !important; }
+.ob-asig { justify-self: start; min-height: 40px; padding: 0 18px; margin-top: 4px; }
+.ob-incid { display: grid; gap: 6px; border-top: 1px solid #6b5520; padding-top: 8px; }
+.ob-incid small { color: #e8d3a4; }
+.ob-incid textarea { width: 100%; box-sizing: border-box; }
+.ob-medir { margin-top: 0; }
+.ob-medida-txt { white-space: pre-wrap; color: #d8d8d8 !important; }
+.ob-fotos { display: flex; gap: 6px; flex-wrap: wrap; } .ob-fotos img { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
+.eq-h-tit small { display: block; color: var(--suave); }
+
+/* 🚚 Preparar la carga (mi-dia-carga.js) */
+#v-carga { display: grid; gap: 10px; align-content: start; }
+#v-carga[hidden] { display: none; }
+.cg-prog { display: grid; gap: 6px; } .cg-prog small { color: var(--suave); }
+.cg-barra { height: 6px; border-radius: 3px; background: #2e2e2e; overflow: hidden; } .cg-barra i { display: block; height: 100%; background: #5cc07a; }
+.cg-grupo { gap: 4px; } .cg-trab { color: #c9c9c9 !important; }
+.cg-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 6px 0; border: 0; border-top: 1px solid var(--linea); background: transparent; border-radius: 0; text-align: left; }
+.cg-check { width: 26px; height: 26px; border-radius: 6px; border: 2px solid #5a5a5a; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.cg-item.on .cg-check { background: #5cc07a; border-color: #5cc07a; color: #0f2a17; }
+.cg-txt { display: grid; min-width: 0; } .cg-txt small { color: var(--suave); }
+.cg-item.on .cg-txt > span { color: #8a8a8a; text-decoration: line-through; }
+.cg-falta { margin-top: 6px; min-height: 42px; }
