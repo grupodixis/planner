@@ -5180,3 +5180,8 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .cmp-resp { margin-left: 6px; font-size: 11px; padding: 1px 6px; }
 .cmp-flash { outline: 2px solid #5aa6ec; outline-offset: 2px; transition: outline-color .4s; }
 .dlg-capsula .chk-sub { margin-left: 24px; font-size: 13px; opacity: .9; }
+.rcb-modelos { margin: 14px 0 6px; padding: 10px 12px; border: 1px solid var(--borde, #ddd); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rcb-mod-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.rcb-mod-fila > span { min-width: 110px; color: #555; }
+.rcb-mod-a { padding: 2px 8px; border: 1px solid #c9d6ea; border-radius: 12px; background: #f3f7fd; text-decoration: none; font-size: 12.5px; }
+.rcb-mod-a:hover { background: #e3edfb; }

@@ -259,12 +259,12 @@ async function recalcularEstado(id) {
 const fechaL = (f) => (f ? new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '_______________');
 const municipio = (l) => { const ps = String(l || '').split(',').map((x) => x.trim()).filter(Boolean); return ps.length >= 3 ? ps[ps.length - 2] : ps[ps.length - 1] || ''; };
 const linea = (v, n = 30) => (v && String(v).trim() ? String(v) : '_'.repeat(n));
-async function pdf(r, clave) {
+async function pdf(r, clave, kFijo) {
   const PDFDocument = require('pdfkit');
   const U = require('./presupuestos-pdf').util;
   const aj = await require('./compras').ajustes();
   const E = U.empresa(aj); const emp = aj.empresa || {};
-  const k = await calcular(r.proyecto_id);
+  const k = kFijo || await calcular(r.proyecto_id);
   const L = U.latin; const eur = (v) => U.eur(v);
   const doc = new PDFDocument({ size: 'A4', margin: 50, bufferPages: true, info: { Title: `${nombreDoc(clave)} ${k.p.codigo}`, Producer: 'Planéalo' } });
   const trozos = []; doc.on('data', (b) => trozos.push(b));
@@ -338,6 +338,25 @@ async function pdf(r, clave) {
   doc.end();
   const nombre = `${k.p.codigo} ${clave === 'acta' ? 'Acta de recepcion' : `Certificado buena ejecucion ${clave.slice(5)}`}.pdf`;
   return { buf: await fin, nombre };
+}
+
+/* ---------- modelo de ejemplo: ver el formato sin tener una obra terminada ---------- */
+function modelo(modalidad) {
+  const sub = modalidad === 'subcontrata';
+  const anio = new Date().getFullYear();
+  const g = (sg, uds) => { const imp = uds.reduce((a, u) => a + u.importe, 0); return { subgrupo: sg, nombre: SUBGRUPOS[sg], importe: imp, por_anio: { [anio]: imp }, unidades: uds }; };
+  const grupos = [
+    g('C-9', [{ nombre: 'Carpintería de aluminio con rotura de puente térmico', cantidad: 42.5, unidad: 'm2', importe: 18400 }, { nombre: 'Puertas de acceso de aluminio', cantidad: 4, unidad: 'ud', importe: 5200 }]),
+    g('C-3', [{ nombre: 'Estructura metálica de marquesina', cantidad: 1850, unidad: 'kg', importe: 7900 }]),
+  ].filter((x) => x.nombre);
+  const total = grupos.reduce((a, x) => a + x.importe, 0);
+  const r = { modalidad: sub ? 'subcontrata' : 'directa', referencia: 'EJEMPLO', lugar: 'Calle Mayor 1, Maó, Illes Balears', obra_titulo: 'Reforma de edificio (ejemplo)',
+    entidad: 'Entidad contratante de ejemplo', contratista: sub ? 'Constructora principal de ejemplo' : null,
+    fecha_inicio: `${anio}-03-01`, fecha_fin: `${anio}-09-30`, fecha_recepcion: `${anio}-10-15`, conforme: true, garantia_meses: 12,
+    firmante: { nombre: 'Nombre del técnico', titulacion: 'Arquitecto/a', colegiado: '0000', colegio: 'Colegio Oficial de ejemplo' },
+    vb: { nombre: 'Nombre del representante', cargo: 'cargo', entidad: sub ? 'Constructora principal de ejemplo' : 'Entidad contratante de ejemplo' }, naturaleza: {} };
+  const k = { p: { codigo: 'PR-000', nombre: 'Proyecto de ejemplo', responsable: 'Responsable de la obra', retencion_pct: 5 }, grupos, total, por_anio: { [anio]: total } };
+  return { r, k };
 }
 
 /* ---------- IA: ¿lo que ha vuelto firmado vale para la clasificación? ---------- */
@@ -572,6 +591,16 @@ function montar(app, asyncH) {
     await query(`UPDATE partidas SET subgrupos_ia = NULL WHERE proyecto_id = $1 AND subgrupos IS NULL AND COALESCE(subgrupo, '') <> 'no'`, [r.proyecto_id]);
     await proponerIA(r.proyecto_id);
     res.json(await vista(await porId(r.id), req));
+  }));
+  // ver el formato de los documentos con datos de ejemplo (?modalidad=subcontrata)
+  app.get('/api/recepciones-modelo/:clave', ver, asyncH(async (req, res) => {
+    const { r, k } = modelo(String(req.query.modalidad || ''));
+    const clave = String(req.params.clave);
+    if (clave !== 'acta' && !(clave.startsWith('cert:') && k.grupos.some((g) => `cert:${g.subgrupo}` === clave))) throw fallo(404, 'Documento no válido');
+    const x = await pdf(r, clave, k);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(`Modelo ${x.nombre.replace(/^PR-000 /, '')}`)}`);
+    res.end(x.buf);
   }));
   app.get('/api/recepciones/:id/pdf/:clave', ver, asyncH(async (req, res) => {
     const x = await pdf(await porId(req.params.id), String(req.params.clave));

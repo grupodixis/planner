@@ -32,6 +32,12 @@
       L.lista.length ? el('div', { class: 'rcb-lista' }, L.lista.map((x) => el('button', { type: 'button', class: `rcb-item ${String(x.id) === sel ? 'sel' : ''}`, onclick: () => abrir(x.id) },
         el('div', { class: 'rcb-item-t' }, el('b', {}, x.alias), chip(EST[x.estado] || [x.estado, 'rcb-gris'])),
         el('small', { class: 'ayuda' }, [x.codigo, x.cliente, x.responsable].filter(Boolean).join(' · '), x.proyecto_estado !== 'activo' ? ' · cerrado' : '')))) : el('p', { class: 'ayuda' }, 'Ninguna obra terminada todavía.'),
+      el('div', { class: 'rcb-modelos' },
+        el('b', {}, '📄 Ver el formato de los documentos'),
+        el('small', { class: 'ayuda' }, 'Con datos de ejemplo. Se abren en otra pestaña.'),
+        ...[['', 'Contrato directo'], ['subcontrata', 'Como subcontrata']].map(([m, t]) => el('div', { class: 'rcb-mod-fila' }, el('span', {}, t),
+          ...[['acta', 'Acta de recepción'], ['cert:C-9', 'Certificado C-9'], ['cert:C-3', 'Certificado C-3']].map(([c, n]) =>
+            el('a', { class: 'rcb-mod-a', target: '_blank', rel: 'noopener', href: `/api/recepciones-modelo/${encodeURIComponent(c)}${m ? `?modalidad=${m}` : ''}` }, n))))),
       el('details', { class: 'rcb-aj' }, el('summary', { class: 'ayuda' }, '⚙ Recordatorios'),
         el('label', {}, el('input', { type: 'checkbox', checked: L.ajustes.recordar, onchange: guardarAj }), ' Recordar solo a quien firma si no ha subido los documentos'),
         el('div', {}, 'Cada ', el('input', { type: 'number', min: 2, max: 60, value: L.ajustes.cada_dias, class: 'rcb-num', 'data-k': 'cada_dias', onchange: guardarAj }), ' días, como mucho ',
