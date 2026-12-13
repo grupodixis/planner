@@ -398,7 +398,7 @@ function montar(app, asyncH) {
   }));
 
   /* ---------- Lo del encargado (parte del día) ---------- */
-  const encargado = auth.permiso('planificar');
+  const encargado = auth.permiso('planificar', 'asignar_equipo');
 
   // Aceptar horas fuera del plan declaradas: se convierten en registro
   app.post('/api/declaraciones/:id/aceptar', encargado, asyncH(async (req, res) => {

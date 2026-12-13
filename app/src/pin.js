@@ -140,7 +140,9 @@ function gestion(app, asyncH) {
     const [{ rows: operarios }, { rows: dispositivos }] = await Promise.all([
       query(`SELECT re.id AS recurso_id, re.nombre, u.id AS usuario_id, (u.pin_hash IS NOT NULL) AS tiene_pin, u.activo, u.rol, u.roles_extra,
                     u.ultimo_acceso,
-                    (SELECT max(d.ultimo_uso) FROM dispositivos d WHERE d.usuario_id = u.id AND d.activo) AS movil_uso,
+                    (SELECT max(d.ultimo_uso) FROM dispositivos d WHERE d.usuario_id = u.id AND d.activo) AS movil_uso, re.linea_id,
+                    (SELECT to_jsonb(x.areas) FROM usuarios x WHERE x.id = u.id) AS areas,
+                    (SELECT bool_or('asignar_equipo' = ANY(r.permisos)) FROM roles r WHERE r.clave = u.rol OR r.clave = ANY(u.roles_extra)) AS encargado,
                     EXISTS (SELECT 1 FROM dispositivos d WHERE d.usuario_id = u.id AND d.activo) AS tiene_movil,
                     EXISTS (SELECT 1 FROM altas_movil a WHERE a.usuario_id = u.id AND a.usado IS NULL AND a.expira > now()) AS alta_pendiente
                FROM recursos re
@@ -153,7 +155,8 @@ function gestion(app, asyncH) {
     ]);
     const este = await dispositivoDe(req);
     const { rows: roles } = await query(`SELECT clave, nombre FROM roles WHERE NOT ('usuarios' = ANY(permisos)) ORDER BY orden, nombre`);
-    res.json({ operarios, dispositivos, roles, este_dispositivo: este?.id || null });
+    const { rows: lineas } = await query(`SELECT id, nombre FROM lineas WHERE activo AND tipo <> 'externo' ORDER BY orden, nombre`);
+    res.json({ operarios, dispositivos, roles, lineas, este_dispositivo: este?.id || null });
   }));
 
   // Poner o cambiar el PIN de un operario (crea su usuario «operario» si no lo tiene)

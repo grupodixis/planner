@@ -236,6 +236,24 @@
   }
 
   let rolesPin = [];
+  let lineasPin = [];
+  // 👷 encargado: las áreas cuyo trabajo reparte en el móvil (sin marcar: la de su ficha)
+  function selectorAreas(o) {
+    const act = (o.areas || []).length ? o.areas : o.linea_id ? [o.linea_id] : [];
+    const nombre = (id) => lineasPin.find((l) => l.id === id)?.nombre || '?';
+    const resumen = el('summary', { 'aria-label': `Áreas de ${o.nombre}` }, `👷 ${act.map(nombre).join(', ') || 'elige su área'}`);
+    const casillas = lineasPin.map((l) => el('label', { class: 'pin-rol-op' }, el('input', { type: 'checkbox', value: l.id, checked: act.includes(l.id) }), ` ${l.nombre}`));
+    const elegidas = () => casillas.map((x) => x.firstChild).filter((c) => c.checked).map((c) => Number(c.value));
+    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' }, el('small', { class: 'ayuda' }, 'Áreas que reparte en el móvil'), ...casillas));
+    det.addEventListener('change', () => { resumen.textContent = `👷 ${elegidas().map(nombre).join(', ') || 'elige su área'}`; });
+    det.addEventListener('toggle', async () => {
+      if (det.open) return;
+      const ks = elegidas();
+      if (ks.length === act.length && ks.every((k) => act.includes(k))) return;
+      if (await guardar('PUT', `/api/usuarios/${o.usuario_id}/areas`, { areas: ks }, `Áreas de ${o.nombre} guardadas`)) cargarPin();
+    });
+    return det;
+  }
   // varios roles a la vez: desplegable con casillas; se guarda al cerrarlo si ha cambiado
   function selectorRoles(o) {
     const actuales = [o.rol, ...(o.roles_extra || [])].filter(Boolean);
@@ -274,7 +292,7 @@
     const movil = !conPin ? '—'
       : o.tiene_movil ? `autorizado${o.movil_uso ? ` · usado ${hace(o.movil_uso)}` : ''}`
         : o.alta_pendiente ? 'enlace enviado, sin abrir' : 'no';
-    const rolSel = conPin ? selectorRoles(o) : el('span', { class: 'suave' }, '—');
+    const rolSel = conPin ? el('div', { class: 'pin-roles' }, selectorRoles(o), o.encargado ? selectorAreas(o) : null) : el('span', { class: 'suave' }, '—');
     return el('tr', {},
       el('td', {}, o.nombre),
       el('td', {}, rolSel),
@@ -310,6 +328,7 @@
   async function cargarPin() {
     const d = await api('GET', '/api/pin');
     rolesPin = d.roles || [];
+    lineasPin = d.lineas || [];
     $('#lista-pin').replaceChildren(...(d.operarios.length ? d.operarios.map(filaPin)
       : [el('tr', {}, el('td', { colspan: 5, class: 'ayuda' }, 'No hay operarios activos en Recursos.'))]));
     $('#lista-disp').replaceChildren(...(d.dispositivos.length ? d.dispositivos.map((x) => el('li', {},

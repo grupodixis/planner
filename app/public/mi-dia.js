@@ -384,7 +384,8 @@
     // quien tiene otro rol además (Logística, Operaciones…) vuelve a sus pantallas desde aquí
     const otros = (yo.permisos || []).filter((k) => k !== 'mi_dia');
     if (otros.length) {
-      estado.misPantallas = otros.includes('planificar') ? '/' : otros.some((k) => ['logistica', 'compras', 'escandallo'].includes(k)) ? '/logistica.html' : '/proyectos.html';
+      if (otros.every((k) => ['asignar_equipo', 'ver_obras'].includes(k))) estado.misPantallas = null;
+      else estado.misPantallas = otros.includes('planificar') ? '/' : otros.some((k) => ['logistica', 'compras', 'escandallo'].includes(k)) ? '/logistica.html' : '/proyectos.html';
     }
     window.s360pwa?.boton($('#instalar'));
     const fq = new URLSearchParams(location.search).get('fecha');
@@ -409,9 +410,11 @@
     await window.midiaMenu?.iniciar({ comun: !!estado.d.comun, oficina: estado.oficina });
     await window.midiaSuper?.iniciar(yo.permisos);
     const p = yo.permisos || [];
+    const equipo = !estado.d.comun && (p.includes('planificar') || p.includes('asignar_equipo'));
+    await window.midiaEquipo?.iniciar({ equipo, ops: p.includes('planificar') });
     await window.midiaNav?.iniciar({
       nombre: yo.nombre, oficina: estado.oficina, comun: !!estado.d.comun, logistica, compras: estado.pedirCompras,
-      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'),
+      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'), equipo, ops: p.includes('planificar'),
       ia: usaIA && !!window.s360chat, misPantallas: estado.d.comun ? null : estado.misPantallas || null, dia: () => (estado.oficina ? null : estado.d),
     });
     // enlaces de los avisos: /mi-dia.html?vista=compras
@@ -421,7 +424,7 @@
     if (vq === 'inventario') window.midiaInv?.porCompletar();
     if (vq === 'recibir') window.midiaNav?.recibir('envios');
     else if (vq === 'stock') window.midiaStock?.ver('recibir', true);
-    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes', 'estado'].includes(vq)) window.midiaMas.mostrar(vq);
+    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes', 'estado', 'equipo', 'whatsapp', 'equipo-cambios'].includes(vq)) window.midiaMas.mostrar(vq);
     // ayuda: novedades y recorrido de la primera vez (el «?» está en el menú)
     window.s360ayuda?.iniciar({ sinBoton: true, sinPista: estado.oficina, permisos: yo.permisos || [] }).catch(() => {});
     if (estado.d.comun) vigilarInactividad();

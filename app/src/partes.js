@@ -149,6 +149,15 @@ async function avanzarTarea(c, usuarioId, tr, progreso) {
 
 function montar(app, asyncH) {
   const puede = auth.permiso('planificar');
+  // cerrar un tramo: Operaciones, o el encargado si el tramo es de su área
+  const puedeCerrar = asyncH(async (req, res, next) => {
+    if (auth.tiene(req.usuario, 'planificar')) return next();
+    if (!auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
+    const amb = await require('./equipo').ambito(req.usuario);
+    const { rows } = await query('SELECT linea_id FROM tramos WHERE id = $1', [Number(req.params.id)]);
+    if (!rows.length || !amb.lineas.includes(rows[0].linea_id)) throw fallo(403, 'Ese trabajo no es de tu área');
+    next();
+  });
 
   // Guarda: un tramo cerrado o de un día cerrado no se replanifica
   app.use('/api/tramos/:id', asyncH(async (req, res, next) => {
@@ -212,6 +221,11 @@ function montar(app, asyncH) {
                FROM ausencias a WHERE $1 BETWEEN a.desde AND a.hasta`, [fecha]),
       query(`SELECT id, nombre, tipo, activo FROM recursos WHERE activo ORDER BY tipo, nombre`),
     ]);
+    // el encargado ve solo lo de su área
+    if (!auth.tiene(req.usuario, 'planificar') && auth.tiene(req.usuario, 'asignar_equipo')) {
+      const amb = await require('./equipo').ambito(req.usuario);
+      tramos.rows = tramos.rows.filter((t) => amb.lineas.includes(t.linea_id));
+    }
     const { decl, enviados, conPin } = await midia().delDia(fecha);
     const porCierre = new Map(cierres.rows.filter((c) => c.tramo_id).map((c) => [c.tramo_id, c]));
     for (const tr of tramos.rows) {
@@ -257,7 +271,7 @@ function montar(app, asyncH) {
   /* ---------- Cerrar un tramo ---------- */
   // { accion: 'hecho' | 'corregido' | 'no_hecho', registros?: [{recurso_id, desde, hasta}],
   //   motivo?, notas?, progreso?: { terminada: true } | { faltan_h: n } }
-  app.post('/api/tramos/:id/cierre', puede, asyncH(async (req, res) => {
+  app.post('/api/tramos/:id/cierre', puedeCerrar, asyncH(async (req, res) => {
     const id = Number(req.params.id);
     const b = req.body || {};
     if (!['hecho', 'corregido', 'no_hecho'].includes(b.accion)) throw fallo(400, 'Acción no válida');

@@ -16,7 +16,7 @@ const ddmm = (f) => (f ? `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}` : 
 
 const puede = {
   recibir: (u) => auth.tiene(u, 'logistica') || auth.tiene(u, 'planificar'),
-  parte: (u) => auth.tiene(u, 'planificar'),
+  parte: (u) => auth.tiene(u, 'planificar') || auth.tiene(u, 'asignar_equipo'),
   aprobar: (u) => ['aprobar_compras', 'vacaciones_ops', 'vacaciones_rrhh', 'autorizar_compras_locales', 'autorizar_horas_extra'].some((k) => auth.tiene(u, k)),
   donde: (u) => auth.tiene(u, 'planificar') || auth.tiene(u, 'proyectos'),
 };
@@ -157,14 +157,16 @@ async function resumen(u) {
   }
   if (puede.parte(u)) {
     const hoy = hoyMadrid();
+    const L = auth.tiene(u, 'planificar') ? null : (await require('./equipo').ambito(u)).lineas;
     const r = await q1(
-      `SELECT (SELECT count(*)::int FROM tramos x WHERE x.fecha = $1 AND x.cierre IS NULL
+      `SELECT (SELECT count(*)::int FROM tramos x WHERE x.fecha = $1 AND x.cierre IS NULL AND ($2::int[] IS NULL OR x.linea_id = ANY($2))
                  AND EXISTS (SELECT 1 FROM declaraciones d WHERE d.tramo_id = x.id AND NOT COALESCE(d.resuelto IS NOT NULL, false))) AS por_confirmar,
-              (SELECT count(*)::int FROM declaraciones d WHERE d.fecha = $1 AND d.tipo <> 'tramo' AND d.resuelto IS NULL) AS extra,
+              (SELECT count(*)::int FROM declaraciones d WHERE d.fecha = $1 AND d.tipo <> 'tramo' AND d.resuelto IS NULL
+                 AND ($2::int[] IS NULL OR EXISTS (SELECT 1 FROM recursos r WHERE r.id = d.recurso_id AND r.linea_id = ANY($2)))) AS extra,
               (SELECT count(*)::int FROM dias_enviados v WHERE v.fecha = $1) AS enviaron,
               (SELECT count(DISTINCT a.recurso_id)::int FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id JOIN recursos r ON r.id = a.recurso_id AND r.tipo = 'operario'
                 JOIN usuarios u ON u.recurso_id = r.id AND u.pin_hash IS NOT NULL AND u.activo
-                WHERE x.fecha = $1 AND NOT EXISTS (SELECT 1 FROM declaraciones d WHERE d.recurso_id = a.recurso_id AND d.fecha = $1)) AS sin_apuntar`, [hoy]).catch((e) => { console.warn('resumen parte', e.message); return null; });
+                WHERE x.fecha = $1 AND ($2::int[] IS NULL OR x.linea_id = ANY($2)) AND NOT EXISTS (SELECT 1 FROM declaraciones d WHERE d.recurso_id = a.recurso_id AND d.fecha = $1)) AS sin_apuntar`, [hoy, L]).catch((e) => { console.warn('resumen parte', e.message); return null; });
     out.parte = r;
   }
   if (puede.aprobar(u)) {

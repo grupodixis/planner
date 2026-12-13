@@ -39,12 +39,12 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa' , gestionar: '🧰 Gestionar', yo: '👤 Yo' };
+  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
     // la pestaña de abajo que se ilumina: la vista o la sección de la que cuelga
-    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar',
+    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar', equipo: 'gestionar', whatsapp: 'gestionar', 'equipo-cambios': 'gestionar',
       vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: document.querySelector('.md-tabs button[data-vista="mes"]') ? 'mes' : 'yo' };
     const tab = document.querySelector(`.md-tabs button[data-vista="${vista}"]`) ? vista : PADRE[vista];
     document.querySelectorAll('.md-tabs button').forEach((b) => {
@@ -67,6 +67,7 @@
     if (vista === 'perfil' || vista === 'caps') window.midiaMenu?.cargar(vista).catch((e) => toast(e.message, true));
     if (vista === 'stock') window.midiaStock?.cargar().catch((e) => toast(e.message, true));
     if (vista === 'compras') window.midiaCompras?.cargar().catch((e) => toast(e.message, true));
+    if (['equipo', 'whatsapp', 'equipo-cambios'].includes(vista)) window.midiaEquipo?.cargar(vista)?.catch((e) => toast(e.message, true));
     if (['recibir', 'parte', 'aprobar', 'donde'].includes(vista)) window.midiaSuper?.cargar(vista)?.catch((e) => toast(e.message, true));
     if (vista === 'vac' || vista === 'avisar') cargarGestiones().catch((e) => toast(e.message, true));
     if (vista === 'capturar') {

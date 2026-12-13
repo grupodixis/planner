@@ -2408,6 +2408,16 @@ const MIGRACIONES = [
      pedido_por INT REFERENCES usuarios(id) ON DELETE SET NULL, decidido_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
      decidido_en TIMESTAMPTZ, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // Tipos de área: los del sistema (la lógica usa taller, obra, pintura…) se pueden renombrar; los propios se añaden y borran
+  // 👷 rol Encargado (móvil: repartir el trabajo de su área) y «ver obras» para el Técnico (una sola vez)
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_rol_encargado') THEN
+       INSERT INTO roles (clave, nombre, descripcion, permisos, sistema, orden) VALUES
+         ('encargado', 'Encargado', 'Apunta su día y, en el móvil, reparte y cambia el trabajo de su área (avisa a Operaciones)', '{mi_dia,asignar_equipo,ver_obras}', FALSE, 5)
+       ON CONFLICT (clave) DO NOTHING;
+       UPDATE roles SET permisos = array_append(permisos, 'ver_obras') WHERE clave IN ('tecnico') AND NOT ('ver_obras' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_rol_encargado', 'true');
+     END IF;
+   END $$`,
   `CREATE TABLE IF NOT EXISTS area_tipos (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, sistema BOOLEAN NOT NULL DEFAULT false, orden INT NOT NULL DEFAULT 0)`,
   `INSERT INTO area_tipos (clave, nombre, sistema, orden) VALUES ('taller','Taller',true,1),('oficina','Oficina',true,2),('pintura','Pintura',true,3),
      ('transporte','Transporte',true,4),('otro','Otro',true,9),('obra','Obra',true,10) ON CONFLICT (clave) DO NOTHING`,

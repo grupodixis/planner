@@ -40,6 +40,7 @@
       porAutorizar: ctx.compras ? window.midiaCompras?.porAutorizarN() || 0 : 0,
       justif: g?.justificantes_pendientes?.length || 0,
       perfil: window.midiaMenu?.faltan?.().length || 0,
+      eq: ctx.equipo ? window.midiaEquipo?.ultimo?.() || null : null,
     };
   }
   const hayRecibirEnvios = () => !!window.midiaSuper?.ultimo?.()?.recibir;
@@ -48,6 +49,7 @@
   async function refrescar() {
     await Promise.all([
       window.midiaSuper?.resumen(),
+      ctx.equipo ? window.midiaEquipo?.resumen() : null,
       ctx.logistica ? window.midiaStock?.cuentas().catch(() => {}) : null,
       ctx.compras ? window.midiaCompras?.precargar() : null,
       ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
@@ -72,6 +74,8 @@
       c.aprobarN && [1, '✔', `Aprobar · ${c.aprobarN}`, [a.extras ? pl(a.extras, 'hora extra', 'horas extra') : null, a.pedidos ? pl(a.pedidos, 'pedido', 'pedidos') : null,
         a.vacaciones ? pl(a.vacaciones, 'vacaciones', 'vacaciones') : null, a.locales ? pl(a.locales, 'compra local', 'compras locales') : null].filter(Boolean).join(' · '), () => mostrar('aprobar')],
       !a && c.porAutorizar && [1, '✔', `Autorizar compras · ${c.porAutorizar}`, 'Compras locales esperando tu sí', () => mostrar('compras')],
+      c.eq?.cambios && [1, '🔁', `Cambios de los encargados · ${c.eq.cambios}`, 'Lo que han cambiado desde el móvil: visto o deshacer', () => mostrar('equipo-cambios')],
+      c.eq && !c.eq.todas && !c.eq.sin_area && [2, '👷', `Tu equipo hoy · ${c.eq.areas.join(', ')}`, [c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null, c.eq.sin_tareas ? pl(c.eq.sin_tareas, 'persona sin tareas', 'personas sin tareas') : null].filter(Boolean).join(' · ') || `${pl(c.eq.personas, 'persona', 'personas')} · todo repartido`, () => mostrar('equipo')],
       c.retrasos && [1, '⚠', pl(c.retrasos, 'retraso', 'retrasos'), 'Algo no llega a tiempo a obra', () => mostrar('donde')],
       recibirN && [2, '📥', `Recibir · ${recibirN}`, [c.pedidos ? pl(c.pedidos, 'pedido por llegar', 'pedidos por llegar') : null, c.envios ? pl(c.envios, 'envío o pieza en Maó', 'envíos o piezas en Maó') : null].filter(Boolean).join(' · '),
         () => recibir(c.envios && !c.pedidos ? 'envios' : 'pedidos')],
@@ -118,6 +122,9 @@
     const recibirN = c.envios + c.pedidos;
     const hayRecibir = hayRecibirEnvios() || hayRecibirPedidos();
     return [
+      ctx.equipo && ['👷', 'Equipo y semana', c.eq ? [c.eq.todas ? 'Todas las áreas' : c.eq.areas.join(', '), c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null].filter(Boolean).join(' · ') : 'Repartir y cambiar el trabajo', c.eq?.por_asignar || 0, () => mostrar('equipo')],
+      ctx.equipo && ['💬', 'Copiar para WhatsApp', 'Hoy, mañana o la semana, con recursos y herramientas', 0, () => mostrar('whatsapp')],
+      ctx.ops && ['🔁', 'Cambios de los encargados', c.eq?.cambios ? `${c.eq.cambios} sin ver` : 'Nada nuevo', c.eq?.cambios || 0, () => mostrar('equipo-cambios')],
       ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
       ctx.oficina && ['🚦', 'Estado de los proyectos', 'Qué va bien, qué está en riesgo y qué lo frena', 0, () => mostrar('estado')],
       hayRecibir && ['📥', 'Recibir', recibirN ? [c.pedidos ? `${c.pedidos} pedido(s)` : null, c.envios ? `${c.envios} envío(s) o pieza(s)` : null].filter(Boolean).join(' · ')
@@ -250,7 +257,7 @@
   function iniciar(c) {
     ctx = { ...ctx, ...c };
     const s = window.midiaSuper?.ultimo?.() || {};
-    gestion = !ctx.comun && !!(ctx.logistica || s.recibir || s.parte || s.aprobar || s.donde || (ctx.compras && ctx.autoriza));
+    gestion = !ctx.comun && !!(ctx.equipo || ctx.logistica || s.recibir || s.parte || s.aprobar || s.donde || (ctx.compras && ctx.autoriza));
     document.body.classList.toggle('md-comun', !!ctx.comun);
     document.body.classList.toggle('md-gestiona', gestion);
     const t2 = $('#tab-2');

@@ -2271,5 +2271,18 @@ pregunta, y si el cambio es grande te dice el alcance antes. Cada duda de la IA 
 una forma de trabajar, te propone <b>recordarla</b> para las próximas composiciones (Skills › «Aprendido conversando»). La conversación
 se guarda con el borrador.`,
     },
+    {
+      id: 201,
+      fecha: '2026-12-13',
+      si: ['planificar', 'asignar_equipo', 'usuarios'],
+      titulo: '👷 Encargados: repartir el trabajo desde el móvil',
+      texto: `Hay un rol nuevo, <b>Encargado</b> (Usuarios › Personas con PIN). En el móvil, en <b>🧰 Gestionar › 👷 Equipo y semana</b>, ve a la
+gente de <b>su área</b> (se marca debajo del rol), el día por persona o por obra y la semana en tabla, y lo que queda <b>por asignar</b>.
+Al tocar un trabajo puede cambiar <b>quién, qué día, cuántas horas y el orden</b>: primero salen los que saben hacerlo y tienen hueco.
+Cada cambio de un encargado llega a Operaciones, que lo ve en Hoy (<b>🔁 Cambios de los encargados</b>) y puede darlo por visto o
+<b>deshacerlo</b>. Con <b>💬 Copiar para WhatsApp</b> se copia el programa de hoy, mañana o la semana (del equipo, de una persona o
+de una obra) con horas, dirección y mapa, recursos y herramientas; Planéalo no envía nada solo. El encargado también confirma el
+<b>Parte de hoy</b> de su área.`,
+    },
   ],
 };

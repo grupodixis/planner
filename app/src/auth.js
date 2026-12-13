@@ -22,6 +22,8 @@ const PERMISOS = {
   autorizar_compras_locales: 'Autorizar compras locales (ferretería…) que piden los operarios',
   autorizar_horas_extra: 'Autorizar horas extra (fuera del turno de cada persona)',
   mi_dia: 'Apuntar su propio día (Mi día). Solo, sin otros permisos: no ve nada más',
+  asignar_equipo: 'Encargado: en el móvil, repartir y cambiar el trabajo de su área (persona, día, duración, orden); Operaciones recibe aviso',
+  ver_obras: 'Ver en el móvil las obras, sus OT, material y planos (sin cambiar la planificación)',
   ia: 'Usar la IA: asistente y conectar Claude Code / Antigravity (solo con sus propios permisos)',
   componer: 'Compositor: convertir presupuestos en borradores de proyecto (partidas, OTs, tareas) y crearlos',
   certificar: 'Certificaciones: condiciones, criterios de avance, preparar, aprobar y apuntar la factura y el cobro',
