@@ -2307,5 +2307,6 @@ la entrega</b>, si <b>bloquea a otros</b> (obra esperándonos, grúa o subcontra
 (nuevo orden «Prioridad»), de Estado de proyectos, de las obras y lo «por asignar» en el móvil, y del planificador cuando planifica varias
 OT a la vez. El cliente prioritario se marca en su ficha.`,
     },
+    { id: 204, fecha: '2026-12-13', titulo: 'App del móvil ordenada', texto: 'La barra de abajo cambia según tu puesto: el encargado ve Hoy, Equipo, Obras y Yo; logística, Hoy, Almacén, Obras y Yo; el operario, Hoy, Mi mes y Yo. Desaparece «Gestionar»: Equipo junta lo planificado y el parte de hoy, con el botón de WhatsApp arriba; Obras enseña el freno de cada proyecto y lo que está fuera de casa; Almacén ordena lo que entra, lo que hay dentro y lo que sale. El ＋ deja cuatro botones grandes para capturar y el resto en «Más». Lo que no tiene pestaña está en Yo.' },
   ],
 };

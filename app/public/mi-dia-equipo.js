@@ -95,7 +95,11 @@
         el('button', { type: 'button', 'aria-label': 'Después', onclick: () => mover(1) }, '›')),
       el('div', { class: 'eq-seg', role: 'tablist' },
         seg('Día', !semana, () => { est.dias = 1; recargar(); }), seg('Semana', semana, () => { est.dias = 5; recargar(); })),
-      d.todas ? null : el('small', { class: 'eq-area' }, `Tu área: ${d.areas.map((a) => a.nombre).join(', ')}`));
+      el('div', { class: 'eq-cab-fila' },
+        d.todas ? el('small', { class: 'eq-area' }, 'Todas las áreas') : el('small', { class: 'eq-area' }, `Tu área: ${d.areas.map((a) => a.nombre).join(', ')}`),
+        el('button', { type: 'button', class: 'eq-wa-ico', 'aria-label': 'Copiar para WhatsApp', title: 'Copiar para WhatsApp', onclick: () => { est.wa.periodo = semana ? 'semana' : d.fecha === d.hoy ? 'hoy' : 'manana'; window.midiaMas.mostrar('whatsapp'); } }, '💬 WhatsApp')),
+      est.ctx.ops && est.res?.cambios ? el('button', { type: 'button', class: 'eq-cambios', onclick: () => window.midiaMas.mostrar('equipo-cambios') },
+        el('b', {}, `🔁 ${est.res.cambios} cambio${est.res.cambios > 1 ? 's' : ''} de los encargados`), el('span', {}, 'Ver ›')) : null);
     const porAsignar = pintarPorAsignar();
     let cuerpo;
     if (semana) cuerpo = pintarSemana();

@@ -23,7 +23,7 @@ async function lineasDe(u) {
 }
 const ABIERTA = `estado IN ('abierta','en_curso','esperando')`;
 
-async function obras(u) {
+async function obras(u, { ligero = false } = {}) {
   const L = await lineasDe(u);
   const hoy = hoyMadrid();
   const { rows } = await query(
@@ -70,6 +70,17 @@ async function obras(u) {
     const x = pm.get(p.id);
     p.prio = x ? { nivel: x.nivel, icono: x.icono, nombre: x.nombre, motivos: x.motivos, texto: x.texto, orden: x.orden, ajuste: x.ajuste, marcas: x.marcas, calculado: x.calculado } : null;
     p.ots.sort((a, b) => (P.ordenOT(x, b.prioridad) - P.ordenOT(x, a.prioridad)) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
+  }
+  // lo que antes estaba en «Estado de los proyectos» (el freno) y en «Dónde está cada cosa» (lo que está fuera)
+  const [est, fuera] = ligero ? [{ proyectos: [] }, []] : await Promise.all([
+    require('./estado-proyectos').calcular(u).catch(() => ({ proyectos: [] })),
+    require('./supervision').donde().catch(() => []),
+  ]);
+  const frenos = new Map((est.proyectos || []).map((p) => [p.id, p.freno ? { texto: p.freno.texto, quien: p.freno.quien || null } : null]));
+  const porOT = new Map(fuera.map((x) => [x.id, x]));
+  for (const p of lista) {
+    p.freno = frenos.get(p.id) || null;
+    p.fuera = p.ots.map((o) => porOT.get(o.id)).filter(Boolean).map((x) => ({ ot: x.codigo, texto: x.situacion?.texto || '', retraso: !!x.situacion?.retraso }));
   }
   lista.sort((a, b) => ((b.prio?.orden ?? -1) - (a.prio?.orden ?? -1)) || (b.riesgo - a.riesgo) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
   return { hoy, obras: lista, todas: L === null, puede_ajustar: P.puedeAjustar(u) };
@@ -128,7 +139,7 @@ function montar(app, asyncH) {
   const exige = (req, res, next) => (puedeVer(req.usuario) ? next() : res.status(403).json({ error: 'No tienes acceso' }));
   app.get('/api/movil/obras', exige, asyncH(async (req, res) => res.json(await obras(req.usuario))));
   app.get('/api/movil/obras/resumen', exige, asyncH(async (req, res) => {
-    const d = await obras(req.usuario);
+    const d = await obras(req.usuario, { ligero: true });
     const ots = d.obras.flatMap((p) => p.ots);
     res.json({ obras: d.obras.length, riesgo: ots.filter((o) => o.riesgo).length, riesgo_txt: ots.filter((o) => o.riesgo).slice(0, 3).map((o) => `${o.alias} · ${o.codigo}`).join(' · '),
       incidencias: ots.reduce((s, o) => s + o.incidencias, 0) });

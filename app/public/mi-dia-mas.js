@@ -39,14 +39,17 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras y sus OT', ot: '🏗 OT', carga: '🚚 Preparar la carga', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
+  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras', ot: '🏗 OT', carga: '🚚 Preparar la carga', almacen: '📦 Almacén', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
-    // la pestaña de abajo que se ilumina: la vista o la sección de la que cuelga
-    const PADRE = { pendientes: 'yo', estado: 'gestionar', stock: 'gestionar', recibir: 'gestionar', parte: 'gestionar', aprobar: 'gestionar', donde: 'gestionar', compras: 'gestionar', equipo: 'gestionar', obras: 'gestionar', ot: 'gestionar', carga: 'gestionar', whatsapp: 'gestionar', 'equipo-cambios': 'gestionar',
-      vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: document.querySelector('.md-tabs button[data-vista="mes"]') ? 'mes' : 'yo' };
-    const tab = document.querySelector(`.md-tabs button[data-vista="${vista}"]`) ? vista : PADRE[vista];
+    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga', 'almacen']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    // la pestaña de abajo que se ilumina: la vista o la cosa de la que cuelga (si ese rol no la tiene, Hoy o Yo)
+    const PADRE = { parte: 'equipo', whatsapp: 'equipo', 'equipo-cambios': 'equipo', ot: 'obras', estado: 'obras', donde: 'obras',
+      stock: 'almacen', recibir: 'almacen', carga: 'almacen', aprobar: 'yo', compras: 'yo', gestionar: 'dia',
+      pendientes: 'yo', vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: 'yo' };
+    const hay = (k) => !!document.querySelector(`.md-tabs button[data-vista="${k}"]`);
+    if (vista === 'gestionar') { mostrar(window.midiaNav?.tabs?.()[1] || 'dia'); return; }
+    const tab = hay(vista) ? vista : hay(PADRE[vista]) ? PADRE[vista] : ['parte', 'whatsapp', 'equipo-cambios', 'ot', 'estado', 'donde', 'stock', 'recibir', 'carga'].includes(vista) ? 'dia' : 'yo';
     document.querySelectorAll('.md-tabs button').forEach((b) => {
       if (b.dataset.vista && b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });

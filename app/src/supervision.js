@@ -194,4 +194,4 @@ function montar(app, asyncH) {
   app.get('/api/supervision/donde', exige('donde'), asyncH(async (req, res) => res.json({ ots: await donde(), hoy: hoyMadrid() })));
 }
 
-module.exports = { montar };
+module.exports = { montar, donde };

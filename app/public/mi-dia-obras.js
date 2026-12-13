@@ -54,10 +54,10 @@
     est.d = await api('GET', '/api/movil/obras');
     pintarObras();
   }
-  const FILTROS = [['todas', 'Todas'], ['riesgo', 'Entrega justa'], ['taller', 'Taller'], ['obra', 'En obra'], ['sin', 'Sin asignar'], ['incid', 'Incidencias']];
+  const FILTROS = [['todas', 'Todas'], ['riesgo', 'Justas'], ['fuera', 'Fuera de casa'], ['taller', 'Taller'], ['obra', 'En obra'], ['sin', 'Sin asignar'], ['incid', 'Incidencias']];
   function pasa(p) {
     const f = est.filtro;
-    return f === 'todas' || (f === 'riesgo' && p.riesgo) || (f === 'taller' && p.en_taller) || (f === 'obra' && p.en_obra) || (f === 'sin' && p.sin_planificar > 0) || (f === 'incid' && p.incidencias);
+    return f === 'todas' || (f === 'riesgo' && p.riesgo) || (f === 'fuera' && p.fuera?.length) || (f === 'taller' && p.en_taller) || (f === 'obra' && p.en_obra) || (f === 'sin' && p.sin_planificar > 0) || (f === 'incid' && p.incidencias);
   }
   function pintarObras() {
     const d = est.d; const caja = $('#v-obras');
@@ -65,7 +65,10 @@
     poner(caja,
       el('div', { class: 'eq-destinos' }, FILTROS.map(([k, t]) => el('button', { type: 'button', class: `eq-dest${est.filtro === k ? ' on' : ''}`, onclick: () => { est.filtro = k; pintarObras(); } }, t))),
       d.todas ? null : el('small', { class: 'eq-area' }, 'Las obras con trabajo de tu área'),
-      lista.length ? lista.map(tarjeta) : el('p', { class: 'md-vacio' }, 'Nada con este filtro.'));
+      lista.length ? lista.map(tarjeta) : el('p', { class: 'md-vacio' }, 'Nada con este filtro.'),
+      el('div', { class: 'ob-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => window.midiaMas.mostrar('estado') }, '🚦 Fases de cada proyecto'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => window.midiaMas.mostrar('donde') }, '📍 Todo lo que está fuera')));
   }
   function tarjeta(p) {
     const abierta = est.abiertas.has(p.id);
@@ -79,7 +82,9 @@
           p.entrega && abiertasOT.length ? el('span', { class: `eq-chip ${p.riesgo ? 'ro' : 'gris'}` }, `${corto(p.entrega)}${p.riesgo ? ' · justa' : ''}`) : null),
         p.prio ? el('div', { class: `ob-prio ${p.prio.nivel}` }, el('b', {}, `${p.prio.icono} ${p.prio.nombre}`), p.prio.motivos.length ? el('small', {}, p.prio.motivos.join(' · ')) : null) : null,
         el('div', { class: 'ob-barra' }, p.ots.map((o) => el('i', { style: { background: ESTADO[o.estado][2] }, title: `${o.codigo} · ${ESTADO[o.estado][0]}` }))),
-        el('small', {}, res)),
+        el('small', {}, res),
+        p.freno ? el('small', { class: 'ob-freno' }, `Freno: ${p.freno.texto}${p.freno.quien ? ` · ${p.freno.quien}` : ''}`) : null,
+        p.fuera?.length ? el('small', { class: `ob-fuera${p.fuera.some((x) => x.retraso) ? ' tarde' : ''}` }, `Fuera de casa: ${p.fuera.map((x) => `${x.ot} ${x.texto}`).join(' · ')}`) : null),
       est.d.puede_ajustar && p.prio ? el('button', { type: 'button', class: 'ghost ob-ajustar', onclick: () => ajustar(p) }, '⭐ Ajustar prioridad') : null,
       abierta ? el('div', { class: 'ob-ots' }, p.ots.map((o) => el('button', { type: 'button', class: 'ob-ot', onclick: () => abrirOT(o.id) },
         el('span', { class: 'eq-raya', style: { background: o.color } }),

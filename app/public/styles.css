@@ -5333,3 +5333,23 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .pr-prio .ayuda { margin: 0; }
 .pr-prio-des { width: 100%; border-collapse: collapse; font-size: 13px; } .pr-prio-des td { padding: 3px 6px; border-top: 1px solid var(--linea); } .pr-prio-des td:last-child { text-align: right; font-weight: 600; width: 40px; }
 .pr-prio-aj { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .pr-prio-aj input[type=text] { flex: 1; min-width: 180px; }
+
+/* App ordenada: barra por rol, Almacén y ＋ con cuatro grandes */
+.md-menu-grid:has(.md-menu-op.grande) { grid-template-columns: repeat(2, 1fr); }
+.md-menu-op.grande { justify-items: start; text-align: left; padding: 14px; min-height: 96px; gap: 4px; }
+.md-menu-op.grande .md-menu-ico { font-size: 24px; }
+.md-menu-op.grande b { font-size: 15px; }
+.md-menu-op.grande small { font-size: 12px; }
+.md-menu-mas { grid-column: 1 / -1; border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; }
+.md-menu-mas > small { display: block; padding: 9px 12px 4px; color: var(--suave); letter-spacing: .05em; font-size: 11.5px; }
+.md-menu-fila { display: grid; grid-template-columns: 26px 1fr 14px; gap: 8px; align-items: center; width: 100%; min-height: 46px; padding: 0 12px; border: 0; border-top: 1px solid var(--linea); border-radius: 0; background: transparent; text-align: left; }
+.md-menu-fila small { color: var(--suave); }
+.md-seg-dentro { position: static; margin: 0 0 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.md-seg-dentro > button { min-width: 0; }
+#v-almacen .md-filas { margin-top: 0; }
+.eq-cab-fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.eq-wa-ico { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: #128c4b; color: #fff; font-size: 13px; font-weight: 600; }
+.eq-cambios { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid #6b5326; background: #3a2e14; color: #f6dca8; font-size: 13px; text-align: left; }
+.ob-freno { color: #f6dca8 !important; background: #2a2416; border-radius: 8px; padding: 5px 8px; }
+.ob-fuera { color: #bcdcff !important; } .ob-fuera.tarde { color: #f7c2c2 !important; }
+.ob-pie { display: flex; gap: 8px; flex-wrap: wrap; } .ob-pie button { flex: 1; min-height: 42px; }

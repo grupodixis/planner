@@ -21,6 +21,9 @@
   let ctx = {};      // { nombre, oficina, comun, logistica, compras, ia, leads, misPantallas, dia() }
   let g = null;      // gestiones del operario (vacaciones, justificantes)
   let gestion = false;
+  let tabs = ['dia'];   // pestañas de abajo de este rol (sin ＋ ni Yo)
+  let almSeg = 'entra';
+  const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'] };
   let invRes = null;   // inventario: lotes por ubicar y sin etiqueta (Logística)
   const mostrar = (v) => window.midiaMas.mostrar(v);
 
@@ -115,7 +118,7 @@
         ps.length ? el('h2', { class: 'md-pend-tit' }, 'Te espera') : null,
         ...tarjetas,
         ps.length ? null : el('div', { class: 'md-todo-ok' }, el('b', {}, '✔ Todo al día'), el('small', {}, 'Nada espera por ti ahora mismo.')),
-        gestion ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar('gestionar') }, '🧰 Ir a Gestionar') : null].filter(Boolean));
+        tabs[1] ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar(tabs[1]) }, `Ir a ${NOMBRE_TAB[tabs[1]][1]}`) : null].filter(Boolean));
     } else {
       caja.replaceChildren(...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : []));
     }
@@ -163,6 +166,37 @@
       ctx.misPantallas ? el('p', { class: 'ayuda md-pie-nota' }, 'Pedir a proveedores, planificar y lo demás, en el ordenador. ', el('a', { href: ctx.misPantallas }, '💻 Ir a mis pantallas ↗')) : null);
   }
 
+  /* ---------- 📦 Almacén (Logística): Entra | Dentro | Sale ---------- */
+  function cuentasAlmacen() {
+    const c = cuentas(); const inv = invRes || {};
+    const cg = c.cg ? Math.max(0, c.cg.total - c.cg.cargados) : 0;
+    return { c, inv, cg, entra: c.envios + c.pedidos + (inv.por_ubicar || 0), dentro: c.revisar, sale: cg };
+  }
+  function pintarAlmacen() {
+    const caja = $('#v-almacen');
+    if (!caja) return;
+    const { c, inv, cg, entra, dentro, sale } = cuentasAlmacen();
+    const filas = {
+      entra: [
+        ['🚚', 'Pedidos de proveedor', c.pedidos ? `${pl(c.pedidos, 'pedido', 'pedidos')} por llegar` : 'Nada por llegar', c.pedidos, () => window.midiaStock.ver('recibir', true)],
+        hayRecibirEnvios() && ['📦', 'Envíos y talleres', c.envios ? `${c.envios} en Maó` : c.enCamino ? `Nada en Maó · ${c.enCamino} en camino` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
+        ['🏷', 'Recibido por ubicar', inv.por_ubicar || inv.sin_etiqueta ? [inv.por_ubicar ? `${inv.por_ubicar} en Recepción` : null, inv.sin_etiqueta ? `${inv.sin_etiqueta} sin etiqueta` : null].filter(Boolean).join(' · ') : 'Todo ubicado y etiquetado', inv.por_ubicar || 0, () => window.midiaInv?.porCompletar()],
+      ],
+      dentro: [
+        ['🔎', 'Revisar stock', c.revisar ? 'Mira en el almacén cuánto hay' : 'Nada por revisar', c.revisar, () => window.midiaStock.ver('revisar', true)],
+        ['📥', 'Cargar stock', 'Meter lo que hay en el almacén, en ráfaga, con su precio', 0, () => window.midiaInv?.cargarStock()],
+      ],
+      sale: [
+        ['🚚', 'Preparar la carga', c.cg ? (c.cg.total ? `${c.cg.cargados} de ${c.cg.total} cargado · ${pl(c.cg.obras, 'obra', 'obras')}` : 'Mañana no sale nada a obra') : 'Lo que sale mañana a cada obra', cg, () => mostrar('carga')],
+        ['🧾', 'Entregas a obra', 'Albarán escaneando las piezas que cargas', 0, () => window.midiaInv?.entregas()],
+      ],
+    };
+    const b = (k, t, n) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(almSeg === k), class: almSeg === k ? 'activo' : '', onclick: () => { almSeg = k; pintarAlmacen(); } }, t, n ? el('span', { class: 'stk-n' }, String(n)) : null);
+    caja.replaceChildren(
+      el('nav', { class: 'stk-tabs md-seg md-seg-dentro', role: 'tablist', 'aria-label': 'Almacén' }, b('entra', '⬇ Entra', entra), b('dentro', '▣ Dentro', dentro), b('sale', '⬆ Sale', sale)),
+      el('ul', { class: 'md-filas' }, filas[almSeg].filter(Boolean).map(fila)));
+  }
+
   /* ---------- 📥 Recibir: pedidos de proveedor y envíos/talleres en un solo sitio ---------- */
   function recibir(seg) {
     const ambos = hayRecibirEnvios() && hayRecibirPedidos();
@@ -172,6 +206,16 @@
   function pintarSeg(vista) {
     const nav = $('#md-seg');
     if (!nav) return;
+    // Equipo: Planificado | Parte (si confirma partes)
+    const s0 = window.midiaSuper?.ultimo?.() || {};
+    if (['equipo', 'parte'].includes(vista) && tabs.includes('equipo') && s0.parte) {
+      const c = cuentas();
+      nav.hidden = false;
+      $('#titulo-vista').textContent = vista === 'parte' ? '👷 Equipo · Parte' : '👷 Equipo';
+      const b = (k, txt, n) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(vista === k), class: vista === k ? 'activo' : '', onclick: () => mostrar(k) }, txt, n ? el('span', { class: 'stk-n' }, String(n)) : null);
+      nav.replaceChildren(b('equipo', '👷 Planificado', c.eq?.por_asignar || 0), b('parte', '🧾 Parte de hoy', c.parteN));
+      return;
+    }
     const enStock = vista === 'stock' && window.midiaStock?.modo?.() === 'recibir';
     const ver = (vista === 'recibir' || enStock) && hayRecibirEnvios() && hayRecibirPedidos();
     nav.hidden = !ver;
@@ -199,8 +243,18 @@
     ].filter(Boolean);
   }
   function abrirMas() {
-    $('#md-menu-grid').replaceChildren(...opcionesMas().map(([ico, txt, sub, fn]) => el('button', { type: 'button', class: 'md-menu-op', onclick: fn },
-      el('span', { class: 'md-menu-ico', 'aria-hidden': 'true' }, ico), el('b', {}, txt), el('small', {}, sub))));
+    // cuatro grandes (capturar) y lo demás en «Más»
+    const ops = opcionesMas();
+    const GRANDES = ['Foto o nota', 'Incidencia', 'Medidas de obra', 'Leer etiqueta'];
+    const grandes = ops.filter((o) => GRANDES.includes(o[1]));
+    while (grandes.length < 4 && ops.some((o) => !grandes.includes(o))) grandes.push(ops.find((o) => !grandes.includes(o)));
+    const resto = ops.filter((o) => !grandes.includes(o));
+    $('#md-menu-grid').replaceChildren(
+      ...grandes.map(([ico, txt, sub, fn]) => el('button', { type: 'button', class: 'md-menu-op grande', onclick: fn },
+        el('span', { class: 'md-menu-ico', 'aria-hidden': 'true' }, ico), el('b', {}, txt), el('small', {}, sub))),
+      resto.length ? el('div', { class: 'md-menu-mas' }, el('small', {}, 'MÁS'),
+        ...resto.map(([ico, txt, sub, fn]) => el('button', { type: 'button', class: 'md-menu-fila', onclick: fn },
+          el('span', { 'aria-hidden': 'true' }, ico), el('span', {}, el('b', {}, txt), el('small', {}, ` · ${sub}`)), el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›')))) : null);
     const d = $('#md-menu');
     if (!d.open) d.showModal();
   }
@@ -211,6 +265,7 @@
     const caja = $('#v-yo');
     if (!caja) return;
     const c = cuentas();
+    const s = c.s;
     const op = !ctx.oficina;
     const ops = [
       !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
@@ -222,6 +277,9 @@
       op && ['🧠', 'Mis capacidades', 'Lo que sabes hacer', 0, () => mostrar('caps')],
       op && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
       !ctx.comun && ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
+      s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
+      ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
+      hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
       ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
       ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
       ['🚪', 'Salir', null, 0, () => $('#salir').click()],
@@ -239,7 +297,10 @@
   }
   function pintarTabs() {
     const c = cuentas();
-    insignia($('#tab-2'), gestion ? opcionesGestionar().reduce((s, o) => s + (o[3] || 0), 0) : 0);
+    const a = tabs.includes('almacen') ? cuentasAlmacen() : null;
+    insignia($('#tab-equipo'), (c.eq?.por_asignar || 0) + c.parteN + (c.eq?.cambios || 0));
+    insignia($('#tab-obras'), (c.ob?.riesgo || 0) + (ctx.tecnico ? c.ob?.incidencias || 0 : 0));
+    insignia($('#tab-almacen'), a ? a.entra + a.dentro + a.sale : 0);
     insignia($('#tab-yo'), ctx.oficina ? 0 : c.justif + c.perfil);
   }
 
@@ -248,6 +309,7 @@
     pintarTabs();
     const v = window.midiaMas.vista();
     if (v === 'gestionar') pintarGestionar();
+    if (v === 'almacen') pintarAlmacen();
     if (v === 'yo') pintarYo();
     pintarSeg(v);
   }
@@ -256,9 +318,10 @@
   let ultimaRefresco = 0;
   function alMostrar(vista) {
     if (vista === 'gestionar') pintarGestionar();
+    if (vista === 'almacen') pintarAlmacen();
     if (vista === 'yo') pintarYo();
     pintarSeg(vista);
-    if (vista === 'dia' || vista === 'gestionar') {
+    if (['dia', 'gestionar', 'almacen'].includes(vista)) {
       // no más de una vez cada 20 s al ir y venir
       if (Date.now() - ultimaRefresco > 20000) { ultimaRefresco = Date.now(); refrescar().catch(() => {}); } else pintarTodo();
     }
@@ -267,15 +330,25 @@
   function iniciar(c) {
     ctx = { ...ctx, ...c };
     const s = window.midiaSuper?.ultimo?.() || {};
-    gestion = !ctx.comun && !!(ctx.equipo || ctx.obras || ctx.logistica || s.recibir || s.parte || s.aprobar || s.donde || (ctx.compras && ctx.autoriza));
     document.body.classList.toggle('md-comun', !!ctx.comun);
+    // una barra por rol: pestañas con nombre de cosa (Equipo, Obras, Almacén); lo demás vive dentro, en Hoy o en Yo
+    tabs = ['dia'];
+    if (!ctx.comun) {
+      if (ctx.equipo) tabs.push('equipo');
+      if (ctx.obras) tabs.push('obras');
+      if (ctx.logistica) tabs.push('almacen');
+    }
+    if (!ctx.oficina && tabs.length === 1) tabs.push('mes');
+    gestion = tabs.some((k) => ['equipo', 'obras', 'almacen'].includes(k));
     document.body.classList.toggle('md-gestiona', gestion);
-    const t2 = $('#tab-2');
-    if (gestion) { t2.dataset.vista = 'gestionar'; t2.replaceChildren(el('span', { 'aria-hidden': 'true' }, '🧰'), 'Gestionar'); }
-    else if (!ctx.oficina) { t2.dataset.vista = 'mes'; t2.replaceChildren(el('span', { 'aria-hidden': 'true' }, '📅'), 'Mi mes'); }
-    else t2.hidden = true;
-    document.querySelector('.md-tabs').classList.toggle('md-tabs-n', true);
-    document.querySelector('.md-tabs').style.setProperty('--cols', [...document.querySelectorAll('.md-tabs > button')].filter((b) => !b.hidden).length);
+    const barra = document.querySelector('.md-tabs');
+    const mas = $('#md-mas-btn'); const yo = $('#tab-yo');
+    const items = tabs.map((k) => el('button', { type: 'button', id: `tab-${k === 'dia' ? 'hoy' : k}`, 'data-vista': k }, el('span', { 'aria-hidden': 'true' }, NOMBRE_TAB[k][0]), NOMBRE_TAB[k][1]));
+    items.push(yo);
+    items.splice(Math.ceil(items.length / 2), 0, mas);
+    barra.replaceChildren(...items);
+    barra.classList.toggle('md-tabs-n', true);
+    barra.style.setProperty('--cols', items.length);
     document.querySelectorAll('.md-tabs button[data-vista]').forEach((b) => { b.onclick = () => mostrar(b.dataset.vista); });
     $('#md-mas-btn').onclick = abrirMas;
     const d = $('#md-menu');
@@ -291,5 +364,5 @@
     return refrescar();
   }
 
-  window.midiaNav = { iniciar, alMostrar, refrescar, pintarHoy, recibir, abrirMas };
+  window.midiaNav = { iniciar, alMostrar, refrescar, pintarHoy, recibir, abrirMas, tabs: () => tabs };
 })();
