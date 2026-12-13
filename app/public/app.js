@@ -720,13 +720,16 @@
     try { const v = JSON.parse(leerPref('capsula', 'null')); if (Array.isArray(v)) return new Set(v); } catch { /* por defecto */ }
     return new Set(CAPSULA_DEF);
   }
+  // alias del proyecto (nombre corto) en lugar del nombre completo: en el calendario y en «Por planificar»
+  const verAlias = () => leerPref('capsula_alias', '1') !== '0';
+  const nombreProy = (t) => (verAlias() && t.proyecto_alias) || t.proyecto_nombre || '';
   const proyectoTxt = (t) => (t.proyecto ? `${t.proyecto}${t.proyecto_nombre ? ` ${recorta(t.proyecto_nombre, 40)}` : ''}` : null);
   // contexto según lo elegido, de lo grande a lo pequeño (proyecto › partida › OT, obra y cliente): UNA LÍNEA POR
   // ELEMENTO, para que se lea entero; la altura de cada tarea crece con las líneas que se vean
   function lineasContexto(t, { corto = false } = {}) {
     const v = capsula();
     return [
-      v.has('proyecto') && t.proyecto ? [el('b', {}, t.proyecto), (t.proyecto_alias || t.proyecto_nombre) ? ` ${t.proyecto_alias || t.proyecto_nombre}` : ''] : null,
+      v.has('proyecto') && t.proyecto ? [el('b', {}, t.proyecto), nombreProy(t) ? ` ${nombreProy(t)}` : ''] : null,
       v.has('partida') && t.partida ? [el('b', {}, t.partida_codigo || 'Partida'), ` ${t.partida}`] : null,
       v.has('ot') ? [el('b', {}, `OT ${t.orden_codigo}`), ` ${t.orden_titulo}`] : null,
       v.has('obra') && t.obra ? [`📍 ${obraCorta(t.obra)}`] : null,
@@ -741,10 +744,12 @@
     const d = el('dialog', { class: 'dlg-capsula' },
       el('h3', {}, '👁 Qué ver en cada tarea del calendario'),
       el('p', { class: 'ayuda' }, 'El nombre de la tarea se ve siempre. Lo que marques sale debajo, en este orden. Se guarda en este navegador.'),
-      ...CAMPOS_CAPSULA.map(([k, t, ti]) => el('label', { class: 'chk', title: ti },
-        el('input', { type: 'checkbox', checked: v.has(k), onchange: (ev) => { if (ev.target.checked) v.add(k); else v.delete(k); guardarPref('capsula', JSON.stringify([...v])); pintar(); } }), ` ${t}`)),
+      ...CAMPOS_CAPSULA.flatMap(([k, t, ti]) => [el('label', { class: 'chk', title: ti },
+        el('input', { type: 'checkbox', checked: v.has(k), onchange: (ev) => { if (ev.target.checked) v.add(k); else v.delete(k); guardarPref('capsula', JSON.stringify([...v])); pintar(); } }), ` ${t}`),
+        k === 'proyecto' ? el('label', { class: 'chk chk-sub', title: 'El nombre corto del proyecto en lugar del nombre completo (si no tiene alias, el nombre). También en la lista «Por planificar».' },
+          el('input', { type: 'checkbox', checked: verAlias(), onchange: (ev) => { guardarPref('capsula_alias', ev.target.checked ? '1' : '0'); pintar(); } }), ' Con su alias (también en «Por planificar»)') : null].filter(Boolean)),
       el('div', { class: 'dlg-capsula-pie' },
-        el('button', { type: 'button', class: 'ghost', onclick: () => { guardarPref('capsula', JSON.stringify(CAPSULA_DEF)); d.close(); pintar(); ajustesCapsula(); } }, 'Por defecto'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => { guardarPref('capsula', JSON.stringify(CAPSULA_DEF)); guardarPref('capsula_alias', '1'); d.close(); pintar(); ajustesCapsula(); } }, 'Por defecto'),
         el('button', { type: 'button', onclick: () => d.close() }, 'Hecho')));
     document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal();
   }
@@ -1596,11 +1601,11 @@
         el('button', {
           type: 'button', class: 'proy-cab', 'aria-expanded': abierto ? 'true' : 'false',
           onclick: () => plegar(claveP),
-          title: [t0.proyecto_nombre, t0.cliente, t0.obra].filter(Boolean).join(' · '),
+          title: [t0.proyecto_alias && t0.proyecto_alias !== t0.proyecto_nombre ? `${t0.proyecto_alias} — ${t0.proyecto_nombre}` : t0.proyecto_nombre, t0.cliente, t0.obra].filter(Boolean).join(' · '),
         },
           el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▾' : '▸'),
           el('span', { class: 'proy-txt' },
-            el('span', { class: 'proy-nom' }, pk ? el('b', {}, t0.proyecto) : null, pk ? ` ${t0.proyecto_nombre || ''}` : 'Sin proyecto'),
+            el('span', { class: 'proy-nom' }, pk ? el('b', {}, t0.proyecto) : null, pk ? ` ${nombreProy(t0)}` : 'Sin proyecto'),
             t0.cliente ? el('span', { class: 'proy-sub' }, t0.cliente) : null),
           pk ? window.s360.chipAvance(estado.datos.avance?.proyectos?.[pk], { compacto: true }) : null,
           P.cond.length ? el('span', { class: 'cond-chip', title: `Condiciones previas sin confirmar:\n· ${P.cond.join('\n· ')}` }, `⚠ ${P.cond.length}`) : null,

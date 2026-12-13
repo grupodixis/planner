@@ -5179,3 +5179,4 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .cmp-chat-pie textarea { flex: 1; resize: vertical; min-height: 54px; }
 .cmp-resp { margin-left: 6px; font-size: 11px; padding: 1px 6px; }
 .cmp-flash { outline: 2px solid #5aa6ec; outline-offset: 2px; transition: outline-color .4s; }
+.dlg-capsula .chk-sub { margin-left: 24px; font-size: 13px; opacity: .9; }
