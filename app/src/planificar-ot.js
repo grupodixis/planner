@@ -55,10 +55,16 @@ async function leerOT(c, ordenId) {
 }
 async function leerOTs(c, ordenIds) {
   const { rows: o } = await c.query(
-    `SELECT o.id, o.codigo, o.titulo, o.estado, o.fecha_entrega::text AS entrega, o.proyecto_id, p.codigo AS proyecto
+    `SELECT o.id, o.codigo, o.titulo, o.estado, o.fecha_entrega::text AS entrega, o.proyecto_id, p.codigo AS proyecto, o.prioridad
        FROM ordenes o LEFT JOIN proyectos p ON p.id = o.proyecto_id WHERE o.id = ANY($1)
       ORDER BY o.codigo`, [ordenIds]);
   if (!o.length) throw fallo(404, 'OT no encontrada');
+  // ⭐ varias OT a la vez: primero las de más prioridad (se colocan antes y se quedan los huecos)
+  if (o.length > 1) {
+    const P = require('./prioridad');
+    const pm = await P.calcular([...new Set(o.map((x) => x.proyecto_id).filter(Boolean))]).catch(() => new Map());
+    o.sort((a, b) => (P.ordenOT(pm.get(b.proyecto_id), b.prioridad) - P.ordenOT(pm.get(a.proyecto_id), a.prioridad)) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+  }
   const { rows: tareas } = await c.query(
     `SELECT t.id, t.orden_id, t.codigo, t.nombre, t.duracion_h::float AS duracion_h, GREATEST(COALESCE(t.operarios_req, 1), 1) AS personas,
             t.linea_id, l.nombre AS area, l.exclusiva, t.estado, t.orden_en_of, t.proveedor_id, t.ext_en_obra,

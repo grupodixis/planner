@@ -114,7 +114,7 @@ async function datos(u, fecha, dias) {
     `SELECT t.id AS tarea_id, t.nombre AS tarea, t.codigo, t.linea_id, l.nombre AS area, t.duracion_h::float AS tarea_h,
             (t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0))::float AS pendientes_h,
             o.codigo AS ot, o.titulo AS ot_titulo, o.color, o.fecha_entrega::text AS entrega, o.prioridad,
-            p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
+            p.id AS proyecto_id, p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
             COALESCE((SELECT json_agg(q.capacidad_id) FROM tarea_capacidades q WHERE q.tarea_id = t.id), '[]') AS capacidades,
             COALESCE((SELECT json_agg(r.nombre ORDER BY r.nombre) FROM tarea_requisitos q JOIN recursos r ON r.id = q.recurso_id WHERE q.tarea_id = t.id), '[]') AS requisitos
        FROM tareas t JOIN ordenes o ON o.id = t.orden_id AND o.estado <> 'cerrada' AND NOT o.baja_presupuesto
@@ -124,7 +124,15 @@ async function datos(u, fecha, dias) {
         AND ($1::int[] IS NULL OR t.linea_id = ANY($1))
         AND t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0) > 0
       ORDER BY o.fecha_entrega NULLS LAST, o.prioridad, o.codigo, t.orden_en_of
-      LIMIT 60`, [L]);
+      LIMIT 400`, [L]);
+  // ⭐ por prioridad del proyecto (y de la OT); a igualdad, la entrega
+  {
+    const P = require('./prioridad');
+    const pm = await P.calcular([...new Set(pendientes.map((x) => x.proyecto_id).filter(Boolean))], { conImporte: false }).catch(() => new Map());
+    for (const x of pendientes) { const p = pm.get(x.proyecto_id); x.prio = p ? { nivel: p.nivel, icono: p.icono, texto: p.texto } : null; x.prio_ot = P.ordenOT(p, x.prioridad); }
+    pendientes.sort((a, b) => (b.prio_ot - a.prio_ot) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
+    pendientes.splice(60);
+  }
   const sinPersona = tramos.filter((t) => t.mio && !t.cierre && !t.personas.length);
   const [ausencias, festivos] = await Promise.all([ausenciasEnRango({ query }, desde, hasta), festivosEnRango({ query }, desde, hasta)]);
   const caps = (await query('SELECT id, nombre FROM capacidades')).rows;

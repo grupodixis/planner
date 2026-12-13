@@ -77,7 +77,7 @@
         el('div', { class: 'ep-fila ep-cab', role: 'row' }, el('span', { role: 'columnheader' }, 'Proyecto'), est.d.fases.map(([k, n]) => el('span', { role: 'columnheader', class: 'ep-fc', title: n }, k === 'cert' ? 'Certif.' : n)),
           el('span', { role: 'columnheader' }, 'Entrega'), el('span', { role: 'columnheader' }, 'Avance'), el('span', { role: 'columnheader' }, 'Qué lo frena · siguiente paso')),
         ps.map((p) => el('div', { class: `ep-fila e-${p.estado}`, role: 'row' },
-          el('div', { class: 'ep-nom' }, el('a', { href: p.url }, el('b', {}, p.alias)), el('small', {}, `${p.codigo}${p.responsable ? ` · ${p.responsable}` : ''}`)),
+          el('div', { class: 'ep-nom' }, el('a', { href: p.url, title: p.prio?.texto || '' }, el('b', {}, p.prio ? `${p.prio.icono} ` : '', p.alias)), el('small', {}, `${p.codigo}${p.responsable ? ` · ${p.responsable}` : ''}`)),
           est.d.fases.map(([k]) => el('span', { class: 'ep-fc' }, fase(p, k))),
           el('span', { class: `ep-ent ${entregaCls(p)}` }, entregaTxt(p)),
           avance(p), freno(p))));
@@ -89,7 +89,7 @@
         return el('section', { class: 'ep-col', 'aria-label': n },
           el('h3', {}, n, el('span', { class: 'ep-n' }, String(col.length))),
           col.map((p) => el('article', { class: `ep-card e-${p.estado}` },
-            el('a', { href: p.url, class: 'ep-card-t' }, p.alias),
+            el('a', { href: p.url, class: 'ep-card-t', title: p.prio?.texto || '' }, p.prio ? `${p.prio.icono} ` : '', p.alias),
             el('small', {}, [p.responsable, entregaTxt(p)].filter(Boolean).join(' · ')),
             p.freno ? freno(p, true) : null,
             el('i', { class: 'ep-barra' }, el('b', { style: `width:${Math.min(100, p.avance_horas || 0)}%` })))));
@@ -100,7 +100,7 @@
       const atencion = ps.filter((p) => p.estado !== 'bien');
       const bien = ps.filter((p) => p.estado === 'bien');
       const tarjeta = (p) => el('article', { class: `ep-m e-${p.estado}` },
-        el('div', { class: 'ep-m-cab' }, el('a', { href: p.url }, el('b', {}, p.alias)), el('span', { class: `ep-ent ${entregaCls(p)}` }, entregaTxt(p))),
+        el('div', { class: 'ep-m-cab' }, el('a', { href: p.url, title: p.prio?.texto || '' }, el('b', {}, p.prio ? `${p.prio.icono} ` : '', p.alias)), el('span', { class: `ep-ent ${entregaCls(p)}` }, entregaTxt(p))),
         el('small', {}, [p.responsable, p.avance_horas != null ? `${p.avance_horas} %` : null].filter(Boolean).join(' · ')),
         el('div', { class: 'ep-m-fases', 'aria-label': 'Fases' }, est.d.fases.map(([k]) => el('span', { class: `ep-mf ${p.fases[k].e}`, title: `${est.d.fases.find((x) => x[0] === k)[1]}: ${ESTADO[p.fases[k].e][1]}. ${p.fases[k].t}` }))),
         el('div', { class: 'ep-m-lab' }, est.d.fases.map(([k]) => el('span', {}, CORTO[k]))),

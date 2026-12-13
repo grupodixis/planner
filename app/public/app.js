@@ -1605,7 +1605,7 @@
         },
           el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▾' : '▸'),
           el('span', { class: 'proy-txt' },
-            el('span', { class: 'proy-nom' }, pk ? el('b', {}, t0.proyecto) : null, pk ? ` ${nombreProy(t0)}` : 'Sin proyecto'),
+            el('span', { class: 'proy-nom' }, pk && t0.prio ? el('span', { class: 'prio-ic', title: t0.prio.texto }, t0.prio.icono) : null, pk ? el('b', {}, t0.proyecto) : null, pk ? ` ${nombreProy(t0)}` : 'Sin proyecto'),
             t0.cliente ? el('span', { class: 'proy-sub' }, t0.cliente) : null),
           pk ? window.s360.chipAvance(estado.datos.avance?.proyectos?.[pk], { compacto: true }) : null,
           P.cond.length ? el('span', { class: 'cond-chip', title: `Condiciones previas sin confirmar:\n· ${P.cond.join('\n· ')}` }, `⚠ ${P.cond.length}`) : null,

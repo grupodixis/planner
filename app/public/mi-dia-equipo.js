@@ -124,7 +124,7 @@
       ...sinP.map((t) => el('button', { type: 'button', class: 'eq-pa', onclick: () => hoja({ tramo: t }) },
         el('div', {}, etiqueta(t), el('small', {}, ` ${corto(t.fecha)}`)), el('b', {}, t.tarea), el('small', {}, `${t.alias || ''} · ${htxt(t.duracion_h)} · sin nadie`))),
       ...d.pendientes.map((p) => el('button', { type: 'button', class: 'eq-pa', onclick: () => hoja({ pendiente: p }) },
-        el('div', {}, etiqueta(p), p.entrega ? el('small', {}, ` entrega ${corto(p.entrega)}`) : null), el('b', {}, p.tarea), el('small', {}, `${p.alias || ''} · ${htxt(p.pendientes_h)} por planificar`))),
+        el('div', {}, p.prio && ['urgente', 'alta'].includes(p.prio.nivel) ? el('span', { title: p.prio.texto }, `${p.prio.icono} `) : null, etiqueta(p), p.entrega ? el('small', {}, ` entrega ${corto(p.entrega)}`) : null), el('b', {}, p.tarea), el('small', {}, `${p.alias || ''} · ${htxt(p.pendientes_h)} por planificar`))),
     ];
     if (!items.length) return null;
     return el('section', { class: 'eq-porasignar' },

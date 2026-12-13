@@ -2295,5 +2295,17 @@ que no tiene día), el <b>material</b> con su estado, los <b>planos</b> y las <b
 El Técnico <b>resuelve las incidencias de material</b> desde la propia OT. Logística tiene <b>🚚 Preparar la carga</b>: lo que sale
 mañana a cada obra (recursos, herramientas y material) para ir marcando lo cargado, copiar la lista o avisar de que falta algo.`,
     },
+    {
+      id: 203,
+      fecha: '2026-12-13',
+      si: ['planificar', 'proyectos', 'costes', 'asignar_equipo', 'ver_obras'],
+      titulo: '⭐ Prioridad de los proyectos',
+      texto: `Cada proyecto tiene ahora una <b>prioridad</b> (🔴 Urgente, 🟠 Alta, 🔵 Normal, ⚪ Baja) que Planéalo calcula con el <b>margen hasta
+la entrega</b>, si <b>bloquea a otros</b> (obra esperándonos, grúa o subcontrata reservada), si el <b>cliente es prioritario</b> o hay
+<b>penalización</b>, y el <b>importe por ejecutar</b>; siempre dice por qué. Operaciones y Dirección la pueden subir, bajar o fijar a mano
+(con motivo y, si quieren, hasta una fecha) en la ficha del proyecto o desde el móvil. Manda el orden de «Por planificar», del Gantt
+(nuevo orden «Prioridad»), de Estado de proyectos, de las obras y lo «por asignar» en el móvil, y del planificador cuando planifica varias
+OT a la vez. El cliente prioritario se marca en su ficha.`,
+    },
   ],
 };

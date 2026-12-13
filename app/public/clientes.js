@@ -66,7 +66,11 @@
       const c = (k, etiqueta, extra = {}) => campo({ k, etiqueta, valor: cl[k], editar, guardar, ...extra });
       return [el('div', { class: 'fc-centro' },
         el('section', { class: 'panel fc-datos' },
-          el('div', { class: 'fc-cab' }, el('h2', {}, cl.nombre), cl.codigo_ext ? el('span', { class: 'fc-chip', title: 'Código en el programa de facturación' }, `cód. ${cl.codigo_ext}`) : null, cl.activo ? null : el('span', { class: 'fc-chip' }, 'de baja'),
+          el('div', { class: 'fc-cab' }, el('h2', {}, cl.nombre),
+            el('label', { class: 'fc-chip', title: 'Sube la prioridad de sus proyectos (lo marcan Operaciones y Dirección)' },
+              el('input', { type: 'checkbox', checked: !!cl.prioritario, onchange: async (ev) => {
+                try { await api('PUT', `/api/clientes/${cl.id}/prioritario`, { prioritario: ev.target.checked }); toast(ev.target.checked ? '⭐ Cliente prioritario' : 'Ya no es prioritario'); } catch (e) { ev.target.checked = !ev.target.checked; toast(e.message, true); }
+              } }), ' ⭐ Prioritario'), cl.codigo_ext ? el('span', { class: 'fc-chip', title: 'Código en el programa de facturación' }, `cód. ${cl.codigo_ext}`) : null, cl.activo ? null : el('span', { class: 'fc-chip' }, 'de baja'),
             editar ? el('button', { type: 'button', class: 'ghost borrar mini', onclick: async () => {
               if (!cl.activo) { await api('PUT', `/api/clientes/${cl.id}`, { activo: true }); return recargar(); }
               if (!confirm(cl.proyectos.length ? `«${cl.nombre}» tiene proyectos: se dará de baja (no se borra). ¿Seguir?` : `¿Borrar «${cl.nombre}»?`)) return;

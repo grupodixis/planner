@@ -14,6 +14,21 @@ const material = require('./material');
 const { ausenciasEnRango, festivosEnRango, ausenciasPorDia, textoAusencia } = require('./ausencias');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+// filas con proyecto_id, prioridad (de la OT), fecha_entrega, orden_codigo y orden_en_of: las ordena y les pone «prio»
+const fISO = (x) => (x ? (x instanceof Date ? x.toISOString() : String(x)).slice(0, 10) : '9999');
+async function ordenarPorPrioridad(filas, usuario) {
+  const P = require('./prioridad');
+  const m = await P.calcular([...new Set(filas.map((t) => t.proyecto_id).filter(Boolean))], { conImporte: auth.tiene(usuario, 'costes') }).catch(() => new Map());
+  for (const t of filas) {
+    const p = m.get(t.proyecto_id);
+    t.prio = p ? { nivel: p.nivel, icono: p.icono, nombre: p.nombre, texto: p.texto } : null;
+    t.prio_proy = p?.orden ?? -1;
+    t.prio_ot = P.ordenOT(p, t.prioridad);
+  }
+  filas.sort((a, b) => (b.prio_proy - a.prio_proy) || ((a.proyecto_id || 0) - (b.proyecto_id || 0)) || (b.prio_ot - a.prio_ot)
+    || fISO(a.fecha_entrega).localeCompare(fISO(b.fecha_entrega)) || String(a.orden_codigo || '').localeCompare(String(b.orden_codigo || ''))
+    || ((a.orden_en_of ?? 1e9) - (b.orden_en_of ?? 1e9)) || (a.id - b.id));
+}
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
 const mediaHora = (h) => Math.floor(h * 2 + 1e-9) / 2;
 const r1 = (x) => Math.round(x * 100) / 100;
@@ -233,6 +248,9 @@ module.exports = function montar(app, asyncH) {
     for (const a of ausencias) a.texto = textoAusencia(a);
     const ausDia = ausenciasPorDia(ausencias, desde, hasta);
     const festivoDe = new Map(festivos.map((f) => [f.fecha, f.nombre]));
+
+    // ⭐ prioridad: «Por planificar» y las OTs, por la prioridad del proyecto (y la de la OT dentro)
+    await ordenarPorPrioridad(tareas.rows, req.usuario);
 
     // Cada tramo lleva su número dentro de la tarea ("2 de 3") y su exceso sobre lo estimado
     const porTarea = new Map(tareas.rows.map((t) => [t.id, t]));

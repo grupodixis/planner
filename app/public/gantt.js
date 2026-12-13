@@ -29,7 +29,7 @@
 
   const q0 = new URLSearchParams(location.search);
   const est = {
-    escala: leer('escala', 'semanas'), agrupar: leer('agrupar', 'proyecto'), orden: leer('orden', 'entrega'),
+    escala: leer('escala', 'semanas'), agrupar: leer('agrupar', 'proyecto'), orden: leer('orden', 'prioridad'),
     soloRiesgo: leer('soloRiesgo', false),
     cerradas: false, q: '', desde: q0.get('desde') || null,
     fijas: new Set(),   // OTs que se acaban de planificar o mover: siguen a la vista aunque «Solo con riesgo» las quitaría
@@ -60,7 +60,7 @@
       b('▶', false, () => { est.desde = masDias(est.desde, paso); cargar(); }, 'Después'),
       grupo('Escala:', 'escala', [['semanas', 'Semanas'], ['meses', 'Meses']]),
       grupo('Agrupar:', 'agrupar', [['proyecto', 'Proyecto'], ['obra', 'Obra'], ['cliente', 'Cliente'], ['ninguno', 'Sin agrupar']]),
-      grupo('Ordenar OTs:', 'orden', [['entrega', 'Entrega'], ['riesgo', 'Riesgo'], ['codigo', 'Código']]),
+      grupo('Ordenar OTs:', 'orden', [['prioridad', 'Prioridad'], ['entrega', 'Entrega'], ['riesgo', 'Riesgo'], ['codigo', 'Código']]),
       el('b', {}, 'Ver:'),
       b(`Solo con riesgo${est.soloRiesgo && est.ocultas ? ` · ${est.ocultas} oculta${est.ocultas > 1 ? 's' : ''}` : ''}`, est.soloRiesgo, () => { est.soloRiesgo = !est.soloRiesgo; est.fijas.clear(); guardar('soloRiesgo', est.soloRiesgo); pintar(); },
         est.soloRiesgo ? 'Se ocultan las OTs a tiempo, hechas o sin entrega (las que acabas de planificar se quedan a la vista). Pulsa para verlas todas.' : 'Ver solo las OTs que no llegan, van justas o tienen horas sin planificar'),
@@ -105,6 +105,7 @@
     let ots = d.ots.filter((o) => (!est.soloRiesgo || conRiesgo(o))
       && (!q || [o.codigo, o.titulo, o.proyecto.codigo, o.proyecto.nombre, o.proyecto.alias, o.proyecto.cliente, o.proyecto.obra].join(' ').toLowerCase().includes(q)));
     const cmp = {
+      prioridad: (a, b) => ((b.proyecto.prio?.orden ?? -1) - (a.proyecto.prio?.orden ?? -1)) || (a.proyecto.id - b.proyecto.id) || ((b.prio_orden ?? 0) - (a.prio_orden ?? 0)) || (a.entrega || '9999').localeCompare(b.entrega || '9999'),
       entrega: (a, b) => (a.entrega || '9999').localeCompare(b.entrega || '9999') || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }),
       riesgo: (a, b) => RIESGO[a.riesgo][1] - RIESGO[b.riesgo][1] || (a.entrega || '9999').localeCompare(b.entrega || '9999'),
       codigo: (a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }),
@@ -112,7 +113,7 @@
     ots = ots.sort(cmp);
     const grupos = new Map();
     const claveDe = (o) => ({
-      proyecto: [`p${o.proyecto.id}`, `${o.proyecto.codigo} ${o.proyecto.alias || o.proyecto.nombre}`, [o.proyecto.cliente, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'sin obra'].filter(Boolean).join(' · '), `/proyectos.html?p=${o.proyecto.id}`],
+      proyecto: [`p${o.proyecto.id}`, `${o.proyecto.prio ? `${o.proyecto.prio.icono} ` : ''}${o.proyecto.codigo} ${o.proyecto.alias || o.proyecto.nombre}`, [o.proyecto.cliente, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'sin obra'].filter(Boolean).join(' · '), `/proyectos.html?p=${o.proyecto.id}`],
       obra: [`o${o.proyecto.obra_id || 0}`, o.proyecto.obra ? `📍 ${o.proyecto.obra}` : 'Sin obra', '', o.proyecto.obra_id ? `/obras.html?id=${o.proyecto.obra_id}` : null],
       cliente: [`c${o.proyecto.cliente_id || 0}`, o.proyecto.cliente || 'Sin cliente', '', o.proyecto.cliente_id ? `/clientes.html?id=${o.proyecto.cliente_id}` : null],
       ninguno: ['todas', null, '', null],

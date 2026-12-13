@@ -177,8 +177,11 @@ async function calcular(usuario) {
       url: `/proyectos.html?p=${p.id}`,
     };
   });
+  // ⭐ por prioridad (calculada + ajuste manual); a igualdad, lo bloqueado y en riesgo primero
+  const pm = await require('./prioridad').calcular(out.map((p) => p.id), { conImporte: auth.tiene(usuario, 'costes') }).catch(() => new Map());
+  for (const p of out) { const x = pm.get(p.id); p.prio = x ? { nivel: x.nivel, icono: x.icono, nombre: x.nombre, texto: x.texto, orden: x.orden } : null; }
   const ORDEN = { bloqueado: 0, riesgo: 1, bien: 2 };
-  out.sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || (a.entrega || '9999').localeCompare(b.entrega || '9999') || a.codigo.localeCompare(b.codigo));
+  out.sort((a, b) => ((b.prio?.orden ?? -1) - (a.prio?.orden ?? -1)) || ORDEN[a.estado] - ORDEN[b.estado] || (a.entrega || '9999').localeCompare(b.entrega || '9999') || a.codigo.localeCompare(b.codigo));
   return { hoy, fases: FASES, ve_costes: auth.tiene(usuario, 'costes'), proyectos: out };
 }
 

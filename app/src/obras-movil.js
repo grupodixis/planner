@@ -27,7 +27,7 @@ async function obras(u) {
   const L = await lineasDe(u);
   const hoy = hoyMadrid();
   const { rows } = await query(
-    `SELECT o.id, o.codigo, o.titulo, o.color, o.fecha_entrega::text AS entrega, o.proyecto_id,
+    `SELECT o.id, o.codigo, o.titulo, o.color, o.fecha_entrega::text AS entrega, o.proyecto_id, o.prioridad,
             p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias, COALESCE(p.cliente, '') AS cliente,
             COALESCE(ob.localidad, ob.nombre) AS lugar,
             count(t.id)::int AS tareas, count(t.id) FILTER (WHERE t.estado = 'hecha')::int AS hechas,
@@ -62,8 +62,17 @@ async function obras(u) {
     return { ...p, entrega: entregas[0] || null, riesgo: p.ots.some((o) => o.riesgo), en_obra: p.ots.some((o) => o.en_obra), en_taller: p.ots.some((o) => o.en_taller),
       sin_planificar: r2(p.ots.reduce((s, o) => s + o.sin_planificar, 0)), horas_abiertas: r2(p.ots.reduce((s, o) => s + o.horas_abiertas, 0)),
       incidencias: p.ots.reduce((s, o) => s + o.incidencias, 0) };
-  }).sort((a, b) => (b.riesgo - a.riesgo) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
-  return { hoy, obras: lista, todas: L === null };
+  });
+  // ⭐ por prioridad (calculada + ajuste manual); dentro, las OT por la suya
+  const P = require('./prioridad');
+  const pm = await P.calcular(lista.map((p) => p.id), { conImporte: auth.tiene(u, 'costes') }).catch(() => new Map());
+  for (const p of lista) {
+    const x = pm.get(p.id);
+    p.prio = x ? { nivel: x.nivel, icono: x.icono, nombre: x.nombre, motivos: x.motivos, texto: x.texto, orden: x.orden, ajuste: x.ajuste, marcas: x.marcas, calculado: x.calculado } : null;
+    p.ots.sort((a, b) => (P.ordenOT(x, b.prioridad) - P.ordenOT(x, a.prioridad)) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
+  }
+  lista.sort((a, b) => ((b.prio?.orden ?? -1) - (a.prio?.orden ?? -1)) || (b.riesgo - a.riesgo) || String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')));
+  return { hoy, obras: lista, todas: L === null, puede_ajustar: P.puedeAjustar(u) };
 }
 
 async function ot(u, id) {

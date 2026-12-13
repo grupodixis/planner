@@ -126,6 +126,39 @@
     await cargarOTs();
   }
 
+  // ⭐ prioridad del proyecto: calculada (con su desglose) y el ajuste a mano de Operaciones y Dirección
+  async function pintarPrioridad(p) {
+    let caja = document.getElementById('proyecto-prio');
+    if (!caja) { caja = el('section', { id: 'proyecto-prio', class: 'pr-prio' }); $('#proyecto-campos').after(caja); }
+    caja.replaceChildren();
+    let r; try { r = await api('GET', `/api/proyectos/${p.id}/prioridad`); } catch { return; }
+    if (!r.prioridad || estado.proyectoId !== p.id) return;
+    const x = r.prioridad; const d = x.desglose;
+    const st = { ajuste: x.ajuste?.tipo || '', motivo: x.ajuste?.motivo || '', hasta: x.ajuste?.hasta || '', bloquea: !!x.marcas.bloquea, nota: x.marcas.bloquea_nota || '', pen: !!x.marcas.penalizacion };
+    const des = [['Margen hasta la entrega', d.margen.puntos, d.margen.entrega ? `${d.margen.margen ?? '—'} días de margen (${d.margen.horas} h pendientes)` : 'sin entrega'],
+      ['Bloquea a otros', d.bloquea.puntos, [d.bloquea.marca ? 'marcado' : null, d.bloquea.reservado ? `${d.bloquea.reservado} reservado` : null].filter(Boolean).join(' · ')],
+      ['Cliente u obra clave', d.cliente.puntos, d.cliente.penalizacion ? 'penalización' : d.cliente.prioritario ? 'cliente prioritario' : ''],
+      ['Importe por ejecutar', d.importe.puntos, d.importe.pendiente != null ? `${Math.round(d.importe.pendiente / 1000)} k€` : '']];
+    const guardarP = async (cuerpo) => {
+      try { await api('PUT', `/api/proyectos/${p.id}/prioridad`, cuerpo); toast('Prioridad guardada'); pintarPrioridad(p); } catch (e) { toast(e.message, true); }
+    };
+    const selAj = el('select', { 'aria-label': 'Ajuste a mano' }, [['', 'Calculada'], ['+1', '▲ Subir un nivel'], ['-1', '▼ Bajar un nivel'], ['urgente', '🔴 Fijar urgente'], ['alta', '🟠 Fijar alta'], ['normal', '🔵 Fijar normal'], ['baja', '⚪ Fijar baja']]
+      .map(([k, t]) => el('option', { value: k, selected: st.ajuste === k }, t)));
+    const motivo = el('input', { type: 'text', placeholder: 'Motivo del ajuste', value: st.motivo, maxlength: 300 });
+    const hasta = el('input', { type: 'date', value: st.hasta, title: 'Hasta cuándo (opcional)' });
+    caja.append(
+      el('div', { class: 'pr-prio-cab' }, el('b', {}, `⭐ Prioridad: ${x.icono} ${x.nombre}`), el('span', { class: 'ayuda' }, ` ${x.puntos} puntos${x.ajuste ? ` · calculada ${x.calculado}` : ''}`)),
+      x.motivos.length ? el('p', { class: 'ayuda' }, x.motivos.join(' · ')) : null,
+      el('table', { class: 'pr-prio-des' }, el('tbody', {}, des.map(([t, pts, det]) => el('tr', {}, el('td', {}, t), el('td', { class: 'ayuda' }, det), el('td', {}, String(pts)))))),
+      r.puede_ajustar ? el('div', { class: 'pr-prio-aj' },
+        selAj, motivo, hasta,
+        el('button', { type: 'button', class: 'primario mini', onclick: () => guardarP({ ajuste: selAj.value || null, motivo: motivo.value, hasta: hasta.value || null }) }, 'Guardar ajuste')) : null,
+      r.puede_ajustar ? el('div', { class: 'pr-prio-aj' },
+        el('label', {}, el('input', { type: 'checkbox', checked: st.bloquea, onchange: (ev) => guardarP({ bloquea: ev.target.checked, bloquea_nota: st.nota }) }), ' Obra esperándonos / otros gremios detrás'),
+        st.bloquea ? el('input', { type: 'text', placeholder: '¿A quién o qué bloquea?', value: st.nota, maxlength: 200, onchange: (ev) => guardarP({ bloquea: true, bloquea_nota: ev.target.value }) }) : null,
+        el('label', {}, el('input', { type: 'checkbox', checked: st.pen, onchange: (ev) => guardarP({ penalizacion: ev.target.checked }) }), ' Penalización por retraso')) : null);
+  }
+
   function pintarFichaProyecto() {
     const p = estado.proyectos.find((x) => x.id === estado.proyectoId);
     $('#proyecto-vacio').hidden = !!p;
@@ -153,6 +186,7 @@
       campo({ etiqueta: 'Notas', valor: p.notas, max: 2000, ancho: 'c3', filas: 2, guardar: guardar('notas') }),
       campo({ etiqueta: 'Estado', valor: p.estado, opciones: { activo: 'Activo', cerrado: 'Cerrado' }, ancho: 'c1', guardar: guardar('estado') }),
     );
+    pintarPrioridad(p);
     pintarObras(p);
     pintarCondiciones(p);
     let dp = $('#proyecto-planos');

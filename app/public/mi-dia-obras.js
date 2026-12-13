@@ -77,13 +77,57 @@
       el('button', { type: 'button', class: 'ob-cab', 'aria-expanded': String(abierta), onclick: () => { if (abierta) est.abiertas.delete(p.id); else est.abiertas.add(p.id); pintarObras(); } },
         el('div', { class: 'sv-cab' }, el('span', { class: 'ob-nom' }, el('b', {}, p.alias), el('small', {}, [p.codigo, p.lugar || p.cliente].filter(Boolean).join(' · '))),
           p.entrega && abiertasOT.length ? el('span', { class: `eq-chip ${p.riesgo ? 'ro' : 'gris'}` }, `${corto(p.entrega)}${p.riesgo ? ' · justa' : ''}`) : null),
+        p.prio ? el('div', { class: `ob-prio ${p.prio.nivel}` }, el('b', {}, `${p.prio.icono} ${p.prio.nombre}`), p.prio.motivos.length ? el('small', {}, p.prio.motivos.join(' · ')) : null) : null,
         el('div', { class: 'ob-barra' }, p.ots.map((o) => el('i', { style: { background: ESTADO[o.estado][2] }, title: `${o.codigo} · ${ESTADO[o.estado][0]}` }))),
         el('small', {}, res)),
+      est.d.puede_ajustar && p.prio ? el('button', { type: 'button', class: 'ghost ob-ajustar', onclick: () => ajustar(p) }, '⭐ Ajustar prioridad') : null,
       abierta ? el('div', { class: 'ob-ots' }, p.ots.map((o) => el('button', { type: 'button', class: 'ob-ot', onclick: () => abrirOT(o.id) },
         el('span', { class: 'eq-raya', style: { background: o.color } }),
         el('span', { class: 'eq-obra-txt' }, el('b', {}, `${o.codigo} ${o.titulo}`),
           el('small', {}, [o.entrega ? `entrega ${corto(o.entrega)}` : null, o.sin_planificar ? `${htxt(o.sin_planificar)} sin día` : null, o.externas ? `${o.externas} fuera` : null, o.incidencias ? `⚠ ${o.incidencias} incidencia${o.incidencias > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '))),
         el('span', { class: `eq-chip ${o.riesgo && o.estado !== 'hecha' ? 'ro' : ESTADO[o.estado][1]}` }, o.riesgo && o.estado !== 'hecha' ? 'Justa' : ESTADO[o.estado][0])))) : null);
+  }
+
+  /* ---------- ⭐ ajustar la prioridad (Operaciones y Dirección) ---------- */
+  async function ajustar(p) {
+    const dlg = $('#eq-hoja');
+    const r = await api('GET', `/api/proyectos/${p.id}/prioridad`).catch((e) => { toast(e.message, true); return null; });
+    if (!r?.prioridad) return;
+    const x = r.prioridad; const ds = x.desglose;
+    const st = { ajuste: x.ajuste?.tipo || '', motivo: x.ajuste?.motivo || '', hasta: x.ajuste?.hasta || '', bloquea: !!x.marcas.bloquea, nota: x.marcas.bloquea_nota || '', pen: !!x.marcas.penalizacion };
+    const cuerpo = el('div', { class: 'eq-hoja-cuerpo' });
+    const OPS = [['', 'Calculada'], ['+1', '▲ Subir un nivel'], ['-1', '▼ Bajar un nivel'], ['urgente', '🔴 Urgente'], ['alta', '🟠 Alta'], ['normal', '🔵 Normal'], ['baja', '⚪ Baja']];
+    const fila = (t, pts, det) => el('div', { class: 'ob-des' }, el('span', {}, t), el('small', {}, det || ''), el('b', {}, `${pts}`));
+    function pintar() {
+      const motivo = el('textarea', { rows: 2, placeholder: 'Motivo (obligatorio si la cambias a mano)' }); motivo.value = st.motivo; motivo.oninput = () => { st.motivo = motivo.value; };
+      const hasta = el('input', { type: 'date', value: st.hasta, onchange: (ev) => { st.hasta = ev.target.value; } });
+      const nota = el('input', { type: 'text', placeholder: '¿A quién o qué bloquea?', value: st.nota, oninput: (ev) => { st.nota = ev.target.value; } });
+      poner(cuerpo,
+        el('div', { class: 'eq-h-tit' }, el('h3', {}, `⭐ Prioridad · ${p.alias}`), el('small', {}, `Calculada: ${x.calculado} (${x.puntos} puntos) · ahora: ${x.icono} ${x.nombre}`)),
+        el('div', { class: 'ob-desglose' },
+          fila('Margen hasta la entrega', ds.margen.puntos, ds.margen.entrega ? `${ds.margen.margen ?? '—'} días de margen` : 'sin entrega'),
+          fila('Bloquea a otros', ds.bloquea.puntos, [ds.bloquea.marca ? 'marcado' : null, ds.bloquea.reservado ? `${ds.bloquea.reservado} reservado` : null].filter(Boolean).join(' · ')),
+          fila('Cliente u obra clave', ds.cliente.puntos, ds.cliente.penalizacion ? 'penalización' : ds.cliente.prioritario ? 'cliente prioritario' : ''),
+          fila('Importe por ejecutar', ds.importe.puntos, ds.importe.pendiente != null ? `${Math.round(ds.importe.pendiente / 1000)} k€` : '')),
+        el('b', { class: 'eq-h-sub' }, 'Ajuste a mano'),
+        el('div', { class: 'eq-h-chips' }, OPS.map(([k, t]) => el('button', { type: 'button', class: `eq-dia${st.ajuste === k ? ' on' : ''}`, onclick: () => { st.ajuste = k; pintar(); } }, t))),
+        st.ajuste ? [motivo, el('label', { class: 'eq-opc' }, 'Hasta (opcional) ', hasta)] : null,
+        el('label', { class: 'eq-opc' }, el('input', { type: 'checkbox', checked: st.bloquea, onchange: (ev) => { st.bloquea = ev.target.checked; pintar(); } }), ' Obra esperándonos / otros gremios detrás'),
+        st.bloquea ? nota : null,
+        el('label', { class: 'eq-opc' }, el('input', { type: 'checkbox', checked: st.pen, onchange: (ev) => { st.pen = ev.target.checked; } }), ' Penalización por retraso en el contrato'),
+        el('div', { class: 'eq-h-acc' },
+          el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+          el('button', { type: 'button', class: 'primario', onclick: async (ev) => {
+            ev.target.disabled = true;
+            try {
+              const r2 = await api('PUT', `/api/proyectos/${p.id}/prioridad`, { ajuste: st.ajuste || null, motivo: st.motivo, hasta: st.hasta || null, bloquea: st.bloquea, bloquea_nota: st.nota, penalizacion: st.pen });
+              toast(`⭐ ${r2.prioridad.icono} ${r2.prioridad.nombre}`); dlg.close(); cargarObras();
+            } catch (e) { toast(e.message, true); ev.target.disabled = false; }
+          } }, 'Guardar')));
+    }
+    poner(dlg, el('div', { class: 'md-menu-asa', 'aria-hidden': 'true' }), cuerpo);
+    pintar();
+    if (!dlg.open) dlg.showModal();
   }
 
   /* ---------- dentro de una OT ---------- */

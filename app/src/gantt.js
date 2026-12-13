@@ -151,6 +151,14 @@ async function datosOTs({ cerradas = false, proyectoId = null, desde, hasta, hoy
   const { rows: deps } = ids.length ? await query(
     `SELECT depende_de_id AS de, tarea_id AS a, COALESCE(espera_h, 0)::float AS espera_h, nota FROM tarea_dependencias
       WHERE tarea_id = ANY($1) AND depende_de_id = ANY($1)`, [ids]) : { rows: [] };
+  // ⭐ prioridad del proyecto (y de la OT dentro)
+  const P = require('./prioridad');
+  const pm = await P.calcular([...new Set(salida.map((o) => o.proyecto.id))]).catch(() => new Map());
+  for (const o of salida) {
+    const p = pm.get(o.proyecto.id);
+    o.proyecto.prio = p ? { nivel: p.nivel, icono: p.icono, nombre: p.nombre, texto: p.texto, orden: p.orden } : null;
+    o.prio_orden = P.ordenOT(p, o.prioridad);
+  }
   return { salida, libres, deps };
 }
 
