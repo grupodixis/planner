@@ -156,7 +156,7 @@ module.exports = function montar(app, asyncH) {
       if (!verPerfil) delete r.perfil;
       else r.capacidades = caps.filter((c) => c.recurso_id === r.id).map((c) => ({ nombre: c.nombre, estado: c.estado }));
     }
-    res.json(rows);
+    res.json(['costes', 'recursos', 'usuarios'].some((k) => auth.tiene(req.usuario, k)) ? rows : rows.map(({ coste_hora, ...r }) => r));   // el coste/hora solo lo ve quien lleva costes o recursos
   }));
 
   app.post('/api/recursos', auth.permiso('recursos'), asyncH(async (req, res) => {

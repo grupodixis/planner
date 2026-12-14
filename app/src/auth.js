@@ -83,7 +83,8 @@ async function crearSesion(res, usuarioId, { duracionMs = DURACION_MS, via = nul
   await query('INSERT INTO sesiones (token, usuario_id, expira, via) VALUES ($1,$2,$3,$4)', [token, usuarioId, expira, via]);
   await query('UPDATE usuarios SET ultimo_acceso = now() WHERE id = $1', [usuarioId]);
   await query('DELETE FROM sesiones WHERE expira < now()');
-  const segura = process.env.COOKIE_SECURE === 'true' ? '; Secure' : '';
+  // Secure siempre que se entra por HTTPS (detrás del proxy) o si se fuerza por variable
+  const segura = process.env.COOKIE_SECURE === 'true' || res.req?.secure || res.req?.headers?.['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie',
     `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${Math.round(duracionMs / 1000)}${segura}`);
   return token;

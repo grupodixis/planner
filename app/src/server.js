@@ -7,6 +7,17 @@ const { migrar } = require('./migraciones');
 
 const app = express();
 app.disable('x-powered-by');
+// Cabeceras de seguridad: nadie puede meter Planéalo dentro de otra web (clickjacking), el navegador no adivina tipos,
+// no se manda la dirección completa a otras webs y solo esta web puede pedir micrófono y cámara
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'microphone=(self), camera=(self), geolocation=(self), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  next();
+});
 // Detrás de nginx/Docker la IP real llega en X-Forwarded-For (para el bloqueo de intentos)
 app.set('trust proxy', 'loopback, uniquelocal');
 // La importación de proyectos admite archivos grandes; el resto, 100 kB
