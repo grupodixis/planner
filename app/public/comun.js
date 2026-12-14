@@ -247,7 +247,7 @@
     ['Administración', [['/compras.html?vista=costes', '🧾 Facturas y gastos', ['compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales'], 'Facturas, albaranes y tickets leídos por la IA: cuadre, cuenta, centro de coste y aprobación'],
       ['/costes.html', '📊 Control de costes', 'costes', 'Presupuesto, real, previsión y margen por proyecto, y el cierre del proyecto'],
       ['/contabilidad.html', '🧮 Centros de coste', ['contabilidad', 'costes', 'compras', 'usuarios'], 'Lo gastado y lo certificado por centro: proyectos, vehículos, máquinas, obras internas y estructura'],
-      ['/informes.html', 'Informes de horas', 'informes', 'Horas, avance y planificación por periodo'],
+      ['/gestor-informes.html', '📈 Informes', ['informes', 'costes', 'presupuestos', 'certificar', 'compras', 'logistica', 'planificar', 'documentos', 'vacaciones_rrhh', 'contabilidad'], 'Resultados, cobros, presupuestos, clientes, partes, plazos, compras, inventario, vacaciones y documentación: en pantalla, Excel y PDF'],
       ['/papelera.html', '↶ Deshacer borrados', ['presupuestos', 'proyectos', 'costes'], 'Lo borrado en las últimas 24 horas (partidas, líneas, OTs, tareas…): vuelve a ponerlo como estaba']]],
     ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, uso y ausencias'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],

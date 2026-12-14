@@ -37,7 +37,7 @@ const ORDEN_PANELES = ['direccion', 'comercial', 'operaciones', 'compras', 'tecn
 
 // Apps por defecto de cada rol (si no lo has fijado en Ajustes › Inicio por rol)
 const APPS_DEF = {
-  direccion: ['/estado.html', '/costes.html', '/certificaciones.html', '/presupuestos2.html?vista=leads', '/presupuestos2.html', '/', '/gantt.html', '/contabilidad.html', '/mejoras.html'],
+  direccion: ['/estado.html', '/costes.html', '/certificaciones.html', '/presupuestos2.html?vista=leads', '/presupuestos2.html', '/', '/gantt.html', '/contabilidad.html', '/gestor-informes.html', '/mejoras.html'],
   admin: ['/estado.html', '/', '/gantt.html', '/presupuestos2.html', '/proyectos.html', '/compras.html', '/costes.html', '/recursos.html', '/mejoras.html'],
   comercial: ['/presupuestos2.html?vista=leads', '/presupuestos2.html', '/clientes.html', '/buzon.html', '/rendimientos.html', '/tarifas.html', '/precios.html', '/obras.html'],
   tecnico: ['/presupuestos2.html', '/compositor.html', '/proyectos.html', '/obras.html', '/precios.html', '/tarifas.html', '/estado.html'],
@@ -46,7 +46,7 @@ const APPS_DEF = {
   encargado: ['/', '/parte.html', '/obras.html', '/incidencias.html'],
   compras: ['/compras.html', '/compras.html?vista=locales', '/compras.html?vista=proveedores', '/compras.html?vista=transportes', '/logistica.html', '/inventario.html', '/precios.html', '/compras.html?vista=costes'],
   logistica: ['/logistica.html', '/inventario.html', '/compras.html?vista=transportes', '/compras.html', '/compras.html?vista=proveedores'],
-  rrhh: ['/recursos.html?tipo=calendario', '/documentacion.html', '/recursos.html', '/informes.html'],
+  rrhh: ['/recursos.html?tipo=calendario', '/documentacion.html', '/recursos.html', '/gestor-informes.html'],
   consulta: ['/estado.html', '/', '/gantt.html', '/proyectos.html', '/obras.html'],
 };
 
@@ -254,8 +254,8 @@ async function panelOperaciones(u) {
       FROM registros WHERE fecha >= $1::date - 27 AND fecha <= $1::date GROUP BY 1 ORDER BY 1`, [hoy]);
     const tp = pr.reduce((s, r) => s + (r.t || 0), 0); const pp = pr.reduce((s, r) => s + (r.p || 0), 0);
     if (tp) {
-      kpis.push({ titulo: 'Horas útiles (4 semanas)', valor: pct((pp / tp) * 100), sub: `${Math.round(pp)} h productivas de ${Math.round(tp)} apuntadas`, tono: pp / tp < 0.8 ? 'justo' : null, href: '/informes.html' });
-      graficos.push({ tipo: 'barras', titulo: 'Horas útiles por semana', unidad: ' %', href: '/informes.html',
+      kpis.push({ titulo: 'Horas útiles (4 semanas)', valor: pct((pp / tp) * 100), sub: `${Math.round(pp)} h productivas de ${Math.round(tp)} apuntadas`, tono: pp / tp < 0.8 ? 'justo' : null, href: '/gestor-informes.html?informe=parte_personas' });
+      graficos.push({ tipo: 'barras', titulo: 'Horas útiles por semana', unidad: ' %', href: '/gestor-informes.html?informe=parte_personas',
         filas: pr.map((r) => ({ nombre: `semana del ${new Date(r.s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}`, v: r.t ? Math.round(((r.p || 0) / r.t) * 100) : 0 })) });
     }
     // entregas del mes: a tiempo o tarde (fin = la última tarea hecha)

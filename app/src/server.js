@@ -45,7 +45,8 @@ require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuent
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
 require('./mejoras').montar(app, asyncH);
-require('./inicio').montar(app, asyncH);   // ⌂ Inicio en el ordenador: Launchpad por rol y dashboard   // 💡 mejoras y errores reportados (con captura) y fallos que la app apunta sola
+require('./inicio').montar(app, asyncH);
+require('./informes-gestor').montar(app, asyncH);   // 📈 gestor de informes: en pantalla, Excel y PDF   // ⌂ Inicio en el ordenador: Launchpad por rol y dashboard   // 💡 mejoras y errores reportados (con captura) y fallos que la app apunta sola
 require('./operario').montar(app, asyncH);   // app del operario: vacaciones, avisos, justificantes, su mes
 require('./capturas').montar(app, asyncH);
 require('./notificaciones').montar(app, asyncH);   // avisos al móvil (push) y avisos programados   // bandeja de capturas (texto, audio, foto, vídeo) → tarea / asunto / info

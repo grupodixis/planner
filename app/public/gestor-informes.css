@@ -1,0 +1,25 @@
+/* 📈 Gestor de informes */
+.gi { padding: 18px 22px 28px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.gi-lista { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 140px); overflow: auto; }
+.gi-lista h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+.gi-lista h3:first-child { margin-top: 0; }
+.gi-it { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--texto); font: inherit; cursor: pointer; }
+.gi-it:hover { border-color: var(--borde); }
+.gi-it[aria-current="true"] { background: color-mix(in srgb, var(--azul) 16%, transparent); border-color: var(--azul); }
+.gi-det { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.gi-det h2 { margin: 0; font-size: 20px; }
+.gi-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 12px; background: var(--panel); }
+.gi-filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); }
+.gi-filtros .acciones { margin-left: auto; display: flex; gap: 8px; }
+.gi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.gi-kpi { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; }
+.gi-kpi .t { color: var(--suave); font-size: 12px; }
+.gi-kpi .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.gi-tabla { border: 1px solid var(--borde); border-radius: 12px; overflow: auto; background: var(--panel); max-height: 70vh; }
+.gi-tabla table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.gi-tabla th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--borde); cursor: pointer; white-space: nowrap; }
+.gi-tabla td { padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--borde) 55%, transparent); }
+.gi-tabla .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gi-tabla tr.tot td { font-weight: 700; border-top: 1px solid var(--borde); }
+.gi-sec-t { margin: 4px 0 6px; font-size: 14px; }
+@media (max-width: 1000px) { .gi { grid-template-columns: 1fr; } .gi-lista { position: static; max-height: none; } }
