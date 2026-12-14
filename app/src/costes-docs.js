@@ -224,7 +224,8 @@ Esquema (todas las claves; null si no aparece; NO inventes nada):
                 "precio_bruto": € unitario de tarifa o PVP ANTES del descuento | null, "dto_pct": % de descuento de la línea | null,
                 "precio": € unitario SIN IVA tal como aparece | null,
                 "importe": € de la línea SIN IVA, con el descuento DE LA LÍNEA aplicado (no el del pie), "albaran": "nº de albarán de esa línea" | null,
-                "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null, "autorizado": bool | null } ],
+                "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null, "autorizado": bool | null,
+                "a_medida": { "proceso": "corte" | "plegado" | "otro", "material": "inox 304" | "inox 316" | "inox" | "acero" | "aluminio" | null, "espesor_mm": número | null } | null } ],
   "alertas": [ "frases cortas sobre lo dudoso" ]
 }
 
@@ -235,6 +236,7 @@ Reglas:
 - La factura mensual de una tienda suele listar sus albaranes: pon en cada línea su "albaran" y, si solo da el importe por albarán, una línea por albarán.
 - Albarán: si no lleva precios, deja precio e importe a null. Muchos albaranes van valorados a PVP o tarifa y el descuento llega en la factura: copia los precios tal cual y, si el albarán trae columna de descuento, ponlo en "dto_pct".
 - Descuentos: si la línea tiene precio de tarifa y % de descuento (columnas «Dto.», «%Dto», «Desc.»), pon "precio_bruto" y "dto_pct", y en "importe" el neto de la línea. Un descuento al PIE (comercial, pronto pago, rappel, «Dto. x %» sobre la suma) que rebaja la base va en "descuento_global" y NO se resta de las líneas; las bases de "impuestos" son las de después de ese descuento.
+- "a_medida": solo si la línea es una PIEZA fabricada a medida para un encargo concreto (corte láser, oxicorte, plasma o agua, plegado, mecanizado según plano), no material de catálogo que se vuelva a comprar igual. Suelen llevar una referencia de plano o de encargo (REF.108583-1, «según plano», nombres de pieza como adorno, tapa, placa, cartela) y el espesor (5,0MM). Material y espesor si se ven en la línea o en el documento (un corte de inox lo dice el proveedor o la cabecera). Si es material normal (chapa entera, tubo, tornillos…), null.
 - Una línea por línea del documento. Si una factura solo enumera albaranes con su importe (sin detalle), una línea por albarán.
 - Te paso «nuestros_pedidos_pendientes»: líneas de pedidos que hicimos a este proveedor. Si una línea del documento es una de ellas (mismo material, aunque lo llame distinto), pon su "pedido_linea_id". Usa SOLO esos id.
 - Te paso «nuestros_envios» si el proveedor es un transportista: si factura un envío, pon su código en "envio".
@@ -378,6 +380,7 @@ async function procesar(id, { provPrevio = null } = {}) {
     return { orden: i, concepto: texto(l.concepto, 300) || '—', cantidad, unidad: texto(l.unidad, 20), precio, importe: sgn(importe), albaran: texto(l.albaran, 40),
       precio_bruto: bruto, dto_pct: dto, importe_bruto: sgn(impBruto), dto_origen: dto != null ? 'linea' : null,
       es_portes: !!l.es_portes || PORTES.test(String(l.concepto || '')), ia_pedido: num(l.pedido_linea_id), ia_envio: texto(l.envio, 30),
+      a_medida: l.a_medida && typeof l.a_medida === 'object' ? { proceso: texto(l.a_medida.proceso, 20), material: texto(l.a_medida.material, 30), espesor: num(l.a_medida.espesor_mm) } : null,
       no_autorizado: !!doc.compra_local_id && (fijo != null ? !fijo : l.autorizado === false) };
   });
   // descuento al pie de la factura (comercial, pronto pago…): se reparte entre las líneas que no son portes
@@ -495,6 +498,11 @@ async function procesar(id, { provPrevio = null } = {}) {
     if (l.es_portes || l.envio || l.albDoc) { l.no_articulo = !!(l.es_portes || l.albDoc); continue; }
     const r = await ART.resolver({ proveedorId: prov.id, concepto: l.concepto, escandalloId: l.pedido?.escandallo_id }).catch(() => null);
     if (r?.id) { l.catalogo_id = r.id; l.catalogo_por = r.por; l.cat = await require('./articulo-categorias').deArticulo(r.id).catch(() => null); }
+    // pieza a medida (corte láser, plegado…): el artículo genérico que mejor le va, si no había uno seguro
+    if (l.a_medida && (!l.catalogo_id || l.catalogo_por === 'parecido')) {
+      const g = await articuloAMedida(l.a_medida).catch(() => null);
+      if (g) { l.catalogo_id = g; l.catalogo_por = 'medida'; l.cat = await require('./articulo-categorias').deArticulo(g).catch(() => null); }
+    }
   }
 
   // cuenta contable de cada línea (artículo › palabras clave › proveedor › tipo de coste); los portes, la de lo que acompañan
@@ -953,6 +961,22 @@ const DESTINOS_SQL = `
          k.nombre || ' ' || COALESCE(c.matricula, ''), '~' || lpad(k.orden::text, 4, '0') || c.codigo
     FROM centros_coste c JOIN cc_categorias k ON k.id = c.categoria_id WHERE c.activo AND k.base <> 'proyecto'`;
 
+// Pieza a medida → artículo genérico de la lista: chapa cortada a medida de ese espesor y material (inox 304/316L,
+// acero S275), chapa plegada a medida, o «Piezas de corte láser (según plano)» si no hay uno más concreto
+async function articuloAMedida({ proceso, material, espesor }) {
+  const busca = async (nombre) => (await query('SELECT id FROM catalogo WHERE activo AND fusionado_en IS NULL AND lower(nombre) = lower($1) LIMIT 1', [nombre])).rows[0]?.id || null;
+  const p = String(proceso || '').toLowerCase(); const m = String(material || '').toLowerCase();
+  if (p.startsWith('pleg')) return busca('Chapa plegada a medida (según plano)');
+  const e = espesor != null && Number.isFinite(espesor) && Number.isInteger(espesor) ? espesor : null;
+  if (e && m.includes('inox')) {
+    const grado = m.includes('316') ? '316L' : '304';   // sin grado: 304, el habitual
+    const id = (await busca(`Chapa cortada a medida ${e} mm INOX ${grado}`)) || (await busca(`Chapa cortada a medida ${e} mm INOX ${grado === '304' ? '316L' : '304'}`));
+    if (id) return id;
+  }
+  if (e && (m.includes('acero') || m.includes('s275') || m.includes('hierro'))) { const id = await busca(`Placa de anclaje / chapa cortada a medida ${e} mm S275`); if (id) return id; }
+  return busca('Piezas de corte láser (según plano)');
+}
+
 function montar(app, asyncH) {
   const ver = auth.permiso('compras', 'costes', 'aprobar_compras', 'autorizar_compras_locales');
   // descuento de albarán a factura de un proveedor: a mano ({pct}) o el aprendido ({auto: true}); revalora sus albaranes sin factura
@@ -1207,6 +1231,16 @@ function montar(app, asyncH) {
     }
     await recalcular(doc.id);
     res.json(await detalle(doc.id));
+  }));
+  // el mismo artículo (o «no es un artículo») para todas las líneas que aún no tienen
+  app.put('/api/costes-docs/:id/articulo-faltan', editar, asyncH(async (req, res) => {
+    const id = Number(req.params.id); await abierto(id); const b = req.body || {};
+    const donde = `documento_id = $1 AND catalogo_id IS NULL AND NOT no_articulo AND NOT es_portes AND envio_id IS NULL AND albaran_doc_id IS NULL`;
+    if (b.no_articulo) await query(`UPDATE documento_coste_lineas SET no_articulo = TRUE WHERE ${donde}`, [id]);
+    else if (Number(b.catalogo_id)) await query(`UPDATE documento_coste_lineas SET catalogo_id = $2, catalogo_por = 'mano' WHERE ${donde}`, [id, await require('./articulos').vivo(Number(b.catalogo_id))]);
+    else throw fallo(400, 'Elige un artículo');
+    await recalcular(id);
+    res.json(await detalle(id));
   }));
   // misma imputación para todas las líneas sin imputar
   app.post('/api/costes-docs/:id/imputar-todo', editar, asyncH(async (req, res) => {

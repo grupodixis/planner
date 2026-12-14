@@ -204,10 +204,10 @@
       return el('tr', { class: ['mas', 'sin_pedido'].includes(l.cuadre) ? 'dc-dif' : '' },
         el('td', {}, el('b', {}, l.concepto), l.albaran ? el('div', { class: 'sub' }, `alb. ${l.albaran}`) : null, l.es_portes ? el('div', { class: 'sub' }, 'portes') : null),
         el('td', {}, l.no_articulo || l.es_portes || l.envio_id || l.albaran_doc_id ? el('span', { class: 'sub' }, '—')
-            : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista' }[l.catalogo_por] || '' },
-              `📦 ${l.articulo}`, l.catalogo_por === 'parecido' ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, '✎') : null,
+            : l.catalogo_id ? el('div', { class: 'dc-art', title: { pedido: 'el del pedido', alias: 'como lo llama este proveedor', nombre: 'mismo nombre', parecido: 'por nombre y medidas: compruébalo', mano: 'elegido a mano', nuevo: 'añadido a la lista', medida: 'pieza a medida: la IA eligió el artículo genérico que mejor le va (compruébalo)' }[l.catalogo_por] || '' },
+              `📦 ${l.articulo}`, ['parecido', 'medida'].includes(l.catalogo_por) ? el('span', { class: 'w' }, ' ?') : null, ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar, d) }, '✎') : null,
               l.articulo_cat ? el('div', { class: 'sub' }, l.articulo_cat) : null)
-              : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar) }, 'Elegir…') : null)),
+              : el('div', { class: 'dc-art falta' }, '⚠ ¿Qué artículo es?', ed ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirArticulo(l, otra, recargar, d) }, 'Elegir…') : null)),
         el('td', { class: 'num' }, l.cantidad != null ? `${Number(l.cantidad).toLocaleString('es-ES')} ${l.unidad || ''}` : ''),
         el('td', { class: 'num' }, l.precio != null ? eur(l.precio) : ''),
         el('td', { class: 'num' }, ed ? el('input', { type: 'number', step: '0.01', value: l.importe ?? '', class: 'dc-num', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { importe: ev.target.value })) recargar(); } }) : eur(l.importe),
@@ -239,6 +239,7 @@
       el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 && Math.abs(sumaDoc - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null,
           Math.abs(sumaDoc - suma) >= 0.01 ? el('span', { class: 'sub' }, ` · ${eur(sumaDoc)} en el documento, ${eur(Math.round((sumaDoc - suma) * 100) / 100)} de descuento`) : null),
         el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 3 },
+          ed && sinArticulo(d).length ? el('button', { type: 'button', class: 'ghost mini', title: 'El mismo artículo para todas las líneas que aún no tienen', onclick: () => elegirArticulo(null, otra, recargar, d) }, `📦 Artículo para las ${sinArticulo(d).length} que faltan…`) : null, ' ',
           ed && d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta)) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, null, otra, recargar) }, 'Imputar todo lo que falta a…') : null))));
 
     // barra de acciones fija abajo
@@ -451,25 +452,39 @@
     document.body.append(dlg); dlg.showModal(); buscar.focus(); cargar();
   }
 
+  // líneas que aún no tienen artículo (ni son portes, envíos, albaranes agrupados o «no es un artículo»)
+  function sinArticulo(d) { return (d.lineas || []).filter((x) => !x.catalogo_id && !x.no_articulo && !x.es_portes && !x.envio_id && !x.albaran_doc_id); }
+
   // a qué artículo de la lista de materiales corresponde la línea: uno que ya existe (nunca se duplica), crearlo o «no es un artículo»
-  function elegirArticulo(l, otra, recargar) {
+  // l = null → para todas las que faltan del documento d
+  function elegirArticulo(l, otra, recargar, d) {
+    const faltan = d ? sinArticulo(d).filter((x) => !l || x.id !== l.id) : [];
+    const todas = el('input', { type: 'checkbox' });
     const lista = el('ul', { class: 'dc-dest', role: 'listbox' });
-    const buscar = el('input', { type: 'text', role: 'combobox', autocomplete: 'off', value: l.concepto.replace(/\b(ud|uds|und)\b\.?/gi, '').slice(0, 60) });
+    const buscar = el('input', { type: 'text', role: 'combobox', autocomplete: 'off', value: l ? l.concepto.replace(/\b(ud|uds|und)\b\.?/gi, '').slice(0, 60) : '' });
+    // aplica a esta línea y, si se marca, a las demás que faltan (o a todas, si no hay línea)
+    const aplicar = async (cuerpo) => {
+      if (l && !(await otra('PUT', `/api/costes-docs/lineas/${l.id}`, cuerpo))) return false;
+      if ((!l || todas.checked) && faltan.length && !(await otra('PUT', `/api/costes-docs/${d.id}/articulo-faltan`, cuerpo))) return false;
+      return true;
+    };
     const dlg = el('dialog', { class: 'dlg dc-dlg' },
-      el('h3', {}, `¿Qué artículo es «${l.concepto}»?`),
-      el('p', { class: 'ayuda' }, 'Elige el de la lista de materiales de Planéalo. Se recuerda cómo lo llama este proveedor para la próxima vez.'),
+      el('h3', {}, l ? `¿Qué artículo es «${l.concepto}»?` : `¿Qué artículo son las ${faltan.length} líneas sin artículo?`),
+      el('p', { class: 'ayuda' }, l ? 'Elige el de la lista de materiales de Planéalo. Se recuerda cómo lo llama este proveedor para la próxima vez.'
+        : 'Se pone el mismo a todas (por ejemplo, «Piezas de corte láser (según plano)» para un albarán de piezas a medida). Cada línea conserva su texto.'),
       el('div', { class: 'dc-combo' }, buscar, lista),
+      l && faltan.length ? el('label', { class: 'ayuda', style: 'display:flex;gap:6px;align-items:center;margin:8px 0' }, todas, `Poner el mismo a las otras ${faltan.length} líneas sin artículo de este documento`) : null,
       el('div', { class: 'acciones' },
-        el('button', { type: 'button', class: 'ghost', onclick: async () => {
+        l ? el('button', { type: 'button', class: 'ghost', onclick: async () => {
           const n = prompt('Nombre del artículo nuevo (como debe salir en la lista de materiales):', buscar.value); if (!n) return;
           const r = await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { crear_articulo: n, unidad: l.unidad });
           if (r) { const ya = r.lineas.find((x) => x.id === l.id); toast(ya?.catalogo_por === 'mano' ? `Ya existía: se usa «${ya.articulo}»` : 'Añadido a la lista de materiales'); dlg.close(); recargar(); }
-        } }, '＋ Crear artículo nuevo'),
-        el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { no_articulo: true })) { dlg.close(); recargar(); } } }, 'No es un artículo (servicio, gastos…)'),
+        } }, '＋ Crear artículo nuevo') : null,
+        el('button', { type: 'button', class: 'ghost', onclick: async () => { if (await aplicar({ no_articulo: true })) { dlg.close(); recargar(); } } }, l ? 'No es un artículo (servicio, gastos…)' : 'No son artículos (servicio, gastos…)'),
         el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
     let xs = []; let sel = 0; let t;
     const marcar = () => [...lista.children].forEach((li, i) => { li.classList.toggle('sel', i === sel); if (i === sel) li.scrollIntoView({ block: 'nearest' }); });
-    const ir = async (x) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { catalogo_id: x.id })) { dlg.close(); recargar(); } };
+    const ir = async (x) => { if (await aplicar({ catalogo_id: x.id })) { dlg.close(); recargar(); } };
     const cargar = async () => {
       try { xs = await api('GET', `/api/costes-docs/articulos?q=${encodeURIComponent(buscar.value)}`); } catch (e) { toast(e.message, true); xs = []; }
       sel = 0;
