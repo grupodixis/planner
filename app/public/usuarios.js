@@ -93,6 +93,68 @@
       `Activo · ${hace(u.ultimo_acceso)}`);
   }
 
+  /* ---------- varios roles + permisos a mano ---------- */
+  const nombreRol = (k) => estado.datos.roles.find((r) => r.clave === k)?.nombre || k;
+  const permisosDeRoles = (ks) => new Set(estado.datos.roles.filter((r) => ks.includes(r.clave)).flatMap((r) => r.permisos || []));
+  // desplegable con casillas; el primero marcado es el principal (lo que ve al entrar); se guarda al cerrarlo
+  function rolesUsuario(u) {
+    const actuales = [u.rol, ...(u.roles_extra || [])].filter(Boolean);
+    const resumen = el('summary', { 'aria-label': `Roles de ${u.nombre}` }, actuales.map(nombreRol).join(' + ') || '—');
+    const casillas = estado.datos.roles.map((r) => el('label', { class: 'pin-rol-op' },
+      el('input', { type: 'checkbox', value: r.clave, checked: actuales.includes(r.clave) }), ` ${r.nombre}`));
+    const elegidos = () => casillas.map((l) => l.firstChild).filter((c) => c.checked).map((c) => c.value);
+    const ordenar = (ks) => [...actuales.filter((k) => ks.includes(k)), ...ks.filter((k) => !actuales.includes(k))];
+    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' },
+      el('small', { class: 'ayuda' }, 'Puede tener varios: suma lo de todos. El primero es el principal.'), ...casillas));
+    det.addEventListener('change', () => { resumen.textContent = ordenar(elegidos()).map(nombreRol).join(' + ') || 'elige al menos uno'; });
+    det.addEventListener('toggle', async () => {
+      if (det.open) return;
+      const ks = ordenar(elegidos());
+      if (!ks.length) { toast('Elige al menos un rol', true); det.open = true; return; }
+      if (ks.length === actuales.length && ks.every((k, i) => k === actuales[i])) return;
+      if (await guardar('PUT', `/api/usuarios/${u.id}/roles`, { roles: ks }, `Roles de ${u.nombre}: ${ks.map(nombreRol).join(' + ')}`)) cargar();
+    });
+    return det;
+  }
+  function botonPermisos(u) {
+    const n = (u.permisos_mas || []).length + (u.permisos_menos || []).length;
+    return el('button', { type: 'button', class: `ghost mini us-perm${n ? ' tiene' : ''}`, title: 'Dar o quitar permisos sueltos a esta persona, encima de sus roles', onclick: () => abrirPermisos(u) },
+      n ? `✎ ${n} a mano` : '＋ Permisos');
+  }
+  function abrirPermisos(u) {
+    const roles = [u.rol, ...(u.roles_extra || [])].filter(Boolean);
+    const deRol = permisosDeRoles(roles);
+    const mas = new Set(u.permisos_mas || []); const menos = new Set(u.permisos_menos || []);
+    const filas = Object.entries(estado.datos.permisos).map(([k, txt]) => {
+      const cb = el('input', { type: 'checkbox', value: k, checked: (deRol.has(k) && !menos.has(k)) || mas.has(k) });
+      const marca = el('small', { class: 'us-perm-marca' });
+      const pintar = () => {
+        const cambiado = cb.checked !== deRol.has(k);
+        marca.textContent = cambiado ? (cb.checked ? 'a mano: dado' : 'a mano: quitado') : deRol.has(k) ? 'por su rol' : '';
+        marca.className = `us-perm-marca${cambiado ? ' mano' : ''}`;
+      };
+      cb.addEventListener('change', pintar); pintar();
+      return el('label', { class: 'us-perm-fila' }, cb, el('span', {}, txt), marca);
+    });
+    const dlg = el('dialog', { class: 'us-perm-dlg' },
+      el('h3', {}, `Permisos de ${u.nombre}`),
+      el('p', { class: 'ayuda' }, `Sus roles (${roles.map(nombreRol).join(' + ')}) le dan lo marcado «por su rol». Marca o desmarca para ajustar solo a esta persona; lo que cambies queda como «a mano».`),
+      el('div', { class: 'us-perm-lista' }, filas),
+      el('div', { class: 'us-perm-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => { filas.forEach((f) => { const c = f.firstChild; c.checked = deRol.has(c.value); c.dispatchEvent(new Event('change')); }); } }, 'Volver a lo de sus roles'),
+        el('span', { style: 'flex:1' }),
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const cbs = filas.map((f) => f.firstChild);
+          const m = cbs.filter((c) => c.checked && !deRol.has(c.value)).map((c) => c.value);
+          const q = cbs.filter((c) => !c.checked && deRol.has(c.value)).map((c) => c.value);
+          if (await guardar('PUT', `/api/usuarios/${u.id}/permisos`, { mas: m, menos: q }, `Permisos de ${u.nombre} guardados: los tiene al recargar la página`)) { dlg.close(); cargar(); }
+        } }, 'Guardar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+
   function filaUsuario(u) {
     const yo = u.id === estado.datos.yo;
     const campo = (k, attrs) => el('input', {
@@ -107,10 +169,7 @@
     return el('tr', { class: u.activo ? '' : 'inactiva' },
       el('td', {}, campo('nombre', { maxlength: 80, 'aria-label': 'Nombre' }), yo ? el('span', { class: 'tu' }, 'tú') : null),
       el('td', {}, campo('email', { type: 'email', maxlength: 120, 'aria-label': 'Email' })),
-      el('td', {}, el('select', {
-        'aria-label': 'Rol',
-        onchange: async (ev) => { if (await guardar('PATCH', `/api/usuarios/${u.id}`, { rol: ev.target.value }, 'Rol cambiado')) cargar(); },
-      }, opcionesRol(u.rol))),
+      el('td', {}, el('div', { class: 'us-roles' }, rolesUsuario(u), botonPermisos(u))),
       el('td', {}, el('select', {
         'aria-label': 'Es el operario',
         onchange: (ev) => guardar('PATCH', `/api/usuarios/${u.id}`, { recurso_id: ev.target.value || null }, 'Guardado'),

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Usuarios</title>
-  <link rel="stylesheet" href="styles.css?v=202612132356">
+  <link rel="stylesheet" href="styles.css?v=202612140743">
 </head>
 <body>
   <header class="top">
@@ -39,7 +39,7 @@
       <p class="ayuda" id="ayuda-alta"></p>
       <div class="tabla-scroll">
         <table class="tabla-usuarios">
-          <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Es el operario…</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Email</th><th>Roles y permisos</th><th>Es el operario…</th><th>Estado</th><th></th></tr></thead>
           <tbody id="lista-usuarios"></tbody>
         </table>
       </div>
@@ -50,7 +50,7 @@
       <p class="ayuda">Cada persona entra con un PIN de 4 cifras desde su móvil o desde la tablet del taller, con los permisos de su <b>rol</b>. Con el rol Operario solo ve y apunta su día (el encargado lo confirma en el Parte); con otro rol (p. ej. Logística, Técnico, Operaciones) entra además a sus pantallas, y siempre puede apuntar su día. El PIN solo funciona en los dispositivos autorizados de abajo. Los roles que administran usuarios entran con email y contraseña.</p>
       <div class="tabla-scroll">
         <table class="tabla-usuarios tabla-pin">
-          <thead><tr><th>Persona</th><th>Rol</th><th>PIN</th><th>Su móvil</th><th></th></tr></thead>
+          <thead><tr><th>Persona</th><th>Roles</th><th>PIN</th><th>Su móvil</th><th></th></tr></thead>
           <tbody id="lista-pin"></tbody>
         </table>
       </div>
@@ -84,10 +84,10 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612132356"></script>
-  <script src="comun.js?v=202612132356"></script>
-  <script src="ayuda-textos.js?v=202612132356"></script>
-  <script src="ayuda.js?v=202612132356"></script>
-  <script src="usuarios.js?v=202612132356"></script>
+  <script src="pwa.js?v=202612140743"></script>
+  <script src="comun.js?v=202612140743"></script>
+  <script src="ayuda-textos.js?v=202612140743"></script>
+  <script src="ayuda.js?v=202612140743"></script>
+  <script src="usuarios.js?v=202612140743"></script>
 </body>
 </html>

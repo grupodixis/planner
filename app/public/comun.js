@@ -220,8 +220,36 @@
     if (q.get('vista') || aqu.get('vista')) return (q.get('vista') || '') === (aqu.get('vista') || '') || (!q.get('vista') && !['locales', 'proveedores', 'leads', 'costes', 'articulos', 'transportes'].includes(aqu.get('vista')));
     return qs ? q.get('tipo') === tipo : !['areas', 'calendario'].includes(tipo);
   };
+  // Quien tiene varios roles puede filtrar el menú por uno («Ver: Compras»). Solo ordena la vista: no quita ningún permiso
+  function vistaRol() {
+    const rs = usuario?.mis_roles || [];
+    if (rs.length < 2) return null;
+    let k = null; try { k = localStorage.getItem('vista_rol'); } catch { /* sin almacenamiento */ }
+    return rs.find((r) => r.clave === k) || null;
+  }
+  function tieneEnVista(k) {
+    if (!tiene(k)) return false;
+    const r = vistaRol();
+    return !r || (r.permisos || []).includes(k) || (usuario.permisos_mas || []).includes(k);
+  }
+  function selectorVista(menu) {
+    const rs = usuario?.mis_roles || [];
+    const usuarioDiv = document.querySelector('header .usuario');
+    if (rs.length < 2 || !usuarioDiv) return;
+    let sel = usuarioDiv.querySelector('.vista-rol');
+    if (!sel) {
+      sel = el('select', { class: 'vista-rol', 'aria-label': 'Ver el menú de', title: 'Tienes varios roles: elige qué ver en el menú. No te quita nada; «Todo» lo enseña todo.' });
+      sel.onchange = () => { try { localStorage.setItem('vista_rol', sel.value); } catch { /* sin almacenamiento */ } pintarMenu(menu); };
+      const nom = usuarioDiv.querySelector('.enlace-cuenta')?.parentElement;
+      if (nom && nom.parentElement === usuarioDiv) nom.before(sel); else usuarioDiv.prepend(sel);
+    }
+    const act = vistaRol()?.clave || '';
+    sel.replaceChildren(el('option', { value: '' }, 'Ver: todo'), ...rs.map((r) => el('option', { value: r.clave }, `Ver: ${r.nombre}`)));
+    sel.value = act;
+  }
   function pintarMenu(menu) {
-    const puede = (p) => !p || [].concat(p).some((k) => tiene(k));
+    const puede = (p) => !p || [].concat(p).some((k) => tieneEnVista(k));
+    selectorVista(menu);
     const cerrarTodo = (salvo) => menu.querySelectorAll('.menu-grupo.abierto').forEach((g) => { if (g !== salvo) g.classList.remove('abierto'); });
     const nodos = [];
     for (const [titulo, items] of GRUPOS) {

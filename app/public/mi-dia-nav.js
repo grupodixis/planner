@@ -23,7 +23,8 @@
   let gestion = false;
   let tabs = ['dia'];   // pestañas de abajo de este rol (sin ＋ ni Yo)
   let almSeg = 'entra';
-  const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'] };
+  const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'], comprar: ['🛒', 'Compras'] };
+  let tabsTodas = [];  // las que le tocan por sus roles (antes de quitar las que oculta)
   let invRes = null;   // inventario: lotes por ubicar y sin etiqueta (Logística)
   const mostrar = (v) => window.midiaMas.mostrar(v);
 
@@ -46,6 +47,7 @@
       eq: ctx.equipo ? window.midiaEquipo?.ultimo?.() || null : null,
       ob: ctx.obras ? window.midiaObras?.ultimo?.() || null : null,
       cg: ctx.logistica ? window.midiaCarga?.ultimo?.() || null : null,
+      cm: ctx.comprar ? window.midiaComprar?.ultimo?.() || null : null,
     };
   }
   const hayRecibirEnvios = () => !!window.midiaSuper?.ultimo?.()?.recibir;
@@ -57,6 +59,7 @@
       ctx.equipo ? window.midiaEquipo?.resumen() : null,
       ctx.obras ? window.midiaObras?.resumen() : null,
       ctx.logistica ? window.midiaCarga?.resumen() : null,
+      ctx.comprar ? window.midiaComprar?.resumen() : null,
       ctx.logistica ? window.midiaStock?.cuentas().catch(() => {}) : null,
       ctx.compras ? window.midiaCompras?.precargar() : null,
       ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
@@ -79,20 +82,22 @@
     // [prioridad, icono, título, detalle, acción]
     return [
       c.aprobarN && [1, '✔', `Aprobar · ${c.aprobarN}`, [a.extras ? pl(a.extras, 'hora extra', 'horas extra') : null, a.pedidos ? pl(a.pedidos, 'pedido', 'pedidos') : null,
-        a.vacaciones ? pl(a.vacaciones, 'vacaciones', 'vacaciones') : null, a.locales ? pl(a.locales, 'compra local', 'compras locales') : null].filter(Boolean).join(' · '), () => mostrar('aprobar')],
-      !a && c.porAutorizar && [1, '✔', `Autorizar compras · ${c.porAutorizar}`, 'Compras locales esperando tu sí', () => mostrar('compras')],
-      c.eq?.cambios && [1, '🔁', `Cambios de los encargados · ${c.eq.cambios}`, 'Lo que han cambiado desde el móvil: visto o deshacer', () => mostrar('equipo-cambios')],
-      c.eq && !c.eq.todas && !c.eq.sin_area && [2, '👷', `Tu equipo hoy · ${c.eq.areas.join(', ')}`, [c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null, c.eq.sin_tareas ? pl(c.eq.sin_tareas, 'persona sin tareas', 'personas sin tareas') : null].filter(Boolean).join(' · ') || `${pl(c.eq.personas, 'persona', 'personas')} · todo repartido`, () => mostrar('equipo')],
-      (ctx.equipo || ctx.ops) && c.ob?.riesgo && [1, '⏰', `${pl(c.ob.riesgo, 'OT con la entrega justa', 'OT con la entrega justa')}`, c.ob.riesgo_txt || '', () => { window.midiaObras.filtrar('riesgo'); mostrar('obras'); }],
-      ctx.tecnico && c.ob?.incidencias && [1, '⚠', `Incidencias de material · ${c.ob.incidencias}`, 'Resuélvelas desde la OT', () => { window.midiaObras.filtrar('incid'); mostrar('obras'); }],
-      c.retrasos && [1, '⚠', pl(c.retrasos, 'retraso', 'retrasos'), 'Algo no llega a tiempo a obra', () => mostrar('donde')],
+        a.vacaciones ? pl(a.vacaciones, 'vacaciones', 'vacaciones') : null, a.locales ? pl(a.locales, 'compra local', 'compras locales') : null].filter(Boolean).join(' · '), () => mostrar('aprobar'), ['autorizar_horas_extra', 'vacaciones_ops', 'vacaciones_rrhh', 'aprobar_compras', 'autorizar_compras_locales']],
+      !a && c.porAutorizar && [1, '✔', `Autorizar compras · ${c.porAutorizar}`, 'Compras locales esperando tu sí', () => mostrar('compras'), ['autorizar_compras_locales', 'compras']],
+      c.eq?.cambios && [1, '🔁', `Cambios de los encargados · ${c.eq.cambios}`, 'Lo que han cambiado desde el móvil: visto o deshacer', () => mostrar('equipo-cambios'), ['planificar']],
+      c.eq && !c.eq.todas && !c.eq.sin_area && [2, '👷', `Tu equipo hoy · ${c.eq.areas.join(', ')}`, [c.eq.por_asignar ? `${c.eq.por_asignar} por asignar` : null, c.eq.sin_tareas ? pl(c.eq.sin_tareas, 'persona sin tareas', 'personas sin tareas') : null].filter(Boolean).join(' · ') || `${pl(c.eq.personas, 'persona', 'personas')} · todo repartido`, () => mostrar('equipo'), ['asignar_equipo', 'planificar']],
+      (ctx.equipo || ctx.ops) && c.ob?.riesgo && [1, '⏰', `${pl(c.ob.riesgo, 'OT con la entrega justa', 'OT con la entrega justa')}`, c.ob.riesgo_txt || '', () => { window.midiaObras.filtrar('riesgo'); mostrar('obras'); }, ['asignar_equipo', 'planificar', 'proyectos']],
+      ctx.tecnico && c.ob?.incidencias && [1, '⚠', `Incidencias de material · ${c.ob.incidencias}`, 'Resuélvelas desde la OT', () => { window.midiaObras.filtrar('incid'); mostrar('obras'); }, ['escandallo', 'ver_obras']],
+      c.retrasos && [1, '⚠', pl(c.retrasos, 'retraso', 'retrasos'), 'Algo no llega a tiempo a obra', () => mostrar('donde'), ['logistica', 'compras', 'planificar']],
       recibirN && [2, '📥', `Recibir · ${recibirN}`, [c.pedidos ? pl(c.pedidos, 'pedido por llegar', 'pedidos por llegar') : null, c.envios ? pl(c.envios, 'envío o pieza en Maó', 'envíos o piezas en Maó') : null].filter(Boolean).join(' · '),
-        () => recibir(c.envios && !c.pedidos ? 'envios' : 'pedidos')],
+        () => recibir(c.envios && !c.pedidos ? 'envios' : 'pedidos'), ['logistica', 'compras']],
+      c.cm?.urgentes && [1, '🛒', `Por pedir ya · ${c.cm.urgentes}`, 'Material que se necesita en las próximas dos semanas y está sin pedir', () => { window.midiaComprar?.ver?.('pedir'); mostrar('comprar'); }, ['compras']],
+      c.cm?.tarde && [1, '🚚', `Llega tarde · ${c.cm.tarde}`, 'Pedido que llega después de cuando lo necesita la obra', () => { window.midiaComprar?.ver?.('llegar'); mostrar('comprar'); }, ['compras']],
       c.ticket && [2, '🧾', 'Sube el ticket', `${pl(c.ticket, 'compra autorizada', 'compras autorizadas')}: haz la foto del ticket`, () => mostrar('compras')],
-      c.parteN && [3, '🧾', `Parte de hoy · ${c.parteN}`, `${pl(c.parteN, 'apunte', 'apuntes')} por confirmar${c.s.parte?.sin_apuntar ? ` · ${c.s.parte.sin_apuntar} sin apuntar` : ''}`, () => mostrar('parte')],
-      invRes?.por_ubicar && [3, '🏷', `Ubicar y etiquetar · ${invRes.por_ubicar}`, 'Material recibido que espera en Recepción', () => window.midiaInv?.porCompletar()],
-      c.cg && c.cg.total > c.cg.cargados && [2, '🚚', `Carga de mañana · ${c.cg.total - c.cg.cargados} por cargar`, `${pl(c.cg.obras, 'obra', 'obras')} · marca lo que ya está en la furgoneta`, () => mostrar('carga')],
-      c.revisar && [3, '📦', `Revisar stock · ${c.revisar}`, 'Mira en el almacén cuánto hay', () => window.midiaStock.ver('revisar', true)],
+      c.parteN && [3, '🧾', `Parte de hoy · ${c.parteN}`, `${pl(c.parteN, 'apunte', 'apuntes')} por confirmar${c.s.parte?.sin_apuntar ? ` · ${c.s.parte.sin_apuntar} sin apuntar` : ''}`, () => mostrar('parte'), ['planificar', 'asignar_equipo']],
+      invRes?.por_ubicar && [3, '🏷', `Ubicar y etiquetar · ${invRes.por_ubicar}`, 'Material recibido que espera en Recepción', () => window.midiaInv?.porCompletar(), ['logistica']],
+      c.cg && c.cg.total > c.cg.cargados && [2, '🚚', `Carga de mañana · ${c.cg.total - c.cg.cargados} por cargar`, `${pl(c.cg.obras, 'obra', 'obras')} · marca lo que ya está en la furgoneta`, () => mostrar('carga'), ['logistica']],
+      c.revisar && [3, '📦', `Revisar stock · ${c.revisar}`, 'Mira en el almacén cuánto hay', () => window.midiaStock.ver('revisar', true), ['logistica']],
       planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
         planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
       enviarDia && [3, '📤', 'Envía tu día', 'Lo tienes todo apuntado: mándalo al encargado', () => $('#enviar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
@@ -101,26 +106,51 @@
     ].filter(Boolean).sort((x, y) => x[0] - y[0]);
   }
 
+  function vistaRol() {
+    const rs = ctx.misRoles || [];
+    if (rs.length < 2) return null;
+    let k = null; try { k = localStorage.getItem('vista_rol'); } catch { /* sin almacenamiento */ }
+    return rs.find((r) => r.clave === k) || null;
+  }
+  // lo que espera tu sí (pestaña Compras · Autorizar)
+  function filasAutorizar() {
+    const c = cuentas(); const a = c.a;
+    return [
+      a && ['✔', 'Pedidos de compra', a.pedidos ? pl(a.pedidos, 'pedido por aprobar', 'pedidos por aprobar') : 'Nada por aprobar', a.pedidos || 0, () => mostrar('aprobar')],
+      ctx.autoriza && ['🛒', 'Compras locales', c.porAutorizar ? `${c.porAutorizar} por autorizar` : 'Nada por autorizar', c.porAutorizar, () => mostrar('compras')],
+    ].filter(Boolean);
+  }
   function pintarHoy() {
     const caja = $('#md-pend');
     if (!caja) return;
     const d = ctx.dia?.();
     // al mirar otro día, solo el día
     if (!ctx.oficina && d && d.fecha !== d.hoy) { caja.replaceChildren(); return; }
-    const ps = pendientes();
-    const tarjetas = ps.map(([p, ico, tit, det, fn]) => el('button', { type: 'button', class: `md-pend p${p}`, onclick: fn },
-      el('span', { class: 'md-pend-ico', 'aria-hidden': 'true' }, ico),
-      el('span', { class: 'md-pend-txt' }, el('b', {}, tit), det ? el('small', {}, det) : null),
-      el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›')));
+    // varios roles: «Todo · Técnico · Compras» filtra lo que ve (no le quita nada) y cada tarjeta dice de qué rol es
+    const rs = ctx.misRoles || [];
+    const vr = vistaRol();
+    const deRol = (perms) => (perms ? rs.filter((r) => perms.some((k) => (r.permisos || []).includes(k))) : []);
+    const ps = pendientes().filter((x) => !vr || !x[5] || x[5].some((k) => (vr.permisos || []).includes(k) || (ctx.permisosMas || []).includes(k)));
+    const tarjetas = ps.map(([p, ico, tit, det, fn, perms]) => {
+      const etiq = rs.length > 1 && !vr ? deRol(perms).map((r) => r.nombre)[0] : null;
+      return el('button', { type: 'button', class: `md-pend p${p}`, onclick: fn },
+        el('span', { class: 'md-pend-ico', 'aria-hidden': 'true' }, ico),
+        el('span', { class: 'md-pend-txt' }, el('b', {}, tit, etiq ? el('span', { class: 'md-rol-et' }, etiq) : null), det ? el('small', {}, det) : null),
+        el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›'));
+    });
+    const chips = rs.length > 1 ? el('div', { class: 'md-rol-chips', role: 'tablist', 'aria-label': 'Ver lo de' },
+      [{ clave: '', nombre: 'Todo' }, ...rs].map((r) => el('button', { type: 'button', role: 'tab', 'aria-selected': String((vr?.clave || '') === r.clave),
+        class: (vr?.clave || '') === r.clave ? 'activo' : '', onclick: () => { try { localStorage.setItem('vista_rol', r.clave); } catch { /* sin almacenamiento */ } pintarHoy(); } }, r.nombre))) : null;
     if (ctx.oficina) {
       caja.replaceChildren(...[
         el('p', { class: 'md-resumen' }, `Hola, ${String(ctx.nombre || '').split(' ')[0]}.`),
+        chips,
         ps.length ? el('h2', { class: 'md-pend-tit' }, 'Te espera') : null,
         ...tarjetas,
         ps.length ? null : el('div', { class: 'md-todo-ok' }, el('b', {}, '✔ Todo al día'), el('small', {}, 'Nada espera por ti ahora mismo.')),
         tabs[1] ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar(tabs[1]) }, `Ir a ${NOMBRE_TAB[tabs[1]][1]}`) : null].filter(Boolean));
     } else {
-      caja.replaceChildren(...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : []));
+      caja.replaceChildren(...[chips, ...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : [])].filter(Boolean));
     }
   }
 
@@ -280,11 +310,29 @@
       s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
       ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
       hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
+      ...tabsTodas.filter((k) => !tabs.includes(k)).map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
+      tabsTodas.length > 3 && ['⚙', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas],
       ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
       ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
       ['🚪', 'Salir', null, 0, () => $('#salir').click()],
     ].filter(Boolean);
     caja.replaceChildren(el('p', { class: 'md-yo-nombre' }, ctx.nombre || ''), el('ul', { class: 'md-filas' }, ops.map(fila)));
+  }
+
+  function elegirPestanas() {
+    const cbs = tabsTodas.map((k) => el('label', { class: 'md-tab-elegir' }, el('input', { type: 'checkbox', value: k, ...(tabs.includes(k) ? { checked: '' } : {}) }), ` ${NOMBRE_TAB[k][0]} ${NOMBRE_TAB[k][1]}`));
+    const dlg = el('dialog', { class: 'md-hoja' },
+      el('h3', {}, 'Pestañas de abajo'), el('p', { class: 'ayuda' }, 'Elige hasta 3. Las demás siguen en Yo.'), ...cbs,
+      el('div', { class: 'md-hoja-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: () => {
+          const si = cbs.map((l) => l.firstChild).filter((x) => x.checked).map((x) => x.value);
+          if (!si.length || si.length > 3) { const t = $('#toast'); t.textContent = 'Elige entre 1 y 3'; t.className = 'toast ver error'; return; }
+          try { localStorage.setItem('tabs_ocultas', JSON.stringify(tabsTodas.filter((k) => !si.includes(k)))); } catch { /* nada */ }
+          dlg.close(); location.reload();
+        } }, 'Guardar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
   }
 
   /* ---------- barra de abajo ---------- */
@@ -301,6 +349,7 @@
     insignia($('#tab-equipo'), (c.eq?.por_asignar || 0) + c.parteN + (c.eq?.cambios || 0));
     insignia($('#tab-obras'), (c.ob?.riesgo || 0) + (ctx.tecnico ? c.ob?.incidencias || 0 : 0));
     insignia($('#tab-almacen'), a ? a.entra + a.dentro + a.sale : 0);
+    insignia($('#tab-comprar'), tabs.includes('comprar') ? (c.cm?.urgentes || 0) + (c.cm?.tarde || 0) + filasAutorizar().reduce((s2, x) => s2 + (x[3] || 0), 0) : 0);
     insignia($('#tab-yo'), ctx.oficina ? 0 : c.justif + c.perfil);
   }
 
@@ -337,6 +386,16 @@
       if (ctx.equipo) tabs.push('equipo');
       if (ctx.obras) tabs.push('obras');
       if (ctx.logistica) tabs.push('almacen');
+      if (ctx.comprar) tabs.push('comprar');
+    }
+    // como mucho 3 pestañas además de Hoy (y el ＋ y Yo): el resto, si sobran, se eligen en Yo
+    tabsTodas = tabs.slice(1);
+    if (tabsTodas.length > 3) {
+      let ocultas = []; try { ocultas = JSON.parse(localStorage.getItem('tabs_ocultas') || '[]'); } catch { /* nada */ }
+      let vis = tabsTodas.filter((k) => !ocultas.includes(k));
+      if (vis.length > 3) vis = vis.slice(0, 3);
+      if (!vis.length) vis = tabsTodas.slice(0, 3);
+      tabs = ['dia', ...vis];
     }
     if (!ctx.oficina && tabs.length === 1) tabs.push('mes');
     gestion = tabs.some((k) => ['equipo', 'obras', 'almacen'].includes(k));
@@ -364,5 +423,5 @@
     return refrescar();
   }
 
-  window.midiaNav = { iniciar, alMostrar, refrescar, pintarHoy, recibir, abrirMas, tabs: () => tabs };
+  window.midiaNav = { iniciar, alMostrar, refrescar, pintarHoy, recibir, abrirMas, tabs: () => tabs, fila, filasAutorizar };
 })();

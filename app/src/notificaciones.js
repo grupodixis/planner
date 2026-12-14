@@ -186,7 +186,7 @@ async function recordatorio(hoy) {
     if (await estado(clave)) continue;
     await guardar(clave, '1');
     const { rows: us } = await query(
-      `SELECT u.id FROM usuarios u JOIN roles ro ON ro.clave = u.rol WHERE u.recurso_id = $1 AND u.activo AND 'mi_dia' = ANY(ro.permisos)`, [r.recurso_id]);
+      `SELECT u.id FROM usuarios u WHERE u.recurso_id = $1 AND u.activo AND 'mi_dia' = ANY(${require('./auth').SQL_PERMISOS})`, [r.recurso_id]);
     await avisar(us.map((u) => u.id), 'recordatorio', {
       titulo: 'Apunta tu día', cuerpo: 'Marca lo que hiciste hoy y envíalo al encargado.', url: '/mi-dia.html', tag: `recordatorio-${hoy}`,
     });

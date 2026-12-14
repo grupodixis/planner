@@ -415,9 +415,12 @@
     const obras = !estado.d.comun && ['ver_obras', 'proyectos', 'planificar', 'asignar_equipo'].some((k) => p.includes(k));
     await window.midiaObras?.iniciar({ obras });
     await window.midiaCarga?.iniciar({ logistica: !estado.d.comun && p.includes('logistica') });
+    const comprar = !estado.d.comun && ['compras', 'aprobar_compras'].some((k) => p.includes(k));
+    await window.midiaComprar?.iniciar({ activo: comprar, autorizar: () => window.midiaNav?.filasAutorizar() || [], fila: (f) => window.midiaNav.fila(f) });
     await window.midiaNav?.iniciar({
       nombre: yo.nombre, oficina: estado.oficina, comun: !!estado.d.comun, logistica, compras: estado.pedirCompras,
-      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'), equipo, ops: p.includes('planificar'), obras, tecnico: p.includes('escandallo'),
+      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'), equipo, ops: p.includes('planificar'), obras, comprar, tecnico: p.includes('escandallo'),
+      misRoles: estado.d.comun ? [] : yo.mis_roles || [], permisosMas: yo.permisos_mas || [],
       ia: usaIA && !!window.s360chat, misPantallas: estado.d.comun ? null : estado.misPantallas || null, dia: () => (estado.oficina ? null : estado.d),
     });
     // enlaces de los avisos: /mi-dia.html?vista=compras
@@ -427,7 +430,7 @@
     if (vq === 'inventario') window.midiaInv?.porCompletar();
     if (vq === 'recibir') window.midiaNav?.recibir('envios');
     else if (vq === 'stock') window.midiaStock?.ver('recibir', true);
-    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes', 'estado', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'carga', 'almacen'].includes(vq)) window.midiaMas.mostrar(vq);
+    else if (['compras', 'capturar', 'vac', 'avisar', 'mes', 'parte', 'aprobar', 'donde', 'gestionar', 'yo', 'perfil', 'pendientes', 'estado', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'carga', 'almacen', 'comprar'].includes(vq)) window.midiaMas.mostrar(vq);
     // ayuda: novedades y recorrido de la primera vez (el «?» está en el menú)
     window.s360ayuda?.iniciar({ sinBoton: true, sinPista: estado.oficina, permisos: yo.permisos || [] }).catch(() => {});
     if (estado.d.comun) vigilarInactividad();

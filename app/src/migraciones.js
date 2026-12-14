@@ -576,6 +576,9 @@ const MIGRACIONES = [
   // qué avisos quiere cada uno y sus horas de silencio (NULL = los de por defecto)
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS avisos JSONB`,
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS roles_extra TEXT[] NOT NULL DEFAULT '{}'`,
+  // permisos a mano por persona, encima de sus roles (los roles son plantillas)
+  `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS permisos_mas TEXT[] NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS permisos_menos TEXT[] NOT NULL DEFAULT '{}'`,
   // memoria de los avisos programados (firma del plan, último resumen, recordatorios enviados)
   `CREATE TABLE IF NOT EXISTS push_estado (clave TEXT PRIMARY KEY, valor TEXT, actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS dias_enviados (

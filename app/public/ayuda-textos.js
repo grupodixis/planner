@@ -2308,5 +2308,6 @@ la entrega</b>, si <b>bloquea a otros</b> (obra esperándonos, grúa o subcontra
 OT a la vez. El cliente prioritario se marca en su ficha.`,
     },
     { id: 204, fecha: '2026-12-13', titulo: 'App del móvil ordenada', texto: 'La barra de abajo cambia según tu puesto: el encargado ve Hoy, Equipo, Obras y Yo; logística, Hoy, Almacén, Obras y Yo; el operario, Hoy, Mi mes y Yo. Desaparece «Gestionar»: Equipo junta lo planificado y el parte de hoy, con el botón de WhatsApp arriba; Obras enseña el freno de cada proyecto y lo que está fuera de casa; Almacén ordena lo que entra, lo que hay dentro y lo que sale. El ＋ deja cuatro botones grandes para capturar y el resto en «Más». Lo que no tiene pestaña está en Yo.' },
+    { id: 205, fecha: '2026-12-14', titulo: 'Varios roles por persona y permisos a mano', texto: 'En Usuarios, cada persona puede tener varios roles (por ejemplo Técnico + Compras): tiene todo lo de todos y el primero es el principal. Con «＋ Permisos» se le da o se le quita un permiso suelto solo a esa persona; queda marcado «a mano». Quien tiene varios roles puede elegir arriba «Ver: Técnico» o «Ver: Compras» para ordenar el menú; no le quita nada. En el móvil, Hoy tiene esos mismos filtros y una pestaña nueva, Compras: lo que falta por pedir (primero lo que frena obras), lo que está pedido sin llegar y lo que espera tu sí.' },
   ],
 };

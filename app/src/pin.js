@@ -142,7 +142,7 @@ function gestion(app, asyncH) {
                     u.ultimo_acceso,
                     (SELECT max(d.ultimo_uso) FROM dispositivos d WHERE d.usuario_id = u.id AND d.activo) AS movil_uso, re.linea_id,
                     (SELECT to_jsonb(x.areas) FROM usuarios x WHERE x.id = u.id) AS areas,
-                    (SELECT bool_or('asignar_equipo' = ANY(r.permisos)) FROM roles r WHERE r.clave = u.rol OR r.clave = ANY(u.roles_extra)) AS encargado,
+                    ('asignar_equipo' = ANY(${auth.SQL_PERMISOS})) AS encargado,
                     EXISTS (SELECT 1 FROM dispositivos d WHERE d.usuario_id = u.id AND d.activo) AS tiene_movil,
                     EXISTS (SELECT 1 FROM altas_movil a WHERE a.usuario_id = u.id AND a.usado IS NULL AND a.expira > now()) AS alta_pendiente
                FROM recursos re

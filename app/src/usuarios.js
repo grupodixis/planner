@@ -52,9 +52,9 @@ async function prepararEnlace(req, usuario, tipo, opciones) {
 // ¿Quedaría algún usuario activo capaz de administrar usuarios?
 async function quedaAdministrador(c, { sinUsuario = null, sinRol = null } = {}) {
   const { rows } = await c.query(
-    `SELECT count(*)::int AS n FROM usuarios u JOIN roles r ON r.clave = u.rol
-      WHERE u.activo AND 'usuarios' = ANY(r.permisos)
-        AND ($1::int IS NULL OR u.id <> $1) AND ($2::text IS NULL OR r.clave <> $2)`,
+    `SELECT count(*)::int AS n FROM usuarios u
+      WHERE u.activo AND 'usuarios' = ANY(${require('./auth').SQL_PERMISOS})
+        AND ($1::int IS NULL OR u.id <> $1) AND ($2::text IS NULL OR (u.rol <> $2 AND NOT $2 = ANY(u.roles_extra)))`,
     [sinUsuario, sinRol]);
   return rows[0].n > 0;
 }
@@ -145,7 +145,15 @@ module.exports = function (app, asyncH) {
     res.status(403).json({ error: 'Con tu usuario solo puedes apuntar tu día' });
   });
 
-  app.get('/api/me', (req, res) => res.json({ ...req.usuario, permisos_todos: auth.PERMISOS }));
+  // mis_roles: para el filtro «Ver: Todo · Técnico · Compras» de quien tiene varios roles (solo filtra, no quita nada)
+  app.get('/api/me', asyncH(async (req, res) => {
+    const u = req.usuario;
+    const ks = [u.rol, ...(u.roles_extra || [])].filter(Boolean);
+    const { rows } = ks.length > 1 ? await query('SELECT clave, nombre, permisos FROM roles WHERE clave = ANY($1::text[])', [ks]) : { rows: [] };
+    const { rows: [m] } = await query('SELECT permisos_mas FROM usuarios WHERE id = $1', [u.id]);
+    const mis_roles = ks.map((k) => rows.find((r) => r.clave === k)).filter(Boolean);
+    res.json({ ...u, permisos_todos: auth.PERMISOS, mis_roles, permisos_mas: m?.permisos_mas || [] });
+  }));
 
   app.patch('/api/me', asyncH(async (req, res) => {
     const nombre = String(req.body?.nombre || '').trim();
@@ -176,7 +184,7 @@ module.exports = function (app, asyncH) {
 
   app.get('/api/usuarios', admin, asyncH(async (req, res) => {
     const { rows: usuarios } = await query(
-      `SELECT u.id, u.email, u.nombre, u.rol, u.activo, u.recurso_id, r.nombre AS recurso_nombre,
+      `SELECT u.id, u.email, u.nombre, u.rol, u.roles_extra, u.permisos_mas, u.permisos_menos, u.activo, u.recurso_id, r.nombre AS recurso_nombre,
               u.ultimo_acceso, u.password_cambiada, u.creado,
               (u.password_hash = '!') AS sin_activar,
               (SELECT count(*)::int FROM sesiones s WHERE s.usuario_id = u.id AND s.expira > now()) AS sesiones,
@@ -239,6 +247,35 @@ module.exports = function (app, asyncH) {
       if (d.activo === false) await c.query('DELETE FROM sesiones WHERE usuario_id = $1', [id]);
     });
     res.json({ ok: true });
+  }));
+
+  // Varios roles a la vez: el primero es el principal (decide lo que ve al entrar)
+  app.put('/api/usuarios/:id/roles', admin, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const pedidos = [...new Set((Array.isArray(req.body?.roles) ? req.body.roles : []).map((x) => String(x || '')).filter(Boolean))];
+    if (!pedidos.length) throw fallo(400, 'Elige al menos un rol');
+    const { rows: r } = await query('SELECT clave FROM roles WHERE clave = ANY($1::text[])', [pedidos]);
+    if (r.length !== pedidos.length) throw fallo(400, 'Rol no válido');
+    await tx(async (c) => {
+      const { rowCount } = await c.query('UPDATE usuarios SET rol = $2, roles_extra = $3 WHERE id = $1', [id, pedidos[0], pedidos.slice(1)]);
+      if (!rowCount) throw fallo(404, 'Usuario no encontrado');
+      if (!(await quedaAdministrador(c))) throw fallo(400, 'Tiene que quedar al menos un usuario activo que pueda administrar usuarios');
+    });
+    res.json({ ok: true });
+  }));
+
+  // Permisos a mano: lo que se le da o se le quita a esta persona encima de sus roles
+  app.put('/api/usuarios/:id/permisos', admin, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const validos = Object.keys(auth.PERMISOS);
+    const limpia = (a) => [...new Set((Array.isArray(a) ? a : []).map(String))].filter((k) => validos.includes(k));
+    const mas = limpia(req.body?.mas); const menos = limpia(req.body?.menos).filter((k) => !mas.includes(k));
+    await tx(async (c) => {
+      const { rowCount } = await c.query('UPDATE usuarios SET permisos_mas = $2, permisos_menos = $3 WHERE id = $1', [id, mas, menos]);
+      if (!rowCount) throw fallo(404, 'Usuario no encontrado');
+      if (!(await quedaAdministrador(c))) throw fallo(400, 'Tiene que quedar al menos un usuario activo que pueda administrar usuarios');
+    });
+    res.json({ ok: true, mas, menos });
   }));
 
   app.post('/api/usuarios/:id/enlace', admin, asyncH(async (req, res) => {

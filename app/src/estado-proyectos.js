@@ -114,6 +114,13 @@ async function calcular(usuario) {
     else fases.diseno = np ? { e: 'hecha', t: `${np} plano(s)` } : planificado ? { e: 'na', t: 'Sin planos en Planéalo' } : { e: 'no', t: 'Sin planos todavía' };
     // ── compras: material de las partidas
     const ms = (mP.get(p.id) || []).map((l) => ({ ...l, est: estadoMat(l) }));
+    // detalle para Compras en el móvil: lo que falta por pedir y lo que está pedido sin llegar
+    const material = {
+      sin_pedir: ms.filter((l) => l.est === 'por_pedir' || l.est === 'sin_revisar').map((l) => ({ d: l.descripcion, cantidad: l.cantidad, necesita: l.necesita, revisar: l.est === 'sin_revisar' }))
+        .sort((a, b) => (a.necesita || '9999').localeCompare(b.necesita || '9999')),
+      por_llegar: ms.filter((l) => l.est === 'pedido').map((l) => ({ d: l.descripcion, cantidad: l.cantidad, prevista: l.prevista, necesita: l.necesita, tarde: !!(l.prevista && l.necesita && l.prevista > l.necesita) }))
+        .sort((a, b) => (b.tarde - a.tarde) || (a.prevista || '9999').localeCompare(b.prevista || '9999')),
+    };
     if (!ms.length) fases.compras = { e: 'na', t: 'Sin material en el escandallo' };
     else {
       const porPedir = ms.filter((l) => l.est === 'por_pedir' || l.est === 'sin_revisar');
@@ -174,7 +181,7 @@ async function calcular(usuario) {
       siguiente: prox ? { texto: `${prox.nombre} · ${ddmm(prox.tr.primera)}`, quien: prox.tr.quien || null, url: `/?tarea=${prox.id}&fecha=${prox.tr.primera >= hoy ? prox.tr.primera : hoy}` } : null,
       avance_horas: pct(hHecho, hTot), horas: { hechas: Math.round(hHecho), total: Math.round(hTot) },
       coste: ci && ci.presup ? { pct: pct(ci.real, ci.presup), real: ci.real, presup: ci.presup, prevision: ci.prevision } : null,
-      url: `/proyectos.html?p=${p.id}`,
+      url: `/proyectos.html?p=${p.id}`, material,
     };
   });
   // ⭐ por prioridad (calculada + ajuste manual); a igualdad, lo bloqueado y en riesgo primero
@@ -188,7 +195,8 @@ async function calcular(usuario) {
 function montar(app, asyncH) {
   app.get('/api/estado-proyectos', asyncH(async (req, res) => {
     if (req.usuario.solo_mi_dia) return res.status(403).json({ error: 'No tienes acceso' });
-    res.json(await calcular(req.usuario));
+    const d = await calcular(req.usuario);
+    res.json({ ...d, proyectos: d.proyectos.map(({ material, ...x }) => x) });
   }));
 }
 

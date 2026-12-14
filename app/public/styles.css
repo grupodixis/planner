@@ -5353,3 +5353,35 @@ i.ep-barra { display: block; height: 4px; border-radius: 2px; background: var(--
 .ob-freno { color: #f6dca8 !important; background: #2a2416; border-radius: 8px; padding: 5px 8px; }
 .ob-fuera { color: #bcdcff !important; } .ob-fuera.tarde { color: #f7c2c2 !important; }
 .ob-pie { display: flex; gap: 8px; flex-wrap: wrap; } .ob-pie button { flex: 1; min-height: 42px; }
+
+/* Usuarios: varios roles y permisos a mano */
+.us-roles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.us-roles summary { min-width: 140px; }
+.us-perm.tiene { border-color: #b98a2c; color: #f6dca8; }
+.us-perm-dlg { width: min(720px, 94vw); max-height: 86vh; }
+.us-perm-lista { display: grid; gap: 2px; max-height: 58vh; overflow: auto; margin: 10px 0; }
+.us-perm-fila { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.us-perm-fila:hover { background: rgba(255,255,255,.04); }
+.us-perm-marca { color: var(--suave); white-space: nowrap; font-size: 11.5px; }
+.us-perm-marca.mano { color: #f6dca8; font-weight: 600; }
+.us-perm-pie { display: flex; gap: 8px; align-items: center; }
+.vista-rol { width: auto; min-height: 30px; padding: 2px 8px; font-size: 12.5px; }
+
+/* varios roles en el móvil: filtro de Hoy y etiqueta de rol */
+.md-rol-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.md-rol-chips button { min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--linea); background: transparent; color: var(--suave); font-size: 13px; }
+.md-rol-chips button.activo { background: #1d3550; border-color: #3d79b8; color: #dcebff; font-weight: 600; }
+.md-rol-et { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: var(--suave); font-size: 10.5px; font-weight: 500; vertical-align: 2px; }
+.md-tab-elegir { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 15px; }
+/* Compras en el móvil */
+.cm-card { padding: 0; overflow: hidden; }
+.cm-cab { display: grid; grid-template-columns: 1fr 16px; gap: 2px 8px; width: 100%; padding: 12px; border: 0; background: transparent; text-align: left; color: inherit; }
+.cm-tit { grid-column: 1; } .cm-sub { grid-column: 1; color: var(--suave); } .cm-cab .md-pend-ir { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.cm-items { list-style: none; margin: 0; padding: 0 12px 10px; display: grid; gap: 6px; }
+.cm-items li { display: grid; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.04); }
+.cm-items li small { color: var(--suave); } .cm-items li.tarde small { color: #f7c2c2; }
+.cm-mas { color: var(--suave); font-size: 12px; background: none !important; }
+dialog.md-hoja { width: min(420px, 92vw); border: 1px solid var(--linea); border-radius: 16px; background: var(--panel, #1c1c1c); color: inherit; padding: 16px; }
+dialog.md-hoja::backdrop { background: rgba(0,0,0,.55); }
+.md-hoja-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.cm-tit .ob-prio { display: inline; margin-right: 4px; position: static; }

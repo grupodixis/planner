@@ -35,8 +35,11 @@ const PERMISOS = {
   correo_buzones: 'Correo: abrir las cuentas de correo de la empresa (todas sus carpetas), leer, responder, reenviar y mover, y el monitor de lo que entra',
   documentos_sensibles: 'Documentación: ver y subir los documentos sensibles (reconocimientos médicos)',
 };
-// Permisos de un usuario «u»: los de su rol más los de sus roles añadidos (varios roles)
-const SQL_PERMISOS = `ARRAY(SELECT DISTINCT p FROM roles rr, unnest(rr.permisos) p WHERE rr.clave = u.rol OR rr.clave = ANY(u.roles_extra))`;
+// Permisos de un usuario «u»: la suma de sus roles (el principal y los añadidos), más los que se le dan a mano,
+// menos los que se le quitan a mano. Los roles son plantillas; el ajuste fino es por persona.
+const SQL_PERMISOS = `ARRAY(SELECT p FROM (SELECT unnest(rr.permisos) AS p FROM roles rr WHERE rr.clave = u.rol OR rr.clave = ANY(u.roles_extra)
+                            UNION SELECT unnest(u.permisos_mas)) x
+                     WHERE NOT (x.p = ANY(u.permisos_menos)) ORDER BY 1)`;
 // Quien solo tiene «mi_dia» únicamente ve su pantalla Mi día (ni cuadrante, ni costes, ni lo de otros)
 const soloMiDia = (u) => !!u && (u.permisos || []).includes('mi_dia') && (u.permisos || []).every((k) => k === 'mi_dia');
 
