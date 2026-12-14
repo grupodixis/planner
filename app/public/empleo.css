@@ -21,3 +21,14 @@
 .em .prog span { display: block; height: 100%; background: var(--acento); }
 .em .legal { font-size: 12.5px; color: var(--suave); }
 .em .error { color: var(--error); }
+.em button.em-grande { font-size: 17px; padding: 16px 20px; }
+.em-reunion { min-height: 70vh; justify-content: space-between; }
+.em-escena { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 0 10px; }
+.em-orb { width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8fe0b0, var(--acento) 60%, #0e3d21); box-shadow: 0 0 0 0 rgba(31,107,58,.4); transition: transform .08s linear; margin-bottom: 14px; }
+.em-orb.habla { box-shadow: 0 0 40px 6px color-mix(in srgb, var(--acento) 55%, transparent); }
+.em-orb.escucha { box-shadow: 0 0 0 6px color-mix(in srgb, var(--acento) 35%, transparent); }
+.em-estado { text-align: center; color: var(--suave); min-height: 1.5em; }
+.em-reloj { font-variant-numeric: tabular-nums; color: var(--suave); }
+.em-subt { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.em-subt p { margin: 0; font-size: 14px; }
+.em .q { white-space: pre-line; }

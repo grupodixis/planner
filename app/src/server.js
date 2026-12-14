@@ -37,6 +37,7 @@ require('./presupuestos-aceptar').montarPublico(app, asyncH, express);
 require('./recepciones').montarPublico(app, asyncH);   // el director de obra / contratista sube el acta y los certificados firmados (enlace sin sesión)
 require('./doc-subcontratas').montarPublico(app, asyncH);   // la subcontrata sube su documentación (enlace sin sesión)   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
 require('./rrhh').montarPublico(app, asyncH);   // 🧑‍💼 candidatos: la oferta y su entrevista (enlace sin sesión)
+require('./rrhh-voz').montarPublico(app, asyncH);   // 🎙 entrevista por voz en tiempo real con el agente (token efímero de Gemini Live)
 // etiqueta QR del inventario (/e/L-2611-014): en el móvil abre la app; en el ordenador, Inventario
 app.get('/e/:codigo', (req, res) => {
   const c = encodeURIComponent(String(req.params.codigo).slice(0, 40));

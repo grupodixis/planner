@@ -91,12 +91,16 @@
   async function ajustes() {
     const a = await api('GET', '/api/rrhh/ajustes');
     const f = { gestoria_email: el('input', { type: 'email', value: a.gestoria_email, placeholder: 'correo de la gestoría' }), retencion_meses: el('input', { type: 'number', min: 1, max: 48, value: a.retencion_meses }),
-      seguimiento_meses: el('select', {}, [3, 6, 12].map((n) => el('option', { value: n, selected: a.seguimiento_meses === n }, `Cada ${n} meses`))) };
+      seguimiento_meses: el('select', {}, [3, 6, 12].map((n) => el('option', { value: n, selected: a.seguimiento_meses === n }, `Cada ${n} meses`))),
+      voz_nombre: el('select', {}, ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus'].map((n) => el('option', { value: n, selected: a.voz_nombre === n }, n))),
+      voz_modelo: el('input', { value: a.voz_modelo || '', placeholder: 'automático (el de voz en tiempo real más nuevo)' }) };
     cuerpo.replaceChildren(el('div', { class: 'rh-panel rh-form' },
       el('label', {}, 'Correo de la gestoría (hojas de alta, baja y variación)', f.gestoria_email),
       el('label', {}, 'Meses que se guardan los candidatos no contratados (salvo los que pidieron quedar en la bolsa)', f.retencion_meses),
       el('label', {}, 'Entrevista de seguimiento', f.seguimiento_meses),
-      el('div', {}, el('button', { type: 'button', onclick: async () => { try { await api('PUT', '/api/rrhh/ajustes', { gestoria_email: f.gestoria_email.value, retencion_meses: Number(f.retencion_meses.value), seguimiento_meses: Number(f.seguimiento_meses.value) }); aviso('Guardado'); } catch (e) { aviso(e.message); } } }, 'Guardar'))));
+      el('label', {}, 'Voz de la asistente en la entrevista de selección', f.voz_nombre),
+      el('label', {}, 'Modelo de Gemini para la entrevista por voz (déjalo vacío salvo que falle)', f.voz_modelo),
+      el('div', {}, el('button', { type: 'button', onclick: async () => { try { await api('PUT', '/api/rrhh/ajustes', { gestoria_email: f.gestoria_email.value, retencion_meses: Number(f.retencion_meses.value), seguimiento_meses: Number(f.seguimiento_meses.value), voz_nombre: f.voz_nombre.value, voz_modelo: f.voz_modelo.value }); aviso('Guardado'); } catch (e) { aviso(e.message); } } }, 'Guardar'))));
   }
   pintar();
 })();

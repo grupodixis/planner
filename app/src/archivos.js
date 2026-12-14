@@ -87,6 +87,7 @@ function montar(app, asyncH) {
     if (a.ref_tipo === 'documento' && !(await require('./documentos').puedeVerArchivo(req.usuario, a.ref_id))) throw fallo(403, 'Este documento solo lo ve quien lleva la documentación');
     // capturas de mejoras y errores: quien lo reportó y quien las gestiona (pueden enseñar datos de cualquier pantalla)
     if (a.ref_tipo === 'mejora' && a.creado_por !== req.usuario.id && !require('./mejoras').puedeGestionar(req.usuario)) throw fallo(403, 'Esta captura solo la ve quien gestiona las mejoras');
+    if (['rrhh_candidato', 'rrhh_cv'].includes(a.ref_tipo) && !['rrhh', 'usuarios'].some((k) => require('./auth').tiene(req.usuario, k))) throw fallo(403, 'Los datos de los candidatos solo los ve RRHH');
     if (['formulario', 'formulario_modelo'].includes(a.ref_tipo) && !require('./rrhh-formularios').puedeVer(req.usuario)) throw fallo(403, 'Este formulario solo lo ve quien lleva la documentación');
     res.set({
       'Cache-Control': 'private, max-age=86400',

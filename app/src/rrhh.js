@@ -136,7 +136,7 @@ const preparar = () => (listo ||= (async () => {
 async function ajustes() {
   const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'rrhh'`);
   let v = {}; try { v = rows.length ? (typeof rows[0].valor === 'string' ? JSON.parse(rows[0].valor) : rows[0].valor) : {}; } catch { v = {}; }
-  return { gestoria_email: '', retencion_meses: 12, seguimiento_meses: 6, ...v };
+  return { gestoria_email: '', retencion_meses: 12, seguimiento_meses: 6, voz_nombre: 'Kore', voz_modelo: '', ...v };
 }
 
 /* ======================= utilidades ======================= */
@@ -388,25 +388,28 @@ function preguntasCandidato(puesto) {
   const req = (puesto.requisitos || []).map((r) => `Para el puesto pedimos: «${r.texto || r}». ¿Lo cumples? Cuéntanos.`);
   return [...PREG_COMUNES.slice(0, 3), ...req, ...(puesto.preguntas || []).map(String), ...PREG_COMUNES.slice(3)].slice(0, 12);
 }
-const SIS_CANDIDATO = `Eres el asistente de selección de una empresa de cerrajería y estructuras metálicas en Menorca. Te paso el puesto con sus requisitos, las respuestas de un candidato a una entrevista escrita y, si lo hay, su CV.
+const SIS_CANDIDATO = `Eres el asistente de selección de una empresa de cerrajería y estructuras metálicas en Menorca. Te paso el puesto con sus requisitos, la entrevista del candidato (escrita, o por voz transcrita automáticamente) y, si lo hay, su CV. En la de voz, valora lo que cuenta el candidato, no lo que dice la entrevistadora.
 Evalúa SOLO la experiencia y los requisitos profesionales del puesto. Está PROHIBIDO tener en cuenta o mencionar edad, sexo, nacionalidad u origen, estado civil o familia, salud o discapacidad, religión, ideas, embarazo o cualquier dato personal que no sea profesional. No decides tú: propones y marcas lo que hay que comprobar en persona.
 Devuelve SOLO JSON: {"puntuacion": número de 0 a 10 con un decimal, "resumen": 2 o 3 frases, "requisitos": [{"texto": requisito, "cumple": "si"|"no"|"dudoso", "detalle": texto corto}], "comprobar": [texto], "disponibilidad": texto o null}`;
 async function evaluarCandidato(candId) {
   const { rows: [c] } = await query('SELECT c.*, p.nombre AS puesto_nombre, p.descripcion, p.requisitos FROM rrhh_candidatos c LEFT JOIN rrhh_puestos p ON p.id = c.puesto_id WHERE c.id = $1', [candId]);
   const { rows: [e] } = await query(`SELECT * FROM rrhh_entrevistas WHERE candidato_id = $1 ORDER BY id DESC LIMIT 1`, [candId]);
   if (!c || !e) return;
+  const entrevistaTxt = e.conversacion?.length ? `(entrevista por voz, transcrita automáticamente: puede haber palabras mal entendidas)\n${require('./rrhh-voz').textoConversacion(e.conversacion)}`
+    : e.preguntas.map((q, i) => `P: ${q}\nR: ${e.respuestas[i] || '(sin contestar)'}`).join('\n\n');
   const archivos = [];
   if (c.cv_archivo_id) { const a = await require('./archivos').leer(c.cv_archivo_id).catch(() => null); if (a && /^image\/(jpeg|png|webp)$|^application\/pdf$/.test(a.tipo)) archivos.push({ tipo: a.tipo, nombre: a.nombre || 'cv', datos: a.datos }); }
   let r = null;
   try {
     const cfg = await require('./ia-proveedores').activo().catch(() => null); const aj = await require('./ia').ajustesIA().catch(() => ({}));
     if (aj.activo && cfg?.modelo) r = (await require('./correo-ia').llamarIA({ ...cfg }, SIS_CANDIDATO,
-      `Puesto: ${c.puesto_nombre}\n${c.descripcion || ''}\nRequisitos: ${JSON.stringify(c.requisitos || [])}\n\nEntrevista:\n${e.preguntas.map((q, i) => `P: ${q}\nR: ${e.respuestas[i] || '(sin contestar)'}`).join('\n\n')}`, archivos, { maxTokens: 2000, ms: 90000 })).datos;
+      `Puesto: ${c.puesto_nombre}\n${c.descripcion || ''}\nRequisitos: ${JSON.stringify(c.requisitos || [])}\n\nEntrevista:\n${entrevistaTxt}`, archivos, { maxTokens: 2000, ms: 90000 })).datos;
   } catch { r = null; }
   if (r) await query(`UPDATE rrhh_candidatos SET puntuacion = $2, resumen = $3, evaluacion = $4 WHERE id = $1`, [candId, Math.max(0, Math.min(10, Number(r.puntuacion) || 0)), txt(r.resumen, 1500), JSON.stringify(r)]);
   else await query(`UPDATE rrhh_candidatos SET resumen = COALESCE(resumen, 'Entrevista contestada. La IA no está disponible: lee las respuestas.') WHERE id = $1`, [candId]);
 }
 async function purgarCandidatos() {
+  await query(`DELETE FROM archivos a USING rrhh_candidatos c WHERE a.ref_tipo = 'rrhh_candidato' AND a.ref_id = c.id AND c.borrar_en IS NOT NULL AND c.borrar_en < CURRENT_DATE AND NOT c.bolsa AND c.estado <> 'contratado'`).catch(() => {});
   await query(`DELETE FROM rrhh_candidatos WHERE borrar_en IS NOT NULL AND borrar_en < CURRENT_DATE AND NOT bolsa AND estado NOT IN ('contratado')`).catch(() => {});
 }
 
@@ -521,6 +524,13 @@ function montarPublico(app, asyncH) {
     res.json({ token: t });
   }));
   // su CV (opcional), antes o después de la entrevista
+  // el candidato dado de alta a mano acepta la protección de datos al abrir su enlace
+  app.post('/api/empleo/c/:t/consentimiento', express.json(), asyncH(async (req, res) => {
+    if (!req.body?.acepto) throw fallo(400, 'Tienes que aceptar para seguir');
+    const { rowCount } = await query('UPDATE rrhh_candidatos SET consentimiento_en = COALESCE(consentimiento_en, now()), bolsa = bolsa OR $2 WHERE token = $1', [String(req.params.t), !!req.body?.bolsa]);
+    if (!rowCount) throw fallo(404, 'Enlace no válido');
+    res.json({ ok: true });
+  }));
   app.post('/api/empleo/c/:t/cv', express.raw({ type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], limit: 6 * 1024 * 1024 }), asyncH(async (req, res) => {
     const { rows: [c] } = await query('SELECT id FROM rrhh_candidatos WHERE token = $1', [String(req.params.t)]);
     if (!c) throw fallo(404, 'Enlace no válido');
@@ -533,11 +543,12 @@ function montarPublico(app, asyncH) {
   // la entrevista
   app.get('/api/empleo/c/:t', asyncH(async (req, res) => {
     await preparar();
-    const { rows: [c] } = await query(`SELECT c.id, c.nombre, c.estado, c.cv_archivo_id, p.nombre AS puesto FROM rrhh_candidatos c LEFT JOIN rrhh_puestos p ON p.id = c.puesto_id WHERE c.token = $1`, [String(req.params.t)]);
+    const { rows: [c] } = await query(`SELECT c.id, c.nombre, c.estado, c.cv_archivo_id, c.consentimiento_en, p.nombre AS puesto FROM rrhh_candidatos c LEFT JOIN rrhh_puestos p ON p.id = c.puesto_id WHERE c.token = $1`, [String(req.params.t)]);
     if (!c) throw fallo(404, 'Enlace no válido o caducado');
-    const { rows: [e] } = await query(`SELECT preguntas, respuestas, estado FROM rrhh_entrevistas WHERE candidato_id = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
+    await require('./rrhh-voz').preparar();
+    const { rows: [e] } = await query(`SELECT preguntas, estado, conversacion FROM rrhh_entrevistas WHERE candidato_id = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
     const { E } = await empresa();
-    res.json({ empresa: E.marca, nombre: c.nombre, puesto: c.puesto, preguntas: e?.preguntas || [], respuestas: e?.respuestas || [], hecha: e?.estado === 'hecha', cv: !!c.cv_archivo_id });
+    res.json({ empresa: E.marca, nombre: c.nombre, puesto: c.puesto, preguntas: e?.preguntas || [], hecha: e?.estado === 'hecha', cv: !!c.cv_archivo_id, empezada: (e?.conversacion || []).length > 0, consentimiento: !!c.consentimiento_en });
   }));
   app.post('/api/empleo/c/:t/responder', asyncH(async (req, res) => {
     const { rows: [c] } = await query('SELECT id FROM rrhh_candidatos WHERE token = $1', [String(req.params.t)]);
@@ -821,9 +832,11 @@ function montar(app, asyncH) {
   app.get('/api/rrhh/candidatos/:id(\\d+)', P, R, asyncH(async (req, res) => {
     const { rows: [c] } = await query(`SELECT c.*, p.nombre AS puesto, p.requisitos FROM rrhh_candidatos c LEFT JOIN rrhh_puestos p ON p.id = c.puesto_id WHERE c.id = $1`, [Number(req.params.id)]);
     if (!c) throw fallo(404, 'Candidato no encontrado');
-    const { rows: [e] } = await query(`SELECT preguntas, respuestas, estado, hecha_en FROM rrhh_entrevistas WHERE candidato_id = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
+    await require('./rrhh-voz').preparar();
+    const { rows: [e] } = await query(`SELECT preguntas, respuestas, estado, hecha_en, modo, conversacion, audio_archivo_id, segundos, sesiones FROM rrhh_entrevistas WHERE candidato_id = $1 ORDER BY id DESC LIMIT 1`, [c.id]);
     delete c.token;
-    res.json({ ...c, entrevista: e || null });
+    const { rows: audios } = await query(`SELECT id, bytes, creado FROM archivos WHERE ref_tipo = 'rrhh_candidato' AND ref_id = $1 AND tipo LIKE 'audio/%' ORDER BY id`, [c.id]);
+    res.json({ ...c, entrevista: e || null, audios });
   }));
   // alta a mano (por teléfono, en persona o por correo): queda con su enlace para la entrevista
   app.post('/api/rrhh/candidatos', P, R, asyncH(async (req, res) => {
@@ -844,13 +857,27 @@ function montar(app, asyncH) {
     if (!c) throw fallo(404, 'Candidato no encontrado');
     res.json({ ok: true });
   }));
+  // la grabación de la entrevista de voz (con Range, para poder adelantar y para Safari)
+  app.get('/api/rrhh/candidatos/:id(\\d+)/audio/:aid(\\d+)', P, R, asyncH(async (req, res) => {
+    const { rows: [a] } = await query(`SELECT tipo, datos FROM archivos WHERE id = $1 AND ref_tipo = 'rrhh_candidato' AND ref_id = $2`, [Number(req.params.aid), Number(req.params.id)]);
+    if (!a?.datos) throw fallo(404, 'Grabación no encontrada');
+    const total = a.datos.length; const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    res.set({ 'Content-Type': a.tipo, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
+    if (!m) return res.set('Content-Length', String(total)).send(a.datos);
+    const ini = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2])); const fin = m[1] && m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+    if (ini >= total || ini > fin) return res.status(416).set('Content-Range', `bytes */${total}`).end();
+    res.status(206).set({ 'Content-Range': `bytes ${ini}-${fin}/${total}`, 'Content-Length': String(fin - ini + 1) }).send(a.datos.subarray(ini, fin + 1));
+  }));
   app.post('/api/rrhh/candidatos/:id(\\d+)/evaluar', P, R, asyncH(async (req, res) => { await evaluarCandidato(Number(req.params.id)); res.json({ ok: true }); }));
   app.get('/api/rrhh/candidatos/:id(\\d+)/enlace', P, R, asyncH(async (req, res) => {
     const { rows: [c] } = await query('SELECT token FROM rrhh_candidatos WHERE id = $1', [Number(req.params.id)]);
     if (!c) throw fallo(404, 'Candidato no encontrado');
     res.json({ enlace: `/empleo.html?c=${c.token}` });
   }));
-  app.delete('/api/rrhh/candidatos/:id(\\d+)', P, R, asyncH(async (req, res) => { await query('DELETE FROM rrhh_candidatos WHERE id = $1', [Number(req.params.id)]); res.json({ ok: true }); }));
+  app.delete('/api/rrhh/candidatos/:id(\\d+)', P, R, asyncH(async (req, res) => {
+    await query(`DELETE FROM archivos WHERE ref_tipo = 'rrhh_candidato' AND ref_id = $1`, [Number(req.params.id)]);
+    await query('DELETE FROM rrhh_candidatos WHERE id = $1', [Number(req.params.id)]); res.json({ ok: true });
+  }));
   // contratar: crea la ficha del operario con lo que se sabe y empieza su incorporación
   app.post('/api/rrhh/candidatos/:id(\\d+)/contratar', P, R, asyncH(async (req, res) => {
     const { rows: [c] } = await query(`SELECT c.*, p.nombre AS puesto FROM rrhh_candidatos c LEFT JOIN rrhh_puestos p ON p.id = c.puesto_id WHERE c.id = $1`, [Number(req.params.id)]);
@@ -890,6 +917,8 @@ function montar(app, asyncH) {
   app.put('/api/rrhh/ajustes', P, R, asyncH(async (req, res) => {
     const a = await ajustes(); const b = req.body || {};
     if ('gestoria_email' in b) a.gestoria_email = txt(b.gestoria_email, 200) || '';
+    if ('voz_nombre' in b) a.voz_nombre = txt(b.voz_nombre, 40) || 'Kore';
+    if ('voz_modelo' in b) a.voz_modelo = txt(b.voz_modelo, 80) || '';
     if (b.retencion_meses != null) a.retencion_meses = Math.max(1, Math.min(48, Number(b.retencion_meses) || 12));
     if (b.seguimiento_meses != null) a.seguimiento_meses = [3, 6, 12].includes(Number(b.seguimiento_meses)) ? Number(b.seguimiento_meses) : 6;
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('rrhh', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(a)]);
@@ -961,4 +990,4 @@ function montar(app, asyncH) {
   app.post('/api/rrhh/mio/entrevistas/:id(\\d+)', P, asyncH(async (req, res) => res.json(await responderEntrevista({ id: Number(req.params.id), recursoId: mio(req), respuestas: req.body?.respuestas }))));
 }
 
-module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS };
+module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS, ajustes, evaluarCandidato };

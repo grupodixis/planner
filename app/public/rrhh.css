@@ -48,3 +48,9 @@
 .rh-cand-det { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .peligro { color: var(--rojo); }
 @media (max-width: 900px) { .rh-dos { grid-template-columns: 1fr; } .rh { padding: 12px; } }
+.rh-audio { display: flex; flex-direction: column; gap: 4px; }
+.rh-audio audio { width: 100%; }
+.rh-conv { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; font-size: 13.5px; }
+.rh-conv p { margin: 0; padding: 6px 9px; border-radius: 8px; }
+.rh-conv p.ag { background: color-mix(in srgb, var(--azul) 10%, transparent); }
+.rh-conv p.ca { background: var(--panel); border: 1px solid var(--borde); }
