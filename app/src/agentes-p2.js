@@ -23,6 +23,13 @@ const HERRAMIENTAS = {
   // el Proyectista con Pablo, dentro de una plantilla del banco: la cambia en vivo (con copia para deshacer) y aprende
   proyectista_plantilla: ['banco_ver', 'banco_buscar', 'conceptos_buscar', 'tarifa_oficios', 'web_investigar', 'plantilla_v2_probar', 'articulo_proponer',
     'plantilla_linea_cambiar', 'plantilla_linea_anadir', 'plantilla_linea_quitar', 'plantilla_datos', 'aprender'],
+  // en el chat del presupuesto (src/chat-p2.js): trabajan en una copia de trabajo y Pablo acepta o descarta
+  despiece_chat: ['banco_buscar', 'banco_ver', 'conceptos_buscar', 'presupuesto_v2_leer', 'partida_v2_componer', 'partida_v2_pasar_a',
+    'linea_v2_cambiar', 'linea_v2_anadir', 'linea_v2_quitar', 'partida_v2_marcar', 'presupuesto_v2_controlar', 'capitulo_v2_crear'],
+  aparejador_chat: ['presupuesto_v2_leer', 'presupuesto_v2_controlar', 'banco_buscar', 'banco_ver', 'medicion_v2_poner', 'partida_v2_marcar',
+    'capitulo_v2_crear', 'partida_v2_componer', 'despiece_ordenar', 'conceptos_buscar'],
+  proyectista_chat: ['presupuesto_v2_leer', 'banco_buscar', 'banco_ver', 'conceptos_buscar', 'tarifa_oficios', 'web_investigar', 'plantilla_copia_trabajo',
+    'plantilla_linea_cambiar', 'plantilla_linea_anadir', 'plantilla_linea_quitar', 'plantilla_datos', 'plantilla_v2_probar', 'plantilla_v2_crear', 'articulo_proponer', 'aprender'],
   aparejador: ['presupuesto_v2_controlar', 'presupuesto_v2_leer', 'banco_buscar', 'observacion_v2_resolver', 'observacion_v2_crear', 'despiece_ordenar', 'partida_v2_marcar'],
 };
 const REGLAS_TRAMOS = 'PIEZAS (TRAMOS): lo que se entrega por partes —los tramos de una barandilla o un pasamanos, las ventanas de una carpintería, los paños de una fachada— se mide con UNA LÍNEA DE MEDICIÓN POR TRAMO y su ubicación en el comentario («Escalera A: 18», «Rellano: 25»), nunca todo junto en una línea. Cada línea será en el proyecto una pieza que se fabrica, se monta y se certifica por separado. Una pieza única (una escalera, una puerta) es una sola línea.';
@@ -612,13 +619,14 @@ function montar(app, asyncH) {
     await preparar();
     const url = (presId, paId) => presId ? `/presupuestos2.html?p=${presId}${paId ? `&pa=${paId}` : ''}` : '/presupuestos2.html?banco=1';
     const NOMBRE = { despiece: 'Despiece', aparejador: 'Aparejador', interventor: 'Interventor', proyectista: 'Proyectista', redactor: 'Redactor', cadena: 'Despiece (lista)' };
-    const { rows: tr } = await query(`SELECT a.id, a.agente, a.encargo, a.creado, a.presupuesto_id, a.partida_id, p.codigo, pa.codigo AS pcod,
+    const { rows: tr } = await query(`SELECT a.id, a.agente, a.encargo, a.creado, a.presupuesto_id, a.partida_id, p.codigo, pa.codigo AS pcod, (a.resultado->>'presupuesto_original')::int AS orig,
         COALESCE(jsonb_array_length(a.pasos), 0) AS pasos,
         (SELECT count(*)::int FROM p2_agentes h WHERE h.padre_id = a.id AND h.estado = 'trabajando') AS hijos
       FROM p2_agentes a LEFT JOIN p2_presupuestos p ON p.id = a.presupuesto_id LEFT JOIN p2_partidas pa ON pa.id = a.partida_id
       WHERE a.estado = 'trabajando' AND a.padre_id IS NULL AND a.creado > now() - interval '30 minutes' ORDER BY a.id DESC LIMIT 10`);
-    const trabajando = tr.map((a) => ({ id: a.id, agente: NOMBRE[a.agente] || a.agente, que: `${a.codigo || 'Banco'}${a.pcod ? ` · ${a.pcod}` : ''}`,
-      detalle: String(a.encargo || '').split('\n')[0].slice(0, 90), desde: a.creado, pasos: a.pasos, url: url(a.presupuesto_id, a.partida_id) }));
+    // los del chat del presupuesto trabajan en una copia: se enlaza el original
+    const trabajando = tr.map((a) => ({ id: a.id, agente: NOMBRE[a.agente] || a.agente, que: `${String(a.codigo || 'Banco').replace(/~.*$/, '')}${a.orig ? ' · 💬 chat' : a.pcod ? ` · ${a.pcod}` : ''}`,
+      detalle: String(a.encargo || '').split('\n').filter((l) => l && !/^(Lo hablado|Pablo señala|Pablo no señala|- Partida)/.test(l)).slice(-1)[0]?.slice(0, 90) || '', desde: a.creado, pasos: a.pasos, url: a.orig ? url(a.orig) : url(a.presupuesto_id, a.partida_id) }));
     const tuyo = [];
     const { rows: ap } = await query(`SELECT a.id, a.presupuesto_id, p.codigo, p.titulo, a.resultado FROM p2_agentes a JOIN p2_presupuestos p ON p.id = a.presupuesto_id
       WHERE a.agente = 'aparejador' AND a.estado = 'para_revisar' AND p.estado = 'preparacion' AND a.creado > now() - interval '30 days' ORDER BY a.id DESC LIMIT 10`);
@@ -626,6 +634,10 @@ function montar(app, asyncH) {
       const n = (a.resultado?.capitulos || []).reduce((t, c) => t + (c.partidas || []).length, 0); const q = (a.resultado?.preguntas || []).length;
       tuyo.push({ tipo: 'lista', icono: '🤖', texto: `${a.codigo}: el Aparejador espera que revises su lista (${n} partidas${q ? `, ${q} pregunta(s)` : ''})`, url: url(a.presupuesto_id) });
     }
+    // 💬 propuestas del chat con los agentes sin decidir (las mías)
+    const { rows: pc } = await query(`SELECT c.presupuesto_id, p.codigo, count(*)::int AS n FROM p2_chat_mensajes m JOIN p2_chat c ON c.id = m.chat_id JOIN p2_presupuestos p ON p.id = c.presupuesto_id
+      WHERE c.usuario_id = $1 AND m.estado = 'pendiente' AND p.estado = 'preparacion' GROUP BY 1, 2 ORDER BY 1 DESC LIMIT 10`, [req.usuario.id]).catch(() => ({ rows: [] }));
+    for (const x of pc) tuyo.push({ tipo: 'chat', icono: '💬', texto: `${x.codigo}: ${x.n} propuesta(s) de los agentes sin decidir`, url: url(x.presupuesto_id) });
     // leads: sin responsable, o míos con el próximo paso para hoy (o pasado)
     const { rows: [ld] } = await query(`SELECT count(*) FILTER (WHERE responsable_id IS NULL)::int AS sin, count(*) FILTER (WHERE responsable_id = $1 AND proximo_en <= current_date)::int AS hoy
       FROM p2_presupuestos WHERE estado = 'lead' AND oculto_en IS NULL`, [req.usuario.id]).catch(() => ({ rows: [{}] }));
@@ -981,5 +993,5 @@ async function lanzarTranscripcion(presId, adjuntoIds, usuario = null) {
   transcribirPDF(j.id, usuario, presId, pend).catch((e) => console.error('Aparejador transcribir:', e));
   return j.id;
 }
-module.exports = { montar, despiecePartida, modeloDe, alAprobarPlantilla, opciones, lanzarAparejador, lanzarTranscripcion, transcritos };
+module.exports = { montar, despiecePartida, trabajar, aprendido, preparar, sistemaDespiece, sistemaProyectista, REGLAS_CASA, REGLAS_TRAMOS, modeloDe, alAprobarPlantilla, opciones, lanzarAparejador, lanzarTranscripcion, transcritos };
 // (también al borrar una plantilla del banco: puede ser el último borrador que faltaba de un encargo)

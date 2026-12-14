@@ -400,6 +400,42 @@ module.exports = function registrar({ herramienta, get, escribirBorrador, fallo,
     },
   });
 
+  /* ---------- Chat del presupuesto: mediciones y copia de trabajo de una plantilla ---------- */
+  borrador({
+    nombre: 'medicion_v2_poner',
+    descripcion: 'APAREJADOR: pone la medición de una partida, sustituyendo las líneas de medición que tenga. Una línea por tramo, zona o planta (comentario = dónde), con uds y, si hace falta, largo, ancho y alto (se multiplican). Para un número suelto: una línea con uds. No toca la descomposición.',
+    entrada: { presupuesto_id: { type: 'number' }, partida_id: { type: 'number' },
+      lineas: { type: 'string', maxLength: 6000, description: 'JSON: [{"comentario":"Planta baja","uds":45},{"comentario":"Tramo 1","uds":1,"largo":12.5}]' }, agente: AGENTE },
+    requeridos: ['presupuesto_id', 'partida_id', 'lineas'],
+    async run(ctx, a) {
+      let ls = a.lineas;
+      if (typeof ls === 'string') { try { ls = JSON.parse(ls); } catch (e) { throw fallo(400, `lineas no es JSON válido: ${e.message}`); } }
+      if (!Array.isArray(ls) || !ls.length || ls.length > 60) throw fallo(400, 'lineas: entre 1 y 60 líneas');
+      const d = await get(ctx, `/api/p2/presupuestos/${a.presupuesto_id}`);
+      let pa = null; for (const c of d.capitulos) for (const x of c.partidas) if (x.id === a.partida_id) pa = x;
+      if (!pa) throw fallo(404, 'Esa partida no está en ese presupuesto');
+      const n = (v) => (v == null || v === '' ? null : Number(String(v).replace(',', '.')));
+      for (const m of pa.mediciones || []) await escribirBorrador(ctx, 'DELETE', `/api/p2/mediciones/${m.id}`);
+      for (const l of ls) {
+        await escribirBorrador(ctx, 'POST', `/api/p2/partidas/${a.partida_id}/mediciones`,
+          { comentario: l.comentario ? String(l.comentario).slice(0, 200) : null, uds: n(l.uds) ?? 1, largo: n(l.largo), ancho: n(l.ancho), alto: n(l.alto), kg: n(l.kg) });
+      }
+      return leerPresupuesto(ctx, a.presupuesto_id, a.partida_id);
+    },
+  });
+  herramienta({
+    nombre: 'plantilla_copia_trabajo', grupo: GRUPO, permiso: 'presupuestos', riesgo: 'borrador', canales: ['app'],
+    descripcion: 'PROYECTISTA EN EL CHAT DEL PRESUPUESTO: para cambiar una plantilla del banco (también una aprobada) haz antes una COPIA DE TRABAJO con esta herramienta y cambia SOLO la copia (plantilla_linea_cambiar / _anadir / _quitar / plantilla_datos con el plantilla_id que devuelve). Pablo verá la diferencia con la original y decidirá si la aplica. Una plantilla por mensaje.',
+    entrada: { codigo: { type: 'string', description: 'Código de la plantilla que quieres cambiar' }, agente: AGENTE },
+    requeridos: ['codigo'],
+    async run(ctx, a) {
+      sesion(ctx);
+      const c = await plantillaPorCodigo(ctx, a.codigo, { borradores: true });
+      const r = await escribirBorrador(ctx, 'POST', `/api/p2/banco/${c.id}/copia-chat`, {});
+      return { ...(await verPlantilla(ctx, r.id)), aviso: `Copia de trabajo de ${c.codigo}: cambia esta (plantilla_id ${r.id}), no la original.` };
+    },
+  });
+
   /* ---------- PROYECTISTA: diseña plantillas nuevas para el banco ----------
      Investiga (web_investigar), mira lo que hay (banco, lista de materiales, tarifa), crea la plantilla en BORRADOR,
      la prueba con varias medidas y propone los artículos que faltan. Pablo la aprueba; hasta entonces nadie la usa. */

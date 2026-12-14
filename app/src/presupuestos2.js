@@ -626,7 +626,8 @@ async function controlPartida(pa, ctx, refs) {
 function montar(app, asyncH) {
   const ver = auth.permiso('presupuestos', 'costes');
 
-  const editable = (p) => { if (p.oculto_en) throw fallo(409, 'Este presupuesto está oculto: recupéralo para cambiarlo'); if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
+  // la copia de trabajo del chat con los agentes (src/chat-p2.js) está oculta pero se edita
+  const editable = (p) => { if (p.oculto_en && p.oculto_motivo !== 'chat-agentes') throw fallo(409, 'Este presupuesto está oculto: recupéralo para cambiarlo'); if (p.estado !== 'preparacion') throw fallo(409, 'Este presupuesto ya no está en preparación'); };
   const tocar = (id) => query('UPDATE p2_presupuestos SET actualizado = now() WHERE id = $1', [id]);
   /* Historial: quién ha hecho qué en el presupuesto, persona o agente. Un agente entra por la pasarela de IA con su
      nombre (x-ia-agente: despiece, aparejador…); una persona, con su sesión. */
@@ -719,7 +720,7 @@ function montar(app, asyncH) {
                                     FROM p2_presupuestos p
                                     LEFT JOIN clientes c ON c.id = p.cliente_id
                                     LEFT JOIN obras o ON o.id = p.obra_id
-                                   WHERE (p.estado NOT IN ('lead', 'descartado') OR $1) AND (p.oculto_en IS NOT NULL) = $2
+                                   WHERE (p.estado NOT IN ('lead', 'descartado') OR $1) AND (p.oculto_en IS NOT NULL) = $2 AND COALESCE(p.oculto_motivo, '') <> 'chat-agentes'
                                    ORDER BY p.actualizado DESC LIMIT 2000`, [req.query.todos === '1', req.query.ocultos === '1']);
     // los que nunca se han abierto desde que existe el importe guardado: se calculan ahora, unos pocos por llamada
     for (const r of rows.filter((x) => x.venta == null && x.capitulos).slice(0, 15)) { try { r.venta = (await cargar(r.id)).venta; } catch { /* se queda sin importe */ } }

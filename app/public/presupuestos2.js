@@ -196,7 +196,7 @@
       el('p', { class: 'ayuda' }, 'Capítulos y partidas, mediciones con uds × largo × ancho × alto y descomposición con los conceptos del banco. Las peticiones nuevas entran primero en 🎯 Leads. ',
         el('a', { href: '/presupuestos.html?archivo=1' }, 'Presupuestos antiguos (archivo)'), ' · ',
         el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); verLista(true); } }, '🗑 Ocultos')),
-      ocultos ? el('p', { class: 'ayuda' }, 'Presupuestos y leads borrados que tenían algo asociado (proyecto, correos, envío al cliente…): no se borran para no romper esos datos. Ábrelos para recuperarlos.') : null,
+      ocultos ? el('p', { class: 'ayuda' }, 'Presupuestos y leads borrados que tenían algo asociado (proyecto, correos, envío al cliente…): no se borran para no romper esos datos. Ábrelos para recuperarlos.') : '',
       ps.length ? listaPresupuestos(ps) : el('p', { class: 'ayuda' }, 'Todavía no hay ninguno. Pulsa «Nuevo presupuesto».'));
   }
 
@@ -319,6 +319,14 @@
     est.p = await api('GET', `/api/p2/presupuestos/${id}`); est.partida = null; verPresupuesto();
   }
   const recargar = async () => { est.p = await api('GET', `/api/p2/presupuestos/${est.p.id}`); };
+  // 💬 chat con los agentes (presupuestos2-chat.js): lo que necesita de esta pantalla
+  window.p2app = {
+    est, abierto: () => abierto(),
+    pintar: () => { if (est.vista === 'partida' && est.partida) verPartida(est.partida); else if (est.vista === 'presupuesto') verPresupuesto(); },
+    recargar: async (p = null) => { if (!est.p) return; est.p = p || await api('GET', `/api/p2/presupuestos/${est.p.id}`); window.p2app.pintar(); },
+    verPartida: (id) => verPartida(id),
+  };
+  const chatBoton = (pa, ev) => { ev?.stopPropagation(); window.p2chat?.abrir(est.p, pa ? { partida: pa } : {}); };
 
   /* ---------- el presupuesto: árbol de capítulos y partidas ---------- */
   function verPresupuesto() {
@@ -337,11 +345,13 @@
       for (const pa of c.partidas) {
         filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
           el('td', {}, pa.codigo || ''),
-          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa), controlChip(pa)),
+          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa), controlChip(pa),
+            window.p2chat?.deP(pa.id) ? el('button', { class: 'p2c-chip', title: 'Propuestas de los agentes sin decidir', onclick: (ev) => chatBoton(pa, ev) }, `💬 ${window.p2chat.deP(pa.id)} propuesta${window.p2chat.deP(pa.id) > 1 ? 's' : ''}`) : null),
           el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
           el('td', { class: 'n' }, eur(pa.venta_ud)),
           el('td', { class: 'n' }, eur(pa.venta)),
-          el('td', { class: 'n' }, el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); verPartida(pa.id); } }, '→'))));
+          el('td', { class: 'n p2c-acc' }, abierto() && window.p2chat ? el('button', { class: 'ghost mini p2c-fila', title: 'Pedir un cambio de esta partida a los agentes', 'aria-label': `Hablar con los agentes de ${pa.codigo || pa.resumen}`, onclick: (ev) => chatBoton(pa, ev) }, '💬') : null,
+            el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); verPartida(pa.id); } }, '→'))));
       }
     }
     $('#p2-panel').replaceChildren(
@@ -353,6 +363,8 @@
           ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', title: 'El Compositor convierte las partidas, horas y material de este presupuesto en el plan de trabajo (partidas › OTs › tareas)', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` },
             p.composicion_id ? '🏗 Ver la composición' : '🏗 Componer el proyecto') : null,
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco'),
+        abierto() && window.p2chat ? el('button', { class: `ghost p2c-btn${window.p2chat.pendientes(p.id) ? ' con' : ''}`, title: 'Hablar con el Aparejador, Despiece y el Proyectista: proponen cambios y tú decides', onclick: () => chatBoton(null) },
+          '💬 Agentes', window.p2chat.pendientes(p.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.pendientes(p.id))) : null) : null,
         !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el presupuesto (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p) }, '🗑 Borrar') : null),
       bandaOculto(p),
       el('div', { class: 'p2-cab p2-cab-ficha' },
@@ -1124,7 +1136,9 @@
     $('#p2-panel').replaceChildren(...[
       el('div', { class: 'p2-barra' },
         el('button', { class: 'ghost', onclick: verPresupuesto }, '← Volver al presupuesto'),
-        el('h2', {}, `${pa.codigo || ''} · ${pa.resumen}`)),
+        el('h2', {}, `${pa.codigo || ''} · ${pa.resumen}`),
+        abierto() && window.p2chat ? el('button', { class: 'ghost p2c-btn', title: 'Pedir un cambio de esta partida al Aparejador, Despiece o el Proyectista', onclick: () => chatBoton(pa) },
+          '💬 Agentes', window.p2chat.deP(pa.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.deP(pa.id))) : null) : null),
       el('div', { class: 'p2-cab' },
         el('label', {}, el('span', {}, 'Código'), campo(pa.codigo || '', (v) => put({ codigo: v }), { class: 'p2-cod', disabled: !abierto() })),
         el('label', { class: 'ancho' }, el('span', {}, 'Resumen'), campo(pa.resumen, (v) => put({ resumen: v }), { disabled: !abierto() })),

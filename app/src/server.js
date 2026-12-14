@@ -380,6 +380,7 @@ require('./articulos').montar(app, asyncH);     // artículo único: repetidos d
 require('./equipo').montar(app, asyncH);
 require('./obras-movil').montar(app, asyncH);
 require('./compras-movil').montar(app, asyncH);
+require('./chat-p2').montar(app, asyncH);
 require('./carga').montar(app, asyncH);
 require('./prioridad').montar(app, asyncH);   // ⭐ prioridad de los proyectos (calculada + ajuste manual)   // 🚚 preparar la carga de mañana (Logística, en el móvil)   // 🏗 obras y sus OT en el móvil (encargado, Operaciones, Técnico)   // 👷 equipo en el móvil: encargados por área, cambios avisados a Operaciones y texto para WhatsApp
 require('./supervision').montar(app, asyncH);   // supervisar desde el móvil: recibir, parte, aprobar, dónde está
