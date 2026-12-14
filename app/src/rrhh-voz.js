@@ -34,7 +34,8 @@ async function modeloVoz(clave) {
   if (cacheModelo.m && Date.now() - cacheModelo.t < 6 * 3600e3) return cacheModelo.m;
   const r = await fetch(`${REST()}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': clave } });
   if (!r.ok) { apuntarFallo('modelos', `${r.status} ${await r.text()}`); throw fallo(502, 'No se pudo consultar los modelos de voz de Gemini'); }
-  const ms = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map((m) => String(m.name).replace(/^models\//, ''));
+  const ms = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map((m) => String(m.name).replace(/^models\//, ''))
+    .filter((m) => /^gemini/.test(m) && !/translate|transcribe|robotics|thinking|tts/.test(m));
   if (!ms.length) throw fallo(503, 'Tu cuenta de Gemini no tiene ningún modelo de voz en tiempo real');
   const v = (m) => Number((m.match(/(\d+(?:\.\d+)?)/) || [])[1]) || 0;
   // primero los de audio nativo o «live», y de ellos el de versión más alta; mejor estable que preview
@@ -94,16 +95,18 @@ const textoConversacion = (cv) => (cv || []).map((x) => `${x.rol === 'agente' ? 
 const limpiarConv = (cv) => (Array.isArray(cv) ? cv : []).slice(0, 400).map((x) => ({ rol: x?.rol === 'agente' ? 'agente' : 'candidato', texto: String(x?.texto || '').trim().slice(0, 4000) })).filter((x) => x.texto);
 
 /* ---------- token efímero (la clave de Gemini se queda en el servidor) ---------- */
-async function crearToken(clave, modelo, config) {
+// En REST el token lleva la configuración en «bidiGenerateContentSetup» (lo que en los SDK es liveConnectConstraints):
+// los campos que se ponen ahí quedan fijados y el navegador no los puede cambiar.
+async function crearToken(clave, setup) {
   const ahora = Date.now();
-  const cuerpo = (cfg) => JSON.stringify({ uses: 2, expireTime: new Date(ahora + 30 * 60e3).toISOString(), newSessionExpireTime: new Date(ahora + 3 * 60e3).toISOString(),
-    liveConnectConstraints: { model: `models/${modelo}`, ...(cfg ? { config: cfg } : {}) } });
+  const cuerpo = (s) => JSON.stringify({ uses: 2, expireTime: new Date(ahora + 30 * 60e3).toISOString(), newSessionExpireTime: new Date(ahora + 3 * 60e3).toISOString(), bidiGenerateContentSetup: s });
+  const { tools, realtimeInputConfig, contextWindowCompression, ...basico } = setup;
   let ultimo = '';
-  // primero con todo el guion fijado; si esa versión de la API no acepta algún campo, con lo mínimo
+  // primero con todo el guion fijado; si esa versión de la API no acepta algún campo, con menos
   for (const v of ['v1beta', 'v1alpha']) {
-    for (const cfg of [config, { responseModalities: ['AUDIO'], systemInstruction: config.systemInstruction }, null]) {
+    for (const cfg of [setup, { ...basico, tools }, basico, { model: setup.model }]) {
       const r = await fetch(`${REST()}/${v}/auth_tokens`, { method: 'POST', headers: { 'x-goog-api-key': clave, 'Content-Type': 'application/json' }, body: cuerpo(cfg) });
-      if (r.ok) { const j = await r.json(); return { token: j.name, version: v, fijado: !!cfg }; }
+      if (r.ok) { const j = await r.json(); return { token: j.name, version: v, fijado: cfg !== setup ? Object.keys(cfg).join(',') : 'todo' }; }
       ultimo = `${r.status} ${(await r.text()).slice(0, 200)}`;
       if (r.status === 401 || r.status === 403) break;
     }
@@ -131,23 +134,16 @@ function montarPublico(app, asyncH) {
     const aj = await require('./rrhh').ajustes();
     const previo = e.conversacion?.length ? textoConversacion(e.conversacion).slice(-6000) : '';
     const sis = instrucciones({ empresa: E.marca || 'la empresa', puesto: { nombre: c.puesto_nombre, descripcion: c.descripcion, requisitos: c.requisitos, zona: c.zona, jornada: c.jornada, incorporacion: c.incorporacion }, candidato: c.nombre.split(' ')[0], preguntas: e.preguntas, previo });
-    const config = {
-      responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: aj.voz_nombre || 'Kore' } } },
-      systemInstruction: { parts: [{ text: sis }] },
-      tools: HERRAMIENTAS,
-      inputAudioTranscription: {}, outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 900 } },
-      contextWindowCompression: { slidingWindow: {} },
-    };
-    const tk = await crearToken(clave, modelo, config);
+    const setup = { model: `models/${modelo}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: aj.voz_nombre || 'Kore' } } } },
+      systemInstruction: { parts: [{ text: sis }] }, tools: HERRAMIENTAS, inputAudioTranscription: {}, outputAudioTranscription: {},
+      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 900 } }, contextWindowCompression: { slidingWindow: {} } };
+    const tk = await crearToken(clave, setup);
+    if (tk.fijado !== 'todo') console.warn('rrhh-voz: token con menos campos fijados:', tk.fijado);
     await query(`UPDATE rrhh_entrevistas SET sesiones = sesiones + 1, modo = 'voz', estado = 'en_curso' WHERE id = $1`, [e.id]);
     await query('UPDATE rrhh_candidatos SET grabacion_ok = COALESCE(grabacion_ok, now()) WHERE id = $1', [c.id]);
     const base = WS();
     const urls = [tk.version, ...['v1beta', 'v1alpha'].filter((v) => v !== tk.version)].map((v) => `${base}/ws/google.ai.generativelanguage.${v}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tk.token)}`);
-    // el «setup» que manda el navegador (si el token ya lo fija, manda lo del token)
-    const setup = { model: `models/${modelo}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: config.speechConfig }, systemInstruction: config.systemInstruction, tools: config.tools,
-      inputAudioTranscription: {}, outputAudioTranscription: {}, realtimeInputConfig: config.realtimeInputConfig, contextWindowCompression: config.contextWindowCompression };
+    // el navegador manda el mismo «setup» (lo fijado en el token manda sobre lo que mande él)
     res.json({ urls, setup, reanudar: !!previo, minutos: MINUTOS, conversacion: e.conversacion || [], inicio: previo ? '(Se ha reconectado: sigue la entrevista donde la dejasteis.)' : '(El candidato se ha conectado. Empieza la entrevista.)' });
   }));
 
@@ -207,7 +203,8 @@ function montar(app, asyncH) {
       const prueba = [];
       for (const v of ['v1beta', 'v1alpha']) {
         const r = await fetch(`${REST()}/${v}/auth_tokens`, { method: 'POST', headers: { 'x-goog-api-key': clave, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 120e3).toISOString(), newSessionExpireTime: new Date(Date.now() + 60e3).toISOString(), liveConnectConstraints: { model: `models/${out.modelo_elegido}`, config: { responseModalities: ['AUDIO'] } } }) });
+          body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 120e3).toISOString(), newSessionExpireTime: new Date(Date.now() + 60e3).toISOString(),
+            bidiGenerateContentSetup: { model: `models/${out.modelo_elegido}`, generationConfig: { responseModalities: ['AUDIO'] }, systemInstruction: { parts: [{ text: 'Prueba.' }] }, tools: HERRAMIENTAS, inputAudioTranscription: {}, outputAudioTranscription: {} } }) });
         prueba.push(`${v}: ${r.status}${r.ok ? '' : ` ${(await r.text()).slice(0, 300)}`}`);
       }
       out.token = prueba;
