@@ -808,7 +808,8 @@ function montar(app, asyncH, auth) {
       const asoc = { proveedor_id: proveedor, sps: [], pedidos: [], por: 'manual' };
       if (sp) asoc.sps = (await query(`SELECT sp.id AS sp_id, s.id AS sol_id, s.codigo, s.estado AS sol_estado, sp.proveedor_id, p.nombre AS proveedor FROM solicitud_proveedores sp JOIN solicitudes_precio s ON s.id = sp.solicitud_id JOIN proveedores p ON p.id = sp.proveedor_id WHERE sp.id = $1`, [sp])).rows;
       if (ped) asoc.pedidos = (await query(`SELECT pc.id AS pedido_id, pc.codigo, pc.estado, pc.proveedor_id, p.nombre AS proveedor, pc.fecha_entrega::text AS fecha_entrega FROM pedidos_compra pc LEFT JOIN proveedores p ON p.id = pc.proveedor_id WHERE pc.id = $1`, [ped])).rows;
-      if (sp || ped) { await reLeer(c2, asoc); return; }
+      // la lectura va a la cola de la IA: no se espera (puede tardar un minuto o más)
+      if (sp || ped) { reLeer(c2, asoc).catch((e) => console.error('Correo IA (asignar):', e.message)); return; }
       await query(`UPDATE correos SET estado = 'sin_asignar' WHERE id = $1`, [c.id]);
     } else {
       await query(`UPDATE correos SET estado = 'clasificado', sp_id = NULL, pedido_id = NULL WHERE id = $1`, [c.id]);

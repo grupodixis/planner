@@ -517,9 +517,12 @@
     const dlg = el('dialog', { class: 'cmp-dlg' },
       el('h3', {}, `📎 ¿Cuál es la respuesta de ${p.proveedor}?`),
       el('p', { class: 'ayuda' }, `Correos de los últimos 45 días que no están unidos a ninguna petición ni pedido. Al elegir uno, la IA lo vuelve a leer con las líneas de ${s.codigo} y queda para revisar; Planéalo aprende su dirección para la próxima vez.`),
-      cs.length ? el('div', { class: 'cmp-vinc' }, cs.map((c) => el('button', { type: 'button', class: `cmp-vinc-op${c.suyo ? ' suyo' : ''}`, onclick: async () => {
-        try { await api('POST', `/api/correo/${c.id}/asignar`, { sp_id: p.id, tipo: 'oferta' }); dlg.close(); toast('Unido: la IA lo lee con las líneas de la petición; en un momento sale «🤖 Revisar oferta recibida»'); setTimeout(luego, 4000); luego(); }
-        catch (e) { toast(e.message, true); }
+      cs.length ? el('div', { class: 'cmp-vinc' }, cs.map((c) => el('button', { type: 'button', class: `cmp-vinc-op${c.suyo ? ' suyo' : ''}`, onclick: async (ev) => {
+        const b = ev.currentTarget;
+        dlg.querySelectorAll('.cmp-vinc-op').forEach((x) => { x.disabled = true; });
+        b.classList.add('uniendo'); b.prepend(el('small', { class: 'cmp-vinc-uniendo' }, '⏳ Uniendo…'));
+        try { await api('POST', `/api/correo/${c.id}/asignar`, { sp_id: p.id, tipo: 'oferta' }); dlg.close(); toast('Unido: la IA lo está leyendo con las líneas de la petición; en un minuto sale «🤖 Revisar oferta recibida»'); luego(); setTimeout(luego, 30000); setTimeout(luego, 90000); }
+        catch (e) { dlg.close(); toast(e.message, true); }
       } }, el('b', {}, c.asunto || '(sin asunto)'),
         el('small', {}, `${c.de_nombre ? `${c.de_nombre} · ` : ''}${c.de_email} · ${new Date(c.recibido).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${c.adjuntos ? ` · 📎 ${c.adjuntos}` : ''}${c.suyo ? ' · de este proveedor' : ''}`),
         c.resumen ? el('small', { class: 'ayuda' }, c.resumen) : null)))

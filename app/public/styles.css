@@ -5468,3 +5468,6 @@ tr.p2-marcada td { background: #17222e; }
 .cmp-vinc-op:hover { border-color: #3d79b8; background: #17222e; }
 .cmp-vinc-op.suyo { border-color: #2f6b3d; }
 .cmp-vinc-op small { color: var(--suave); }
+.cmp-vinc-op.uniendo { border-color: #3d79b8; background: #17222e; }
+.cmp-vinc-op:disabled { cursor: wait; }
+.cmp-vinc-uniendo { color: #9fc8f0 !important; font-weight: 600; }
