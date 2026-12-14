@@ -72,11 +72,21 @@ async function asociar(c) {
   // b) el remitente es un proveedor (su correo o, si no es un dominio público, su dominio)
   if (!a.proveedor_id && c.de_email) {
     const dom = c.de_email.split('@')[1] || '';
+    const pub = DOMINIOS_PUBLICOS.test(dom);
     const { rows } = await query(
-      `SELECT id FROM proveedores WHERE activo AND (lower(email) = $1 OR lower(email_admin) = $1
-          OR ($2 <> '' AND (lower(email) LIKE '%@' || $2 OR lower(email_admin) LIKE '%@' || $2 OR lower(web) LIKE '%' || $2 || '%')))
-        ORDER BY (lower(email) = $1 OR lower(email_admin) = $1) DESC LIMIT 2`, [c.de_email, DOMINIOS_PUBLICOS.test(dom) ? '' : dom]);
-    if (rows.length === 1 || (rows.length && rows[0])) a.proveedor_id = rows[0].id;
+      `SELECT id FROM proveedores WHERE activo AND (lower(email) = $1 OR lower(email_admin) = $1 OR $1 = ANY(emails_extra)
+          OR ($2 <> '' AND (lower(email) LIKE '%@' || $2 OR lower(email_admin) LIKE '%@' || $2 OR lower(web) LIKE '%' || $2 || '%'
+                            OR EXISTS (SELECT 1 FROM unnest(emails_extra) x WHERE x LIKE '%@' || $2))))
+        ORDER BY (lower(email) = $1 OR lower(email_admin) = $1 OR $1 = ANY(emails_extra)) DESC LIMIT 2`, [String(c.de_email).toLowerCase(), pub ? '' : dom.toLowerCase()]);
+    if (rows.length) a.proveedor_id = rows[0].id;
+    // el nombre del proveedor dentro del dominio («cancaules.com» → Caules), si solo encaja uno
+    if (!a.proveedor_id && !pub && dom) {
+      const base = dom.toLowerCase().split('.').slice(0, -1).join('').replace(/[^a-z0-9]/g, '');
+      const { rows: ps } = await query('SELECT id, nombre FROM proveedores WHERE activo');
+      const limpia = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(s\.?l\.?u?|s\.?a\.?|sociedad|limitada|comercial|hermanos)\b/g, '').replace(/[^a-z0-9]/g, '');
+      const hit = ps.filter((p) => { const n = limpia(p.nombre); return n.length >= 5 && base.includes(n); });
+      if (hit.length === 1) { a.proveedor_id = hit[0].id; a.por = a.por || 'dominio'; }
+    }
   }
   // c) códigos en el asunto o el texto
   const blob = `${c.asunto || ''}\n${(c.texto || '').slice(0, 20000)}`;
@@ -782,6 +792,16 @@ function montar(app, asyncH, auth) {
     if (b.pedido_id) { const { rows: [x] } = await query('SELECT id, proveedor_id FROM pedidos_compra WHERE id = $1', [b.pedido_id]); if (!x) throw fallo(404, 'Pedido no encontrado'); ped = x.id; proveedor = x.proveedor_id; }
     if (b.proveedor_id) proveedor = Number(b.proveedor_id);
     await query('UPDATE correos SET tipo = $2, proveedor_id = $3, sp_id = $4, pedido_id = $5 WHERE id = $1', [c.id, tipo, proveedor, sp, ped]);
+    // se aprende la dirección: la próxima vez que escriba desde ella se sabe que es ese proveedor; y sus otros correos sin asignar se vuelven a leer
+    if (proveedor && c.de_email && !DOMINIOS_PUBLICOS.test(String(c.de_email).split('@')[1] || '')) {
+      const de = String(c.de_email).toLowerCase();
+      const { rowCount } = await query(`UPDATE proveedores SET emails_extra = array_append(emails_extra, $2) WHERE id = $1
+          AND lower(COALESCE(email, '')) <> $2 AND lower(COALESCE(email_admin, '')) <> $2 AND NOT ($2 = ANY(emails_extra))`, [proveedor, de]);
+      if (rowCount) {
+        const { rows: otros } = await query(`UPDATE correos SET estado = 'nuevo', error = NULL WHERE lower(de_email) = $1 AND estado = 'sin_asignar' AND id <> $2 RETURNING id`, [de, c.id]);
+        for (const o of otros) encolar(o.id);
+      }
+    }
     if (['oferta', 'confirmacion_pedido'].includes(tipo)) {
       // se vuelve a leer, ya sabiendo de qué es
       const { rows: [c2] } = await query('SELECT * FROM correos WHERE id = $1', [c.id]);

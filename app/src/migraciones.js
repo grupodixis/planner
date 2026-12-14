@@ -1589,6 +1589,8 @@ const MIGRACIONES = [
      veces INT NOT NULL DEFAULT 1, ultimo TIMESTAMPTZ NOT NULL DEFAULT now(),
      UNIQUE (proveedor_id, su_norm))`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS notas_ia TEXT, ADD COLUMN IF NOT EXISTS notas_ia_auto TEXT`,
+  // otras direcciones desde las que escribe un proveedor (se aprenden al asignarle un correo a mano)
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS emails_extra TEXT[] NOT NULL DEFAULT '{}'`,
   // Peticiones de precio «para presupuestar» (Presupuestos): líneas del catálogo sin escandallo y sin pedido al final
   `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL`,
   `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS motivo TEXT NOT NULL DEFAULT 'compra'`,
