@@ -18,13 +18,14 @@ const puedeResolver = (u) => ['escandallo', 'logistica', 'compras', 'planificar'
 // el encargado ve lo de su área; los demás, todo
 async function lineasDe(u) {
   if (auth.tiene(u, 'planificar') || auth.tiene(u, 'proyectos')) return null;
-  if (auth.tiene(u, 'asignar_equipo')) return (await require('./equipo').ambito(u)).lineas;
+  if (auth.tiene(u, 'asignar_equipo')) { const a = await require('./equipo').ambito(u); return { L: a.lineas, P: a.proyectos || [] }; }
   return null;   // Técnico («ver_obras»): todo, sin tocar
 }
 const ABIERTA = `estado IN ('abierta','en_curso','esperando')`;
 
 async function obras(u, { ligero = false } = {}) {
-  const L = await lineasDe(u);
+  const amb = await lineasDe(u);
+  const L = amb ? amb.L : null; const misP = amb ? amb.P : [];
   const hoy = hoyMadrid();
   const { rows } = await query(
     `SELECT o.id, o.codigo, o.titulo, o.color, o.fecha_entrega::text AS entrega, o.proyecto_id, o.prioridad,
@@ -45,9 +46,9 @@ async function obras(u, { ligero = false } = {}) {
        JOIN tareas t ON t.orden_id = o.id AND NOT t.baja_presupuesto
        LEFT JOIN lineas l ON l.id = t.linea_id
       WHERE o.estado <> 'cerrada' AND NOT o.baja_presupuesto
-        AND ($1::int[] IS NULL OR EXISTS (SELECT 1 FROM tareas t2 WHERE t2.orden_id = o.id AND t2.linea_id = ANY($1)))
+        AND ($1::int[] IS NULL OR o.proyecto_id = ANY($2::int[]) OR EXISTS (SELECT 1 FROM tareas t2 WHERE t2.orden_id = o.id AND t2.linea_id = ANY($1)))
       GROUP BY o.id, p.id, ob.id
-      ORDER BY o.fecha_entrega NULLS LAST, o.codigo`, [L]);
+      ORDER BY o.fecha_entrega NULLS LAST, o.codigo`, [L, misP]);
   const limite = sumarDias(hoy, 4);
   const porP = new Map();
   for (const o of rows) {
@@ -87,7 +88,8 @@ async function obras(u, { ligero = false } = {}) {
 }
 
 async function ot(u, id) {
-  const L = await lineasDe(u);
+  const amb = await lineasDe(u);
+  const L = amb ? amb.L : null;
   const { rows: [o] } = await query(
     `SELECT o.id, o.codigo, o.titulo, o.color, o.fecha_entrega::text AS entrega, o.descripcion, o.proyecto_id,
             p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
@@ -107,7 +109,7 @@ async function ot(u, id) {
       WHERE t.orden_id = $1 AND NOT t.baja_presupuesto ORDER BY t.orden_en_of, t.id`, [id]);
   for (const t of tareas) {
     t.pendientes_h = r2(Math.max(0, t.duracion_h - t.planificadas_h));
-    t.mio = L === null || L.includes(t.linea_id);
+    t.mio = L === null || L.includes(t.linea_id) || (amb?.P || []).includes(o.proyecto_id);
   }
   const { rows: material } = await query(
     `SELECT e.id, e.descripcion, e.unidad, sum(tm.cantidad)::float AS cantidad, e.stock::float AS stock, e.compra, e.fecha_prevista::text AS llega,

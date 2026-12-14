@@ -154,8 +154,8 @@ function montar(app, asyncH) {
     if (auth.tiene(req.usuario, 'planificar')) return next();
     if (!auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
     const amb = await require('./equipo').ambito(req.usuario);
-    const { rows } = await query('SELECT linea_id FROM tramos WHERE id = $1', [Number(req.params.id)]);
-    if (!rows.length || !amb.lineas.includes(rows[0].linea_id)) throw fallo(403, 'Ese trabajo no es de tu área');
+    const { rows } = await query('SELECT x.linea_id, o.proyecto_id FROM tramos x JOIN tareas t ON t.id = x.tarea_id JOIN ordenes o ON o.id = t.orden_id WHERE x.id = $1', [Number(req.params.id)]);
+    if (!rows.length || !require('./equipo').enAmbito(amb, rows[0].linea_id, rows[0].proyecto_id)) throw fallo(403, 'Ese trabajo no es de tu área');
     next();
   });
 
@@ -189,7 +189,7 @@ function montar(app, asyncH) {
       query(`SELECT d.fecha, d.cerrado_en, u.nombre AS cerrado_por FROM dias_cerrados d LEFT JOIN usuarios u ON u.id = d.cerrado_por WHERE d.fecha = $1`, [fecha]),
       query(`SELECT x.id, x.tarea_id, x.fecha, x.hora_inicio::float AS hora_inicio, x.duracion_h::float AS duracion_h, x.linea_id, x.cierre,
                     l.nombre AS area, t.nombre AS tarea, t.estado AS tarea_estado, t.duracion_h::float AS tarea_h, t.operarios_req,
-                    o.codigo AS orden_codigo, o.titulo AS orden_titulo, o.color, p.codigo AS proyecto,
+                    o.codigo AS orden_codigo, o.titulo AS orden_titulo, o.color, p.codigo AS proyecto, p.id AS proyecto_id,
                     (SELECT COALESCE(sum(y.duracion_h), 0)::float FROM tramos y WHERE y.tarea_id = t.id) AS tarea_planificadas,
                     (SELECT count(*)::int FROM tramos y WHERE y.tarea_id = t.id AND (y.fecha, y.hora_inicio) > (x.fecha, x.hora_inicio)) AS tramos_despues,
                     COALESCE((SELECT json_agg(json_build_object('fecha', y.fecha, 'hora_inicio', y.hora_inicio::float, 'duracion_h', y.duracion_h::float)
@@ -224,7 +224,7 @@ function montar(app, asyncH) {
     // el encargado ve solo lo de su área
     if (!auth.tiene(req.usuario, 'planificar') && auth.tiene(req.usuario, 'asignar_equipo')) {
       const amb = await require('./equipo').ambito(req.usuario);
-      tramos.rows = tramos.rows.filter((t) => amb.lineas.includes(t.linea_id));
+      tramos.rows = tramos.rows.filter((t) => require('./equipo').enAmbito(amb, t.linea_id, t.proyecto_id));
     }
     const { decl, enviados, conPin } = await midia().delDia(fecha);
     const porCierre = new Map(cierres.rows.filter((c) => c.tramo_id).map((c) => [c.tramo_id, c]));

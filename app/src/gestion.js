@@ -79,8 +79,16 @@ module.exports = function montar(app, asyncH) {
       if (!['activo', 'cerrado'].includes(b.estado)) throw fallo(400, 'Estado no válido');
       p.estado = b.estado;
     }
+    // a cargo del proyecto: su encargado lo ve y lo reparte en el móvil (equipo.ambito)
+    if ('responsable_id' in b) p.responsable_id = b.responsable_id === '' || b.responsable_id == null ? null : Number(b.responsable_id) || null;
     return p;
   }
+  // quién puede quedar a cargo de un proyecto: personas activas que reparten trabajo o llevan proyectos
+  app.get('/api/proyectos-responsables', asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT u.id, u.nombre FROM usuarios u WHERE u.activo
+        AND (${auth.SQL_PERMISOS}) && ARRAY['asignar_equipo','planificar','proyectos']::text[] ORDER BY u.nombre`);
+    res.json(rows);
+  }));
 
   app.get('/api/proyectos', asyncH(async (req, res) => {
     const { rows } = await query(

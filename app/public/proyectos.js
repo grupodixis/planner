@@ -185,7 +185,14 @@
       elegirFicha(p, 'obra'),
       campo({ etiqueta: 'Notas', valor: p.notas, max: 2000, ancho: 'c3', filas: 2, guardar: guardar('notas') }),
       campo({ etiqueta: 'Estado', valor: p.estado, opciones: { activo: 'Activo', cerrado: 'Cerrado' }, ancho: 'c1', guardar: guardar('estado') }),
+      // claves «u5» para que «nadie» quede el primero (las claves numéricas se ordenan antes)
+      campo({ etiqueta: 'A cargo (responsable)', valor: p.responsable_id == null ? '' : `u${p.responsable_id}`, ancho: 'c3',
+        opciones: { '': '— nadie —', ...Object.fromEntries([...(estado.responsables || []),
+          ...(p.responsable_id && !(estado.responsables || []).some((u) => u.id === p.responsable_id) ? [{ id: p.responsable_id, nombre: p.responsable || 'otra persona' }] : [])].map((u) => [`u${u.id}`, u.nombre])) },
+        ayuda: 'Quien lleva el proyecto. Si es encargado, ve sus obras y sus OT en el móvil y reparte su trabajo, sin marcar nada en Usuarios.',
+        guardar: (v) => guardar('responsable_id')(v ? Number(String(v).slice(1)) : null) }),
     );
+    if (!estado.responsables) api('GET', '/api/proyectos-responsables').then((r) => { estado.responsables = r; if (estado.proyectoId === p.id) pintarFichaProyecto(); }).catch(() => { estado.responsables = []; });
     pintarPrioridad(p);
     pintarObras(p);
     pintarCondiciones(p);

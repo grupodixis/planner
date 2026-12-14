@@ -54,14 +54,22 @@ async function ambito(u) {
   if (!auth.tiene(u, 'asignar_equipo')) throw fallo(403, 'No tienes acceso al equipo');
   const { rows: [x] } = await query(
     `SELECT u.areas, r.linea_id FROM usuarios u LEFT JOIN recursos r ON r.id = u.recurso_id WHERE u.id = $1`, [u.id]);
-  const lineas = x?.areas?.length ? x.areas : x?.linea_id ? [x.linea_id] : [];
-  return { todas: false, lineas };
+  const base = x?.areas?.length ? x.areas : x?.linea_id ? [x.linea_id] : [];
+  /* Sus áreas de taller (las de Usuarios, sin obras) y, además, los proyectos de los que es RESPONSABLE: sus obras
+     (las líneas de obra de ese proyecto o de su obra) entran solas en su ámbito, sin marcarlas a mano. */
+  const { rows: ps } = await query(`SELECT id, obra_id FROM proyectos WHERE responsable_id = $1 AND estado = 'activo'`, [u.id]);
+  const { rows: ls } = await query(`SELECT id FROM lineas WHERE (id = ANY($1::int[]) AND tipo <> 'obra' AND obra_id IS NULL AND proyecto_id IS NULL)
+      OR proyecto_id = ANY($2::int[]) OR obra_id = ANY($3::int[])`, [base, ps.map((p) => p.id), ps.map((p) => p.obra_id).filter(Boolean)]);
+  return { todas: false, lineas: ls.map((l) => l.id), proyectos: ps.map((p) => p.id) };
 }
+// ¿Es de mi ámbito? Mis áreas, o un proyecto del que soy responsable
+const enAmbito = (amb, lineaId, proyectoId) => amb.todas || amb.lineas.includes(lineaId) || (proyectoId != null && (amb.proyectos || []).includes(proyectoId));
 // ¿Este tramo es de mi área? (o el día y la persona a la que lo paso)
 async function comprobarTramo(c, amb, tramoId) {
   const { rows: [t] } = await c.query('SELECT * FROM tramos WHERE id = $1 FOR UPDATE', [tramoId]);
   if (!t) throw fallo(404, 'Ese trabajo ya no está planificado; recarga');
-  if (!amb.todas && !amb.lineas.includes(t.linea_id)) throw fallo(403, 'Ese trabajo no es de tu área');
+  const { rows: [pp] } = await c.query('SELECT o.proyecto_id FROM tareas tt JOIN ordenes o ON o.id = tt.orden_id WHERE tt.id = $1', [t.tarea_id]);
+  if (!enAmbito(amb, t.linea_id, pp?.proyecto_id)) throw fallo(403, 'Ese trabajo no es de tu área');
   if (t.cierre) throw fallo(409, 'Ese trabajo ya está cerrado en el parte');
   const { rows: cerr } = await c.query('SELECT 1 FROM dias_cerrados WHERE fecha = $1', [t.fecha]);
   if (cerr.length) throw fallo(409, 'Ese día ya está cerrado');
@@ -105,10 +113,10 @@ async function datos(u, fecha, dias) {
   const ids = personas.map((p) => p.id);
   const { rows: tramos } = await query(
     `${SQL_TRAMO} WHERE tr.fecha BETWEEN $1 AND $2
-        AND ($3::int[] IS NULL OR tr.linea_id = ANY($3) OR EXISTS (SELECT 1 FROM tramo_asignaciones a WHERE a.tramo_id = tr.id AND a.recurso_id = ANY($4)))
-      ORDER BY tr.fecha, tr.hora_inicio, tr.id`, [desde, hasta, L, ids]);
+        AND ($3::int[] IS NULL OR tr.linea_id = ANY($3) OR p.id = ANY($5::int[]) OR EXISTS (SELECT 1 FROM tramo_asignaciones a WHERE a.tramo_id = tr.id AND a.recurso_id = ANY($4)))
+      ORDER BY tr.fecha, tr.hora_inicio, tr.id`, [desde, hasta, L, ids, amb.proyectos || []]);
   // de otra área: se ve pero no se toca
-  for (const t of tramos) t.mio = amb.todas || amb.lineas.includes(t.linea_id);
+  for (const t of tramos) t.mio = enAmbito(amb, t.linea_id, t.proyecto_id);
   // por asignar: tareas con horas sin planificar (en mis áreas) y tramos de estos días sin nadie
   const { rows: pendientes } = await query(
     `SELECT t.id AS tarea_id, t.nombre AS tarea, t.codigo, t.linea_id, l.nombre AS area, t.duracion_h::float AS tarea_h,
@@ -121,10 +129,10 @@ async function datos(u, fecha, dias) {
        LEFT JOIN proyectos p ON p.id = o.proyecto_id LEFT JOIN lineas l ON l.id = t.linea_id
       WHERE t.estado <> 'hecha' AND NOT t.baja_presupuesto AND t.proveedor_id IS NULL AND t.linea_id IS NOT NULL
         AND (p.id IS NULL OR p.estado = 'activo')
-        AND ($1::int[] IS NULL OR t.linea_id = ANY($1))
+        AND ($1::int[] IS NULL OR t.linea_id = ANY($1) OR p.id = ANY($2::int[]))
         AND t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0) > 0
       ORDER BY o.fecha_entrega NULLS LAST, o.prioridad, o.codigo, t.orden_en_of
-      LIMIT 400`, [L]);
+      LIMIT 400`, [L, amb.proyectos || []]);
   // ⭐ por prioridad del proyecto (y de la OT); a igualdad, la entrega
   {
     const P = require('./prioridad');
@@ -269,10 +277,11 @@ async function planificar(u, b) {
   if (!personas.length) throw fallo(400, 'Elige quién lo hace');
   const r = await tx(async (c) => {
     const { rows: [t] } = await c.query(
-      `SELECT t.id, t.linea_id, (t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0))::float AS pend
+      `SELECT t.id, t.linea_id, (SELECT o.proyecto_id FROM ordenes o WHERE o.id = t.orden_id) AS proyecto_id,
+              (t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0))::float AS pend
          FROM tareas t WHERE t.id = $1 FOR UPDATE`, [tareaId]);
     if (!t) throw fallo(404, 'Esa tarea ya no existe');
-    if (!amb.todas && !amb.lineas.includes(t.linea_id)) throw fallo(403, 'Esa tarea no es de tu área');
+    if (!enAmbito(amb, t.linea_id, t.proyecto_id)) throw fallo(403, 'Esa tarea no es de tu área');
     if (t.pend <= 0) throw fallo(409, 'Esta tarea ya está planificada entera');
     const { rows: cerr } = await c.query('SELECT 1 FROM dias_cerrados WHERE fecha = $1', [fecha]);
     if (cerr.length) throw fallo(409, 'Ese día ya está cerrado');
@@ -448,4 +457,4 @@ function montar(app, asyncH) {
     res.json({ ok: true, areas: ids });
   }));
 }
-module.exports = { montar, puedeEquipo, ambito, cambiosPendientes, preparar };
+module.exports = { montar, puedeEquipo, ambito, enAmbito, cambiosPendientes, preparar };

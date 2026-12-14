@@ -298,12 +298,13 @@
   let lineasPin = [];
   // 👷 encargado: las áreas cuyo trabajo reparte en el móvil (sin marcar: la de su ficha)
   function selectorAreas(o) {
-    const act = (o.areas || []).length ? o.areas : o.linea_id ? [o.linea_id] : [];
+    // solo las áreas que se ofrecen (sin obras: van con el responsable del proyecto)
+    const act = ((o.areas || []).length ? o.areas : o.linea_id ? [o.linea_id] : []).filter((id) => lineasPin.some((l) => l.id === id));
     const nombre = (id) => lineasPin.find((l) => l.id === id)?.nombre || '?';
     const resumen = el('summary', { 'aria-label': `Áreas de ${o.nombre}` }, `👷 ${act.map(nombre).join(', ') || 'elige su área'}`);
     const casillas = lineasPin.map((l) => el('label', { class: 'pin-rol-op' }, el('input', { type: 'checkbox', value: l.id, checked: act.includes(l.id) }), ` ${l.nombre}`));
     const elegidas = () => casillas.map((x) => x.firstChild).filter((c) => c.checked).map((c) => Number(c.value));
-    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' }, el('small', { class: 'ayuda' }, 'Áreas que reparte en el móvil'), ...casillas));
+    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' }, el('small', { class: 'ayuda' }, 'Áreas de taller que reparte en el móvil. Las obras no se marcan aquí: tiene las de los proyectos de los que es responsable.'), ...casillas));
     det.addEventListener('change', () => { resumen.textContent = `👷 ${elegidas().map(nombre).join(', ') || 'elige su área'}`; });
     det.addEventListener('toggle', async () => {
       if (det.open) return;

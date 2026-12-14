@@ -155,7 +155,8 @@ function gestion(app, asyncH) {
     ]);
     const este = await dispositivoDe(req);
     const { rows: roles } = await query(`SELECT clave, nombre FROM roles WHERE NOT ('usuarios' = ANY(permisos)) ORDER BY orden, nombre`);
-    const { rows: lineas } = await query(`SELECT id, nombre FROM lineas WHERE activo AND tipo <> 'externo' ORDER BY orden, nombre`);
+    // las obras no se reparten como área: van solas a quien es responsable del proyecto (equipo.ambito)
+    const { rows: lineas } = await query(`SELECT id, nombre FROM lineas WHERE activo AND tipo NOT IN ('externo', 'obra') AND obra_id IS NULL AND proyecto_id IS NULL ORDER BY orden, nombre`);
     res.json({ operarios, dispositivos, roles, lineas, este_dispositivo: este?.id || null });
   }));
 
