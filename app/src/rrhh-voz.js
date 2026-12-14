@@ -26,12 +26,14 @@ const preparar = () => (preparado ||= (async () => {
 
 /* ---------- modelo de voz: el que se elija en Ajustes de RRHH o el «live» más nuevo de la cuenta ---------- */
 let cacheModelo = { t: 0, m: null };
+let ultimoFallo = null;   // el último error de Google al abrir una entrevista (lo ve RRHH en el diagnóstico)
+const apuntarFallo = (donde, detalle) => { ultimoFallo = { donde, detalle: String(detalle).slice(0, 600), en: new Date().toISOString() }; console.warn('rrhh-voz:', donde, ultimoFallo.detalle); };
 async function modeloVoz(clave) {
   const aj = await require('./rrhh').ajustes();
   if (aj.voz_modelo) return aj.voz_modelo;
   if (cacheModelo.m && Date.now() - cacheModelo.t < 6 * 3600e3) return cacheModelo.m;
   const r = await fetch(`${REST()}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': clave } });
-  if (!r.ok) throw fallo(502, 'No se pudo consultar los modelos de Gemini');
+  if (!r.ok) { apuntarFallo('modelos', `${r.status} ${await r.text()}`); throw fallo(502, 'No se pudo consultar los modelos de voz de Gemini'); }
   const ms = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map((m) => String(m.name).replace(/^models\//, ''));
   if (!ms.length) throw fallo(503, 'Tu cuenta de Gemini no tiene ningún modelo de voz en tiempo real');
   const v = (m) => Number((m.match(/(\d+(?:\.\d+)?)/) || [])[1]) || 0;
@@ -106,8 +108,8 @@ async function crearToken(clave, modelo, config) {
       if (r.status === 401 || r.status === 403) break;
     }
   }
-  console.warn('rrhh-voz: token', ultimo);
-  throw fallo(502, 'No se pudo abrir la entrevista de voz. Inténtalo en un momento.');
+  apuntarFallo('token', ultimo);
+  throw fallo(502, 'No se pudo abrir la entrevista de voz (Google no dio el permiso de conexión). Inténtalo en un momento.');
 }
 
 function montarPublico(app, asyncH) {
@@ -186,4 +188,32 @@ function montarPublico(app, asyncH) {
   }));
 }
 
-module.exports = { montarPublico, preparar, textoConversacion, instrucciones };
+// Diagnóstico para RRHH: qué modelos de voz tiene la cuenta, si se puede crear el token y el último fallo
+function montar(app, asyncH) {
+  const auth = require('./auth');
+  app.get('/api/rrhh/voz/diagnostico', (req, res, next) => (['rrhh', 'usuarios'].some((k) => auth.tiene(req.usuario, k)) ? next() : res.status(403).json({ error: 'Solo RRHH' })), asyncH(async (req, res) => {
+    const out = { ultimo_fallo: ultimoFallo };
+    const clave = await require('./ia-proveedores').claveDe('google');
+    out.clave_google = !!clave;
+    if (!clave) return res.json(out);
+    try {
+      const r = await fetch(`${REST()}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': clave } });
+      const j = await r.json().catch(() => ({}));
+      out.modelos_voz = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map((m) => m.name);
+      if (!r.ok) out.modelos_error = `${r.status} ${JSON.stringify(j).slice(0, 300)}`;
+    } catch (e) { out.modelos_error = e.message; }
+    try { out.modelo_elegido = await modeloVoz(clave); } catch (e) { out.modelo_error = e.message; }
+    if (out.modelo_elegido && req.query.token === '1') {
+      const prueba = [];
+      for (const v of ['v1beta', 'v1alpha']) {
+        const r = await fetch(`${REST()}/${v}/auth_tokens`, { method: 'POST', headers: { 'x-goog-api-key': clave, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 120e3).toISOString(), newSessionExpireTime: new Date(Date.now() + 60e3).toISOString(), liveConnectConstraints: { model: `models/${out.modelo_elegido}`, config: { responseModalities: ['AUDIO'] } } }) });
+        prueba.push(`${v}: ${r.status}${r.ok ? '' : ` ${(await r.text()).slice(0, 300)}`}`);
+      }
+      out.token = prueba;
+    }
+    res.json(out);
+  }));
+}
+
+module.exports = { montarPublico, montar, preparar, textoConversacion, instrucciones };

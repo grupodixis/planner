@@ -60,7 +60,7 @@
       el('label', { class: 'check' }, graba, el('span', {}, 'Acepto que se grabe la conversación para que el equipo de selección la escuche. Se borra junto con el resto de mis datos.')),
       puede ? null : el('p', { class: 'error' }, 'Este navegador no permite la entrevista por voz. Ábrela con Chrome o Safari actualizados.'),
       msg,
-      el('button', { type: 'button', class: 'em-grande', disabled: !puede, onclick: (e) => { if (!graba.checked) { msg.textContent = 'Marca que aceptas la grabación para empezar'; return; } e.currentTarget.disabled = true; reunion(t, d).catch((er) => { msg.textContent = er.message; e.currentTarget.disabled = false; }); } }, d.empezada ? '🎙 Seguir la entrevista' : '🎙 Empezar la entrevista'),
+      el('button', { type: 'button', class: 'em-grande', disabled: !puede, onclick: (e) => { const b = e.currentTarget; if (!graba.checked) { msg.textContent = 'Marca que aceptas la grabación para empezar'; return; } b.disabled = true; msg.textContent = ''; reunion(t, d).catch((er) => { msg.textContent = er.message; b.disabled = false; }); } }, d.empezada ? '🎙 Seguir la entrevista' : '🎙 Empezar la entrevista'),
       cvBloque(t, d));
   }
 

@@ -90,6 +90,7 @@
 
   async function ajustes() {
     const a = await api('GET', '/api/rrhh/ajustes');
+    const diag = el('pre', { class: 'rh-vacio', style: 'white-space:pre-wrap;margin:0' });
     const f = { gestoria_email: el('input', { type: 'email', value: a.gestoria_email, placeholder: 'correo de la gestoría' }), retencion_meses: el('input', { type: 'number', min: 1, max: 48, value: a.retencion_meses }),
       seguimiento_meses: el('select', {}, [3, 6, 12].map((n) => el('option', { value: n, selected: a.seguimiento_meses === n }, `Cada ${n} meses`))),
       voz_nombre: el('select', {}, ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus'].map((n) => el('option', { value: n, selected: a.voz_nombre === n }, n))),
@@ -100,6 +101,7 @@
       el('label', {}, 'Entrevista de seguimiento', f.seguimiento_meses),
       el('label', {}, 'Voz de la asistente en la entrevista de selección', f.voz_nombre),
       el('label', {}, 'Modelo de Gemini para la entrevista por voz (déjalo vacío salvo que falle)', f.voz_modelo),
+      el('div', {}, el('button', { type: 'button', class: 'ghost', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; diag.textContent = 'Comprobando…'; try { const r = await api('GET', '/api/rrhh/voz/diagnostico?token=1'); diag.textContent = JSON.stringify(r, null, 2); } catch (er) { diag.textContent = er.message; } b.disabled = false; } }, '🩺 Comprobar la entrevista por voz')), diag,
       el('div', {}, el('button', { type: 'button', onclick: async () => { try { await api('PUT', '/api/rrhh/ajustes', { gestoria_email: f.gestoria_email.value, retencion_meses: Number(f.retencion_meses.value), seguimiento_meses: Number(f.seguimiento_meses.value), voz_nombre: f.voz_nombre.value, voz_modelo: f.voz_modelo.value }); aviso('Guardado'); } catch (e) { aviso(e.message); } } }, 'Guardar'))));
   }
   pintar();
