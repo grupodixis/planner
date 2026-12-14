@@ -76,7 +76,7 @@
       let celdaPrecio = precio;
       if ((l.unidades || []).length > 1) {
         const sel = el('select', { class: 'unidad', disabled: !abierta, 'aria-label': `Unidad del precio de ${l.descripcion}` },
-          ...l.unidades.map((o) => el('option', { value: o.u, selected: o.u === e.u }, `€/${o.u}`)));
+          ...l.unidades.map((o) => el('option', { value: o.u, selected: o.u === e.u }, `€/${({ t: 'Tn', m2: 'm²' })[o.u] || o.u}`)));
         sel.addEventListener('change', () => { e.u = sel.value; recalcular(); });
         const eq = el('small', { class: 'equiv' }); equivs.set(l.id, eq);
         celdaPrecio = el('div', { class: 'precio-u' }, el('div', {}, precio, sel), eq);

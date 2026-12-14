@@ -72,7 +72,7 @@ async function vista(r) {
   const U = require('./unidades');
   const proyectos = REF.proyectos(lineas);
   for (const l of lineas) {
-    const o = await U.opcionesLinea(l.catalogo_id, l.unidad); l.unidades = o.opciones; l.ref = REF.deLinea(l) || null;
+    const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); l.unidades = o.opciones; l.ref = REF.deLinea(l) || null;
     for (const k of ['catalogo_id', 'proyecto_codigo', 'partida_codigo', 'partida_nombre', 'ots', 'proyecto_tarea']) delete l[k];
   }
   // trabajo en obra (subcontrata): además, días de trabajo, personas y cuándo puede empezar
@@ -119,6 +119,7 @@ function montar(app, asyncH) {
     for (const [k, v] of Object.entries(f)) {
       const m = /^p_(\d+)$/.exec(k); if (m && String(v).trim() !== '') b.precios[m[1]] = String(v).replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
       const n = /^no_(\d+)$/.exec(k); if (n) b.lineas[n[1]] = { no: true };
+      const u = /^u_(\d+)$/.exec(k); if (u && String(v).trim()) (b.unidades ||= {})[u[1]] = String(v).trim().slice(0, 10);
     }
     if (f.no_oferta) b.no_oferta = true;
     try { await guardarOferta(req.params.t, b); res.redirect(303, `/oferta.html?t=${t}&ok=1`); }
@@ -132,7 +133,7 @@ function montar(app, asyncH) {
     await tx(async (c) => {
       r = await porToken(token, c);
       if (r.sol_estado !== 'abierta') throw fallo(409, 'Esta petición ya está cerrada; si quiere cambiar algo, contacte con nosotros.');
-      const { rows: ls } = await c.query(`SELECT sl.id, sl.unidad, COALESCE(sl.catalogo_id, e.catalogo_id) AS catalogo_id FROM solicitud_lineas sl
+      const { rows: ls } = await c.query(`SELECT sl.id, sl.unidad, sl.descripcion, COALESCE(sl.catalogo_id, e.catalogo_id) AS catalogo_id FROM solicitud_lineas sl
         LEFT JOIN partida_escandallo e ON e.id = sl.escandallo_id WHERE sl.solicitud_id = $1`, [r.sol_id]);
       const validas = new Set(ls.map((l) => l.id));
       const deLinea = Object.fromEntries(ls.map((l) => [l.id, l]));
@@ -148,7 +149,7 @@ function montar(app, asyncH) {
         if (!Number.isFinite(pIn) || pIn < 0 || pIn > 1e7) throw fallo(400, 'Hay un precio que no es válido');
         hay = true;
         // puede cotizar en su unidad (€/kg, €/barra…): se guarda lo suyo y se convierte a la de la línea
-        const cv = await require('./unidades').aLinea(deLinea[lid].catalogo_id, deLinea[lid].unidad, pIn, b.unidades?.[lid]);
+        const cv = await require('./unidades').aLinea(deLinea[lid].catalogo_id, deLinea[lid].unidad, pIn, b.unidades?.[lid], deLinea[lid].descripcion);
         await c.query(`INSERT INTO solicitud_precios (sp_id, linea_id, precio, precio_cotizado, unidad_cotizada) VALUES ($1,$2,$3,$4,$5)
           ON CONFLICT (sp_id, linea_id) DO UPDATE SET precio = EXCLUDED.precio, precio_cotizado = EXCLUDED.precio_cotizado, unidad_cotizada = EXCLUDED.unidad_cotizada`,
         [r.id, lid, cv.precio, cv.precio_cotizado, cv.unidad_cotizada]);

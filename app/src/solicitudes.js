@@ -58,7 +58,7 @@ async function solicitud(id, c = { query }) {
     p.archivos = arch.get(p.id) || [];
   }
   const U = require('./unidades');
-  for (const l of lineas) { const o = await U.opcionesLinea(l.catalogo_id, l.unidad); l.unidades = o.opciones; l.equiv = o.explicacion; }
+  for (const l of lineas) { const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); l.unidades = o.opciones; l.equiv = o.explicacion; }
   s.lineas = lineas;
   s.proveedores = provs;
   s.habituales = await require('./precios').habitualesDeSolicitud(id).catch(() => ({}));   // precio habitual de cada línea
@@ -111,7 +111,8 @@ function htmlSolicitud(s, aj, prov, url, cuerpo) {
     return `<tr style="background:${i % 2 ? '#f7f8fa' : '#fff'}">
       <td style="padding:10px 8px;border-bottom:1px solid #e6e8eb;font-size:14px;color:#111">${esc(l.descripcion)}${ref ? `<div style="font-size:12px;color:${gris}">Ref.: ${esc(ref)}</div>` : ''}</td>
       <td style="padding:10px 8px;border-bottom:1px solid #e6e8eb;font-size:14px;white-space:nowrap;text-align:right">${esc(cant)}</td>
-      ${accion ? `<td style="padding:6px 8px;border-bottom:1px solid #e6e8eb;text-align:right;white-space:nowrap"><input name="p_${l.id}" inputmode="decimal" placeholder="€ / ${esc(uTxt(l.pedido_unidad || l.unidad) || 'ud')}" style="width:110px;padding:7px;border:1px solid #c9ced6;border-radius:6px;font-size:14px;text-align:right"></td>` : ''}
+      ${accion ? `<td style="padding:6px 8px;border-bottom:1px solid #e6e8eb;text-align:right;white-space:nowrap"><input name="p_${l.id}" inputmode="decimal" placeholder="${(l.unidades || []).length > 1 ? 'precio' : `€ / ${esc(uTxt(l.pedido_unidad || l.unidad) || 'ud')}`}" style="width:${(l.unidades || []).length > 1 ? 80 : 110}px;padding:7px;border:1px solid #c9ced6;border-radius:6px;font-size:14px;text-align:right">${(l.unidades || []).length > 1
+        ? ` <select name="u_${l.id}" style="padding:7px 4px;border:1px solid #c9ced6;border-radius:6px;font-size:13px;background:#fff">${l.unidades.map((o) => `<option value="${esc(o.u)}">€/${esc(uTxt(o.u === 't' ? 'Tn' : o.u))}</option>`).join('')}</select>` : ''}</td>` : ''}
     </tr>`;
   }).join('');
   const fecha = fechaTxt(s.responder_antes);
@@ -137,6 +138,7 @@ function htmlSolicitud(s, aj, prov, url, cuerpo) {
      Plazo de entrega <input name="fecha_entrega" type="date" style="padding:6px;border:1px solid #c9ced6;border-radius:6px">
      &nbsp; Portes (€, 0 si incluidos) <input name="portes" inputmode="decimal" style="width:80px;padding:6px;border:1px solid #c9ced6;border-radius:6px">
      <div style="margin-top:8px"><input name="notas" placeholder="Notas (plazo, alternativa, condiciones…)" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9ced6;border-radius:6px"></div>
+     ${s.lineas.some((l) => (l.unidades || []).length > 1) ? `<div style="margin-top:6px;font-size:12px">Puede poner el precio en la unidad en que lo vende (€/kg, €/Tn, €/barra…): lo pasamos nosotros a la unidad de la línea.</div>` : ''}
      <div style="margin-top:10px"><button type="submit" style="padding:12px 18px;border:0;border-radius:8px;background:${azul};color:#fff;font-weight:600;font-size:15px">Enviar precios</button>
      <span style="font-size:12px;color:${gris}">&nbsp; Si su correo no deja escribir aquí, use «Poner mis precios».</span></div>
    </div></form>` : ''}
@@ -329,7 +331,7 @@ function montar(app, asyncH) {
         if (!Number.isFinite(pIn) || pIn < 0) throw fallo(400, 'Precio no válido');
         hay = true;
         const l = s.lineas.find((x) => x.id === lid);
-        const cv = await require('./unidades').aLinea(l.catalogo_id, l.unidad, pIn, b.unidades?.[k]);   // cotizado en €/kg, €/barra… → €/unidad de la línea
+        const cv = await require('./unidades').aLinea(l.catalogo_id, l.unidad, pIn, b.unidades?.[k], l.descripcion);   // cotizado en €/kg, €/barra… → €/unidad de la línea
         await c.query(`INSERT INTO solicitud_precios (sp_id, linea_id, precio, precio_cotizado, unidad_cotizada) VALUES ($1,$2,$3,$4,$5)
           ON CONFLICT (sp_id, linea_id) DO UPDATE SET precio = EXCLUDED.precio, precio_cotizado = EXCLUDED.precio_cotizado, unidad_cotizada = EXCLUDED.unidad_cotizada`,
         [sp, lid, cv.precio, cv.precio_cotizado, cv.unidad_cotizada]);

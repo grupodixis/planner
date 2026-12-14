@@ -61,7 +61,7 @@ function geometria(nombre, unidadCat, detalle) {
   // accesorios que nombran un perfil pero se compran por unidad o por m² (tapón para tubo Ø42, rejilla de pletina 30×2…)
   if (/\b(tap[oó]n|embellecedor|pinza|rejilla electrosoldada|tramex)\b/i.test(nm)) return { base: unidad(unidadCat) || 'ud' };
   let m;
-  if ((m = nm.match(new RegExp(`tubo\\s+(?:cuadrado|rectangular)(?:\\s+aluminio)?\\s+${NUM}${X}${NUM}${X}${NUM}`, 'i')))) {
+  if ((m = nm.match(new RegExp(`tubo\\s+(?:(?:cuadrado|rectangular)\\s+)?(?:aluminio\\s+)?${NUM}${X}${NUM}${X}${NUM}`, 'i')))) {
     const [a, b, e] = [n(m[1]), n(m[2]), n(m[3])];
     // EN 10219: esquinas redondeadas (radio exterior 2e hasta 6 mm, 2,5e hasta 10, 3e más)
     const ro = e <= 6 ? 2 * e : e <= 10 ? 2.5 * e : 3 * e; const ri = ro - e;
@@ -115,6 +115,11 @@ function geometria(nombre, unidadCat, detalle) {
     const [e, w, l] = [n(m[1] || m[2]), n(m[3]), n(m[4])];
     const m2 = +(w * l / 1e6).toFixed(3); const kgm2 = +(e * d).toFixed(2);
     return { base: 'm2', forma: 'chapa', m2_ud: m2, kg_m2: kgm2, calculo: `chapa ${e} mm ${w}×${l}: ${m2} m²/chapa · ${kgm2} kg/m² · ${mat} ${d} kg/dm³` };
+  }
+  // chapa sin el tamaño de la hoja («Chapa lisa 6 mm»): por m² y su peso (para cotizar en €/kg o €/Tn)
+  if ((m = nm.match(new RegExp(`\\bchapa\\b.*?\\b${NUM}\\s*mm\\b`, 'i')))) {
+    const e = n(m[1]); const kgm2 = +(e * d).toFixed(2);
+    if (e > 0 && e <= 60) return { base: 'm2', forma: 'chapa', kg_m2: kgm2, calculo: `chapa ${e} mm: ${kgm2} kg/m² · ${mat} ${d} kg/dm³` };
   }
   /* Envases que dicen lo que llevan dentro en su propio nombre: «bobina 15 kg», «bote 5 l», «saco 25 kg».
      Sin esto, una línea que pide 0,14 kg de hilo sobre un artículo que se compra por bobinas se queda sin
@@ -214,10 +219,11 @@ function olvidar(id) { cache.delete(Number(id)); }
 // Unidades en las que se puede cotizar una línea (además de la suya) y por cuánto multiplicar ese precio para pasarlo a la de la línea.
 //   → [{ u: 'ml', a_linea: 1 }, { u: 'kg', a_linea: 2.306 }, { u: 'barra', a_linea: 0.1667 }, …]
 const ORDEN_U = ['ml', 'm2', 'ud', 'kg', 't', 'barra', 'chapa'];
-async function opcionesLinea(catalogoId, unidadLinea) {
+// nombre: si el material no está en el catálogo, sus equivalencias se deducen del nombre («Angular L 60x60x6»)
+async function opcionesLinea(catalogoId, unidadLinea, nombre = null) {
   const un = unidad(unidadLinea);
   const out = [{ u: un || 'ud', a_linea: 1 }];
-  const m = await deCatalogo(catalogoId);
+  const m = await equivalencias(catalogoId, nombre, unidadLinea).catch(() => null);
   if (!m || !un || !m.factores[un]) return { opciones: out, explicacion: null };
   for (const u of Object.keys(m.factores).sort((a, b) => (ORDEN_U.indexOf(a) + 99) % 99 - (ORDEN_U.indexOf(b) + 99) % 99)) {
     if (u === un || ['m', 'mm', 'cm'].includes(u)) continue;
@@ -226,10 +232,11 @@ async function opcionesLinea(catalogoId, unidadLinea) {
   return { opciones: out, explicacion: explicar(m) || null };
 }
 // Lo cotizado → precio de la línea. { precio, precio_cotizado, unidad_cotizada } (si no hay conversión, lanza)
-async function aLinea(catalogoId, unidadLinea, precio, unidadCot) {
+async function aLinea(catalogoId, unidadLinea, precio, unidadCot, nombre = null) {
   const un = unidad(unidadLinea); const uc = unidad(unidadCot);
   if (precio == null || !uc || uc === un) return { precio, precio_cotizado: null, unidad_cotizada: null };
-  const p = await precioEn(catalogoId, precio, uc, un);
+  const m = await equivalencias(catalogoId, nombre, unidadLinea).catch(() => null);
+  const p = m ? convertirPrecio(precio, uc, un, m.factores) : null;
   if (p == null) throw Object.assign(new Error(`No sé pasar de ${uc} a ${un} en este material: falta su equivalencia`), { status: 400 });
   return { precio: +p.toFixed(4), precio_cotizado: Number(precio), unidad_cotizada: uc };
 }

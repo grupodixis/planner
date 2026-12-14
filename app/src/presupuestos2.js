@@ -886,7 +886,7 @@ function montar(app, asyncH) {
         const pa = todas.find((x) => x.id === Number(it.id)); if (!pa) continue;
         items.push({ partida: pa.id, linea: null, descripcion: texto(it.descripcion, 1500) || pa.resumen, cantidad: pa.medicion, unidad: pa.unidad });
       } else if (it.tipo === 'linea') {
-        for (const pa of todas) { const l = pedibles(pa).find((x) => x.id === Number(it.id)); if (l) { items.push({ partida: pa.id, linea: l.id, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad }); break; } }
+        for (const pa of todas) { const l = pedibles(pa).find((x) => x.id === Number(it.id)); if (l) { items.push({ partida: pa.id, linea: l.id, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad, catalogo: l.catalogo_id || null }); break; } }
       }
     }
     if (!items.length) throw fallo(400, 'Marca qué hay que pedir');
@@ -899,8 +899,9 @@ function montar(app, asyncH) {
       const { rows: [sol] } = await c.query(`INSERT INTO solicitudes_precio (codigo, responder_antes, notas, creado_por, motivo, p2_presupuesto_id) VALUES ($1,$2,$3,$4,'presupuesto',$5) RETURNING id`,
         [codigo, fecha, texto(b.notas, 2000) || `Precio para el presupuesto ${p.codigo}${p.obra ? ` · ${p.obra}` : ''}`, req.usuario.id, id]);
       let i = 0;
-      for (const x of items) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_partida_id, p2_linea_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.partida, x.linea]);
+      // con el material del catálogo: el proveedor puede cotizar en su unidad (€/kg, €/Tn, €/barra…) y se convierte
+      for (const x of items) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_partida_id, p2_linea_id, catalogo_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.partida, x.linea, x.catalogo || null]);
       for (const pv of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [sol.id, pv]);
       return sol.id;
     });

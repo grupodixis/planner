@@ -606,10 +606,10 @@ async function confirmarOferta(c, b, usuario) {
     if (!sp) throw fallo(404, 'Petición no encontrada');
     if (sp.sol_estado !== 'abierta') throw fallo(409, `La petición ${sp.codigo} ya está ${sp.sol_estado}`);
     sol = sp;
-    const { rows: ls } = await q.query(`SELECT sl.id, sl.unidad, COALESCE(sl.catalogo_id, e.catalogo_id) AS catalogo_id FROM solicitud_lineas sl
+    const { rows: ls } = await q.query(`SELECT sl.id, sl.unidad, sl.descripcion, COALESCE(sl.catalogo_id, e.catalogo_id) AS catalogo_id FROM solicitud_lineas sl
       LEFT JOIN partida_escandallo e ON e.id = sl.escandallo_id WHERE sl.solicitud_id = $1`, [sp.sol_id]);
     const info = {}; let hay = false;
-    for (const { id: lid, unidad: uLinea, catalogo_id: catId } of ls) {
+    for (const { id: lid, unidad: uLinea, catalogo_id: catId, descripcion: dLinea } of ls) {
       const i = b.lineas?.[lid] || {};
       const no = !!i.no || !!b.no_oferta;
       const alt = texto(i.alt, 300);
@@ -619,7 +619,7 @@ async function confirmarOferta(c, b, usuario) {
       if (pIn < 0 || pIn > 1e7) throw fallo(400, 'Hay un precio que no es válido');
       hay = true;
       // { precio, unidad }: precio en la unidad en que lo cotizó (€/kg, €/barra…); se convierte a la de la línea
-      const cv = await require('./unidades').aLinea(catId, uLinea, pIn, i.unidad);
+      const cv = await require('./unidades').aLinea(catId, uLinea, pIn, i.unidad, dLinea);
       const pr = cv.precio; const pc = cv.precio_cotizado; const uc = cv.unidad_cotizada;
       await q.query(`INSERT INTO solicitud_precios (sp_id, linea_id, precio, precio_cotizado, unidad_cotizada) VALUES ($1,$2,$3,$4,$5)
         ON CONFLICT (sp_id, linea_id) DO UPDATE SET precio = EXCLUDED.precio, precio_cotizado = EXCLUDED.precio_cotizado, unidad_cotizada = EXCLUDED.unidad_cotizada`, [sp.id, lid, pr, pc, uc]);
