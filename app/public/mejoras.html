@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#141414">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Planéalo">
+  <title>Planéalo · Mejoras y errores</title>
+  <link rel="stylesheet" href="styles.css?v=202612141717">
+  <style>
+    .mj { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 16px; align-items: start; }
+    .mj-filtros { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+    .mj-lista { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 210px); overflow: auto; }
+    .mj-fila { text-align: left; display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+    .mj-fila[aria-current="true"] { border-color: var(--azul); }
+    .mj-fila .ayuda { margin: 2px 0 0; }
+    .mj-fila.cerrado { opacity: .55; }
+    .mj-det { border: 1px solid var(--borde); border-radius: 12px; padding: 16px; min-height: 200px; }
+    .mj-det img { max-width: 100%; border-radius: 8px; border: 1px solid var(--borde); display: block; margin: 8px 0; }
+    .mj-det pre { white-space: pre-wrap; font-size: 12px; max-height: 260px; overflow: auto; }
+    .mj-campos { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 10px 0; }
+    .mj-campos textarea { width: 100%; min-height: 70px; }
+    .mj-chip { display: inline-block; padding: 1px 8px; border-radius: 9px; border: 1px solid var(--borde); font-size: 12px; margin-right: 4px; }
+    .mj-chip.alta { border-color: var(--rojo); color: var(--rojo); }
+    @media (max-width: 900px) { .mj { grid-template-columns: 1fr; } .mj-lista { max-height: none; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· mejoras y errores</span></h1>
+    <nav class="menu" aria-label="Pantallas">
+      <a href="/">Cuadrante</a>
+      <a href="/proyectos.html">Proyectos</a>
+      <a href="/recursos.html">Recursos</a>
+    </nav>
+    <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
+  </header>
+
+  <main class="p2-pant" id="panel-mj" aria-live="polite"></main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="pwa.js?v=202612141717"></script>
+  <script src="comun.js?v=202612141717"></script>
+  <script src="ayuda-textos.js?v=202612141717"></script>
+  <script src="ayuda.js?v=202612141717"></script>
+  <script src="mejoras.js?v=202612141717"></script>
+</body>
+</html>

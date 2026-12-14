@@ -13,6 +13,53 @@
     return n;
   };
 
+  /* 🐞 Lo que falla, para «Mejoras y errores»: los últimos errores de esta pantalla y las llamadas a la API que han
+     fallado van con cada reporte; un error de JavaScript que nadie reporta se apunta solo (agrupado en el servidor). */
+  const errs = window.s360errores ||= { errores: [], llamadas: [], enviados: new Set() };
+  const RUIDO = /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|AbortError|The user aborted|Load failed|Failed to fetch|NetworkError/i;
+  function apuntarError(msg, donde, pila) {
+    const linea = `${new Date().toLocaleTimeString('es-ES')} ${msg}${donde ? ` (${donde})` : ''}`;
+    errs.errores.push(linea); if (errs.errores.length > 20) errs.errores.shift();
+    if (RUIDO.test(`${msg} ${donde || ''}`) || errs.enviados.has(msg) || errs.enviados.size >= 5) return;
+    errs.enviados.add(msg);
+    // sin api(): si no hay sesión no se redirige a ningún sitio
+    setTimeout(() => fetch('/api/mejoras/auto', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ titulo: `${location.pathname} → ${String(msg).slice(0, 150)}`, texto: [msg, donde, pila].filter(Boolean).join('\n').slice(0, 3000),
+        contexto: { url: location.pathname + location.search, navegador: navigator.userAgent, pantalla: `${innerWidth}×${innerHeight}`, errores: errs.errores.slice(-5), llamadas: errs.llamadas.slice(-5) } }) }).catch(() => {}), 1500);
+  }
+  if (!errs.escuchando) {
+    errs.escuchando = true;
+    window.addEventListener('error', (ev) => { if (ev.message) apuntarError(ev.message, ev.filename ? `${ev.filename.replace(location.origin, '').replace(/\?v=\d+/, '')}:${ev.lineno}:${ev.colno}` : '', ev.error?.stack); });
+    window.addEventListener('unhandledrejection', (ev) => { const r = ev.reason; const m = r?.message || String(r); if (!/^(Error \d+|No autenticado|Sesión caducada)/.test(m)) apuntarError(`Promesa sin atender: ${m}`, '', r?.stack); });
+    // llamadas que fallan (sin parámetros de búsqueda): solo para el contexto del reporte
+    const f0 = window.fetch;
+    window.fetch = async function (...a) {
+      const url = String(a[0]?.url || a[0] || '').replace(location.origin, '').split('?')[0];
+      const met = (a[1]?.method || a[0]?.method || 'GET').toUpperCase();
+      try {
+        const r = await f0.apply(this, a);
+        if (!r.ok && url.startsWith('/api/') && !url.startsWith('/api/mejoras')) { errs.llamadas.push(`${new Date().toLocaleTimeString('es-ES')} ${met} ${url} → ${r.status}`); if (errs.llamadas.length > 20) errs.llamadas.shift(); }
+        return r;
+      } catch (e) { if (url.startsWith('/api/')) errs.llamadas.push(`${new Date().toLocaleTimeString('es-ES')} ${met} ${url} → sin respuesta`); throw e; }
+    };
+  }
+  // 💡 Reportar una mejora o un error (se carga al usarlo)
+  let reportarP = null;
+  function cargarReportar() {
+    return (reportarP ||= new Promise((ok, mal) => {
+      if (window.s360reportar) return ok(window.s360reportar);
+      const v = (document.querySelector('script[src*="comun.js"]')?.src.match(/\?v=\d+/) || [''])[0];
+      const s = el('script', { src: `/reportar.js${v}` });
+      s.onload = () => ok(window.s360reportar); s.onerror = () => { reportarP = null; mal(new Error('No se pudo abrir el reporte')); };
+      document.head.append(s);
+    }));
+  }
+  const reportar = {
+    abrir: () => cargarReportar().then((r) => r.abrir()).catch((e) => alert(e.message)),
+    modoMovil: () => cargarReportar().then((r) => r.modoMovil()).catch((e) => alert(e.message)),
+    mios: () => cargarReportar().then((r) => r.mios()).catch((e) => alert(e.message)),
+  };
+
   async function api(metodo, url, cuerpo) {
     const r = await fetch(url, {
       method: metodo, credentials: 'same-origin',
@@ -345,6 +392,13 @@
       window.s360pwa.renovar();
     }
     if (salir && !salir.onclick) salir.onclick = async () => { await api('POST', '/api/logout'); location.href = '/login.html'; };
+    // 💡 Mejora o error: captura esta pantalla y abre el formulario (quien gestiona ve cuántos hay nuevos)
+    if (salir && !document.getElementById('btn-reportar')) {
+      const num = el('span', { class: 'sobre-num', hidden: true });
+      const b = el('button', { type: 'button', class: 'ghost', id: 'btn-reportar', style: 'position:relative', title: 'Reportar una mejora o un error de esta pantalla (con captura)', 'aria-label': 'Reportar mejora o error', onclick: () => reportar.abrir() }, '💡', num);
+      salir.before(b, ' ');
+      if (tiene('mejoras') || tiene('usuarios')) api('GET', '/api/mejoras/resumen').then((r) => { if (r.nuevos) { num.textContent = r.nuevos; num.hidden = false; b.title += ` · ${r.nuevos} nuevo(s) por mirar`; } }).catch(() => {});
+    }
     // Asistente ✨ (permiso «ia»): se carga aparte, solo en las pantallas de oficina con cabecera
     if (salir && (tiene('ia') || tiene('usuarios')) && !document.querySelector('script[data-ia-chat]')) {
       const v = (document.querySelector('script[src*="comun.js"]')?.src.match(/\?v=\d+/) || [''])[0];
@@ -751,5 +805,5 @@
   if (fondoLeer().length) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fondoPintar) : setTimeout(fondoPintar, 800));
 
   window.s360 = { fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
-    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer };
+    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer, reportar };
 })();

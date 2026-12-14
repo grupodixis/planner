@@ -313,6 +313,8 @@
       ...tabsTodas.filter((k) => !tabs.includes(k)).map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
       tabsTodas.length > 3 && ['⚙', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas],
       ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
+      ['💡', 'Mejora o error', 'Cuéntanos qué falla o qué mejorarías, con la captura de la pantalla', 0, () => window.s360?.reportar.modoMovil()],
+      ['📨', 'Mis reportes', 'Las mejoras y errores que has enviado y en qué están', 0, () => window.s360?.reportar.mios()],
       ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
       ['🚪', 'Salir', null, 0, () => $('#salir').click()],
     ].filter(Boolean);

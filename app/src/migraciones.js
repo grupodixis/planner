@@ -2428,6 +2428,23 @@ const MIGRACIONES = [
   `CREATE TABLE IF NOT EXISTS area_tipos (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, sistema BOOLEAN NOT NULL DEFAULT false, orden INT NOT NULL DEFAULT 0)`,
   `INSERT INTO area_tipos (clave, nombre, sistema, orden) VALUES ('taller','Taller',true,1),('oficina','Oficina',true,2),('pintura','Pintura',true,3),
      ('transporte','Transporte',true,4),('otro','Otro',true,9),('obra','Obra',true,10) ON CONFLICT (clave) DO NOTHING`,
+  `CREATE TABLE IF NOT EXISTS mejoras (
+     id SERIAL PRIMARY KEY,
+     tipo TEXT NOT NULL DEFAULT 'mejora',          -- mejora | error
+     origen TEXT NOT NULL DEFAULT 'usuario',       -- usuario | navegador | servidor (los dos últimos, apuntados solos)
+     titulo TEXT NOT NULL, texto TEXT, pagina TEXT, contexto JSONB NOT NULL DEFAULT '{}',
+     estado TEXT NOT NULL DEFAULT 'nuevo',         -- nuevo | revisando | planificado | hecho | descartado
+     prioridad TEXT NOT NULL DEFAULT 'normal', nota TEXT,
+     firma TEXT UNIQUE, veces INT NOT NULL DEFAULT 1, ultima TIMESTAMPTZ NOT NULL DEFAULT now(),
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL, nombre_usuario TEXT,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now(), actualizado TIMESTAMPTZ NOT NULL DEFAULT now(), resuelto TIMESTAMPTZ)`,
+  `CREATE INDEX IF NOT EXISTS mejoras_estado ON mejoras (estado, ultima DESC)`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_mejoras') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'mejoras') WHERE 'usuarios' = ANY(permisos) AND NOT ('mejoras' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_mejoras', 'true');
+     END IF;
+   END $$`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

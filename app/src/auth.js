@@ -34,6 +34,7 @@ const PERMISOS = {
   documentos: 'Documentación: documentos de la empresa, operarios, máquinas y subcontratas, con sus vencimientos (y sus avisos)',
   correo_buzones: 'Correo: abrir las cuentas de correo de la empresa (todas sus carpetas), leer, responder, reenviar y mover, y el monitor de lo que entra',
   documentos_sensibles: 'Documentación: ver y subir los documentos sensibles (reconocimientos médicos)',
+  mejoras: 'Mejoras y errores: ver todos los reportes (con sus capturas) y los fallos que la app apunta sola, y gestionarlos',
 };
 // Permisos de un usuario «u»: la suma de sus roles (el principal y los añadidos), más los que se le dan a mano,
 // menos los que se le quitan a mano. Los roles son plantillas; el ajuste fino es por persona.
@@ -120,6 +121,8 @@ async function sesionIA(req, res, next) {
     // Proyectista con Pablo dentro de una plantilla: la API solo lo deja con una sesión abierta desde esa plantilla (x-ia-trabajo)
     ['POST', /^\/api\/p2\/banco\/\d+\/lineas$/], ['POST', /^\/api\/p2\/banco\/\d+\/copia-chat$/], ['PUT', /^\/api\/p2\/banco\/\d+$/], ['POST', /^\/api\/p2\/aprendizajes$/],
     ['POST', /^\/api\/p2\/banco\/plantillas$/], ['POST', /^\/api\/p2\/banco\/\d+\/probar$/], ['POST', /^\/api\/p2\/articulos-propuestos$/], ['POST', /^\/api\/p2\/presupuestos\/\d+\/preguntas$/],
+    // Mejoras y errores: tratarlas con Claude por el conector (estado, prioridad y nota); la API exige el permiso «mejoras»
+    ['PATCH', /^\/api\/mejoras\/\d+$/],
   ];
   const ruta = String(req.originalUrl || '').split('?')[0];
   const esBorrador = req.headers['x-ia-borrador'] === '1' && BORRADOR.some(([m, re]) => m === req.method && re.test(ruta));

@@ -372,6 +372,54 @@ cambio({
 // presupuestos v2: lectura y borradores para los agentes (Aparejador, Despiece, Interventor)
 require('./ia-presupuestos2')({ herramienta, get, escribirBorrador, fallo, norm, cortar });
 
+/* ---------- 💡 Mejoras y errores: tratarlos con Claude (solo por el conector, con el permiso «mejoras») ---------- */
+herramienta({
+  nombre: 'mejoras_listar', grupo: 'Mejoras', permiso: 'mejoras', canales: ['mcp'],
+  descripcion: 'Mejoras y errores reportados en Planéalo (con captura) y fallos que la app apunta sola. Por defecto, los abiertos (nuevo, revisando, planificado), primero los de prioridad alta.',
+  entrada: { estado: { type: 'string', description: 'abiertos (por defecto), nuevo, revisando, planificado, hecho, descartado o todos' }, tipo: { type: 'string', description: 'mejora, error (reportados por personas) o auto (apuntados solos)' }, texto: { type: 'string' } },
+  async run(ctx, a) {
+    const estado = a.estado === 'todos' ? '' : (a.estado || 'abiertos');
+    const d = await get(ctx, `/api/mejoras?estado=${encodeURIComponent(estado)}&tipo=${encodeURIComponent(a.tipo || '')}`);
+    if (!d.gestiona) throw fallo(403, 'Hace falta el permiso «Mejoras y errores»');
+    const l = d.mejoras.filter((m) => contiene([m.codigo, m.titulo, m.texto, m.pagina, m.nombre_usuario].join(' '), a.texto))
+      .map((m) => ({ id: m.id, codigo: m.codigo, tipo: m.tipo, origen: m.origen, estado: m.estado, prioridad: m.prioridad, titulo: m.titulo, texto: m.texto, pantalla: m.pagina,
+        quien: m.nombre_usuario, veces: m.veces, ultima: m.ultima, capturas: m.capturas, nota: m.nota || null }));
+    return cortar(l, 60);
+  },
+});
+herramienta({
+  nombre: 'mejora_ver', grupo: 'Mejoras', permiso: 'mejoras', canales: ['mcp'],
+  descripcion: 'Un reporte de mejora o error entero: texto, pantalla, datos técnicos (navegador, versión, últimos errores y llamadas fallidas) y sus capturas como imágenes (con las marcas que hizo la persona).',
+  entrada: { id: { type: 'string', description: 'Número o código (M-0012)' } },
+  requeridos: ['id'],
+  async run(ctx, a) {
+    const id = Number(String(a.id).replace(/\D/g, ''));
+    if (!id) throw fallo(400, 'Indica el número o el código (M-0012)');
+    const m = await get(ctx, `/api/mejoras/${id}`);
+    const archivos = require('./archivos');
+    const imagenes = [];
+    for (const c of (m.capturas || []).filter((x) => /^image\/(jpeg|png|webp)$/.test(x.tipo)).slice(0, 4)) {
+      const f = await archivos.leer(c.id).catch(() => null);
+      if (f?.datos) imagenes.push({ data: Buffer.from(f.datos).toString('base64'), mimeType: f.tipo });
+    }
+    return { id: m.id, codigo: m.codigo, tipo: m.tipo, origen: m.origen, estado: m.estado, prioridad: m.prioridad, titulo: m.titulo, texto: m.texto, pantalla: m.pagina,
+      quien: m.nombre_usuario, creado: m.creado, veces: m.veces, ultima: m.ultima, nota: m.nota, contexto: m.contexto,
+      capturas: (m.capturas || []).map((c) => ({ id: c.id, tipo: c.tipo, nombre: c.nombre })), _imagenes: imagenes };
+  },
+});
+herramienta({
+  nombre: 'mejora_actualizar', grupo: 'Mejoras', permiso: 'mejoras', riesgo: 'borrador', canales: ['mcp'],
+  descripcion: 'Cambia un reporte de mejora o error: estado (nuevo, revisando, planificado, hecho, descartado), prioridad (baja, normal, alta), tipo (mejora, error) y la nota que verá quien lo reportó. Úsala solo cuando Pablo lo diga (p. ej. tras subir el arreglo).',
+  entrada: { id: { type: 'string', description: 'Número o código (M-0012)' }, estado: { type: 'string' }, prioridad: { type: 'string' }, tipo: { type: 'string' }, nota: { type: 'string', maxLength: 4000 } },
+  requeridos: ['id'],
+  async run(ctx, a) {
+    const id = Number(String(a.id).replace(/\D/g, ''));
+    if (!id) throw fallo(400, 'Indica el número o el código (M-0012)');
+    const cuerpo = {}; for (const k of ['estado', 'prioridad', 'tipo', 'nota']) if (a[k] != null) cuerpo[k] = a[k];
+    return escribirBorrador(ctx, 'PATCH', `/api/mejoras/${id}`, cuerpo);
+  },
+});
+
 const PORNOMBRE = new Map(H.map((h) => [h.nombre, h]));
 
 /* ---------- ajustes ---------- */
@@ -494,7 +542,9 @@ async function mcp(req, res) {
       } else if (msg.method === 'tools/call') {
         try {
           const r = await ejecutar(u, 'mcp', msg.params?.name, msg.params?.arguments || {}, { clave_id: u.clave_id });
-          ok({ content: [{ type: 'text', text: JSON.stringify(r) }], structuredContent: r, isError: false });
+          // imágenes (capturas de mejoras): van como contenido de imagen, no dentro del JSON
+          const imgs = r?._imagenes || []; if (r && r._imagenes) delete r._imagenes;
+          ok({ content: [{ type: 'text', text: JSON.stringify(r) }, ...imgs.map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType }))], structuredContent: r, isError: false });
         } catch (e) { ok({ content: [{ type: 'text', text: e.message }], isError: true }); }
       } else if (msg.method === 'resources/list') ok({ resources: [] });
       else if (msg.method === 'prompts/list') ok({ prompts: [] });
