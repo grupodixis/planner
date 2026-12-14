@@ -14,18 +14,26 @@ const dia = (v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0,
 const eur = (n) => `${Math.round(Number(n) || 0).toLocaleString('es-ES')} €`;
 const pct = (n) => `${(Math.round((Number(n) || 0) * 10) / 10).toLocaleString('es-ES')} %`;
 const pl = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+const sql = async (t, p = []) => { try { return (await query(t, p)).rows; } catch (e) { console.warn('inicio:', e.message); return []; } };
+const ultMeses = (hoy, n = 6) => { const out = []; const d0 = new Date(`${hoy.slice(0, 7)}-01T12:00:00Z`); for (let i = n - 1; i >= 0; i--) { const d = new Date(d0); d.setUTCMonth(d.getUTCMonth() - i); out.push(d.toISOString().slice(0, 7)); } return out; };
+const laborables = (desde, hasta) => { let n = 0; for (let f = desde; f <= hasta; f = masDias(f, 1)) { const w = new Date(`${f}T12:00:00Z`).getUTCDay(); if (w && w !== 6) n++; } return n; };
+const r1 = (x) => Math.round(x * 10) / 10;
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 // Paneles y quién los ve
 const PANELES = {
+  tecnico: { nombre: 'Técnico', ve: (u) => ['escandallo', 'componer'].some((k) => auth.tiene(u, k)) },
+  encargado: { nombre: 'Encargado', ve: (u) => auth.tiene(u, 'asignar_equipo') && !auth.tiene(u, 'planificar') },
+  rrhh: { nombre: 'RRHH', ve: (u) => ['vacaciones_rrhh', 'documentos', 'vacaciones_ops'].some((k) => auth.tiene(u, k)) },
   direccion: { nombre: 'Dirección', ve: (u) => ['costes', 'certificar', 'aprobar_compras'].some((k) => auth.tiene(u, k)) },
   comercial: { nombre: 'Comercial', ve: (u) => auth.tiene(u, 'presupuestos') || auth.tiene(u, 'costes') },
   operaciones: { nombre: 'Operaciones', ve: (u) => auth.tiene(u, 'planificar') || auth.tiene(u, 'proyectos') },
   compras: { nombre: 'Compras', ve: (u) => ['compras', 'logistica', 'aprobar_compras'].some((k) => auth.tiene(u, k)) },
 };
 // el panel que sale primero según el rol principal
-const PANEL_DE_ROL = { direccion: 'direccion', admin: 'direccion', comercial: 'comercial', tecnico: 'comercial', operaciones: 'operaciones',
-  planificador: 'operaciones', encargado: 'operaciones', compras: 'compras', logistica: 'compras' };
+const PANEL_DE_ROL = { direccion: 'direccion', admin: 'direccion', comercial: 'comercial', tecnico: 'tecnico', operaciones: 'operaciones',
+  planificador: 'operaciones', encargado: 'encargado', compras: 'compras', logistica: 'compras', rrhh: 'rrhh' };
+const ORDEN_PANELES = ['direccion', 'comercial', 'operaciones', 'compras', 'tecnico', 'encargado', 'rrhh'];
 
 // Apps por defecto de cada rol (si no lo has fijado en Ajustes › Inicio por rol)
 const APPS_DEF = {
@@ -97,6 +105,47 @@ async function panelDireccion(u) {
     const gan = delAnio.filter((p) => p.estado === 'aceptado').length; const per = delAnio.filter((p) => ['perdido', 'rechazado'].includes(p.estado)).length;
     if (gan + per) kpis.push({ titulo: `Presupuestos ${anio}`, valor: `${Math.round((gan / (gan + per)) * 100)} % aceptados`, sub: `${gan} ganados · ${per} perdidos`, href: '/presupuestos2.html' });
   }
+  // margen real de lo cerrado este año, y desvío de horas de lo activo
+  if (cos?.proyectos) {
+    const cerr = cos.proyectos.filter((p) => p.estado === 'cerrado' && Number(p.cifras?.pvp) > 0 && Number(p.cifras?.real) > 0);
+    if (cerr.length) {
+      const v = cerr.reduce((s, p) => s + p.cifras.pvp, 0); const c = cerr.reduce((s, p) => s + p.cifras.real, 0);
+      const pres = cerr.filter((p) => Number(p.cifras.presup) > 0); const vp = pres.reduce((s, p) => s + p.cifras.pvp, 0); const cp = pres.reduce((s, p) => s + p.cifras.presup, 0);
+      kpis.push({ titulo: 'Margen real (cerrados)', valor: pct(((v - c) / v) * 100), sub: `${pl(cerr.length, 'proyecto', 'proyectos')}${vp ? ` · presupuestado ${pct(((vp - cp) / vp) * 100)}` : ''}`, tono: (v - c) / v < 0.1 ? 'mal' : null, href: '/costes.html' });
+    }
+    const desv = cos.proyectos.filter((p) => p.estado === 'activo' && Number(p.cifras?.horas_presup) > 0 && Number(p.cifras?.horas_real) > 0)
+      .map((p) => ({ nombre: p.nombre || p.codigo, v: Math.round(((p.cifras.horas_real - p.cifras.horas_presup) / p.cifras.horas_presup) * 100) }))
+      .sort((a, b) => b.v - a.v).slice(0, 5);
+    if (desv.length) graficos.push({ tipo: 'barras', titulo: 'Horas reales sobre las presupuestadas (activos)', unidad: ' %', href: '/costes.html',
+      filas: desv.map((d) => ({ nombre: d.nombre, v: d.v, tono: d.v > 20 ? 'mal' : d.v > 0 ? 'justo' : null })) });
+  }
+  if (cob?.certificaciones) {
+    // días de cobro (de la factura al cobro) y previsión de cobros por vencimiento
+    const cobr = cob.certificaciones.filter((c) => c.estado === 'cobrada' && c.factura_fecha && c.cobrada_en);
+    if (cobr.length) {
+      const dias = cobr.map((c) => (new Date(dia(c.cobrada_en)) - new Date(dia(c.factura_fecha))) / 86400000);
+      kpis.push({ titulo: 'Días medios de cobro', valor: `${Math.round(dias.reduce((s, x) => s + x, 0) / dias.length)} días`, sub: `de la factura al cobro · ${pl(cobr.length, 'cobro', 'cobros')} del último año`, href: '/certificaciones.html' });
+    }
+    const fact = cob.certificaciones.filter((c) => c.estado === 'facturada');
+    if (fact.length) {
+      const tramo = (a, b) => Math.round(fact.filter((c) => { const v = dia(c.vence) || hoy; return v >= a && v <= b; }).reduce((s, c) => s + (c.total || 0), 0));
+      graficos.push({ tipo: 'barras', titulo: 'Previsión de cobros', unidad: ' €', href: '/certificaciones.html', filas: [
+        { nombre: 'Vencido', v: Math.round(fact.filter((c) => c.vence && dia(c.vence) < hoy).reduce((s, c) => s + (c.total || 0), 0)), tono: 'mal' },
+        { nombre: 'Próximos 30 días', v: tramo(hoy, masDias(hoy, 30)) }, { nombre: '31 a 60 días', v: tramo(masDias(hoy, 31), masDias(hoy, 60)) },
+        { nombre: '61 a 90 días', v: tramo(masDias(hoy, 61), masDias(hoy, 90)) }] });
+    }
+  }
+  // venta aceptada por mes, este año y el anterior
+  if (auth.tiene(u, 'presupuestos') || auth.tiene(u, 'costes')) {
+    const meses = ultMeses(hoy, 6);
+    const rows = await sql(`SELECT to_char(decidido_en AT TIME ZONE 'Europe/Madrid', 'YYYY-MM') AS m, sum(COALESCE(venta_cache, 0))::float AS v FROM p2_presupuestos
+      WHERE estado = 'aceptado' AND decidido_en > now() - interval '19 months' AND oculto_en IS NULL GROUP BY 1`);
+    const de = (m) => Math.round(rows.find((r) => r.m === m)?.v || 0);
+    const ant = (m) => `${Number(m.slice(0, 4)) - 1}${m.slice(4)}`;
+    const este = meses.map(de); const pasado = meses.map((m) => de(ant(m)));
+    if (este.some(Boolean) || pasado.some(Boolean)) graficos.push({ tipo: 'columnas', titulo: 'Venta aceptada por mes', href: '/presupuestos2.html', unidad: '€', meses: meses.map((m) => MESES[Number(m.slice(5)) - 1]),
+      series: [{ nombre: 'Este año', v: este }, { nombre: 'Año anterior', v: pasado }] });
+  }
   if (pen?.pedidos_aprobar) atencion.unshift({ ic: '🛒', texto: `${pl(pen.pedidos_aprobar, 'pedido de compra', 'pedidos de compra')} por aprobar`, sub: 'Pasan del límite de compras', href: '/compras.html', accion: 'Aprobar' });
   return { kpis, graficos, atencion, titulo_atencion: 'Necesita tu decisión' };
 }
@@ -137,6 +186,33 @@ async function panelComercial(u) {
     const conResp = sol.filter((s) => s.estado === 'abierta' && s.n_resp > 0 && s.motivo === 'presupuesto');
     if (conResp.length) atencion.push({ ic: '📨', texto: `${pl(conResp.length, 'petición de precio', 'peticiones de precio')} con respuesta`, sub: 'Para pasar al presupuesto', href: '/compras.html', accion: 'Ver' });
   }
+  if (auth.tiene(u, 'presupuestos') || auth.tiene(u, 'costes')) {
+    // tiempo de respuesta: de que entra el lead a que sale el presupuesto (último año)
+    const [t] = await sql(`SELECT avg(EXTRACT(EPOCH FROM (enviado_en - COALESCE(lead_en, creado))) / 86400)::float AS d, count(*)::int AS n FROM p2_presupuestos
+      WHERE enviado_en IS NOT NULL AND enviado_en > now() - interval '1 year' AND oculto_en IS NULL`);
+    if (t?.n) kpis.push({ titulo: 'Tiempo de respuesta', valor: `${r1(t.d).toLocaleString('es-ES')} días`, sub: `de que entra a que se envía · ${pl(t.n, 'presupuesto', 'presupuestos')}`, tono: t.d > 10 ? 'justo' : null, href: '/presupuestos2.html' });
+    // leads por origen y cuántos acaban aceptados
+    const ORIG = { correo: 'Correo', captura: 'Móvil', telefono: 'Teléfono', visita: 'Visita', web: 'Web', '': 'Sin origen' };
+    const og = await sql(`SELECT COALESCE(lead_origen, '') AS o, count(*)::int AS n, count(*) FILTER (WHERE estado = 'aceptado')::int AS a FROM p2_presupuestos
+      WHERE creado > now() - interval '1 year' AND oculto_en IS NULL GROUP BY 1 ORDER BY 2 DESC`);
+    if (og.length) graficos.push({ tipo: 'barras', titulo: 'De dónde vienen (último año) · aceptados', href: '/presupuestos2.html?vista=leads',
+      filas: og.map((r) => ({ nombre: `${ORIG[r.o] || r.o} · ${r.a} aceptados`, v: r.n })) });
+    // aceptación por familia de plantilla (barandillas, puertas…)
+    const fam = await sql(`SELECT COALESCE(NULLIF(co.familia, ''), 'Sin plantilla') AS f, count(DISTINCT pr.id) FILTER (WHERE pr.estado = 'aceptado')::int AS a,
+        count(DISTINCT pr.id) FILTER (WHERE pr.estado IN ('aceptado', 'perdido', 'rechazado'))::int AS d, avg(pr.venta_cache) FILTER (WHERE pr.estado = 'aceptado')::float AS medio
+      FROM p2_presupuestos pr JOIN p2_capitulos ca ON ca.presupuesto_id = pr.id JOIN p2_partidas pa ON pa.capitulo_id = ca.id
+      LEFT JOIN p2_compuestos co ON co.id = pa.compuesto_origen_id WHERE pr.creado > now() - interval '1 year' AND pr.oculto_en IS NULL GROUP BY 1 HAVING count(DISTINCT pr.id) FILTER (WHERE pr.estado IN ('aceptado', 'perdido', 'rechazado')) > 0 ORDER BY 3 DESC LIMIT 6`);
+    if (fam.length) graficos.push({ tipo: 'barras', titulo: 'Aceptación por familia (último año)', unidad: ' %', href: '/presupuestos2.html',
+      filas: fam.map((r) => ({ nombre: `${r.f} (${r.a}/${r.d}${r.medio ? ` · ${eur(r.medio)}` : ''})`, v: Math.round((r.a / r.d) * 100), tono: r.a / r.d < 0.25 ? 'mal' : null })) });
+    // motivos de pérdida (la nota al marcar perdido)
+    const mot = await sql(`SELECT lower(trim(decision_nota)) AS m, count(*)::int AS n FROM p2_presupuestos WHERE estado IN ('perdido', 'rechazado') AND decision_nota IS NOT NULL AND trim(decision_nota) <> ''
+      AND COALESCE(decidido_en, actualizado) > now() - interval '1 year' GROUP BY 1 ORDER BY 2 DESC LIMIT 5`);
+    if (mot.length) graficos.push({ tipo: 'barras', titulo: 'Por qué se pierden (último año)', href: '/presupuestos2.html', filas: mot.map((r) => ({ nombre: r.m, v: r.n })) });
+    // precisión: conceptos donde lo real se aparta de lo que se presupuesta
+    const ren = await sql(`SELECT etiqueta, concepto, desvio_pct::float AS d, muestras FROM rendimientos WHERE muestras >= 2 AND desvio_pct IS NOT NULL ORDER BY abs(desvio_pct) DESC LIMIT 5`);
+    if (ren.length) graficos.push({ tipo: 'barras', titulo: 'Rendimientos que más se desvían del presupuesto', unidad: ' %', href: '/rendimientos.html',
+      filas: ren.map((r) => ({ nombre: `${r.etiqueta || r.concepto} (${r.muestras})`, v: Math.round(r.d), tono: Math.abs(r.d) > 25 ? 'mal' : 'justo' })) });
+  }
   return { kpis, graficos, atencion, titulo_atencion: 'Para hoy' };
 }
 
@@ -145,11 +221,13 @@ async function panelOperaciones(u) {
   const [g, partes, aus, pen] = await Promise.all([como(u, '/api/gantt?semanas=1'), como(u, '/api/parte/pendientes'), como(u, `/api/ausencias?desde=${lun}&hasta=${masDias(lun, 6)}`), como(u, '/api/pendientes')]);
   const kpis = []; const graficos = []; const atencion = [];
   if (g) {
-    const areas = (g.carga?.areas || []).filter((a) => (a.cap?.[0] || 0) > 0);
-    const h = areas.reduce((s, a) => s + (a.h?.[0] || 0), 0); const cap = areas.reduce((s, a) => s + (a.cap?.[0] || 0), 0);
+    // el Gantt empieza la semana anterior: la de hoy es la que empieza en este lunes
+    const i0 = Math.max(0, (g.semanas || []).indexOf(lun));
+    const areas = (g.carga?.areas || []).filter((a) => (a.cap?.[i0] || 0) > 0);
+    const h = areas.reduce((s, a) => s + (a.h?.[i0] || 0), 0); const cap = areas.reduce((s, a) => s + (a.cap?.[i0] || 0), 0);
     if (cap) kpis.push({ titulo: 'Carga de la semana', valor: pct((h / cap) * 100), sub: `${Math.round(h)} h planificadas de ${Math.round(cap)}`, href: '/' });
     if (areas.length) graficos.push({ tipo: 'barras', titulo: 'Carga de esta semana por área', unidad: ' %', href: '/',
-      filas: areas.map((a) => { const v = Math.round(((a.h[0] || 0) / a.cap[0]) * 100); return { nombre: a.nombre, v, tono: v > 100 ? 'mal' : v > 85 ? 'justo' : null }; }) });
+      filas: areas.map((a) => { const v = Math.round(((a.h[i0] || 0) / a.cap[i0]) * 100); return { nombre: a.nombre, v, tono: v > 100 ? 'mal' : v > 85 ? 'justo' : null }; }) });
     const abiertas = (g.ots || []).filter((o) => o.riesgo !== 'hecha');
     const riesgo = abiertas.filter((o) => ['no_llega', 'faltan', 'sin_planificar', 'justo'].includes(o.riesgo));
     const malas = riesgo.filter((o) => ['no_llega', 'faltan', 'sin_planificar'].includes(o.riesgo)).length;
@@ -168,6 +246,50 @@ async function panelOperaciones(u) {
     const vac = aus.filter((a) => a.tipo === 'vacaciones'); const otras = aus.filter((a) => a.tipo !== 'vacaciones');
     if (vac.length) atencion.push({ ic: '🌴', texto: `${pl(vac.length, 'persona', 'personas')} de vacaciones esta semana`, sub: vac.slice(0, 3).map((a) => a.recurso).join(' · '), href: '/recursos.html?tipo=calendario', accion: 'Ver' });
     if (otras.length) atencion.push({ ic: '🙋', texto: `${pl(otras.length, 'ausencia', 'ausencias')} más esta semana`, sub: otras.slice(0, 3).map((a) => `${a.recurso} (${a.texto || a.tipo})`).join(' · '), href: '/recursos.html?tipo=calendario', accion: 'Ver' });
+  }
+  if (auth.tiene(u, 'planificar') || auth.tiene(u, 'informes')) {
+    const mes0 = `${hoy.slice(0, 7)}-01`;
+    // productividad: horas productivas sobre las apuntadas, por semana (últimas 4)
+    const pr = await sql(`SELECT to_char(date_trunc('week', fecha), 'YYYY-MM-DD') AS s, sum(horas) FILTER (WHERE tipo = 'productivo')::float AS p, sum(horas)::float AS t
+      FROM registros WHERE fecha >= $1::date - 27 AND fecha <= $1::date GROUP BY 1 ORDER BY 1`, [hoy]);
+    const tp = pr.reduce((s, r) => s + (r.t || 0), 0); const pp = pr.reduce((s, r) => s + (r.p || 0), 0);
+    if (tp) {
+      kpis.push({ titulo: 'Horas útiles (4 semanas)', valor: pct((pp / tp) * 100), sub: `${Math.round(pp)} h productivas de ${Math.round(tp)} apuntadas`, tono: pp / tp < 0.8 ? 'justo' : null, href: '/informes.html' });
+      graficos.push({ tipo: 'barras', titulo: 'Horas útiles por semana', unidad: ' %', href: '/informes.html',
+        filas: pr.map((r) => ({ nombre: `semana del ${new Date(r.s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}`, v: r.t ? Math.round(((r.p || 0) / r.t) * 100) : 0 })) });
+    }
+    // entregas del mes: a tiempo o tarde (fin = la última tarea hecha)
+    const en = await sql(`SELECT o.fecha_entrega, max(t.hecha_en) AS fin FROM ordenes o JOIN tareas t ON t.orden_id = o.id
+      WHERE o.fecha_entrega >= $1::date AND o.fecha_entrega <= $2::date GROUP BY o.id HAVING bool_and(t.estado = 'hecha')`, [mes0, hoy]);
+    if (en.length) {
+      const tarde = en.filter((r) => dia(r.fin) > dia(r.fecha_entrega)).length;
+      kpis.push({ titulo: 'Entregas a tiempo (mes)', valor: `${en.length - tarde} de ${en.length}`, sub: tarde ? `${pl(tarde, 'llegó', 'llegaron')} tarde` : 'todas a tiempo', tono: tarde ? 'justo' : null, href: '/gantt.html' });
+    }
+    // horas extra del mes y por autorizar
+    const [hx] = await sql(`SELECT COALESCE(sum(horas) FILTER (WHERE estado = 'autorizada'), 0)::float AS h, count(*) FILTER (WHERE estado = 'pendiente')::int AS p FROM horas_extra WHERE fecha >= $1::date`, [mes0]);
+    if (hx && (hx.h || hx.p)) kpis.push({ titulo: 'Horas extra del mes', valor: `${r1(hx.h).toLocaleString('es-ES')} h`, sub: hx.p ? `${hx.p} por autorizar` : 'nada por autorizar', tono: hx.p ? 'justo' : null, href: '/recursos.html?tipo=extras' });
+    // absentismo del mes: bajas y faltas sobre los días laborables de las personas
+    const [np] = await sql(`SELECT count(*)::int AS n FROM recursos WHERE tipo = 'operario' AND activo`);
+    const lab = laborables(mes0, hoy);
+    if (np?.n && lab) {
+      const ab = await sql(`SELECT GREATEST(desde, $1::date) AS d, LEAST(hasta, $2::date) AS h FROM ausencias a JOIN recursos r ON r.id = a.recurso_id
+        WHERE r.tipo = 'operario' AND a.tipo IN ('baja', 'baja_accidente', 'falta', 'enfermedad') AND a.desde <= $2::date AND a.hasta >= $1::date`, [mes0, hoy]);
+      const dias = ab.reduce((s, a) => s + laborables(dia(a.d), dia(a.h)), 0);
+      kpis.push({ titulo: 'Absentismo del mes', valor: pct((dias / (np.n * lab)) * 100), sub: `${pl(dias, 'día', 'días')} de baja o falta`, tono: dias / (np.n * lab) > 0.05 ? 'mal' : null, href: '/recursos.html?tipo=calendario' });
+    }
+    // incidencias de los últimos 90 días: por tipo y días hasta cerrarlas
+    const inc = await sql(`SELECT tipo, count(*)::int AS n, avg(EXTRACT(EPOCH FROM (resuelta_en - creado)) / 86400) FILTER (WHERE resuelta_en IS NOT NULL)::float AS d
+      FROM incidencias WHERE creado > now() - interval '90 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 6`);
+    if (inc.length) graficos.push({ tipo: 'barras', titulo: 'Incidencias (90 días) · días hasta cerrarlas', href: '/incidencias.html',
+      filas: inc.map((r) => ({ nombre: `${r.tipo || 'otra'}${r.d != null ? ` · ${r1(r.d).toLocaleString('es-ES')} d` : ' · abiertas'}`, v: r.n })) });
+  }
+  // carga de las próximas 4 semanas
+  const g4 = await como(u, `/api/gantt?semanas=5`);
+  const ar4 = (g4?.carga?.areas || []).filter((a) => (a.cap || []).some((c) => c > 0));
+  if (ar4.length) {
+    const sem = (g4.semanas || []).map((s, i) => ({ s, h: ar4.reduce((t, a) => t + (a.h?.[i] || 0), 0), c: ar4.reduce((t, a) => t + (a.cap?.[i] || 0), 0) })).filter((x) => x.s >= lun).slice(0, 4);
+    graficos.push({ tipo: 'barras', titulo: 'Carga de las próximas 4 semanas', unidad: ' %', href: '/gantt.html',
+      filas: sem.map((x) => { const v = x.c ? Math.round((x.h / x.c) * 100) : 0; return { nombre: `semana del ${new Date(x.s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}`, v, tono: v > 100 ? 'mal' : v > 85 ? 'justo' : null }; }) });
   }
   if (pen?.incidencias) atencion.push({ ic: '⚠', texto: `${pl(pen.incidencias, 'incidencia', 'incidencias')} tuyas por gestionar`, sub: 'Material, averías, calidad…', href: '/incidencias.html', accion: 'Ver' });
   if (pen?.bandeja) atencion.push({ ic: '📥', texto: `${pl(pen.bandeja, 'captura', 'capturas')} por clasificar`, sub: 'En la bandeja', href: '/bandeja.html', accion: 'Ver' });
@@ -203,9 +325,112 @@ async function panelCompras(u) {
       ic: s.n_resp >= s.n_prov ? '✔' : dia(s.creado) < masDias(hoy, -5) ? '⏳' : '📨', texto: `${s.codigo} · ${s.proyectos || s.tipo || ''}`.slice(0, 90),
       sub: `${s.n_resp || 0} de ${s.n_prov || 0} proveedores han contestado`, href: '/compras.html', accion: 'Ver' })) });
   }
+  if (['compras', 'costes', 'aprobar_compras'].some((k) => auth.tiene(u, k))) {
+    const anio = hoy.slice(0, 4); const mes0 = `${hoy.slice(0, 7)}-01`;
+    // gasto por proveedor (facturas y tickets aprobados del año)
+    const gp = await sql(`SELECT COALESCE(p.nombre, d.proveedor_nombre, 'Sin proveedor') AS n, sum(d.base)::float AS v, sum(d.base) FILTER (WHERE d.fecha >= $2::date)::float AS mes
+      FROM documentos_coste d LEFT JOIN proveedores p ON p.id = d.proveedor_id
+      WHERE d.estado = 'aprobado' AND d.tipo IN ('factura', 'ticket', 'abono') AND d.fecha >= $1::date GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 5`, [`${anio}-01-01`, mes0]);
+    if (gp.length) graficos.push({ tipo: 'barras', titulo: `Gasto por proveedor (${anio})`, unidad: ' €', href: '/compras.html?vista=costes',
+      filas: gp.map((r) => ({ nombre: r.mes ? `${r.n} · ${eur(r.mes)} este mes` : r.n, v: Math.round(r.v || 0) })) });
+    // plazo real de entrega: del envío del pedido a la recepción, y cuántos llegan tarde (último año)
+    const pz = await sql(`SELECT COALESCE(p.nombre, '—') AS n, avg(EXTRACT(EPOCH FROM (e.recibido_en - pc.enviado_en)) / 86400)::float AS d, count(DISTINCT pc.id)::int AS np,
+        count(DISTINCT pc.id) FILTER (WHERE pc.fecha_entrega IS NOT NULL AND e.recibido_en::date > pc.fecha_entrega)::int AS tarde
+      FROM pedidos_compra pc JOIN pedido_compra_lineas l ON l.pedido_id = pc.id JOIN partida_escandallo e ON e.id = l.escandallo_id
+      LEFT JOIN proveedores p ON p.id = pc.proveedor_id WHERE pc.enviado_en IS NOT NULL AND e.recibido_en IS NOT NULL AND pc.enviado_en > now() - interval '1 year'
+      GROUP BY 1 HAVING count(DISTINCT pc.id) >= 1 ORDER BY 3 DESC LIMIT 5`);
+    if (pz.length) graficos.push({ tipo: 'barras', titulo: 'Plazo real de entrega (días, último año)', unidad: ' d', href: '/compras.html?vista=proveedores',
+      filas: pz.map((r) => ({ nombre: `${r.n} · ${r.tarde}/${r.np} tarde`, v: r1(r.d), tono: r.tarde / r.np > 0.3 ? 'mal' : r.tarde ? 'justo' : null })) });
+    // ahorro: descuentos conseguidos sobre tarifa o PVP en lo aprobado del año
+    const [ah] = await sql(`SELECT COALESCE(sum(l.importe_bruto - l.importe), 0)::float AS a, COALESCE(sum(l.importe_bruto), 0)::float AS b FROM documento_coste_lineas l
+      JOIN documentos_coste d ON d.id = l.documento_id WHERE d.estado = 'aprobado' AND d.fecha >= $1::date AND l.importe_bruto IS NOT NULL AND l.importe_bruto > l.importe`, [`${anio}-01-01`]);
+    if (ah?.a > 0) kpis.push({ titulo: `Ahorro en descuentos (${anio})`, valor: eur(ah.a), sub: `${pct((ah.a / ah.b) * 100)} sobre tarifa o PVP`, href: '/compras.html?vista=costes' });
+    // compras locales del mes
+    const [cl] = await sql(`SELECT COALESCE(sum(importe_real), 0)::float AS v, count(*) FILTER (WHERE comprado_en IS NOT NULL)::int AS n,
+        count(*) FILTER (WHERE comprado_en IS NOT NULL AND (factura IS NULL OR factura::text IN ('', 'null', '[]')))::int AS sin FROM compras_locales WHERE COALESCE(comprado_en, creado) >= $1::date`, [mes0]);
+    if (cl?.n) kpis.push({ titulo: 'Compras locales del mes', valor: eur(cl.v), sub: `${pl(cl.n, 'compra', 'compras')}${cl.sin ? ` · ${cl.sin} sin ticket` : ''}`, tono: cl.sin ? 'justo' : null, href: '/compras.html?vista=locales' });
+  }
+  // valor del almacén y sobrantes libres
+  if (['logistica', 'compras', 'costes'].some((k) => auth.tiene(u, k))) {
+    const val = await como(u, '/api/inventario/valoracion');
+    const total = val?.total ?? val?.valor ?? (Array.isArray(val?.lineas) ? val.lineas.reduce((s, x) => s + (Number(x.valor) || 0), 0) : null);
+    if (total != null) kpis.push({ titulo: 'Valor del almacén', valor: eur(total), sub: val?.sobrante ? `${eur(val.sobrante)} de sobrantes libres` : 'a precio de compra', href: '/inventario.html' });
+  }
   return { kpis, graficos, atencion, titulo_atencion: 'Lo que espera algo de ti' };
 }
-const CALC = { direccion: panelDireccion, comercial: panelComercial, operaciones: panelOperaciones, compras: panelCompras };
+
+/* ---------- Técnico ---------- */
+async function panelTecnico(u) {
+  const kpis = []; const graficos = []; const atencion = [];
+  const [pl1] = await sql(`SELECT count(*)::int AS n FROM planos p WHERE p.activo AND NOT EXISTS (SELECT 1 FROM plano_revisiones r WHERE r.plano_id = p.id)`);
+  if (pl1) kpis.push({ titulo: 'Planos sin archivo', valor: String(pl1.n), sub: 'creados sin ninguna revisión subida', tono: pl1.n ? 'justo' : null, href: '/proyectos.html' });
+  const sd = await sql(`SELECT pa.id, pa.codigo, pa.nombre, pr.codigo AS pc, pr.nombre AS pn FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id
+    WHERE pr.estado = 'activo' AND NOT COALESCE(pa.baja_presupuesto, FALSE) AND NOT EXISTS (SELECT 1 FROM partida_escandallo e WHERE e.partida_id = pa.id)
+      AND EXISTS (SELECT 1 FROM ordenes o WHERE o.partida_id = pa.id AND o.estado = 'abierta') ORDER BY pr.codigo, pa.codigo LIMIT 50`);
+  kpis.push({ titulo: 'Partidas sin despiece', valor: String(sd.length), sub: 'con OTs abiertas y sin material', tono: sd.length ? 'justo' : null, href: '/proyectos.html' });
+  if (sd.length) graficos.push({ tipo: 'lista', titulo: 'Partidas sin despiece', href: '/proyectos.html', items: sd.slice(0, 6).map((x) => ({ ic: '🧱', texto: `${x.pc} · ${x.codigo || ''} ${x.nombre || ''}`.trim(), sub: x.pn, href: `/proyectos.html?partida=${x.id}`, accion: 'Abrir' })) });
+  const sol = await como(u, '/api/compras/solicitudes');
+  if (Array.isArray(sol)) {
+    const pres = sol.filter((s) => s.estado === 'abierta' && s.motivo === 'presupuesto');
+    kpis.push({ titulo: 'Peticiones para presupuestar', valor: String(pres.length), sub: `${pres.filter((s) => s.n_resp > 0).length} con respuesta`, href: '/compras.html' });
+    for (const s of pres.filter((x) => x.n_resp > 0).slice(0, 3)) atencion.push({ ic: '📨', texto: `${s.codigo} tiene respuesta`, sub: `${s.n_resp} de ${s.n_prov} proveedores`, href: '/compras.html', accion: 'Ver' });
+  }
+  const p2 = await como(u, '/api/p2/presupuestos');
+  if (Array.isArray(p2)) for (const x of p2.filter((p) => p.estado === 'preparacion').slice(0, 3)) atencion.push({ ic: '🧾', texto: `${x.codigo} en preparación`, sub: x.titulo, href: `/presupuestos2.html?id=${x.id}`, accion: 'Abrir' });
+  return { kpis, graficos, atencion, titulo_atencion: 'Lo tuyo' };
+}
+
+/* ---------- Encargado: su área y sus obras ---------- */
+async function panelEncargado(u) {
+  const hoy = hoyMadrid(); const lun = lunes(hoy);
+  const kpis = []; const graficos = []; const atencion = [];
+  let amb; try { amb = await require('./equipo').ambito(u); } catch { return { kpis, graficos, atencion }; }
+  const ls = amb.todas ? null : amb.lineas; const ps = amb.todas ? null : (amb.proyectos || []);
+  const filtro = amb.todas ? 'TRUE' : '(tr.linea_id = ANY($3::int[]) OR o.proyecto_id = ANY($4::int[]))';
+  const hs = await sql(`SELECT tr.fecha::text AS f, sum(tr.duracion_h * GREATEST(1, (SELECT count(*) FROM tramo_asignaciones a WHERE a.tramo_id = tr.id)))::float AS h,
+      count(DISTINCT a2.recurso_id)::int AS p FROM tramos tr JOIN tareas t ON t.id = tr.tarea_id JOIN ordenes o ON o.id = t.orden_id
+      LEFT JOIN tramo_asignaciones a2 ON a2.tramo_id = tr.id WHERE tr.fecha BETWEEN $1::date AND $2::date AND ${filtro} GROUP BY 1`, amb.todas ? [lun, masDias(lun, 6)] : [lun, masDias(lun, 6), ls, ps]);
+  const hoyR = hs.find((r) => r.f === hoy);
+  kpis.push({ titulo: 'Tu equipo hoy', valor: `${Math.round(hoyR?.h || 0)} h`, sub: `${pl(hoyR?.p || 0, 'persona', 'personas')} con trabajo`, href: '/mi-dia.html?vista=equipo' });
+  kpis.push({ titulo: 'Esta semana', valor: `${Math.round(hs.reduce((s, r) => s + r.h, 0))} h`, sub: 'planificadas en tu área y tus obras', href: '/' });
+  const partes = await como(u, '/api/parte/pendientes');
+  if (Array.isArray(partes)) {
+    const dias = partes.filter((p) => p.abiertos > 0 && p.fecha <= hoy);
+    kpis.push({ titulo: 'Partes por confirmar', valor: pl(dias.length, 'día', 'días'), sub: dias.slice(0, 3).map((p) => new Date(p.fecha).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })).join(', ') || 'al día', tono: dias.length ? 'mal' : null, href: '/parte.html' });
+  }
+  // material que llega para sus obras en los próximos 7 días
+  const mat = await sql(`SELECT e.descripcion, e.fecha_prevista::text AS f, pr.codigo FROM partida_escandallo e JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id
+    WHERE e.recibido_en IS NULL AND e.fecha_prevista BETWEEN $1::date AND $2::date AND pr.estado = 'activo' ${amb.todas ? '' : 'AND pr.id = ANY($3::int[])'} ORDER BY e.fecha_prevista LIMIT 8`,
+  amb.todas ? [hoy, masDias(hoy, 7)] : [hoy, masDias(hoy, 7), ps]);
+  graficos.push({ tipo: 'lista', titulo: 'Material que llega (7 días)', href: '/mi-dia.html?vista=obras', items: mat.map((m) => ({ ic: '🚚', texto: m.descripcion, sub: `${m.codigo} · ${new Date(m.f).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })}`, href: '/mi-dia.html?vista=obras' })) });
+  graficos.push({ tipo: 'barras', titulo: 'Horas planificadas esta semana', unidad: ' h', href: '/', filas: [0, 1, 2, 3, 4].map((i) => { const f = masDias(lun, i); return { nombre: new Date(f).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' }), v: Math.round(hs.find((r) => r.f === f)?.h || 0) }; }) });
+  return { kpis, graficos, atencion, titulo_atencion: 'Lo que espera algo de ti' };
+}
+
+/* ---------- RRHH ---------- */
+async function panelRrhh(u) {
+  const hoy = hoyMadrid();
+  const kpis = []; const graficos = []; const atencion = [];
+  if (auth.tiene(u, 'documentos')) {
+    const [d] = await sql(`SELECT count(*) FILTER (WHERE vence < $1::date)::int AS v, count(*) FILTER (WHERE vence BETWEEN $1::date AND $2::date)::int AS p FROM documentos WHERE estado = 'vigente'`, [hoy, masDias(hoy, 30)]);
+    if (d) kpis.push({ titulo: 'Documentación', valor: pl(d.v, 'caducado', 'caducados'), sub: `${d.p} vencen en 30 días`, tono: d.v ? 'mal' : d.p ? 'justo' : null, href: '/documentacion.html' });
+    const prox = await sql(`SELECT titulo, vence::text AS v, ambito FROM documentos WHERE estado = 'vigente' AND vence <= $1::date ORDER BY vence LIMIT 6`, [masDias(hoy, 30)]);
+    if (prox.length) graficos.push({ tipo: 'lista', titulo: 'Lo que caduca', href: '/documentacion.html', items: prox.map((x) => ({ ic: x.v < hoy ? '⛔' : '⏳', texto: x.titulo || 'Documento', sub: `${x.v < hoy ? 'caducó' : 'vence'} el ${new Date(x.v).toLocaleDateString('es-ES')} · ${x.ambito}`, href: '/documentacion.html', accion: 'Ver' })) });
+  }
+  if (auth.tiene(u, 'vacaciones_rrhh') || auth.tiene(u, 'vacaciones_ops')) {
+    const pv = await sql(`SELECT s.estado, s.desde::text AS d, s.hasta::text AS h, s.dias::float AS dias, r.nombre FROM solicitudes_vacaciones s JOIN recursos r ON r.id = s.recurso_id
+      WHERE s.estado IN ('pendiente_ops', 'pendiente_rrhh') ORDER BY s.desde LIMIT 20`);
+    kpis.push({ titulo: 'Vacaciones por aprobar', valor: String(pv.length), sub: `${pv.filter((x) => x.estado === 'pendiente_rrhh').length} esperan a RRHH`, tono: pv.length ? 'justo' : null, href: '/recursos.html?tipo=calendario' });
+    for (const x of pv.slice(0, 4)) atencion.push({ ic: '🌴', texto: `${x.nombre} · ${x.dias || ''} días`, sub: `${new Date(x.d).toLocaleDateString('es-ES')} – ${new Date(x.h).toLocaleDateString('es-ES')} · ${x.estado === 'pendiente_ops' ? 'espera a Operaciones' : 'espera a RRHH'}`, href: '/recursos.html?tipo=calendario', accion: 'Ver' });
+    // saldo: días de vacaciones que les quedan este año (de más a menos)
+    const anio = hoy.slice(0, 4);
+    const sal = await sql(`SELECT r.nombre, COALESCE(r.dias_vacaciones, 22) AS t, COALESCE((SELECT sum(s.dias) FROM solicitudes_vacaciones s WHERE s.recurso_id = r.id AND s.estado = 'aprobada' AND s.desde >= $1::date), 0)::float AS usados
+      FROM recursos r WHERE r.tipo = 'operario' AND r.activo ORDER BY (COALESCE(r.dias_vacaciones, 22) - COALESCE((SELECT sum(s.dias) FROM solicitudes_vacaciones s WHERE s.recurso_id = r.id AND s.estado = 'aprobada' AND s.desde >= $1::date), 0)) DESC LIMIT 8`, [`${anio}-01-01`]);
+    if (sal.length) graficos.push({ tipo: 'barras', titulo: `Vacaciones que les quedan (${anio})`, unidad: ' d', href: '/recursos.html?tipo=calendario', filas: sal.map((x) => ({ nombre: x.nombre, v: r1(x.t - x.usados) })) });
+  }
+  return { kpis, graficos, atencion, titulo_atencion: 'Lo que espera algo de ti' };
+}
+const CALC = { direccion: panelDireccion, comercial: panelComercial, operaciones: panelOperaciones, compras: panelCompras, tecnico: panelTecnico, encargado: panelEncargado, rrhh: panelRrhh };
 
 function montar(app, asyncH) {
   const admin = auth.permiso('usuarios');
@@ -214,7 +439,7 @@ function montar(app, asyncH) {
   app.get('/api/inicio', asyncH(async (req, res) => {
     const u = req.usuario;
     const roles = [u.rol, ...(u.roles_extra || [])].filter(Boolean);
-    const paneles = Object.entries(PANELES).filter(([, p]) => p.ve(u)).map(([clave, p]) => ({ clave, nombre: p.nombre }));
+    const paneles = ORDEN_PANELES.filter((k) => PANELES[k].ve(u)).map((clave) => ({ clave, nombre: PANELES[clave].nombre }));
     const pref = roles.map((r) => PANEL_DE_ROL[r]).find((k) => paneles.some((p) => p.clave === k)) || paneles[0]?.clave || null;
     const pr = await porRol();
     const delRol = [...new Set(roles.flatMap((r) => pr[r] || []))];
