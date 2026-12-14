@@ -116,9 +116,18 @@ function convertir({ regla, eq, cantidad, unidad }) {
 /* Lo que se le pide a un proveedor para una línea: { cantidad, unidad, nota } ya listo para guardar.
    Si no hay regla o no se sabe convertir, se queda como está y la petición sale como siempre. */
 async function paraPedir({ catalogoId, concepto, cantidad, unidad }) {
-  const regla = await de(catalogoId).catch(() => null);
-  if (!regla) return null;
+  let regla = await de(catalogoId).catch(() => null);
   const eq = await U.equivalencias(catalogoId, concepto, unidad).catch(() => null);
+  /* Sin regla (material escrito a mano, fuera de la lista): lo que dice su nombre. Un perfil (tubo, angular,
+     pletina, IPE…) medido en ml va en barras de 6 ml (6,5 el aluminio); una chapa medida en m², en chapas
+     (las de su nombre o 2500×1250). */
+  if (!regla && eq?.forma) {
+    const u = U.unidad(unidad);
+    const alu = /aluminio/i.test(String(concepto || ''));
+    if (u === 'ml' && eq.forma !== 'chapa' && eq.forma !== 'envase' && eq.forma !== 'barra') regla = { ...normalizar({ formato: 'barra', largos_ml: [alu ? 6.5 : 6] }), viene_de: `perfil estándar (barras de ${alu ? '6,5' : '6'} ml)` };
+    else if (u === 'm2' && eq.forma === 'chapa') regla = { ...normalizar({ formato: 'chapa', formatos_chapa: eq.m2_ud ? [] : [[2500, 1250]] }), viene_de: 'chapa estándar' };
+  }
+  if (!regla) return null;
   const c = convertir({ regla, eq, cantidad, unidad });
   if (!c) return null;
   return { cantidad: c.cantidad, unidad: c.unidad, nota: c.detalle || c.nota || null, texto: c.texto, a_medida: !!c.a_medida, sobrante: regla.sobrante, viene_de: regla.viene_de };

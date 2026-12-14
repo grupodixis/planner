@@ -900,8 +900,13 @@ function montar(app, asyncH) {
         [codigo, fecha, texto(b.notas, 2000) || `Precio para el presupuesto ${p.codigo}${p.obra ? ` · ${p.obra}` : ''}`, req.usuario.id, id]);
       let i = 0;
       // con el material del catálogo: el proveedor puede cotizar en su unidad (€/kg, €/Tn, €/barra…) y se convierte
-      for (const x of items) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_partida_id, p2_linea_id, catalogo_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.partida, x.linea, x.catalogo || null]);
+      // perfiles y chapas no se compran por metros: se piden redondeados a barras y chapas estándar (reglas-pedido.js)
+      for (const x of items) {
+        const ped = x.linea ? await require('./reglas-pedido').paraPedir({ catalogoId: x.catalogo || null, concepto: x.descripcion, cantidad: x.cantidad, unidad: x.unidad }).catch(() => null) : null;
+        await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_partida_id, p2_linea_id, catalogo_id, pedido_cantidad, pedido_unidad, pedido_nota, pedido_texto)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.partida, x.linea, x.catalogo || null, ped?.cantidad ?? null, ped?.unidad ?? null, ped?.nota ?? null, ped?.texto ?? null]);
+      }
       for (const pv of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [sol.id, pv]);
       return sol.id;
     });

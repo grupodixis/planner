@@ -226,7 +226,7 @@ async function opcionesLinea(catalogoId, unidadLinea, nombre = null) {
   const m = await equivalencias(catalogoId, nombre, unidadLinea).catch(() => null);
   if (!m || !un || !m.factores[un]) return { opciones: out, explicacion: null };
   for (const u of Object.keys(m.factores).sort((a, b) => (ORDEN_U.indexOf(a) + 99) % 99 - (ORDEN_U.indexOf(b) + 99) % 99)) {
-    if (u === un || ['m', 'mm', 'cm'].includes(u)) continue;
+    if (u === un || ['m', 'mm', 'cm'].includes(u) || (u === 'ud' && m.factores.chapa)) continue;
     out.push({ u, a_linea: +(m.factores[un] / m.factores[u]).toFixed(6) });
   }
   return { opciones: out, explicacion: explicar(m) || null };
@@ -247,6 +247,9 @@ async function equivalencias(catalogoId, nombre, unidadLinea) {
   if (m) return m;
   const g = geometria(String(nombre || ''), unidadLinea || 'ml', '');
   if (!g || !(g.kg_ml || g.kg_m2 || g.ml_barra || g.m2_ud)) return null;
+  // fuera de la lista, el formato estándar en que se compra: barras de 6 ml (6,5 el aluminio) y chapas de 2500×1250
+  if (g.base === 'ml' && g.kg_ml && !g.ml_barra) g.ml_barra = /aluminio/i.test(String(nombre || '')) ? 6.5 : 6;
+  if (g.base === 'm2' && g.forma === 'chapa' && !g.m2_ud) g.m2_ud = 3.125;
   return { ...armar({ unidad: unidadLinea, unidad_base: g.base, equiv: g }), nombre, desde_nombre: true };
 }
 // Unidades en las que se puede escribir el precio de una línea (la suya primero)

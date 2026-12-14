@@ -72,7 +72,7 @@ async function vista(r) {
   const U = require('./unidades');
   const proyectos = REF.proyectos(lineas);
   for (const l of lineas) {
-    const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); l.unidades = o.opciones; l.ref = REF.deLinea(l) || null;
+    const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); const pu = U.unidad(l.pedido_unidad); const i = o.opciones.findIndex((x) => x.u === pu); l.unidades = i > 0 ? [o.opciones[i], ...o.opciones.filter((_, k) => k !== i)] : o.opciones; l.ref = REF.deLinea(l) || null;
     for (const k of ['catalogo_id', 'proyecto_codigo', 'partida_codigo', 'partida_nombre', 'ots', 'proyecto_tarea']) delete l[k];
   }
   // trabajo en obra (subcontrata): además, días de trabajo, personas y cuándo puede empezar

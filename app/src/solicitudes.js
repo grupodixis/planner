@@ -58,7 +58,9 @@ async function solicitud(id, c = { query }) {
     p.archivos = arch.get(p.id) || [];
   }
   const U = require('./unidades');
-  for (const l of lineas) { const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); l.unidades = o.opciones; l.equiv = o.explicacion; }
+  // si se pide en barras o chapas, el precio se propone por barra o chapa (lo que vende)
+  const primero = (ops, u) => { const i = ops.findIndex((o) => o.u === u); return i > 0 ? [ops[i], ...ops.filter((_, k) => k !== i)] : ops; };
+  for (const l of lineas) { const o = await U.opcionesLinea(l.catalogo_id, l.unidad, l.descripcion); l.unidades = primero(o.opciones, U.unidad(l.pedido_unidad)); l.equiv = o.explicacion; }
   s.lineas = lineas;
   s.proveedores = provs;
   s.habituales = await require('./precios').habitualesDeSolicitud(id).catch(() => ({}));   // precio habitual de cada línea
