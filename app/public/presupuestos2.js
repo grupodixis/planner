@@ -2162,6 +2162,7 @@
         campo(c.texto || '', (v) => put({ texto: v }, 'Texto guardado'), { multilinea: true, rows: 3 })),
       bloqueBorrador(c, id),
       bloqueProyectista(c, id),
+      bloquePedidosBanco(c, id),
       bloqueParamsBanco(c, put),
       bloqueProbar(c),
       el('section', { class: 'p2-bloque' },
@@ -2171,6 +2172,91 @@
         el('div', { class: 'p2-acc' },
           pasarA(`/api/p2/banco/${id}/pasar-a`, () => { bancoCache = null; verCompuesto(id); }),
           el('small', { class: 'ayuda' }, ' Para sacar otra versión sin tocar esta, duplícala en el banco y pasa la copia.')))].filter(Boolean));
+  }
+
+  /* 📨 Precios de proveedores para una plantilla del banco: se piden sus líneas para una cantidad de referencia. Lo de la
+     lista de materiales entra solo en la lista de precios al confirmar la oferta (y de ahí a todo lo que lo usa); lo
+     escrito a mano se aplica aquí con «Aplicar». Lo que tiene tarifa web del proveedor se lee al momento. */
+  function bloquePedidosBanco(c, id) {
+    const caja = el('section', { class: 'p2-bloque' });
+    const pintar = async () => {
+      const ps = await api('GET', `/api/p2/banco/${id}/pedidos`).catch(() => []);
+      const porSol = new Map(); for (const x of ps) { if (!porSol.has(x.sol_id)) porSol.set(x.sol_id, []); porSol.get(x.sol_id).push(x); }
+      caja.replaceChildren(
+        el('div', { class: 'p2-ag-cab' }, el('h3', {}, '📨 Precios de proveedores', el('small', {}, ' · para dejar en la plantilla precios reales')), el('span', { style: 'flex:1' }),
+          el('button', { class: 'ghost', onclick: () => pedirPreciosBanco(c, id, pintar) }, '📨 Pedir precios')),
+        ...(porSol.size ? [...porSol.values()].map((ls) => el('div', { class: 'p2-pp-pa' },
+          el('div', { class: 'p2-pp-tit' }, el('a', { href: `/compras.html?vista=precios&sol=${ls[0].sol_id}` }, ls[0].codigo),
+            el('small', { class: 'ayuda' }, ` · ${ls[0].estado} · ${ls[0].contestados} de ${ls[0].proveedores} proveedor(es) han contestado`)),
+          ls.map((x) => el('div', { class: 'p2-bp-fila' },
+            el('span', {}, `${x.descripcion}: ${num(x.cantidad)} ${x.unidad}`, x.pedido_texto ? el('small', { class: 'ayuda' }, ` (${x.pedido_texto})`) : null),
+            x.mejor ? el('span', {}, `${eur(x.mejor.precio)}/${x.unidad} · ${x.mejor.proveedor}`) : el('small', { class: 'ayuda' }, 'esperando oferta'),
+            x.aplicado != null ? el('small', { class: 'p2c-estado ok' }, '✓ aplicado')
+              : x.mejor ? el('button', { class: 'primario mini', title: x.catalogo_id ? 'Es de la lista de materiales: la oferta ya está en la lista de precios; la línea toma su precio de ahí' : 'Pone el precio de la oferta en la línea de la plantilla',
+                onclick: async () => { try { const r = await api('POST', `/api/p2/banco-sol-lineas/${x.id}/aplicar`, {}); aviso(`Aplicada la oferta de ${r.aplicado.proveedor}${r.aplicado.lista ? ' (desde la lista de precios)' : ''}`); verCompuesto(id); } catch (e) { aviso(e.message, true); } } }, 'Aplicar') : null))))
+          : [el('p', { class: 'ayuda' }, 'Marca las líneas que quieras confirmar (materiales, auxiliares, subcontratas) y pide precio a uno o varios proveedores para una cantidad de referencia.')]));
+    };
+    pintar();
+    return caja;
+  }
+  async function pedirPreciosBanco(c, id, luego) {
+    let d; let provs;
+    try { [d, provs] = await Promise.all([api('GET', `/api/p2/banco/${id}/para-pedir`), api('GET', '/api/proveedores').catch(() => [])]); } catch (e) { return aviso(e.message, true); }
+    const marcadas = new Set(d.lineas.filter((l) => !l.tarifa && (l.sin_precio || /estimado|a mano/.test(l.fuente || ''))).map((l) => l.id));
+    const elegidos = new Set(); const sug = new Set(d.sugeridos || []);
+    const ref = el('input', { class: 'p2-busca', inputmode: 'decimal', value: d.unidad === 'ud' ? '10' : '100', style: 'width:110px' });
+    const cuenta = el('b', {}, String(marcadas.size));
+    const filas = el('div', { class: 'p2-pp-cuerpo' });
+    const pintar = () => {
+      const r = leer(ref.value) || 0;
+      const cats = [...new Set(d.lineas.filter((l) => l.tarifa).map((l) => l.catalogo_id))];
+      filas.replaceChildren(...[
+        cats.length ? el('div', { class: 'p2-pp-web' }, el('div', {}, el('b', {}, `🌐 ${cats.length} material(es) con tarifa web de su proveedor`), el('small', { class: 'ayuda' }, ' : se lee su web al momento, no hace falta pedírselo.')),
+          el('button', { type: 'button', class: 'ghost mini', onclick: async (ev) => {
+            const b = ev.target; b.disabled = true; b.textContent = `Leyendo la web… (≈${Math.max(5, cats.length * 6)} s)`;
+            try { const x = await api('POST', '/api/p2/tarifas-al-dia', { catalogo_ids: cats }); aviso(`${x.leidos} leído(s)${x.frescos ? ` · ${x.frescos} ya al día` : ''}${x.esperando ? ` · ${x.esperando} en cola` : ''}`); d = await api('GET', `/api/p2/banco/${id}/para-pedir`); pintar(); luego?.(); }
+            catch (e) { aviso(e.message, true); b.disabled = false; b.textContent = '🌐 Actualizar desde la web'; }
+          } }, '🌐 Actualizar desde la web')) : null,
+        ...d.lineas.map((l) => el('label', { class: 'p2-desp-chk' },
+          el('input', { type: 'checkbox', checked: marcadas.has(l.id), onchange: (ev) => { if (ev.target.checked) marcadas.add(l.id); else marcadas.delete(l.id); cuenta.textContent = String(marcadas.size); } }),
+          ` ${l.descripcion}: `, el('b', {}, `${num(Math.round(l.por_ud * r * 1000) / 1000)} ${l.unidad}`),
+          l.sin_precio ? el('small', { class: 'p2-rojo' }, ' · sin precio') : el('small', { class: 'ayuda' }, ` · ${eur(l.precio)} (${l.fuente || 'a mano'})`),
+          l.tarifa ? el('span', { class: 'p2-pp-tar' }, `🌐 ${l.tarifa.proveedor}${l.tarifa.precio != null ? ` · ${eur(l.tarifa.precio)}` : ''} · ${haceDias(l.tarifa.visto_en)}`) : null,
+          l.ruta.length ? el('small', { class: 'ayuda' }, ` · en ${l.ruta.join(' › ')}`) : null)),
+      ].filter(Boolean));
+    };
+    ref.oninput = pintar; pintar();
+    const filtro = el('input', { type: 'search', placeholder: '🔎 Proveedor', class: 'p2-busca' });
+    const lista = el('div', { class: 'p2-provs' });
+    const pintarP = () => lista.replaceChildren(...provs.filter((x) => x.activo !== false && (!filtro.value || x.nombre.toLowerCase().includes(filtro.value.toLowerCase())))
+      .sort((a, b) => (sug.has(b.id) - sug.has(a.id)) || a.nombre.localeCompare(b.nombre)).slice(0, 40)
+      .map((x) => el('label', { class: 'p2-desp-chk' }, el('input', { type: 'checkbox', checked: elegidos.has(x.id), onchange: (ev) => { if (ev.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); } }),
+        ` ${x.nombre}`, sug.has(x.id) ? el('small', { class: 'p2-pp-sug' }, ' ★ ya nos ha dado precio de esto') : null, x.email ? null : el('small', { class: 'ayuda' }, ' (sin correo)'))));
+    filtro.oninput = pintarP; pintarP();
+    const enviar = el('input', { type: 'checkbox', checked: true });
+    const fecha = el('input', { type: 'date', class: 'p2-busca' });
+    const dlg = el('dialog', { class: 'p2-desp p2-pp' },
+      el('h3', {}, '📨 Pedir precios', el('small', { class: 'ayuda' }, ` · plantilla ${d.codigo || ''}`)),
+      el('p', { class: 'ayuda' }, 'Los perfiles y chapas se piden en barras y chapas enteras. Lo de la lista de materiales entra en la lista de precios al confirmar la oferta, y de ahí a todas las plantillas y presupuestos que lo usan.'),
+      el('label', { class: 'p2-desp-chk' }, el('span', {}, 'Precio para '), ref, el('span', {}, ` ${d.unidad} de esta plantilla`)),
+      filas,
+      el('h4', {}, 'A quién'), filtro, lista,
+      el('label', { class: 'p2-desp-chk' }, el('span', {}, 'Responder antes del: '), fecha),
+      el('label', { class: 'p2-desp-chk' }, enviar, ' Enviar ya por correo (con el enlace para responder en la plataforma)'),
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
+        el('button', { class: 'primario', onclick: async () => {
+          if (!marcadas.size) return aviso('Marca qué líneas pedir', true);
+          if (!elegidos.size) return aviso('Elige al menos un proveedor', true);
+          try {
+            const r = await api('POST', `/api/p2/banco/${id}/pedir-precio`, { lineas: [...marcadas], cantidad_ref: leer(ref.value), proveedor_ids: [...elegidos], enviar: enviar.checked, responder_antes: fecha.value || null });
+            dlg.close();
+            aviso(`Petición ${r.codigo} creada${r.envio.enviados.length ? ` · enviada a ${r.envio.enviados.length}` : ''}${r.envio.sin_correo.length ? ` · sin correo: ${r.envio.sin_correo.join(', ')}` : ''}${r.envio.errores.length ? ` · errores: ${r.envio.errores.join('; ')}` : ''}`, !!r.envio.errores.length);
+            luego?.();
+          } catch (e) { aviso(e.message, true); }
+        } }, '📨 Pedir precio (', cuenta, ')')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
   }
 
   /* 📐 El Proyectista dentro de la plantilla: le pides cambios, los hace aquí (con copia para deshacer) y aprende los
@@ -2205,9 +2291,9 @@
               x.deshacer && x.cambios ? el('button', { class: 'ghost mini', onclick: async () => {
                 if (!confirm('¿Volver la plantilla a como estaba antes de esta petición?')) return;
                 try { await guardar('POST', `/api/p2/banco/${id}/proyectista/${x.id}/deshacer`, {}, 'Plantilla como estaba'); bancoCache = null; verCompuesto(id); } catch (e) { aviso(e.message, true); }
-              } }, '↶ Deshacer') : null))))) : null,
+              } }, '↶ Deshacer') : null))))) : '',
         el('div', { class: 'p2-proy-pedir' }, orden, el('button', { class: 'primario', disabled: !!activa, onclick: pedir }, activa ? '⏳' : 'Pedir')),
-        c.estado !== 'borrador' ? el('p', { class: 'ayuda' }, 'Cambia la plantilla aprobada directamente (la usan los presupuestos que la tienen cerrada). Antes guarda una copia: «↶ Deshacer» la deja como estaba.') : null,
+        c.estado !== 'borrador' ? el('p', { class: 'ayuda' }, 'Cambia la plantilla aprobada directamente (la usan los presupuestos que la tienen cerrada). Antes guarda una copia: «↶ Deshacer» la deja como estaba.') : '',
         el('details', { class: 'p2-proy-ap' },
           el('summary', {}, `🧠 Lo que ha aprendido (${ap.length})`),
           ap.length ? el('ul', {}, ap.map((x) => el('li', {}, x.texto, x.familia ? el('small', {}, ` · ${x.familia}`) : null, x.plantilla ? el('small', {}, ` · ${x.plantilla}`) : null,

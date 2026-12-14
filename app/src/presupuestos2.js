@@ -858,6 +858,114 @@ function montar(app, asyncH) {
     res.json({ partidas: out, sugeridos: [...new Set([...sug.map((r) => r.proveedor_id), ...[...tar.values()].map((t) => t.proveedor_id)])] });
   }));
   // poner al día leyendo la web del proveedor los materiales con tarifa (bajo demanda; la fila de tarifas.js espacia las peticiones)
+  /* 📨 Pedir precios desde una PLANTILLA del banco: sus líneas para una cantidad de referencia (100 m², 10 ud…).
+     Lo de la lista de materiales entra solo en la lista de precios al confirmar la oferta (y de ahí a todas las
+     plantillas y presupuestos que lo usan); lo escrito a mano (auxiliares, subcontratas) se aplica en la plantilla. */
+  const pediblesBanco = (c, ref) => {
+    const out = [];
+    const anda = (ls, mult, ruta) => { for (const l of ls || []) {
+      const m = mult * (Number(l.rendimiento) || 0) * (1 + (Number(l.merma) || 0));
+      if (PEDIBLE.has(l.tipo)) out.push({ id: l.id, descripcion: l.resumen, por_ud: Math.round(m * 10000) / 10000, cantidad: Math.round(m * ref * 1000) / 1000, unidad: l.unidad,
+        clase: l.tipo, catalogo_id: l.catalogo_id || null, precio: l.precio_ef ?? null, fuente: l.fuente || null, sin_precio: !!l.sin_precio, ruta });
+      if (l.hijos?.length) anda(l.hijos, m, [...ruta, l.resumen]);
+    } };
+    anda(c.lineas, 1, []);
+    return out;
+  };
+  app.get('/api/p2/banco/:id/para-pedir', ver, asyncH(async (req, res) => {
+    const c = await cargarCompuesto(Number(req.params.id)); if (!c) throw fallo(404, 'No encontrado');
+    const ls = pediblesBanco(c, 1);
+    const cats = [...new Set(ls.map((l) => l.catalogo_id).filter(Boolean))];
+    if (cats.length) {
+      const { rows } = await query(`SELECT DISTINCT ON (ta.catalogo_id) ta.catalogo_id, ta.precio, ta.formato, ta.visto_en, p.id AS proveedor_id, p.nombre AS proveedor
+          FROM tarifa_articulos ta JOIN tarifas t ON t.id = ta.tarifa_id JOIN proveedores p ON p.id = t.proveedor_id
+         WHERE ta.catalogo_id = ANY($1) AND ta.activo ORDER BY ta.catalogo_id, ta.visto_en DESC NULLS LAST`, [cats]).catch(() => ({ rows: [] }));
+      const tar = new Map(rows.map((r) => [r.catalogo_id, { proveedor_id: r.proveedor_id, proveedor: r.proveedor, precio: r.precio == null ? null : Number(r.precio), formato: r.formato, visto_en: r.visto_en }]));
+      for (const l of ls) if (tar.has(l.catalogo_id)) l.tarifa = tar.get(l.catalogo_id);
+    }
+    const { rows: sug } = cats.length ? await query(`SELECT proveedor_id FROM precios WHERE catalogo_id = ANY($1) AND proveedor_id IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC LIMIT 15`, [cats]).catch(() => ({ rows: [] })) : { rows: [] };
+    res.json({ codigo: c.codigo, unidad: c.unidad, lineas: ls, sugeridos: [...new Set([...sug.map((r) => r.proveedor_id), ...ls.filter((l) => l.tarifa).map((l) => l.tarifa.proveedor_id)])] });
+  }));
+  app.post('/api/p2/banco/:id/pedir-precio', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo pide una persona');
+    const id = Number(req.params.id); const b = req.body || {};
+    const c = await cargarCompuesto(id); if (!c) throw fallo(404, 'No encontrado');
+    const ref = Number(String(b.cantidad_ref ?? '').replace(',', '.'));
+    if (!(ref > 0 && ref < 1e7)) throw fallo(400, `Pon para cuánto quieres el precio (por ejemplo 100 ${c.unidad})`);
+    const provs = [...new Set((b.proveedor_ids || []).map(Number).filter(Number.isInteger))].slice(0, 20);
+    if (!provs.length) throw fallo(400, 'Elige al menos un proveedor');
+    const quiero = new Set((b.lineas || []).map(Number));
+    const items = pediblesBanco(c, ref).filter((l) => quiero.has(l.id)).slice(0, 50);
+    if (!items.length) throw fallo(400, 'Marca qué líneas pedir');
+    const cero = items.filter((x) => !(x.cantidad > 0));
+    if (cero.length) throw fallo(400, `Sin cantidad: ${cero.map((x) => `«${String(x.descripcion).slice(0, 50)}»`).join(', ')}`);
+    const Sol = require('./solicitudes');
+    const sid = await tx(async (q) => {
+      const codigo = await Sol.siguienteCodigo(q);
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.responder_antes || '') ? b.responder_antes : null;
+      const { rows: [sol] } = await q.query(`INSERT INTO solicitudes_precio (codigo, responder_antes, notas, creado_por, motivo, p2_compuesto_id) VALUES ($1,$2,$3,$4,'presupuesto',$5) RETURNING id`,
+        [codigo, fecha, texto(b.notas, 2000) || `Precio de referencia para ${ref} ${c.unidad} de «${c.resumen}»`, req.usuario.id, id]);
+      let i = 0;
+      for (const x of items) {
+        const ped = await require('./reglas-pedido').paraPedir({ catalogoId: x.catalogo_id, concepto: x.descripcion, cantidad: x.cantidad, unidad: x.unidad }).catch(() => null);
+        await q.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden, p2_linea_id, catalogo_id, pedido_cantidad, pedido_unidad, pedido_nota, pedido_texto)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [sol.id, x.descripcion, x.cantidad, x.unidad, i++, x.id, x.catalogo_id, ped?.cantidad ?? null, ped?.unidad ?? null, ped?.nota ?? null, ped?.texto ?? null]);
+      }
+      for (const pv of provs) await q.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [sol.id, pv]);
+      return sol.id;
+    });
+    const envio = { enviados: [], sin_correo: [], errores: [] };
+    if (b.enviar) {
+      const s = await Sol.solicitud(sid);
+      for (const pv of s.proveedores) {
+        if (!pv.email) { envio.sin_correo.push(pv.proveedor); continue; }
+        try { envio.enviados.push(await Sol.enviarAProveedor(sid, pv.id, {}, req)); } catch (e) { envio.errores.push(`${pv.proveedor}: ${e.message}`); }
+      }
+    }
+    const { rows: [sol] } = await query('SELECT codigo FROM solicitudes_precio WHERE id = $1', [sid]);
+    res.status(201).json({ solicitud_id: sid, codigo: sol.codigo, envio });
+  }));
+  // lo pedido desde esta plantilla: líneas, ofertas (la más barata) y si ya está aplicado
+  app.get('/api/p2/banco/:id/pedidos', ver, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT sl.id, sl.descripcion, sl.cantidad::float AS cantidad, sl.unidad, sl.catalogo_id, sl.p2_linea_id, sl.p2_aplicado::float AS aplicado, sl.pedido_texto,
+        s.id AS sol_id, s.codigo, s.estado, s.creado,
+        (SELECT count(*)::int FROM solicitud_proveedores sp WHERE sp.solicitud_id = s.id) AS proveedores,
+        (SELECT count(*)::int FROM solicitud_proveedores sp WHERE sp.solicitud_id = s.id AND sp.respondido_en IS NOT NULL) AS contestados,
+        (SELECT json_build_object('precio', x.precio::float, 'proveedor', pr.nombre, 'sp_id', sp.id) FROM solicitud_precios x JOIN solicitud_proveedores sp ON sp.id = x.sp_id
+           JOIN proveedores pr ON pr.id = sp.proveedor_id WHERE x.linea_id = sl.id AND x.precio IS NOT NULL ORDER BY x.precio LIMIT 1) AS mejor
+      FROM solicitud_lineas sl JOIN solicitudes_precio s ON s.id = sl.solicitud_id
+      WHERE s.p2_compuesto_id = $1 AND s.creado > now() - interval '180 days' ORDER BY s.id DESC, sl.orden LIMIT 60`, [Number(req.params.id)]);
+    res.json(rows);
+  }));
+  /* Aplicar la oferta en la plantilla: lo de la lista de materiales ya está en la lista de precios (la línea vuelve a
+     tomar su precio de ahí, sin precio a mano); lo escrito a mano queda con el precio de la oferta. */
+  app.post('/api/p2/banco-sol-lineas/:id/aplicar', ver, asyncH(async (req, res) => {
+    if (req.ia) throw fallo(403, 'Esto lo decide una persona');
+    const { rows: [sl] } = await query(`SELECT sl.*, s.p2_compuesto_id, s.codigo FROM solicitud_lineas sl JOIN solicitudes_precio s ON s.id = sl.solicitud_id WHERE sl.id = $1`, [req.params.id]);
+    if (!sl?.p2_compuesto_id || !sl.p2_linea_id) throw fallo(404, 'No es una petición de una plantilla');
+    const spId = num(req.body?.sp_id);
+    const { rows: [of] } = await query(`SELECT x.precio::float AS precio, pr.nombre AS proveedor FROM solicitud_precios x JOIN solicitud_proveedores sp ON sp.id = x.sp_id
+      JOIN proveedores pr ON pr.id = sp.proveedor_id WHERE x.linea_id = $1 AND x.precio IS NOT NULL ${spId ? 'AND sp.id = $2' : ''} ORDER BY x.precio LIMIT 1`, spId ? [sl.id, spId] : [sl.id]);
+    if (!of) throw fallo(400, 'Todavía no hay ninguna oferta con precio');
+    const { rows: [l] } = await query('SELECT id, catalogo_id FROM p2_lineas WHERE id = $1', [sl.p2_linea_id]);
+    if (!l) throw fallo(409, 'Esa línea ya no está en la plantilla');
+    // un precio a mano en una línea de la lista manda sobre la lista: se quita para que use la oferta
+    if (l.catalogo_id) await query('UPDATE p2_lineas SET precio = NULL, precio_cot = NULL, unidad_cot = NULL WHERE id = $1', [l.id]);
+    else await query('UPDATE p2_lineas SET precio = $2, precio_cot = NULL, unidad_cot = NULL WHERE id = $1', [l.id, of.precio]);
+    await query('UPDATE solicitud_lineas SET p2_aplicado = $2 WHERE id = $1', [sl.id, of.precio]);
+    await query('UPDATE p2_compuestos SET actualizado = now() WHERE id = $1', [sl.p2_compuesto_id]);
+    res.json({ ok: true, aplicado: { proveedor: of.proveedor, precio: of.precio, lista: !!l.catalogo_id } });
+  }));
+  app.post('/api/p2/tarifas-al-dia', ver, asyncH(async (req, res) => {
+    const ids = [...new Set((req.body?.catalogo_ids || []).map(Number).filter(Number.isInteger))].slice(0, 30);
+    if (!ids.length) throw fallo(400, 'Nada que poner al día');
+    const T = require('./tarifas');
+    const r = await Promise.race([Promise.all(ids.map((c) => T.alDia(c, { esperar: 60000 }).catch((e) => ({ error: e.message })))), new Promise((ok) => setTimeout(() => ok(null), 55000))]);
+    const cuenta = { leidos: 0, frescos: 0, sin_web: 0, esperando: 0, errores: 0 };
+    if (!r) cuenta.esperando = ids.length;
+    else for (const x of r) { if (!x) cuenta.sin_web++; else if (x.fresco) cuenta.frescos++; else if (x.leido != null) cuenta.leidos++; else if (x.tarde || x.en_fila) cuenta.esperando++; else cuenta.errores++; }
+    res.json(cuenta);
+  }));
   app.post('/api/p2/presupuestos/:id/tarifas-al-dia', ver, asyncH(async (req, res) => {
     const ids = [...new Set((req.body?.catalogo_ids || []).map(Number).filter(Number.isInteger))].slice(0, 30);
     if (!ids.length) throw fallo(400, 'Nada que poner al día');

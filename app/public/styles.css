@@ -5462,3 +5462,4 @@ tr.p2-marcada td { background: #17222e; }
 .p2-pp-web > div { flex: 1; }
 .p2-pp-tar { margin-left: 6px; font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: #16241a; color: #bfe8c7; }
 .p2-pp-sug { color: #e9c27a; }
+.p2-bp-fila { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 4px 0; border-top: 1px solid var(--linea); font-size: 13px; }

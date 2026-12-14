@@ -2357,6 +2357,8 @@ const MIGRACIONES = [
   // peticiones de precio desde presupuestos v2: a qué presupuesto, partida o línea vuelve la oferta
   `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS p2_presupuesto_id int`,
   `ALTER TABLE solicitud_lineas ADD COLUMN IF NOT EXISTS p2_partida_id int, ADD COLUMN IF NOT EXISTS p2_linea_id int, ADD COLUMN IF NOT EXISTS p2_aplicado numeric`,
+  // pedir precio desde una plantilla del banco (sin presupuesto): para dejar sus precios reales
+  `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS p2_compuesto_id int`,
   `CREATE TABLE IF NOT EXISTS p2_articulos_propuestos (
      id SERIAL PRIMARY KEY, nombre text NOT NULL, unidad text, precio_ref numeric, kg_unidad numeric, fuente text, motivo text,
      plantilla text, estado text NOT NULL DEFAULT 'propuesto', agente text, usuario_id int REFERENCES usuarios(id) ON DELETE SET NULL,
