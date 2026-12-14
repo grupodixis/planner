@@ -889,7 +889,8 @@
           onchange: (ev) => patch(t, { duracion_h: Math.max(0.5, Math.round(Number(ev.target.value) * JH() * 2) / 2) }),
         }), el('span', { class: 'ud-dias' }, 'días'))
           : el('td', { class: 'num' }, el('input', {
-            type: 'number', min: 0.5, step: 0.5, value: t.duracion_h, 'aria-label': 'Horas', disabled: !editar,
+            type: 'number', min: 0.5, step: 0.5, value: t.duracion_h, 'aria-label': 'Horas de cada operario', disabled: !editar,
+            title: ayudaHoras(t.duracion_h, t.operarios_req),
             onchange: (ev) => patch(t, { duracion_h: Number(ev.target.value) }),
           })),
         t.proveedor_id && t.ext_en_obra ? el('td', { class: 'num' }, el('input', {
@@ -900,6 +901,7 @@
         : t.proveedor_id ? el('td', { class: 'num ayuda', title: 'La hace el taller: no ocupa operarios de aquí' }, '—')
           : el('td', { class: 'num' }, el('input', {
             type: 'number', min: 0, step: 1, value: t.operarios_req, 'aria-label': 'Operarios', disabled: !editar,
+            title: ayudaHoras(t.duracion_h, t.operarios_req),
             onchange: (ev) => patch(t, { operarios_req: Number(ev.target.value) }),
           })),
         el('td', {}, el('select', {
@@ -1179,6 +1181,13 @@
   const imp = { archivo: null, nombre: '', resoluciones: {}, informe: null, ocupado: false };
   const CLASE_TXT = { area: 'Área', area_tipo: 'Área de obra', tipo: { operario: 'Categoría', maquina: 'Tipo de máquina', subcontrata: 'Subcontrata / alquiler' }, recurso: 'Recurso concreto', capacidad: 'Capacidad (saber hacer)', proveedor: 'Taller externo / subcontrata' };
   const ESTADO_RES = { recordado: ['recordado', 'Asociación recordada de una importación anterior'], parecido: ['parecido', 'Se parece a uno que ya existe: compruébalo'], falta: ['nuevo', 'No existe en el planificador'], varias: ['varias', 'Hay varias áreas de ese tipo: elige una'], elegido: ['elegido', 'Lo has elegido en esta vista previa'] };
+  // tooltip de Horas / Oper.: las horas son de cada operario (lo que dura con todos a la vez)
+  function ayudaHoras(h, ops) {
+    const n = Math.max(Number(ops) || 1, 1); const hh = Number(h) || 0; const f = (x) => String(+x.toFixed(1)).replace('.', ',');
+    return n > 1
+      ? `${f(hh)} h de cada operario × ${n} operarios = ${f(hh * n)} h-persona. Dura ${f(hh)} h en el cuadrante con los ${n} a la vez. Si son ${f(hh)} h entre todos, pon ${f(hh / n)} h.`
+      : `${f(hh)} h de trabajo. Con más operarios, las horas son de cada uno: total = horas × operarios.`;
+  }
   const CAMPO_TXT = { nombre: 'nombre', titulo: 'título', duracion_h: 'horas', operarios_req: 'operarios', linea_id: 'área', notas: 'notas', descripcion: 'descripción', prioridad: 'prioridad', fecha_entrega: 'entrega', codigo: 'código', tipos: 'requisitos', recursos: 'recursos concretos', dependencias: 'dependencias', ot: 'OT', orden: 'posición', extra: 'datos extra', cliente: 'cliente', obra: 'obra', partida_id: 'partida', color: 'color',
     cantidad: 'cantidad', unidad: 'unidad', nota: 'nota', enlaces: 'enlaces', desglose: 'desglose de tiempos' };
 
