@@ -40,14 +40,18 @@
     est.ids = d.documentos.map((x) => x.id);
     if (!est.doc && d.documentos.length) est.doc = d.documentos[0].id;
     const plegada = leer('dc-plegada') === '1';
-    const subir = el('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: async (ev) => {
-      const fs = [...ev.target.files]; if (!fs.length) return;
+    // subir PDF o fotos (con ⬆ Subir o arrastrándolos a la pantalla)
+    const subirArchivos = async (lista) => {
+      const fs = [...lista].filter((f) => /^(application\/pdf|image\/)/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name));
+      if (lista.length && !fs.length) { toast('Solo PDF o fotos de facturas, albaranes, abonos o tickets', true); return; }
+      if (!fs.length) return;
       for (const f of fs) {
         try { const r = await fetch('/api/costes-docs/subir', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(f.name) }, body: f, credentials: 'same-origin' });
           const j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo subir'); est.doc = j.id; } catch (e) { toast(`${f.name}: ${e.message}`, true); }
       }
       toast(`${fs.length} documento(s) subidos: la IA los está leyendo`); est.vista = 'pendientes'; url(); pintar(caja);
-    } });
+    };
+    const subir = el('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: (ev) => subirArchivos(ev.target.files) });
     const ir = (v) => { est.vista = v; est.doc = null; url(); pintar(caja); };
     const band = el('aside', { class: `dc-band${plegada ? ' plegada' : ''}` },
       plegada ? el('button', { type: 'button', class: 'dc-desplegar', title: 'Ver la bandeja', onclick: () => { guardar('dc-plegada', '0'); pintar(caja); } }, '»', el('b', {}, String(n.pendientes || 0)), el('span', {}, 'por revisar'))
@@ -71,9 +75,20 @@
             el('button', { type: 'button', class: 'ghost mini', title: 'Plegar la bandeja', onclick: () => { guardar('dc-plegada', '1'); pintar(caja); } }, '«'))]);
     const det = el('section', { class: 'dc-doc' });
     const app = el('div', { class: 'dc-app' }, band, det);
+    if (ed) {
+      // arrastrar archivos desde el ordenador (o desde el correo) a cualquier parte de la pantalla
+      const capa = el('div', { class: 'dc-soltar', hidden: true }, el('div', {}, '⬇ Suelta aquí las facturas, albaranes o tickets', el('small', {}, 'PDF o fotos · la IA los lee')));
+      app.append(capa);
+      let dentro = 0;
+      const conArchivos = (ev) => [...(ev.dataTransfer?.types || [])].includes('Files');
+      app.addEventListener('dragenter', (ev) => { if (!conArchivos(ev)) return; ev.preventDefault(); dentro++; capa.hidden = false; });
+      app.addEventListener('dragover', (ev) => { if (!conArchivos(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
+      app.addEventListener('dragleave', () => { dentro = Math.max(0, dentro - 1); if (!dentro) capa.hidden = true; });
+      app.addEventListener('drop', (ev) => { if (!conArchivos(ev)) return; ev.preventDefault(); dentro = 0; capa.hidden = true; subirArchivos(ev.dataTransfer.files); });
+    }
     caja.replaceChildren(app);
     alto(app);
-    if (est.doc) await pintarDoc(det, ed, caja); else det.append(el('p', { class: 'ayuda dc-vacio' }, d.documentos.length ? 'Elige un documento.' : 'Llegan solas de la cuenta de correo de facturas (Correo entrante › Cuentas › «Para qué es: facturas y gastos»), de las facturas o albaranes de compras@ y de lo que se escanea en Capturar.'));
+    if (est.doc) await pintarDoc(det, ed, caja); else det.append(el('p', { class: 'ayuda dc-vacio' }, d.documentos.length ? 'Elige un documento.' : 'Llegan solas de la cuenta de correo de facturas (Correo entrante › Cuentas › «Para qué es: facturas y gastos»), de las facturas o albaranes de compras@ y de lo que se escanea en Capturar. También puedes arrastrar aquí los PDF o las fotos.'));
   }
   // la pantalla ocupa justo el alto de la ventana (así solo se desplazan la bandeja y las líneas)
   function alto(app) {

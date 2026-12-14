@@ -3559,6 +3559,11 @@ body.esc-abierto { overflow: hidden; }
 /* Facturas y gastos (rediseño): bandeja estrecha | documento con original y datos arriba, líneas a lo ancho y acciones fijas */
 .dc-app { display: grid; grid-template-columns: 250px minmax(0, 1fr); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; background: var(--panel, #1b1b1b); }
 .dc-app:has(.dc-band.plegada) { grid-template-columns: 46px minmax(0, 1fr); }
+.dc-app { position: relative; }
+.dc-soltar { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--azul) 14%, rgba(0,0,0,.55)); border: 2px dashed var(--azul); border-radius: 12px; pointer-events: none; }
+.dc-soltar[hidden] { display: none; }
+.dc-soltar div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; color: var(--texto); }
+.dc-soltar small { font-size: 13px; font-weight: 400; color: var(--suave); }
 .dc-band { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--linea, #2c2c2c); }
 .dc-filtros { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
 .dc-f { border-radius: 999px; padding: 2px 9px; font-size: 12px; white-space: nowrap; min-height: 0; }
