@@ -1117,11 +1117,15 @@
       'data-tramo': tr.id, 'data-ot': t.orden_id,
       'data-buscar': `${t.orden_codigo} ${t.orden_titulo} ${t.nombre} ${r?.nombre || ''} ${area}`.toLowerCase(),
       title: `${t.orden_codigo} · ${t.nombre}\n${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)} · ${area}`
-        + (editar ? (r ? '\nBordes: franja de este operario · Arrástrala a otra persona para cambiarla' : '\nArrástralo a una persona para asignarla') : ''),
+        + (editar ? (r ? '\nBordes: franja de este operario · Arrástrala a otra hora para moverla o a otra persona para pasársela' : '\nArrástralo a una persona para asignarla') : ''),
       onclick: () => seleccionar({ tipo: 'tramo', id: tr.id }),
       onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); seleccionar({ tipo: 'tramo', id: tr.id }); } },
       ondragstart: (ev) => {
-        estado.arrastre = { tipo: 'franja', id: tr.id, recurso: r?.id ?? null };
+        // dónde se ha cogido la barra: al soltar, ese punto queda bajo el ratón (para moverla en el tiempo)
+        const rect = b.getBoundingClientRect();
+        const ancho = b.parentElement.getBoundingClientRect().width;
+        const agarre = Math.floor((((ev.clientX - rect.left) / ancho) * SPAN()) / PASO) * PASO;
+        estado.arrastre = { tipo: 'franja', id: tr.id, recurso: r?.id ?? null, agarre };
         ev.dataTransfer.setData(MIME_TRAMO, String(tr.id));
         ev.dataTransfer.effectAllowed = 'move';
       },
@@ -1177,7 +1181,8 @@
     if (a.tipo === 'franja') {
       const tr = tramo(a.id);
       const r = tr && operariosDe(tr).find((x) => x.id === a.recurso);
-      return r ? [r.desde, r.hasta - r.desde] : [tr.hora_inicio, tr.duracion_h];
+      // la franja se mueve a la hora donde se suelta, con su duración
+      return r ? [h, r.hasta - r.desde] : [h, tr.duracion_h];
     }
     const t = tarea(a.id);
     return [h, Math.max(PASO, Math.min(pendientes(t), finDelDia(h) - h))];
@@ -1190,7 +1195,7 @@
     const valido = () => {
       const a = estado.arrastre;
       if (!a) return false;
-      if (enOperarios) return recurso && (a.tipo === 'tarea' || (a.tipo === 'franja' && a.recurso !== recurso.id));
+      if (enOperarios) return recurso && (a.tipo === 'tarea' || a.tipo === 'franja');
       return a.tipo === 'tarea' || a.tipo === 'tramo';
     };
 
@@ -1229,12 +1234,26 @@
         });
       } else if (a.tipo === 'franja') {
         estado.sel = { tipo: 'tramo', id: a.id };
+        /* Se mueve en el tiempo (el trabajo entero, con quien lleve: su franja queda donde se suelta) y, si se suelta
+           en otra persona, además se le pasa. */
+        const tr = tramo(a.id);
+        const r0 = tr && operariosDe(tr).find((x) => x.id === a.recurso);
+        const desfase = r0 ? r0.desde - tr.hora_inicio : 0;
+        const nuevoIni = Math.max(0, Math.round((h - desfase) / PASO) * PASO);
+        const mover = tr && (nuevoIni !== tr.hora_inicio || tr.fecha !== estado.fecha);
+        const otra = a.recurso !== recurso.id;
+        if (!mover && !otra) return;
         await accion(async () => {
-          if (a.recurso) await api('PATCH', `/api/tramos/${a.id}/asignaciones/${a.recurso}`, { recurso_id: recurso.id });
-          else await api('POST', `/api/tramos/${a.id}/asignaciones`, { recurso_id: recurso.id });
-          return `Pasado a ${recurso.nombre}`;
+          if (mover) await api('PATCH', `/api/tramos/${a.id}`, { fecha: estado.fecha, hora_inicio: nuevoIni });
+          if (otra) {
+            if (a.recurso) await api('PATCH', `/api/tramos/${a.id}/asignaciones/${a.recurso}`, { recurso_id: recurso.id });
+            else await api('POST', `/api/tramos/${a.id}/asignaciones`, { recurso_id: recurso.id });
+          }
+          const conOtros = tr && operariosDe(tr).length > 1 && mover ? ' (con quien trabaja en él)' : '';
+          return [mover ? `Movido a las ${hhmm(h)}${conOtros}` : null, otra ? `pasado a ${recurso.nombre}` : null].filter(Boolean).join(' · ');
         });
-        await revisarChoque(a.id, recurso.id);
+        if (otra) await revisarChoque(a.id, recurso.id);
+        if (mover && tr?.tarea_id) await revisarCadena(tr.tarea_id);
       } else {
         estado.sel = { tipo: 'tramo', id: a.id };
         await accion(() => api('PATCH', `/api/tramos/${a.id}`, { fecha: estado.fecha, hora_inicio: h, linea_id: lineaId }),
