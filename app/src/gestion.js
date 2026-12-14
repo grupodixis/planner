@@ -85,8 +85,11 @@ module.exports = function montar(app, asyncH) {
   }
   // quién puede quedar a cargo de un proyecto: personas activas que reparten trabajo o llevan proyectos
   app.get('/api/proyectos-responsables', asyncH(async (req, res) => {
-    const { rows } = await query(`SELECT u.id, u.nombre FROM usuarios u WHERE u.activo
-        AND (${auth.SQL_PERMISOS}) && ARRAY['asignar_equipo','planificar','proyectos']::text[] ORDER BY u.nombre`);
+    // una persona, una vez: si tiene cuenta del ordenador y del móvil (mismo operario), sale la primera
+    const { rows } = await query(`SELECT DISTINCT ON (COALESCE(u.recurso_id::text, 'u' || u.id)) u.id, u.nombre FROM usuarios u WHERE u.activo
+        AND (${auth.SQL_PERMISOS}) && ARRAY['asignar_equipo','planificar','proyectos']::text[]
+      ORDER BY COALESCE(u.recurso_id::text, 'u' || u.id), (u.email IS NULL), u.id`);
+    rows.sort((a, b) => a.nombre.localeCompare(b.nombre));
     res.json(rows);
   }));
 

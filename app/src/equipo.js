@@ -57,7 +57,9 @@ async function ambito(u) {
   const base = x?.areas?.length ? x.areas : x?.linea_id ? [x.linea_id] : [];
   /* Sus áreas de taller (las de Usuarios, sin obras) y, además, los proyectos de los que es RESPONSABLE: sus obras
      (las líneas de obra de ese proyecto o de su obra) entran solas en su ámbito, sin marcarlas a mano. */
-  const { rows: ps } = await query(`SELECT id, obra_id FROM proyectos WHERE responsable_id = $1 AND estado = 'activo'`, [u.id]);
+  // la misma persona puede tener dos cuentas (la del ordenador y la del móvil con PIN): vale cualquiera de las dos
+  const { rows: ps } = await query(`SELECT id, obra_id FROM proyectos WHERE estado = 'activo' AND responsable_id IN (
+      SELECT x.id FROM usuarios x WHERE x.id = $1 OR (x.recurso_id IS NOT NULL AND x.recurso_id = (SELECT recurso_id FROM usuarios WHERE id = $1)))`, [u.id]);
   const { rows: ls } = await query(`SELECT id FROM lineas WHERE (id = ANY($1::int[]) AND tipo <> 'obra' AND obra_id IS NULL AND proyecto_id IS NULL)
       OR proyecto_id = ANY($2::int[]) OR obra_id = ANY($3::int[])`, [base, ps.map((p) => p.id), ps.map((p) => p.obra_id).filter(Boolean)]);
   return { todas: false, lineas: ls.map((l) => l.id), proyectos: ps.map((p) => p.id) };
