@@ -854,6 +854,28 @@ function montar(app, asyncH, auth) {
   }));
 
   // buscar peticiones o pedidos para asignar a mano
+  /* Para unir a mano un correo con la petición que contesta: desde el correo (sus peticiones abiertas, primero las de
+     ese proveedor) o desde la petición (los correos recientes sin asignar o sin petición). */
+  app.get('/api/correo/:id(\\d+)/destinos', ver, asyncH(async (req, res) => {
+    const { rows: [c] } = await query('SELECT id, proveedor_id, de_email FROM correos WHERE id = $1', [Number(req.params.id)]);
+    if (!c) throw fallo(404, 'Correo no encontrado');
+    const { rows: sps } = await query(`SELECT sp.id AS sp_id, s.codigo, p.nombre AS proveedor, s.creado, (sp.proveedor_id = $1) AS suyo,
+        (SELECT string_agg(sl.descripcion, ' · ' ORDER BY sl.orden) FROM (SELECT descripcion, orden FROM solicitud_lineas WHERE solicitud_id = s.id ORDER BY orden LIMIT 3) sl) AS que
+      FROM solicitud_proveedores sp JOIN solicitudes_precio s ON s.id = sp.solicitud_id JOIN proveedores p ON p.id = sp.proveedor_id
+      WHERE s.estado = 'abierta' AND s.creado > now() - interval '120 days' ORDER BY (sp.proveedor_id = $1) DESC NULLS LAST, s.id DESC LIMIT 25`, [c.proveedor_id]);
+    res.json({ sps });
+  }));
+  app.get('/api/correo/para-peticion/:sp(\\d+)', ver, asyncH(async (req, res) => {
+    const { rows: [sp] } = await query('SELECT proveedor_id FROM solicitud_proveedores WHERE id = $1', [Number(req.params.sp)]);
+    if (!sp) throw fallo(404, 'Petición no encontrada');
+    const { rows } = await query(`SELECT c.id, c.de_email, c.de_nombre, c.asunto, COALESCE(c.fecha, c.creado) AS recibido, c.tipo, c.estado, c.resumen, (c.proveedor_id = $1) AS suyo,
+        (SELECT count(*)::int FROM correo_adjuntos a WHERE a.correo_id = c.id) AS adjuntos
+      FROM correos c WHERE COALESCE(c.fecha, c.creado) > now() - interval '45 days' AND c.sp_id IS NULL AND c.pedido_id IS NULL
+        AND (c.estado IN ('sin_asignar', 'revisar', 'error', 'nuevo') OR c.tipo IN ('oferta', 'otro', 'consulta'))
+        AND c.estado NOT IN ('descartado')
+      ORDER BY (c.proveedor_id = $1) DESC NULLS LAST, (c.tipo = 'oferta') DESC, COALESCE(c.fecha, c.creado) DESC LIMIT 25`, [sp.proveedor_id]);
+    res.json(rows);
+  }));
   app.get('/api/correo/buscar-destino', ver, asyncH(async (req, res) => {
     const q = `%${String(req.query.q || '').trim()}%`;
     const { rows: sps } = await query(`SELECT sp.id AS sp_id, s.codigo, p.nombre AS proveedor FROM solicitud_proveedores sp JOIN solicitudes_precio s ON s.id = sp.solicitud_id

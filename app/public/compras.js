@@ -457,6 +457,7 @@
             ? el('button', { type: 'button', class: 'primario mini cmp-ia', title: 'Ha respondido y la IA ya ha leído su oferta: revísala y confírmala', onclick: () => dialogoOferta(s, p, p.correo_revisar_id) }, '🤖 Revisar oferta recibida')
             : el('button', { type: 'button', class: p.estado === 'enviada' ? 'primario mini' : 'ghost mini', onclick: () => dialogoOferta(s, p) }, '✎ Apuntar oferta'),
           el('button', { type: 'button', class: 'ghost mini', title: 'Enlace para que el proveedor ponga sus precios en la plataforma', onclick: () => copiarEnlace(s, p) }, '🔗 Enlace'),
+          el('button', { type: 'button', class: 'ghost mini', title: '¿Ha contestado por correo y Planéalo no lo ha unido a esta petición (otra dirección, sin el código)? Elige su correo', onclick: () => vincularCorreo(s, p, recargar) }, '📎 Su correo'),
           el('button', { type: 'button', class: 'ghost mini', 'aria-label': `Quitar ${p.proveedor}`, onclick: () => { if (confirm(`¿Quitar a ${p.proveedor} de esta petición?`)) hacer(() => api('DELETE', `/api/compras/solicitudes/${s.id}/proveedores/${p.id}`)); } }, '✕')) : null);
     };
     const yaEstan = new Set(s.proveedores.map((p) => p.proveedor_id));
@@ -509,6 +510,25 @@
   }
 
   // correoId: la oferta que ha leído la IA (de un correo o de su PDF en el portal): el cuadro sale relleno y con el original al lado
+  // Unir a mano un correo recibido con esta petición: la IA lo vuelve a leer con sus líneas y queda para revisar
+  async function vincularCorreo(s, p, luego) {
+    let cs;
+    try { cs = await api('GET', `/api/correo/para-peticion/${p.id}`); } catch (e) { return toast(e.message, true); }
+    const dlg = el('dialog', { class: 'cmp-dlg' },
+      el('h3', {}, `📎 ¿Cuál es la respuesta de ${p.proveedor}?`),
+      el('p', { class: 'ayuda' }, `Correos de los últimos 45 días que no están unidos a ninguna petición ni pedido. Al elegir uno, la IA lo vuelve a leer con las líneas de ${s.codigo} y queda para revisar; Planéalo aprende su dirección para la próxima vez.`),
+      cs.length ? el('div', { class: 'cmp-vinc' }, cs.map((c) => el('button', { type: 'button', class: `cmp-vinc-op${c.suyo ? ' suyo' : ''}`, onclick: async () => {
+        try { await api('POST', `/api/correo/${c.id}/asignar`, { sp_id: p.id, tipo: 'oferta' }); dlg.close(); toast('Unido: la IA lo lee con las líneas de la petición; en un momento sale «🤖 Revisar oferta recibida»'); setTimeout(luego, 4000); luego(); }
+        catch (e) { toast(e.message, true); }
+      } }, el('b', {}, c.asunto || '(sin asunto)'),
+        el('small', {}, `${c.de_nombre ? `${c.de_nombre} · ` : ''}${c.de_email} · ${new Date(c.recibido).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${c.adjuntos ? ` · 📎 ${c.adjuntos}` : ''}${c.suyo ? ' · de este proveedor' : ''}`),
+        c.resumen ? el('small', { class: 'ayuda' }, c.resumen) : null)))
+        : el('p', {}, 'No hay correos recientes sin unir. Si aún no ha llegado, espera; si está en otra cuenta, reenvíalo a compras@.'),
+      el('div', { class: 'cmp-acc' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cerrar')));
+    document.body.append(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => dlg.remove());
+  }
+
   async function dialogoOferta(s, p, correoId) {
     let co = null;
     if (correoId) { try { co = await api('GET', `/api/correo/${correoId}`); } catch (e) { toast(e.message, true); return; } }

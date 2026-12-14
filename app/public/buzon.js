@@ -23,6 +23,16 @@
     return el('span', { class: `bz-pl ${c}`, title: pl.error || pl.resumen || '' }, `${t}${pl.tipo && est.tipos[pl.tipo] ? ` · ${est.tipos[pl.tipo]}` : ''}`);
   };
 
+  async function unirAPeticion(m) {
+    let d; try { d = await api('GET', `/api/correo/${m.planealo.id}/destinos`); } catch (e) { return toast(e.message, true); }
+    if (!d.sps.length) return toast('No hay peticiones de precio abiertas', true);
+    const v = await window.s360.preguntar('¿A qué petición contesta?', 'Primero las de este proveedor. La IA lo vuelve a leer con sus líneas y queda para revisar en Compras; Planéalo aprende esta dirección.',
+      [...d.sps.slice(0, 10).map((s, i) => ({ valor: String(i), texto: `${s.codigo} · ${s.proveedor}${s.suyo ? ' ★' : ''}${s.que ? ` — ${String(s.que).slice(0, 60)}` : ''}` })), { valor: null, texto: 'Cancelar', clase: 'ghost' }]);
+    if (v == null) return;
+    try { await api('POST', `/api/correo/${m.planealo.id}/asignar`, { sp_id: d.sps[Number(v)].sp_id, tipo: 'oferta' }); toast('Unido: la IA lo lee con las líneas de la petición'); setTimeout(() => leer(m.uid, { sinMarcar: true }), 3000); }
+    catch (e) { toast(e.message, true); }
+  }
+
   /* ---------- cuentas y carpetas (columna izquierda) ---------- */
   async function pintarCuentas() {
     const caja = $('#bz-cuentas');
@@ -207,6 +217,9 @@
         el('div', { class: 'ayuda' }, fechaLarga(m.fecha))),
       el('div', { class: 'bz-pl-caja' }, el('b', {}, 'Planéalo: '), chipPl(m.planealo), m.planealo?.resumen ? el('span', { class: 'ayuda' }, ` ${m.planealo.resumen}`) : null,
         m.planealo ? el('a', { class: 'boton ghost mini', href: `/correo.html?id=${m.planealo.id}` }, 'Ver en Correo entrante →') : null,
+        // unir a mano con la petición de precio que contesta (si Planéalo no lo ha hecho: otra dirección, sin el código…)
+        m.planealo && !['nuevo', 'analizando'].includes(m.planealo.estado) && ['oferta', 'otro', 'consulta', 'confirmacion_pedido'].includes(m.planealo.tipo || 'otro')
+          ? el('button', { type: 'button', class: 'ghost mini', title: '¿Es la respuesta a una petición de precio? Únelo a ella', onclick: () => unirAPeticion(m) }, '📎 Es respuesta a una petición…') : null,
         !m.planealo || ['error'].includes(m.planealo.estado) ? el('button', { type: 'button', class: 'ghost mini', title: 'Que la IA de Planéalo lo lea y lo lleve a su sitio (oferta, factura, petición…)', onclick: async (ev) => {
           ev.target.disabled = true; try { const r = await api('POST', `/api/webmail/${est.b}/procesar`, { carpeta: est.carpeta, uid: m.uid }); toast(r.ya_estaba ? 'Planéalo ya lo tenía' : 'Enviado a procesar'); setTimeout(() => leer(m.uid, { sinMarcar: true }), 2500); } catch (e) { toast(e.message, true); ev.target.disabled = false; }
         } }, '⚙ Procesar con Planéalo') : null),
