@@ -34,6 +34,7 @@ const PERMISOS = {
   documentos: 'Documentación: documentos de la empresa, operarios, máquinas y subcontratas, con sus vencimientos (y sus avisos)',
   correo_buzones: 'Correo: abrir las cuentas de correo de la empresa (todas sus carpetas), leer, responder, reenviar y mover, y el monitor de lo que entra',
   documentos_sensibles: 'Documentación: ver y subir los documentos sensibles (reconocimientos médicos)',
+  rrhh: 'Personas (RRHH): expediente de cada empleado con lo laboral (contrato, fechas, categoría; sin salario), su ciclo de vida y sus vencimientos',
   mejoras: 'Mejoras y errores: ver todos los reportes (con sus capturas) y los fallos que la app apunta sola, y gestionarlos',
 };
 // Permisos de un usuario «u»: la suma de sus roles (el principal y los añadidos), más los que se le dan a mano,

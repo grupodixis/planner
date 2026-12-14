@@ -24,7 +24,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 const PANELES = {
   tecnico: { nombre: 'Técnico', ve: (u) => ['escandallo', 'componer'].some((k) => auth.tiene(u, k)) },
   encargado: { nombre: 'Encargado', ve: (u) => auth.tiene(u, 'asignar_equipo') && !auth.tiene(u, 'planificar') },
-  rrhh: { nombre: 'RRHH', ve: (u) => ['vacaciones_rrhh', 'documentos', 'vacaciones_ops'].some((k) => auth.tiene(u, k)) },
+  rrhh: { nombre: 'RRHH', ve: (u) => ['rrhh', 'vacaciones_rrhh', 'documentos', 'vacaciones_ops'].some((k) => auth.tiene(u, k)) },
   direccion: { nombre: 'Dirección', ve: (u) => ['costes', 'certificar', 'aprobar_compras'].some((k) => auth.tiene(u, k)) },
   comercial: { nombre: 'Comercial', ve: (u) => auth.tiene(u, 'presupuestos') || auth.tiene(u, 'costes') },
   operaciones: { nombre: 'Operaciones', ve: (u) => auth.tiene(u, 'planificar') || auth.tiene(u, 'proyectos') },
@@ -46,7 +46,7 @@ const APPS_DEF = {
   encargado: ['/', '/parte.html', '/obras.html', '/incidencias.html'],
   compras: ['/compras.html', '/compras.html?vista=locales', '/compras.html?vista=proveedores', '/compras.html?vista=transportes', '/logistica.html', '/inventario.html', '/precios.html', '/compras.html?vista=costes'],
   logistica: ['/logistica.html', '/inventario.html', '/compras.html?vista=transportes', '/compras.html', '/compras.html?vista=proveedores'],
-  rrhh: ['/recursos.html?tipo=calendario', '/documentacion.html', '/recursos.html', '/gestor-informes.html'],
+  rrhh: ['/personas.html', '/comunicados.html', '/seleccion.html', '/recursos.html?tipo=calendario', '/documentacion.html', '/gestor-informes.html'],
   consulta: ['/estado.html', '/', '/gantt.html', '/proyectos.html', '/obras.html'],
 };
 
@@ -416,6 +416,21 @@ async function panelRrhh(u) {
     if (d) kpis.push({ titulo: 'Documentación', valor: pl(d.v, 'caducado', 'caducados'), sub: `${d.p} vencen en 30 días`, tono: d.v ? 'mal' : d.p ? 'justo' : null, href: '/documentacion.html' });
     const prox = await sql(`SELECT titulo, vence::text AS v, ambito FROM documentos WHERE estado = 'vigente' AND vence <= $1::date ORDER BY vence LIMIT 6`, [masDias(hoy, 30)]);
     if (prox.length) graficos.push({ tipo: 'lista', titulo: 'Lo que caduca', href: '/documentacion.html', items: prox.map((x) => ({ ic: x.v < hoy ? '⛔' : '⏳', texto: x.titulo || 'Documento', sub: `${x.v < hoy ? 'caducó' : 'vence'} el ${new Date(x.v).toLocaleDateString('es-ES')} · ${x.ambito}`, href: '/documentacion.html', accion: 'Ver' })) });
+  }
+  // vencimientos de personal (fin de contrato, periodo de prueba, aniversarios)
+  if (auth.tiene(u, 'rrhh') || auth.tiene(u, 'usuarios')) {
+    const v = (await require('./personal').vencimientos(30).catch(() => [])).filter((x) => x.tipo !== 'documento');
+    const fc = v.filter((x) => x.tipo === 'fin_contrato');
+    kpis.push({ titulo: 'Contratos que vencen', valor: String(fc.length), sub: fc.length ? fc.slice(0, 2).map((x) => x.nombre).join(', ') : 'ninguno en 30 días', tono: fc.some((x) => x.vencido) ? 'mal' : fc.length ? 'justo' : null, href: '/personas.html' });
+    // firmas sin hacer, candidatos nuevos e incidencias de personal
+    const [[fp], [cn]] = await Promise.all([
+      sql(`SELECT count(*)::int AS n, count(*) FILTER (WHERE enviado_en < now() - interval '3 days')::int AS viejas FROM rrhh_firmas WHERE estado = 'pendiente'`).catch(() => [{ n: 0, viejas: 0 }]),
+      sql(`SELECT count(*) FILTER (WHERE estado IN ('nuevo', 'entrevistado'))::int AS n, count(*) FILTER (WHERE creado > now() - interval '7 days')::int AS semana FROM rrhh_candidatos`).catch(() => [{ n: 0, semana: 0 }]),
+    ]);
+    kpis.push({ titulo: 'Firmas pendientes', valor: String(fp.n), sub: fp.viejas ? `${fp.viejas} de hace más de 3 días` : 'documentos enviados al móvil', tono: fp.viejas ? 'justo' : null, href: '/personas.html' });
+    kpis.push({ titulo: 'Candidatos por revisar', valor: String(cn.n), sub: `${cn.semana} esta semana`, tono: null, href: '/seleccion.html' });
+    for (const x of (await require('./rrhh').incidencias().catch(() => [])).slice(0, 4)) atencion.push({ ic: x.ic, texto: `${x.nombre} · ${x.texto.toLowerCase()}`, sub: x.sub, href: `/personas.html?id=${x.recurso_id}&tab=tiempo`, accion: 'Ver' });
+    for (const x of v.slice(0, 5)) atencion.push({ ic: x.ic, texto: `${x.nombre} · ${x.texto.toLowerCase()}`, sub: new Date(`${x.fecha}T12:00:00Z`).toLocaleDateString('es-ES'), href: `/personas.html?id=${x.recurso_id}`, accion: 'Ver' });
   }
   if (auth.tiene(u, 'vacaciones_rrhh') || auth.tiene(u, 'vacaciones_ops')) {
     const pv = await sql(`SELECT s.estado, s.desde::text AS d, s.hasta::text AS h, s.dias::float AS dias, r.nombre FROM solicitudes_vacaciones s JOIN recursos r ON r.id = s.recurso_id

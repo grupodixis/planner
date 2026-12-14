@@ -1,0 +1,23 @@
+/* Página pública de empleo: la oferta y la entrevista escrita */
+.em { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.em h1 { margin: 0; font-size: 24px; }
+.em .emp { color: var(--suave); font-weight: 600; }
+.em p { margin: 0; }
+.em .txt { white-space: pre-line; }
+.em ul { margin: 0; padding-left: 20px; }
+.em form, .em .form { display: flex; flex-direction: column; gap: 12px; }
+.em label { display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--suave); }
+.em label.check { flex-direction: row; align-items: flex-start; gap: 8px; color: var(--tinta); }
+.em input:not([type=checkbox]), .em textarea { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--linea); background: var(--campo); color: var(--tinta); width: 100%; }
+.em textarea { min-height: 120px; resize: vertical; }
+.em button { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 10px; border: 0; background: var(--acento); color: #fff; cursor: pointer; }
+.em button.ghost { background: transparent; color: var(--acento); border: 1px solid var(--linea); }
+.em button:disabled { opacity: .5; }
+.em .fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.em .chat { display: flex; flex-direction: column; gap: 10px; }
+.em .q { align-self: flex-start; max-width: 88%; background: var(--acento-2); padding: 10px 14px; border-radius: 14px 14px 14px 4px; }
+.em .a { align-self: flex-end; max-width: 88%; background: var(--papel); border: 1px solid var(--linea); padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-line; }
+.em .prog { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
+.em .prog span { display: block; height: 100%; background: var(--acento); }
+.em .legal { font-size: 12.5px; color: var(--suave); }
+.em .error { color: var(--error); }

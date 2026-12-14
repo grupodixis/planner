@@ -64,6 +64,7 @@
       ctx.compras ? window.midiaCompras?.precargar() : null,
       ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
       !ctx.oficina ? window.midiaMas.gestiones().then((x) => { g = x; }).catch(() => {}) : null,
+      window.midiaRrhh?.resumen(),
     ]);
     pintarTodo();
   }
@@ -81,6 +82,7 @@
     const enviarDia = d && d.fecha === d.hoy && d.editable && !d.enviado && !faltanApuntar && (d.tramos?.length || d.extra?.length);
     // [prioridad, icono, título, detalle, acción]
     return [
+      ...(window.midiaRrhh?.tarjetas() || []),
       c.aprobarN && [1, '✔', `Aprobar · ${c.aprobarN}`, [a.extras ? pl(a.extras, 'hora extra', 'horas extra') : null, a.pedidos ? pl(a.pedidos, 'pedido', 'pedidos') : null,
         a.vacaciones ? pl(a.vacaciones, 'vacaciones', 'vacaciones') : null, a.locales ? pl(a.locales, 'compra local', 'compras locales') : null].filter(Boolean).join(' · '), () => mostrar('aprobar'), ['autorizar_horas_extra', 'vacaciones_ops', 'vacaciones_rrhh', 'aprobar_compras', 'autorizar_compras_locales']],
       !a && c.porAutorizar && [1, '✔', `Autorizar compras · ${c.porAutorizar}`, 'Compras locales esperando tu sí', () => mostrar('compras'), ['autorizar_compras_locales', 'compras']],
@@ -305,6 +307,7 @@
       op && c.justif && ['📎', 'Justificantes', `${c.justif} pendiente(s)`, c.justif, () => mostrar('avisar')],
       op && ['👤', 'Mi perfil', c.perfil ? `Faltan ${pl(c.perfil, 'dato', 'datos')}` : 'Tus datos', c.perfil, () => mostrar('perfil')],
       op && ['🧠', 'Mis capacidades', 'Lo que sabes hacer', 0, () => mostrar('caps')],
+      window.midiaRrhh?.ultimo() && ['📄', 'Mis documentos y firmas', window.midiaRrhh.ultimo().firmas.length ? `${window.midiaRrhh.ultimo().firmas.length} por firmar` : 'Lo que has firmado, tus EPIs y tu formación', window.midiaRrhh.ultimo().firmas.length, () => window.midiaRrhh.misDocs()],
       op && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
       !ctx.comun && ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
       s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],

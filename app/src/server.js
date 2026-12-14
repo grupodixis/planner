@@ -12,7 +12,8 @@ app.set('trust proxy', 'loopback, uniquelocal');
 // La importación de proyectos admite archivos grandes; el resto, 100 kB
 app.use('/api/importar', express.json({ limit: '2mb' }));
 app.use('/api/semillero', express.json({ limit: '1mb' }));
-app.use('/api/aceptar', express.json({ limit: '600kb' }));   // la firma del cliente (PNG)
+app.use('/api/aceptar', express.json({ limit: '600kb' }));
+app.use('/api/rrhh/mio', express.json({ limit: '600kb' }));   // la firma del operario (PNG)   // la firma del cliente (PNG)
 app.use(express.json({ limit: '100kb' }));
 const eventos = require('./eventos');
 app.use(eventos.notificador);   // avisa en vivo a las demás pantallas abiertas
@@ -35,6 +36,7 @@ require('./pedido-transporte').montarPublico(app, asyncH);   // el proveedor con
 require('./presupuestos-aceptar').montarPublico(app, asyncH, express);
 require('./recepciones').montarPublico(app, asyncH);   // el director de obra / contratista sube el acta y los certificados firmados (enlace sin sesión)
 require('./doc-subcontratas').montarPublico(app, asyncH);   // la subcontrata sube su documentación (enlace sin sesión)   // el cliente acepta el presupuesto con su firma (enlace sin sesión)
+require('./rrhh').montarPublico(app, asyncH);   // 🧑‍💼 candidatos: la oferta y su entrevista (enlace sin sesión)
 // etiqueta QR del inventario (/e/L-2611-014): en el móvil abre la app; en el ordenador, Inventario
 app.get('/e/:codigo', (req, res) => {
   const c = encodeURIComponent(String(req.params.codigo).slice(0, 40));
@@ -46,6 +48,8 @@ require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos auto
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
 require('./mejoras').montar(app, asyncH);
 require('./inicio').montar(app, asyncH);
+require('./personal').montar(app, asyncH);   // 👥 Personas (RRHH): expediente, ciclo de vida y vencimientos
+require('./rrhh').montar(app, asyncH);   // 👥 RRHH: firmas, EPIs, formación, comunicados, incorporación y salida, selección, entrevistas, gestoría
 require('./informes-gestor').montar(app, asyncH);   // 📈 gestor de informes: en pantalla, Excel y PDF   // ⌂ Inicio en el ordenador: Launchpad por rol y dashboard   // 💡 mejoras y errores reportados (con captura) y fallos que la app apunta sola
 require('./operario').montar(app, asyncH);   // app del operario: vacaciones, avisos, justificantes, su mes
 require('./capturas').montar(app, asyncH);

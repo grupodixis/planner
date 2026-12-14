@@ -2446,6 +2446,12 @@ const MIGRACIONES = [
      END IF;
    END $$`,
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_apps JSONB`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_rrhh') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'rrhh') WHERE ('vacaciones_rrhh' = ANY(permisos) OR 'usuarios' = ANY(permisos)) AND NOT ('rrhh' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_rrhh', 'true');
+     END IF;
+   END $$`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

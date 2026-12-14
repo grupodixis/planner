@@ -12,8 +12,8 @@
   // icono y color de cada app (si su nombre no trae ya el suyo)
   const ICONO = { '/': '📅', '/gantt.html': '📈', '/parte.html': '📋', '/bandeja.html': '📥', '/incidencias.html': '⚠', '/proyectos.html': '🗂', '/obras.html': '🏗',
     '/clientes.html': '👥', '/presupuestos2.html': '🧾', '/compras.html': '🛒', '/compras.html?vista=locales': '🏪', '/compras.html?vista=proveedores': '🏭',
-    '/logistica.html': '🧱', '/recursos.html': '👷', '/recursos.html?tipo=areas': '🏭', '/recursos.html?tipo=calendario': '🌴', '/capacidades.html': '🧠', '/informes.html': '⏱', '/gestor-informes.html': '📈' };
-  const COLOR = { Comercial: '#3a1d1d', Proyectos: '#1d2b3a', 'Planificación': '#16301c', Materiales: '#33270f', Compras: '#2b2140', 'Administración': '#1f2a2a', Recursos: '#262626', Otras: '#222' };
+    '/logistica.html': '🧱', '/recursos.html': '👷', '/recursos.html?tipo=areas': '🏭', '/recursos.html?tipo=calendario': '🌴', '/capacidades.html': '🧠', '/informes.html': '⏱', '/gestor-informes.html': '📈', '/personas.html': '👥', '/comunicados.html': '📣', '/seleccion.html': '🧑‍💼' };
+  const COLOR = { Personas: '#2a1f33', Comercial: '#3a1d1d', Proyectos: '#1d2b3a', 'Planificación': '#16301c', Materiales: '#33270f', Compras: '#2b2140', 'Administración': '#1f2a2a', Recursos: '#262626', Otras: '#222' };
   const EMOJI = /^(\p{Extended_Pictographic}|[＋↶✉⚙])️?\s*/u;
   const catalogo = new Map(window.s360.apps().map((a) => {
     const m = a.texto.match(EMOJI);
