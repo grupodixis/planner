@@ -172,18 +172,87 @@
         el('button', { type: 'button', class: 'si', onclick: async () => { try { await api('POST', `/api/declaraciones/${x.id}/aceptar`); toast('Aceptado'); cargarParte(); } catch (er) { toast(er.message, true); } } }, '✔ Aceptar'),
         el('button', { type: 'button', class: 'no', onclick: async () => { try { await api('POST', `/api/declaraciones/${x.id}/descartar`); toast('Descartado'); cargarParte(); } catch (er) { toast(er.message, true); } } }, '✗ Descartar'))));
     const limpios = pend.filter((tr) => !tr.propuesta.avisos.length);
-    const tabs = [['confirmar', `Por confirmar ${pend.length + d.declarado_extra.length}`], ['hecho', `Confirmado ${confirmados.length}`], ['sin', `Sin apuntar ${sinApuntar.length}`]];
+    /* Lo que nadie ha apuntado (el operario aún no usa el móvil): lo confirma el encargado tal como estaba planificado,
+       con otras horas o «no se hizo». Queda como horas útiles (productivas) de cada persona. */
+    const sinDecl = d.tramos.filter((tr) => !tr.cierre && !tr.propuesta && !(tr.declaraciones || []).some((x) => !x.resuelto));
+    const motivoSel = () => el('select', { class: 'sv-sel' }, el('option', { value: '' }, '¿Por qué no se hizo?'), Object.entries(d.motivos || {}).map(([k, t]) => el('option', { value: k }, t)));
+    const tarjetaPlan = (tr) => {
+      const ops = (tr.asignados || []).filter((a) => a.tipo === 'operario');
+      const editor = el('div', { class: 'sv-ed', hidden: true },
+        ops.map((a) => el('div', { class: 'sv-ed-fila', 'data-r': a.id }, el('span', {}, a.nombre),
+          el('input', { type: 'time', value: hhmm(a.desde), 'aria-label': `Desde · ${a.nombre}` }), el('span', {}, '–'),
+          el('input', { type: 'time', value: hhmm(a.hasta), 'aria-label': `Hasta · ${a.nombre}` }),
+          el('label', { class: 'sv-ed-falta' }, el('input', { type: 'checkbox' }), ' no vino'))),
+        el('button', { type: 'button', class: 'si', onclick: async (ev) => {
+          const regs = [...editor.querySelectorAll('.sv-ed-fila')].filter((f) => !f.querySelector('.sv-ed-falta input').checked)
+            .map((f) => { const [de, a] = f.querySelectorAll('input[type=time]'); const h = (v) => { const [x, y] = v.split(':').map(Number); return x + (y || 0) / 60; }; return { recurso_id: Number(f.dataset.r), desde: h(de.value), hasta: h(a.value) }; });
+          if (!regs.length) return toast('Si no vino nadie, usa «✗ No se hizo»', true);
+          ev.currentTarget.disabled = true;
+          try { await api('POST', `/api/tramos/${tr.id}/cierre`, { accion: 'corregido', registros: regs }); toast('Guardado con esas horas'); cargarParte(); }
+          catch (er) { toast(er.message, true); ev.currentTarget.disabled = false; }
+        } }, 'Guardar estas horas'));
+      const noHecho = el('div', { class: 'sv-ed', hidden: true }, motivoSel(),
+        el('button', { type: 'button', class: 'no', onclick: async (ev) => {
+          const m = noHecho.querySelector('select').value; if (!m) return toast('Elige el motivo', true);
+          ev.currentTarget.disabled = true;
+          try { await api('POST', `/api/tramos/${tr.id}/cierre`, { accion: 'no_hecho', motivo: m }); toast('Apuntado: no se hizo (vuelve a «por planificar»)'); cargarParte(); }
+          catch (er) { toast(er.message, true); ev.currentTarget.disabled = false; }
+        } }, 'Apuntar que no se hizo'));
+      return el('li', { class: 'sv-card' },
+        el('div', { class: 'sv-cab' }, el('b', {}, cod(tr.orden_codigo), ` ${tr.tarea}`), el('span', { class: 'sv-est' }, `${hhmm(tr.hora_inicio)}–${hhmm(tr.hora_inicio + tr.duracion_h)}`)),
+        el('small', {}, [tr.area, tr.orden_titulo].filter(Boolean).join(' · ')),
+        el('small', { class: 'sv-quien' }, `👷 ${ops.map((a) => `${a.nombre} ${hhmm(a.desde)}–${hhmm(a.hasta)}`).join(' · ') || 'sin operarios'} · sin apuntar`),
+        el('div', { class: 'cl-botones' },
+          el('button', { type: 'button', class: 'si', onclick: async (ev) => {
+            ev.currentTarget.disabled = true;
+            try { await api('POST', `/api/tramos/${tr.id}/cierre`, { accion: 'hecho' }); toast('Confirmado como estaba planificado'); cargarParte(); }
+            catch (er) { toast(er.message, true); ev.currentTarget.disabled = false; }
+          } }, '✔ Se hizo así'),
+          el('button', { type: 'button', class: 'sv-otro', onclick: () => { editor.hidden = !editor.hidden; noHecho.hidden = true; } }, '⏱ Otras horas'),
+          el('button', { type: 'button', class: 'no', onclick: () => { noHecho.hidden = !noHecho.hidden; editor.hidden = true; } }, '✗ No se hizo')),
+        editor, noHecho);
+    };
+    // ＋ horas que no estaban planificadas (en una tarea de hoy, o no productivas)
+    const fueraPlan = () => {
+      const ops = new Map(); for (const tr of d.tramos) for (const a of tr.asignados || []) if (a.tipo === 'operario') ops.set(a.id, a.nombre);
+      for (const r of d.recursos || []) if (r.tipo === 'operario' && !ops.has(r.id)) ops.set(r.id, r.nombre);
+      const tareas = new Map(); for (const tr of d.tramos) tareas.set(tr.tarea_id, `${tr.orden_codigo} ${tr.tarea}`);
+      const per = el('select', { class: 'sv-sel' }, el('option', { value: '' }, '¿Quién?'), [...ops].map(([id, n]) => el('option', { value: id }, n)));
+      const que = el('select', { class: 'sv-sel' }, el('option', { value: '' }, '¿En qué?'),
+        el('optgroup', { label: 'Trabajo de hoy' }, [...tareas].map(([id, n]) => el('option', { value: `t${id}` }, n))),
+        el('optgroup', { label: 'No productivo' }, Object.entries(d.no_productivo || {}).map(([k, t]) => el('option', { value: `n${k}` }, t))));
+      const de = el('input', { type: 'time', value: '08:00', 'aria-label': 'Desde' }); const a = el('input', { type: 'time', value: '10:00', 'aria-label': 'Hasta' });
+      const h = (v) => { const [x, y] = v.split(':').map(Number); return x + (y || 0) / 60; };
+      return el('details', { class: 'sv-card sv-fuera' }, el('summary', {}, '＋ Horas que no estaban planificadas'),
+        per, que, el('div', { class: 'sv-ed-fila' }, de, el('span', {}, '–'), a),
+        el('button', { type: 'button', class: 'si', onclick: async (ev) => {
+          if (!per.value || !que.value) return toast('Elige quién y en qué', true);
+          const prod = que.value.startsWith('t');
+          ev.currentTarget.disabled = true;
+          try {
+            await api('POST', '/api/registros', { fecha: d.fecha, recurso_id: Number(per.value), desde: h(de.value), hasta: h(a.value), tipo: prod ? 'productivo' : 'no_productivo', tarea_id: prod ? Number(que.value.slice(1)) : null, motivo: prod ? null : que.value.slice(1) });
+            toast('Apuntado'); cargarParte();
+          } catch (er) { toast(er.message, true); ev.currentTarget.disabled = false; }
+        } }, 'Apuntar'));
+    };
+    const tabs = [['confirmar', `Por confirmar ${pend.length + d.declarado_extra.length + sinDecl.length}`], ['hecho', `Confirmado ${confirmados.length}`], ['sin', `Sin apuntar ${sinApuntar.length}`]];
     let cuerpo;
     if (parteTab === 'confirmar') {
-      cuerpo = pend.length || extra.length ? [
-        el('ul', { class: 'md-lista sv-lista' }, pend.map(tarjeta), extra),
-        limpios.length + d.declarado_extra.length ? el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
+      cuerpo = [
+        pend.length || extra.length ? el('ul', { class: 'md-lista sv-lista' }, pend.map(tarjeta), extra) : null,
+        sinDecl.length ? el('h3', { class: 'sv-sub' }, `Sin apuntar por el operario · lo confirmas tú (${sinDecl.length})`) : null,
+        sinDecl.length ? el('ul', { class: 'md-lista sv-lista' }, sinDecl.map(tarjetaPlan)) : null,
+        limpios.length + d.declarado_extra.length + sinDecl.length ? el('button', { type: 'button', class: 'primario md-grande', onclick: async (ev) => {
+          if (sinDecl.length && !confirm(`Se confirman ${sinDecl.length} trabajo(s) que nadie ha apuntado tal como estaban planificados (con sus horas). ¿Seguro?`)) return;
           ev.currentTarget.disabled = true;
           let n = 0;
           for (const tr of limpios) { try { await confirmar(tr); n++; } catch (er) { toast(er.message, true); } }
           for (const x of d.declarado_extra) { try { await api('POST', `/api/declaraciones/${x.id}/aceptar`); n++; } catch (er) { toast(er.message, true); } }
+          for (const tr of sinDecl) { try { await api('POST', `/api/tramos/${tr.id}/cierre`, { accion: 'hecho' }); n++; } catch (er) { toast(er.message, true); } }
           toast(`${n} confirmado(s)`); cargarParte();
-        } }, `✔ Confirmar todo lo que no tiene avisos (${limpios.length + d.declarado_extra.length})`) : null] : vacio('Nada por confirmar.');
+        } }, `✔ Confirmar todo lo que no tiene avisos (${limpios.length + d.declarado_extra.length + sinDecl.length})`) : null,
+        !pend.length && !extra.length && !sinDecl.length ? vacio('Nada por confirmar.') : null,
+        d.cerrado ? null : fueraPlan()].filter(Boolean);
     } else if (parteTab === 'hecho') {
       cuerpo = confirmados.length ? el('ul', { class: 'md-lista sv-lista' }, confirmados.map(tarjeta)) : vacio('Aún no hay nada confirmado hoy.');
     } else {
@@ -196,7 +265,7 @@
         el('h2', {}, `🧾 Parte · ${d.cerrado ? '🔒 día cerrado' : 'hoy'}`),
         el('div', { class: 'cl-chips sv-tabs', role: 'tablist' }, tabs.map(([k, t]) => el('button', { type: 'button', role: 'tab', class: parteTab === k ? 'on' : null, 'aria-selected': parteTab === k ? 'true' : 'false', onclick: () => { parteTab = k; cargarParte(); } }, t))),
         cuerpo,
-        el('p', { class: 'ayuda' }, 'Corregir horas a mano, «no se hizo» y cerrar el día siguen en el ordenador (Parte).')));
+        el('p', { class: 'ayuda' }, 'Lo confirmado queda como horas trabajadas (útiles) de cada persona. Cerrar el día sigue en el ordenador (Parte).')));
   }
 
   /* ---------- ✔ Aprobar ---------- */

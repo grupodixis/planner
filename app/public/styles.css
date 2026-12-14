@@ -5471,3 +5471,15 @@ tr.p2-marcada td { background: #17222e; }
 .cmp-vinc-op.uniendo { border-color: #3d79b8; background: #17222e; }
 .cmp-vinc-op:disabled { cursor: wait; }
 .cmp-vinc-uniendo { color: #9fc8f0 !important; font-weight: 600; }
+/* Parte en el móvil: lo que el encargado confirma por el operario */
+.sv-sub { font-size: 13px; color: var(--suave); margin: 14px 0 6px; font-weight: 600; }
+.sv-quien { color: #cfe4f7 !important; }
+.sv-otro { background: transparent; border: 1px solid var(--linea); color: inherit; border-radius: 10px; min-height: 40px; padding: 0 10px; }
+.sv-ed { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linea); }
+.sv-ed-fila { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sv-ed-fila > span:first-child { flex: 1 1 100%; font-size: 13px; }
+.sv-ed-fila input[type=time] { min-height: 38px; }
+.sv-ed-falta { font-size: 12px; color: var(--suave); }
+.sv-sel { min-height: 40px; width: 100%; }
+.sv-fuera { display: grid; gap: 8px; margin-top: 12px; }
+.sv-fuera summary { cursor: pointer; font-weight: 600; }

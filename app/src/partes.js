@@ -212,7 +212,7 @@ function montar(app, asyncH) {
                FROM tramo_cierres c JOIN tareas t ON t.id = c.tarea_id JOIN ordenes o ON o.id = t.orden_id
                LEFT JOIN lineas l ON l.id = c.linea_id LEFT JOIN usuarios u ON u.id = c.cerrado_por
               WHERE c.fecha = $1`, [fecha]),
-      query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
+      query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.creado_por, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
                     g.tipo, g.motivo, g.notas, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo
                FROM registros g JOIN recursos r ON r.id = g.recurso_id
                LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
@@ -386,8 +386,27 @@ function montar(app, asyncH) {
   }));
 
   /* ---------- Horas sin planificar y no productivas ---------- */
+  /* Operaciones, o el encargado (mientras los operarios no apuntan en el móvil, él hace su parte): la tarea tiene que ser
+     de su ámbito (sus áreas o un proyecto del que es responsable); las horas no productivas, de una persona de su área
+     o que trabaja ese día en algo suyo. */
+  const puedeRegistrar = asyncH(async (req, res, next) => {
+    if (auth.tiene(req.usuario, 'planificar')) return next();
+    if (!auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
+    const amb = await require('./equipo').ambito(req.usuario);
+    const E = require('./equipo');
+    const b = req.body || {};
+    if (b.tipo !== 'no_productivo') {
+      const { rows: [t] } = await query('SELECT t.linea_id, o.proyecto_id FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [Number(b.tarea_id)]);
+      if (!t || !E.enAmbito(amb, t.linea_id, t.proyecto_id)) throw fallo(403, 'Esa tarea no es de tu área');
+    } else {
+      const { rows: [r] } = await query(`SELECT r.linea_id, EXISTS (SELECT 1 FROM tramo_asignaciones a JOIN tramos x ON x.id = a.tramo_id
+          WHERE a.recurso_id = r.id AND x.fecha = $2 AND x.linea_id = ANY($3::int[])) AS hoy FROM recursos r WHERE r.id = $1`, [Number(b.recurso_id), b.fecha, amb.lineas]);
+      if (!r || !(amb.lineas.includes(r.linea_id) || r.hoy)) throw fallo(403, 'Esa persona no es de tu área');
+    }
+    next();
+  });
   // { fecha, recurso_id, tarea_id?, desde, hasta, tipo: productivo|no_productivo, motivo?, notas? }
-  app.post('/api/registros', puede, asyncH(async (req, res) => {
+  app.post('/api/registros', puedeRegistrar, asyncH(async (req, res) => {
     const b = req.body || {};
     const fecha = leerFecha(b.fecha);
     const desde = leerHora(b.desde, 'Hora de inicio'), hasta = leerHora(b.hasta, 'Hora de fin');
@@ -413,10 +432,14 @@ function montar(app, asyncH) {
     res.status(201).json(out);
   }));
 
-  app.delete('/api/registros/:id', puede, asyncH(async (req, res) => {
+  // borrar: Operaciones, o el encargado lo que apuntó él
+  app.delete('/api/registros/:id', asyncH(async (req, res) => {
+    const ops = auth.tiene(req.usuario, 'planificar');
+    if (!ops && !auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
     await tx(async (c) => {
-      const { rows } = await c.query('SELECT fecha, tramo_id FROM registros WHERE id = $1', [Number(req.params.id)]);
+      const { rows } = await c.query('SELECT fecha, tramo_id, creado_por FROM registros WHERE id = $1', [Number(req.params.id)]);
       if (!rows.length) throw fallo(404, 'Registro no encontrado');
+      if (!ops && rows[0].creado_por !== req.usuario.id) throw fallo(403, 'Solo puedes quitar lo que has apuntado tú');
       if (rows[0].tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: deshaz ese cierre');
       await exigirAbierto(c, rows[0].fecha);
       await c.query('DELETE FROM registros WHERE id = $1', [Number(req.params.id)]);
