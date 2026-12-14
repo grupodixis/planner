@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Usuarios</title>
-  <link rel="stylesheet" href="styles.css?v=202612142219">
+  <link rel="stylesheet" href="styles.css?v=202612142242">
 </head>
 <body>
   <header class="top">
@@ -63,6 +63,10 @@
       <p class="ayuda">Para la tablet: entra en ella con tu usuario, abre esta pantalla, pulsa «Autorizar» y luego sal. Para el móvil de un operario: «Enlace para su móvil» y se lo mandas.</p>
     </section>
 
+    <section class="panel" aria-labelledby="tit-seg">
+      <div class="cab-panel"><h2 id="tit-seg">🔐 Seguridad: verificación en dos pasos</h2></div>
+      <div id="seguridad-ui"></div>
+    </section>
     <section class="panel" aria-labelledby="tit-roles">
       <div class="cab-panel"><h2 id="tit-roles">Roles y permisos</h2></div>
       <p class="ayuda">Todos pueden ver el cuadrante, los proyectos y los recursos. Los permisos dicen qué puede <em>cambiar</em> cada rol. El Administrador lo puede todo y no se modifica.</p>
@@ -84,10 +88,11 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612142219"></script>
-  <script src="comun.js?v=202612142219"></script>
-  <script src="ayuda-textos.js?v=202612142219"></script>
-  <script src="ayuda.js?v=202612142219"></script>
-  <script src="usuarios.js?v=202612142219"></script>
+  <script src="pwa.js?v=202612142242"></script>
+  <script src="comun.js?v=202612142242"></script>
+  <script src="ayuda-textos.js?v=202612142242"></script>
+  <script src="ayuda.js?v=202612142242"></script>
+  <script src="dos-pasos.js?v=202612142242"></script>
+  <script src="usuarios.js?v=202612142242"></script>
 </body>
 </html>

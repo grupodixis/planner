@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Entrar</title>
-  <link rel="stylesheet" href="styles.css?v=202612142219">
+  <link rel="stylesheet" href="styles.css?v=202612142242">
 </head>
 <body class="login">
   <form id="f">
@@ -40,10 +40,14 @@
       });
       // volver a donde se venía (p. ej. el permiso de un conector de Claude); solo rutas de esta misma web
       const v = new URLSearchParams(location.search).get('volver');
-      if (r.ok) location.href = v && /^\/(?!\/)/.test(v) ? v : '/inicio.html';
-      else document.getElementById('err').textContent = (await r.json().catch(() => ({}))).error || 'Error al entrar';
+      const ir = () => { location.href = v && /^\/(?!\/)/.test(v) ? v : '/inicio.html'; };
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.dos_pasos) window.dosPasos.entrar(j, ev.target, ir);   // 🔐 segundo paso
+      else if (r.ok) ir();
+      else document.getElementById('err').textContent = j.error || 'Error al entrar';
     });
   </script>
-  <script src="pwa.js?v=202612142219"></script>
+  <script src="dos-pasos.js?v=202612142242"></script>
+  <script src="pwa.js?v=202612142242"></script>
 </body>
 </html>

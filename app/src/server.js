@@ -55,10 +55,12 @@ app.get('/e/:codigo', (req, res) => {
   res.redirect(/Mobi|Android|iPhone|iPad/i.test(req.headers['user-agent'] || '') ? `/mi-dia.html?codigo=${c}` : `/inventario.html?codigo=${c}`);
 });
 require('./api-v1').montar(app);   // API de integración /api/v1 (clave s360int_…, sin sesión)
+require('./dos-pasos').montarPublico(app, asyncH);   // 🔐 segundo paso de la entrada (código de la app)
 require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuenta, usuarios y roles
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
 require('./mejoras').montar(app, asyncH);
+require('./dos-pasos').montar(app, asyncH);   // 🔐 verificación en dos pasos: Mi cuenta y Usuarios › Seguridad
 require('./inicio').montar(app, asyncH);
 require('./personal').montar(app, asyncH);   // 👥 Personas (RRHH): expediente, ciclo de vida y vencimientos
 require('./rrhh-voz').montar(app, asyncH);   // 🎙 diagnóstico de la entrevista por voz

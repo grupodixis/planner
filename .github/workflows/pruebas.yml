@@ -1,0 +1,38 @@
+# Pruebas de seguridad antes de publicar. El servidor solo se actualiza cuando este paso (job «pruebas») sale bien.
+name: pruebas
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: s360
+          POSTGRES_USER: s360
+          POSTGRES_PASSWORD: pruebas
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U s360 -d s360" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://s360:pruebas@localhost:5432/s360
+      TZ: Europe/Madrid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Esquema y datos de ejemplo
+        run: for f in db/init/*.sql; do PGPASSWORD=pruebas psql -q -h localhost -U s360 -d s360 -v ON_ERROR_STOP=1 -f "$f"; done
+      - name: Dependencias
+        working-directory: app
+        run: npm ci
+      - name: Pruebas
+        working-directory: app
+        run: npm test

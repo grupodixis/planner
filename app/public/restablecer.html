@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Elegir contraseña</title>
-  <link rel="stylesheet" href="styles.css?v=202612142219">
+  <link rel="stylesheet" href="styles.css?v=202612142242">
 </head>
 <body class="login">
   <form id="f" hidden>
@@ -57,10 +57,13 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password: f.password.value }),
       });
-      if (r.ok) location.href = '/';
-      else err.textContent = (await r.json().catch(() => ({}))).error || 'No se pudo guardar';
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.dos_pasos) window.dosPasos.entrar(j, f, () => { location.href = '/'; });   // 🔐 segundo paso
+      else if (r.ok) location.href = '/';
+      else err.textContent = j.error || 'No se pudo guardar';
     });
   </script>
-  <script src="pwa.js?v=202612142219"></script>
+  <script src="dos-pasos.js?v=202612142242"></script>
+  <script src="pwa.js?v=202612142242"></script>
 </body>
 </html>

@@ -74,6 +74,9 @@ module.exports = function (app, asyncH) {
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
     auth.anotarAcierto(`email:${email}`);
+    // verificación en dos pasos: sin sesión hasta que mande el código
+    const dp = await require('./dos-pasos').paraEntrar(rows[0].id);
+    if (dp) return res.json(dp);
     await auth.crearSesion(res, rows[0].id);
     res.json({ ok: true });
   }));
@@ -133,6 +136,8 @@ module.exports = function (app, asyncH) {
       await c.query('DELETE FROM sesiones WHERE usuario_id = $1', [e.usuario_id]);
     });
     auth.anotarAcierto(`email:${e.email}`);
+    const dp = await require('./dos-pasos').paraEntrar(e.usuario_id);
+    if (dp) return res.json(dp);
     await auth.crearSesion(res, e.usuario_id);
     res.json({ ok: true });
   }));
@@ -141,7 +146,7 @@ module.exports = function (app, asyncH) {
   app.use('/api', auth.requiereSesion);
   // Los operarios (solo «mi_dia») no ven nada más que lo suyo
   app.use('/api', (req, res, next) => {
-    if (!req.usuario.solo_mi_dia || /^\/(me|logout|eventos|mi-dia(\/.*)?|archivos(\/\d+)?|capturas|capturas\/(opciones|mias)|compras-locales\/(opciones|mias|nueva|tareas|\d+\/(ticket|anular))|push\/(clave|suscribir|preferencias|prueba)|inventario\/(codigo\/[^/]+|lotes\/\d+(\/(mover|usar))?|ubicaciones(\/\d+)?|tareas|etiquetas\.pdf)|piezas\/\d+(\/(estado|lotes|nota))?|lista-pendientes(\/(resumen|orden|cerrar|pedir|pedir\/anular|manual|manual\/\d+))?|rrhh\/mio(\/(firmas\/\d+(\/firmar)?|comunicados\/\d+(\/(abierto|adjunto))?|entrevistas\/\d+))?|rrhh\/firmas\/\d+\/pdf)$/.test(req.path)) return next();
+    if (!req.usuario.solo_mi_dia || /^\/(me|me\/2fa(\/(iniciar|activar|codigos|desactivar))?|logout|eventos|mi-dia(\/.*)?|archivos(\/\d+)?|capturas|capturas\/(opciones|mias)|compras-locales\/(opciones|mias|nueva|tareas|\d+\/(ticket|anular))|push\/(clave|suscribir|preferencias|prueba)|inventario\/(codigo\/[^/]+|lotes\/\d+(\/(mover|usar))?|ubicaciones(\/\d+)?|tareas|etiquetas\.pdf)|piezas\/\d+(\/(estado|lotes|nota))?|lista-pendientes(\/(resumen|orden|cerrar|pedir|pedir\/anular|manual|manual\/\d+))?|rrhh\/mio(\/(firmas\/\d+(\/firmar)?|comunicados\/\d+(\/(abierto|adjunto))?|entrevistas\/\d+))?|rrhh\/firmas\/\d+\/pdf)$/.test(req.path)) return next();
     res.status(403).json({ error: 'Con tu usuario solo puedes apuntar tu día' });
   });
 

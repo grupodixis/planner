@@ -416,6 +416,7 @@
   }
 
   async function init() {
+    window.dosPasos?.admin(document.getElementById('seguridad-ui'));
     let yo;
     try { yo = await api('GET', '/api/me'); } catch { return; }
     window.s360.iniciar(yo);

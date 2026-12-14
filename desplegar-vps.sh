@@ -89,6 +89,25 @@ if [ "$SOLO_CAMBIOS" = 1 ]; then
       exit 0
     fi
   else
+    # Freno: solo se publica si las pruebas de GitHub (job «pruebas») han salido bien.
+    # Mientras corren, se espera; si fallan, no se publica; si GitHub no responde o no hay pruebas tras 20 min, se publica.
+    if [ "${S360_SIN_FRENO:-no}" != si ]; then
+      SHA="$(git -C "$DIR" rev-parse origin/main)"
+      RUTA="$(git -C "$DIR" remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
+      EDAD=$(( $(date +%s) - $(git -C "$DIR" log -1 --format=%ct origin/main) ))
+      CR="$(curl -fsS --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${RUTA}/commits/${SHA}/check-runs?check_name=pruebas" 2>/dev/null || true)"
+      if [ -n "$CR" ]; then
+        if echo "$CR" | grep -q '"conclusion": *"\(failure\|timed_out\|cancelled\)"'; then
+          echo "$(date '+%F %T') Las pruebas de ${SHA:0:7} han fallado: no se publica"; exit 0
+        elif echo "$CR" | grep -q '"conclusion": *"success"'; then
+          echo "$(date '+%F %T') Pruebas de ${SHA:0:7} correctas"
+        elif [ "$EDAD" -lt 1200 ]; then
+          echo "$(date '+%F %T') Esperando a las pruebas de ${SHA:0:7}"; exit 0
+        else
+          echo "$(date '+%F %T') Sin resultado de pruebas para ${SHA:0:7} tras 20 min: se publica"
+        fi
+      fi
+    fi
     echo "$(date '+%F %T') Hay cambios en GitHub: actualizando"
   fi
 fi

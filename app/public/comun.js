@@ -143,6 +143,7 @@
     const nueva = el('input', { name: 'nueva', type: 'password', autocomplete: 'new-password', minlength: 8 });
     const repetir = el('input', { name: 'repetir', type: 'password', autocomplete: 'new-password' });
     const info = el('p', { class: 'ayuda', id: 'cuenta-info' });
+    const dosPasosCaja = el('div');
     d = el('dialog', { id: 'dlg-cuenta', class: 'dlg-cuenta', 'aria-labelledby': 'dlg-cuenta-tit' },
       el('form', { method: 'dialog', class: 'form-cuenta', onsubmit: guardar },
         el('div', { class: 'dlg-cab' },
@@ -156,6 +157,7 @@
           el('label', {}, 'Contraseña nueva', nueva),
           el('label', {}, 'Repite la nueva', repetir),
           el('p', { class: 'ayuda' }, 'Mínimo 8 caracteres, mezclando letras con números o símbolos. Al cambiarla se cierra la sesión en los demás navegadores.')),
+        dosPasosCaja,
         msg,
         el('div', { class: 'acciones' },
           el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
@@ -184,6 +186,9 @@
       actual.value = nueva.value = repetir.value = '';
       msg.textContent = '';
       info.textContent = `${usuario.email} · rol ${usuario.rol_nombre || usuario.rol}`;
+      // 🔐 verificación en dos pasos (si la empresa la tiene activada)
+      const cargarDp = () => window.dosPasos ? window.dosPasos.cuenta(dosPasosCaja) : null;
+      if (window.dosPasos) cargarDp(); else { const s = document.createElement('script'); s.src = '/dos-pasos.js'; s.onload = cargarDp; document.head.append(s); }
       d.showModal();
       nombre.focus();
     };
