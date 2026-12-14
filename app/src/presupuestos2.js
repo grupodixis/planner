@@ -800,7 +800,8 @@ function montar(app, asyncH) {
     const out = [];
     const anda = (ls, mult, ruta) => { for (const l of ls || []) {
       const m = mult * (Number(l.rendimiento) || 0);
-      if (PEDIBLE.has(l.tipo)) out.push({ tipo: 'linea', id: l.id, descripcion: l.resumen, cantidad: Math.round(m * pa.medicion * 1000) / 1000, unidad: l.unidad, sin_precio: !!l.sin_precio, ruta });
+      if (PEDIBLE.has(l.tipo)) out.push({ tipo: 'linea', id: l.id, descripcion: l.resumen, cantidad: Math.round(m * pa.medicion * 1000) / 1000, unidad: l.unidad, sin_precio: !!l.sin_precio, ruta,
+        clase: l.tipo, catalogo_id: l.catalogo_id || null, precio: l.precio_ef ?? null, fuente: l.fuente || null });
       if (l.hijos?.length) anda(l.hijos, m, [...ruta, l.resumen]);
     } };
     anda(pa.lineas, 1, []);
@@ -821,6 +822,57 @@ function montar(app, asyncH) {
     const subSin = ls.some((l) => ['subcontrata', 'otro'].includes(l.tipo) && l.sin_precio);
     res.json({ partida: { id: pa.id, codigo: pa.codigo, descripcion: [pa.resumen, pa.texto].filter(Boolean).join('. ').slice(0, 1500), cantidad: pa.medicion, unidad: pa.unidad,
       marcada: compradoDentro || subSin || !ls.some((l) => l.sin_precio) }, lineas: ls });
+  }));
+  /* 📨 Pedir precios de varias partidas a la vez: lo que se puede pedir de cada una (la partida entera o sus líneas) y,
+     para lo que tiene tarifa de un proveedor en el sistema (Tarifas de proveedor: su web), el precio que tenemos y de
+     cuándo, para ponerlo al día leyendo su web en vez de pedírselo. */
+  app.get('/api/p2/presupuestos/:id/para-pedir', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const p = await cargar(id); if (!p) throw fallo(404, 'No encontrado');
+    const quiero = new Set(String(req.query.partidas || '').split(',').map(Number).filter(Boolean));
+    const ctx = await contexto();
+    const out = [];
+    for (const c of p.capitulos) for (const pa of c.partidas) {
+      if (quiero.size && !quiero.has(pa.id)) continue;
+      const ls = pedibles(pa);
+      let compradoDentro = false;
+      for (const l of pa.lineas) if (l.tipo === 'compuesto' && !l.abierto && l.compuesto_ref_id) {
+        const x = await precioCompuesto(l.compuesto_ref_id, ctx, [], l.param_valores || null);
+        if (x.lineas.some((h) => ['subcontrata', 'otro'].includes(h.tipo) && h.precio == null)) compradoDentro = true;
+      }
+      const subSin = ls.some((l) => ['subcontrata', 'otro'].includes(l.tipo) && l.sin_precio);
+      out.push({ id: pa.id, codigo: pa.codigo, resumen: pa.resumen, descripcion: [pa.resumen, pa.texto].filter(Boolean).join('. ').slice(0, 1500), cantidad: pa.medicion, unidad: pa.unidad,
+        venta: pa.venta, marcada: compradoDentro || subSin || !ls.some((l) => l.sin_precio), lineas: ls });
+    }
+    const cats = [...new Set(out.flatMap((x) => x.lineas.map((l) => l.catalogo_id)).filter(Boolean))];
+    const tar = new Map();
+    if (cats.length) {
+      const { rows } = await query(`SELECT DISTINCT ON (ta.catalogo_id) ta.catalogo_id, ta.precio, ta.formato, ta.unidad, ta.visto_en, ta.url, p.id AS proveedor_id, p.nombre AS proveedor, t.tipo
+          FROM tarifa_articulos ta JOIN tarifas t ON t.id = ta.tarifa_id JOIN proveedores p ON p.id = t.proveedor_id
+         WHERE ta.catalogo_id = ANY($1) AND ta.activo ORDER BY ta.catalogo_id, ta.visto_en DESC NULLS LAST`, [cats]).catch(() => ({ rows: [] }));
+      for (const r of rows) tar.set(r.catalogo_id, { proveedor_id: r.proveedor_id, proveedor: r.proveedor, precio: r.precio == null ? null : Number(r.precio), formato: r.formato, visto_en: r.visto_en, web: !!r.url });
+    }
+    for (const x of out) for (const l of x.lineas) if (l.catalogo_id && tar.has(l.catalogo_id)) l.tarifa = tar.get(l.catalogo_id);
+    // proveedores que ya nos han dado precio de esos materiales (lista de precios) o que tienen su tarifa: primero
+    const { rows: sug } = cats.length ? await query(`SELECT proveedor_id, count(*)::int AS n FROM precios WHERE catalogo_id = ANY($1) AND proveedor_id IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 15`, [cats]).catch(() => ({ rows: [] })) : { rows: [] };
+    res.json({ partidas: out, sugeridos: [...new Set([...sug.map((r) => r.proveedor_id), ...[...tar.values()].map((t) => t.proveedor_id)])] });
+  }));
+  // poner al día leyendo la web del proveedor los materiales con tarifa (bajo demanda; la fila de tarifas.js espacia las peticiones)
+  app.post('/api/p2/presupuestos/:id/tarifas-al-dia', ver, asyncH(async (req, res) => {
+    const ids = [...new Set((req.body?.catalogo_ids || []).map(Number).filter(Number.isInteger))].slice(0, 30);
+    if (!ids.length) throw fallo(400, 'Nada que poner al día');
+    const T = require('./tarifas');
+    const r = await Promise.race([
+      Promise.all(ids.map((c) => T.alDia(c, { esperar: 60000 }).then((x) => ({ c, x })).catch((e) => ({ c, x: { error: e.message } })))),
+      new Promise((ok) => setTimeout(() => ok(null), 55000)),
+    ]);
+    const cuenta = { leidos: 0, frescos: 0, sin_web: 0, esperando: 0, errores: 0 };
+    if (!r) cuenta.esperando = ids.length;
+    else for (const { x } of r) {
+      if (!x) cuenta.sin_web++; else if (x.fresco) cuenta.frescos++; else if (x.leido != null) cuenta.leidos++; else if (x.tarde || x.en_fila) cuenta.esperando++; else cuenta.errores++;
+    }
+    await tocar(Number(req.params.id));
+    res.json({ ...cuenta, presupuesto: await cargar(Number(req.params.id)) });
   }));
   app.post('/api/p2/presupuestos/:id/pedir-precio', ver, asyncH(async (req, res) => {
     const id = Number(req.params.id); const b = req.body || {};

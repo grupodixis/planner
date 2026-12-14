@@ -31,7 +31,7 @@
     else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');
     return Number.isFinite(Number(t)) ? Number(t) : null;
   };
-  const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null };
+  const est = { vista: 'lista', p: null, partida: null, banco: null, compuesto: null, sel: new Set(), selDe: null };
   /* Historial del navegador: cada pantalla (lista, presupuesto, partida, banco, compuesto) es una entrada, así que
      «atrás» vuelve a la anterior y la dirección se puede recargar o compartir. Volver a pintar la misma pantalla (al
      guardar algo) no añade entradas. */
@@ -334,17 +334,22 @@
     est.vista = 'presupuesto'; const p = est.p; marcar({ v: 'p', p: p.id });
     const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
     const filas = [];
+    if (est.selDe !== p.id) { est.sel.clear(); est.selDe = p.id; }
+    // marcar partidas para pedir precio de varias a la vez (barra de abajo)
+    const marca = (ids, titulo) => (abierto() ? el('input', { type: 'checkbox', class: 'p2-sel', title: titulo, 'aria-label': titulo,
+      checked: ids.length > 0 && ids.every((x) => est.sel.has(x)), onclick: (ev) => ev.stopPropagation(),
+      onchange: (ev) => { for (const x of ids) { if (ev.target.checked) est.sel.add(x); else est.sel.delete(x); } verPresupuesto(); } }) : null);
     for (const c of p.capitulos) {
       filas.push(el('tr', { class: 'p2-cap' },
-        el('td', {}, campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
+        el('td', { class: 'p2-cod-td' }, marca(c.partidas.map((x) => x.id), `Marcar todo el capítulo ${c.codigo || c.nombre}`), campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
         el('td', { colspan: 3 }, campo(c.nombre, (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { nombre: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-nom', disabled: !abierto() })),
         el('td', { class: 'n' }, el('b', {}, eur(c.venta))),
         el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Despiece compone partidas nuevas en este capítulo a partir de lo que escribas', onclick: () => despiece({ capitulo: c }) }, '🤖 Despiece') : null,
           abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
           abierto() ? el('button', { class: 'ghost mini peligro', onclick: () => borrarCap(c) }, '✕') : null)));
       for (const pa of c.partidas) {
-        filas.push(el('tr', { class: 'p2-fila', onclick: () => verPartida(pa.id) },
-          el('td', {}, pa.codigo || ''),
+        filas.push(el('tr', { class: `p2-fila${est.sel.has(pa.id) ? ' p2-marcada' : ''}`, onclick: () => verPartida(pa.id) },
+          el('td', { class: 'p2-cod-td' }, marca([pa.id], `Marcar ${pa.codigo || pa.resumen}`), pa.codigo || ''),
           el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa), controlChip(pa),
             window.p2chat?.deP(pa.id) ? el('button', { class: 'p2c-chip', title: 'Propuestas de los agentes sin decidir', onclick: (ev) => chatBoton(pa, ev) }, `💬 ${window.p2chat.deP(pa.id)} propuesta${window.p2chat.deP(pa.id) > 1 ? 's' : ''}`) : null),
           el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
@@ -420,7 +425,12 @@
       abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo'),
         p.partidas ? el('button', { class: 'ghost', title: 'El Interventor revisa cada partida y el Aparejador atiende sus observaciones (como mucho 2 vueltas); lo que quede, para ti', onclick: async () => {
           try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/revisar`, {}); seguirAgente(r.id, null, '🧐 Revisión: Interventor ↔ Aparejador'); } catch (e) { aviso(e.message, true); }
-        } }, `🧐 Revisar con el Interventor${p.avisos_control ? ` (${p.avisos_control})` : ''}`) : null) : null);
+        } }, `🧐 Revisar con el Interventor${p.avisos_control ? ` (${p.avisos_control})` : ''}`) : null) : null,
+      abierto() && est.sel.size ? el('div', { class: 'p2-barra-sel' },
+        el('b', {}, `${est.sel.size} partida${est.sel.size > 1 ? 's' : ''} marcada${est.sel.size > 1 ? 's' : ''}`),
+        el('button', { class: 'ghost mini', onclick: () => { est.sel.clear(); verPresupuesto(); } }, 'Quitar marcas'),
+        el('span', { style: 'flex:1' }),
+        el('button', { class: 'primario', onclick: () => pedirPrecios([...est.sel]) }, '📨 Pedir precios')) : null);
   }
 
   /* ---------- Expediente y Aparejador ----------
@@ -1163,6 +1173,7 @@
       est.p.por_tipo ? bloqueMargen(pa, put) : null,
       abierto() ? el('div', { class: 'p2-acc' },
         el('button', { class: 'primario', title: 'Despiece compone esta partida con las plantillas del banco a partir de lo que escribas', onclick: () => despiece({ partida: pa }) }, '🤖 Despiece'),
+        el('button', { class: 'ghost', title: 'Pedir precio a proveedores de esta partida o de sus líneas (o ponerlo al día desde la tarifa web del proveedor)', onclick: () => pedirPrecios([pa.id]) }, '📨 Pedir precios'),
         pasarA(`/api/p2/partidas/${pa.id}/pasar-a`, (r) => { est.p = r.presupuesto; verPartida(id); }),
         el('button', { class: 'ghost', onclick: () => alBanco(pa) }, '📚 Guardar como compuesto en el banco'),
         el('button', { class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la partida?')) return; est.p = await guardar('DELETE', `/api/p2/partidas/${pa.id}`, null, 'Partida borrada'); verPresupuesto(); } }, 'Borrar partida')) : null,
@@ -1221,44 +1232,96 @@
       el('button', { class: 'mini p2-accion', title: a.dato || a.etiqueta, onclick: () => Promise.resolve(hacer[a.tipo](a)).catch((e) => aviso(e.message, true)) }, a.etiqueta)));
   }
   // 📨 pedir precio: la partida entera (lo comprado) o líneas sueltas, a uno o varios proveedores
-  async function pedirPrecio(pa, motivo, luego) {
-    const [d, provs] = await Promise.all([api('GET', `/api/p2/partidas/${pa.id}/para-pedir`), api('GET', '/api/proveedores').catch(() => [])]);
-    const marcadas = new Set(d.partida.marcada ? ['p'] : d.lineas.filter((l) => l.sin_precio).map((l) => `l${l.id}`));
-    const desc = el('textarea', { rows: 3, class: 'p2-desp-ta' }); desc.value = d.partida.descripcion;
-    const chk = (k) => el('input', { type: 'checkbox', checked: marcadas.has(k), onchange: (ev) => { if (ev.target.checked) marcadas.add(k); else marcadas.delete(k); } });
+  // 📨 pedir precio de una partida (botón «Siguiente» de un agente): el mismo cuadro, con esa partida
+  async function pedirPrecio(pa, motivo, luego) { return pedirPrecios([pa.id], { motivo, luego }); }
+  /* 📨 Pedir precios de varias partidas a la vez (las marcadas en el presupuesto, o la que estás viendo): de cada una, la
+     partida entera (lo que se compra hecho: puertas homologadas, ventanas…) o sus líneas. Lo que tiene tarifa de un
+     proveedor en el sistema se pone al día leyendo su web (bajo demanda) en vez de pedírselo. */
+  const haceDias = (f) => { if (!f) return 'sin leer'; const h = (Date.now() - new Date(f)) / 3600000; return h < 1 ? 'hace un momento' : h < 24 ? `hace ${Math.round(h)} h` : `hace ${Math.round(h / 24)} días`; };
+  async function pedirPrecios(ids, { motivo = null, luego = null } = {}) {
+    let d; let provs;
+    try { [d, provs] = await Promise.all([api('GET', `/api/p2/presupuestos/${est.p.id}/para-pedir?partidas=${ids.join(',')}`), api('GET', '/api/proveedores').catch(() => [])]); }
+    catch (e) { return aviso(e.message, true); }
+    const marcadas = new Set(); const descs = new Map();
     const elegidos = new Set();
+    const sug = new Set(d.sugeridos || []);
+    const porDefecto = () => {
+      marcadas.clear();
+      for (const pa of d.partidas) {
+        if (pa.marcada && !pa.lineas.some((l) => l.sin_precio && !l.tarifa)) marcadas.add(`p${pa.id}`);
+        else for (const l of pa.lineas) if (l.sin_precio && !l.tarifa) marcadas.add(`l${l.id}`);
+      }
+    };
+    porDefecto();
+    const cuerpo = el('div', { class: 'p2-pp-cuerpo' });
+    const cuenta = el('b');
+    const chk = (k) => el('input', { type: 'checkbox', checked: marcadas.has(k), onchange: (ev) => { if (ev.target.checked) marcadas.add(k); else marcadas.delete(k); cuenta.textContent = String(marcadas.size); } });
+    const precioTxt = (l) => (l.sin_precio ? el('small', { class: 'p2-rojo' }, ' · sin precio') : el('small', { class: 'ayuda' }, ` · ${eur(l.precio)} (${l.fuente || 'a mano'})`));
+    const pintar = () => {
+      const conTarifa = d.partidas.flatMap((pa) => pa.lineas.filter((l) => l.tarifa));
+      const cats = [...new Set(conTarifa.map((l) => l.catalogo_id))];
+      const web = cats.length ? el('div', { class: 'p2-pp-web' },
+        el('div', {}, el('b', {}, `🌐 ${cats.length} material${cats.length > 1 ? 'es' : ''} con tarifa de proveedor en el sistema`),
+          el('small', { class: 'ayuda' }, ` (${[...new Set(conTarifa.map((l) => l.tarifa.proveedor))].join(', ')}): no hace falta pedírselo, se lee su web al momento.`)),
+        el('button', { type: 'button', class: 'ghost mini', onclick: async (ev) => {
+          const b = ev.target; b.disabled = true; b.textContent = `Leyendo la web… (≈${Math.max(5, cats.length * 6)} s)`;
+          try {
+            const r = await api('POST', `/api/p2/presupuestos/${est.p.id}/tarifas-al-dia`, { catalogo_ids: cats });
+            est.p = r.presupuesto;
+            aviso([r.leidos ? `${r.leidos} leído(s) de la web` : null, r.frescos ? `${r.frescos} ya estaban al día (menos de 12 h)` : null, r.esperando ? `${r.esperando} en cola: se actualizan solos en unos minutos` : null, r.sin_web ? `${r.sin_web} sin web que leer` : null, r.errores ? `${r.errores} con error` : null].filter(Boolean).join(' · ') || 'Hecho');
+            d = await api('GET', `/api/p2/presupuestos/${est.p.id}/para-pedir?partidas=${ids.join(',')}`); pintar();
+          } catch (e) { aviso(e.message, true); b.disabled = false; b.textContent = '🌐 Actualizar desde la web'; }
+        } }, '🌐 Actualizar desde la web')) : null;
+      cuerpo.replaceChildren(...[web, ...d.partidas.map((pa) => {
+        const ta = descs.get(pa.id) || el('textarea', { rows: 2, class: 'p2-desp-ta' }); if (!descs.has(pa.id)) { ta.value = pa.descripcion; descs.set(pa.id, ta); }
+        return el('div', { class: 'p2-pp-pa' },
+          el('div', { class: 'p2-pp-tit' }, el('b', {}, `${pa.codigo || ''} · ${pa.resumen}`), el('small', { class: 'ayuda' }, ` · ${num(pa.cantidad)} ${pa.unidad} · ${eur(pa.venta)}`)),
+          el('label', { class: 'p2-desp-chk' }, chk(`p${pa.id}`), ` La partida entera: ${num(pa.cantidad)} ${pa.unidad}`, el('small', { class: 'ayuda' }, ' (lo que se compra hecho)')),
+          marcadas.has(`p${pa.id}`) ? ta : null,
+          pa.lineas.length ? el('details', { open: !marcadas.has(`p${pa.id}`) }, el('summary', {}, `O líneas sueltas (${pa.lineas.length})`),
+            pa.lineas.map((l) => el('label', { class: 'p2-desp-chk' }, chk(`l${l.id}`), ` ${l.descripcion}: ${num(l.cantidad)} ${l.unidad}`, precioTxt(l),
+              l.tarifa ? el('span', { class: 'p2-pp-tar', title: 'Tarifa del proveedor en el sistema (Compras › Tarifas de proveedor)' }, `🌐 ${l.tarifa.proveedor}${l.tarifa.precio != null ? ` · ${eur(l.tarifa.precio)}${l.tarifa.formato ? `/${l.tarifa.formato}` : ''}` : ''} · ${haceDias(l.tarifa.visto_en)}`) : null,
+              l.ruta.length ? el('small', { class: 'ayuda' }, ` · en ${l.ruta.join(' › ')}`) : null))) : null);
+      })].filter(Boolean));
+      cuenta.textContent = String(marcadas.size);
+    };
     const filtro = el('input', { type: 'search', placeholder: '🔎 Proveedor', class: 'p2-busca' });
     const lista = el('div', { class: 'p2-provs' });
-    const pintarP = () => lista.replaceChildren(...provs.filter((x) => x.activo !== false && (!filtro.value || x.nombre.toLowerCase().includes(filtro.value.toLowerCase()))).slice(0, 40)
-      .map((x) => el('label', { class: 'p2-desp-chk' }, el('input', { type: 'checkbox', checked: elegidos.has(x.id), onchange: (ev) => { if (ev.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); } }), ` ${x.nombre}${x.email ? '' : ' (sin correo)'}`)));
+    const pintarP = () => lista.replaceChildren(...provs.filter((x) => x.activo !== false && (!filtro.value || x.nombre.toLowerCase().includes(filtro.value.toLowerCase())))
+      .sort((a, b) => (sug.has(b.id) - sug.has(a.id)) || a.nombre.localeCompare(b.nombre)).slice(0, 40)
+      .map((x) => el('label', { class: 'p2-desp-chk' }, el('input', { type: 'checkbox', checked: elegidos.has(x.id), onchange: (ev) => { if (ev.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); } }),
+        ` ${x.nombre}`, sug.has(x.id) ? el('small', { class: 'p2-pp-sug' }, ' ★ ya nos ha dado precio de esto') : null, x.email ? null : el('small', { class: 'ayuda' }, ' (sin correo)'))));
     filtro.oninput = pintarP; pintarP();
     const enviar = el('input', { type: 'checkbox', checked: true });
     const fecha = el('input', { type: 'date', class: 'p2-busca' });
-    const dlg = el('dialog', { class: 'p2-desp' },
-      el('h3', {}, '📨 Pedir precio', el('small', { class: 'ayuda' }, ` · ${pa.codigo} ${pa.resumen}`)),
+    pintar();
+    const dlg = el('dialog', { class: 'p2-desp p2-pp' },
+      el('h3', {}, '📨 Pedir precios', el('small', { class: 'ayuda' }, ` · ${d.partidas.length} partida${d.partidas.length > 1 ? 's' : ''}`)),
       motivo ? el('p', { class: 'ayuda' }, `Motivo: ${motivo}`) : null,
-      el('label', { class: 'p2-desp-chk' }, chk('p'), el('b', {}, ` La partida entera: ${num(d.partida.cantidad)} ${d.partida.unidad}`), el('small', { class: 'ayuda' }, ' (lo comprado: puertas homologadas, ventanas…)')),
-      desc,
-      d.lineas.length ? el('details', { open: !d.partida.marcada }, el('summary', {}, `O líneas sueltas (${d.lineas.length})`),
-        d.lineas.map((l) => el('label', { class: 'p2-desp-chk' }, chk(`l${l.id}`), ` ${l.descripcion}: ${num(l.cantidad)} ${l.unidad}`, l.sin_precio ? el('small', { class: 'p2-rojo' }, ' sin precio') : null,
-          l.ruta.length ? el('small', { class: 'ayuda' }, ` · en ${l.ruta.join(' › ')}`) : null))) : null,
+      el('p', { class: 'ayuda' }, 'Marca qué pedir de cada partida. Sale una petición de precio en Compras («para presupuestar», no crea pedidos); cada proveedor la recibe con un enlace para contestar, y sus ofertas vuelven aquí con «Aplicar».'),
+      cuerpo,
       el('h4', {}, 'A quién'), filtro, lista,
       el('label', { class: 'p2-desp-chk' }, el('span', {}, 'Responder antes del: '), fecha),
       el('label', { class: 'p2-desp-chk' }, enviar, ' Enviar ya por correo (con el enlace para responder en la plataforma)'),
       el('div', { class: 'p2-acc' },
         el('button', { class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
         el('button', { class: 'primario', onclick: async () => {
-          const items = [...marcadas].map((k) => (k === 'p' ? { tipo: 'partida', id: pa.id, descripcion: desc.value } : { tipo: 'linea', id: Number(k.slice(1)) }));
+          const items = [];
+          for (const pa of d.partidas) {
+            if (marcadas.has(`p${pa.id}`)) items.push({ tipo: 'partida', id: pa.id, descripcion: descs.get(pa.id)?.value || pa.descripcion });
+            for (const l of pa.lineas) if (marcadas.has(`l${l.id}`)) items.push({ tipo: 'linea', id: l.id });
+          }
           if (!items.length) return aviso('Marca qué hay que pedir', true);
+          if (items.length > 50) return aviso('Como mucho 50 cosas por petición: divídela', true);
           if (!elegidos.size) return aviso('Elige al menos un proveedor', true);
           try {
             const r = await api('POST', `/api/p2/presupuestos/${est.p.id}/pedir-precio`, { items, proveedor_ids: [...elegidos], enviar: enviar.checked, responder_antes: fecha.value || null });
-            est.p = r.presupuesto; dlg.close();
-            aviso(`Petición ${r.codigo} creada${r.envio.enviados.length ? ` · enviada a ${r.envio.enviados.length}` : ''}${r.envio.sin_correo.length ? ` · sin correo: ${r.envio.sin_correo.join(', ')}` : ''}${r.envio.errores.length ? ` · errores: ${r.envio.errores.join('; ')}` : ''}`);
+            est.p = r.presupuesto; dlg.close(); est.sel.clear();
+            aviso(`Petición ${r.codigo} creada${r.envio.enviados.length ? ` · enviada a ${r.envio.enviados.length}` : ''}${r.envio.sin_correo.length ? ` · sin correo: ${r.envio.sin_correo.join(', ')}` : ''}${r.envio.errores.length ? ` · errores: ${r.envio.errores.join('; ')}` : ''}`, !!r.envio.errores.length);
             if (luego) await luego(r);
-            verPartida(pa.id);
+            if (est.vista === 'partida' && est.partida) verPartida(est.partida); else verPresupuesto();
           } catch (e) { aviso(e.message, true); }
-        } }, 'Pedir precio')));
+        } }, '📨 Pedir precio (', cuenta, ')')));
     document.body.append(dlg); dlg.showModal();
     dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
   }
