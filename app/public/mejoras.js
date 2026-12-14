@@ -56,7 +56,12 @@
       m.texto ? el('p', { style: 'white-space:pre-wrap' }, m.texto) : null,
       ...(m.capturas || []).map((a) => (a.tipo.startsWith('image/') ? el('a', { href: `/api/archivos/${a.id}`, target: '_blank' }, el('img', { src: `/api/archivos/${a.id}`, alt: a.nombre || 'captura' })) : el('p', {}, el('a', { href: `/api/archivos/${a.id}`, target: '_blank' }, `📎 ${a.nombre || 'archivo'}`)))),
       el('div', { class: 'mj-campos' }, el('label', {}, 'Estado ', sEst), el('label', {}, 'Prioridad ', sPri), el('label', {}, 'Tipo ', sTipo)),
-      el('div', { class: 'mj-campos' }, nota), el('div', { class: 'mj-campos' }, guardar),
+      el('div', { class: 'mj-campos' }, nota), el('div', { class: 'mj-campos' }, guardar,
+        el('button', { type: 'button', class: 'ghost', style: 'margin-left:auto', onclick: async () => {
+          if (!confirm(`¿Borrar ${m.codigo} y sus capturas? No se puede deshacer.`)) return;
+          try { await api('DELETE', `/api/mejoras/${id}`); aviso(`${m.codigo} borrado`); est.sel = null; history.replaceState(null, '', location.pathname); det.replaceChildren(el('p', { class: 'ayuda' }, 'Elige un reporte.')); await cargar(); }
+          catch (e) { aviso(e.message); }
+        } }, '🗑 Borrar')),
       el('details', {}, el('summary', {}, 'Datos técnicos'), el('pre', {}, JSON.stringify(c, null, 1))));
   }
 

@@ -131,6 +131,22 @@ function montar(app, asyncH) {
 
   app.get('/api/mejoras/:id(\\d+)', asyncH(async (req, res) => res.json(await ficha(req.usuario, Number(req.params.id)))));
 
+  // Borrar un reporte (pruebas, duplicados) con sus capturas: no se puede deshacer
+  app.delete('/api/mejoras/:id(\\d+)', gestionar, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      const { rows: arch } = await c.query(`DELETE FROM archivos WHERE ref_tipo = 'mejora' AND ref_id = $1 RETURNING ruta`, [id]);
+      const { rowCount } = await c.query('DELETE FROM mejoras WHERE id = $1', [id]);
+      if (!rowCount) throw fallo(404, 'Ese reporte no existe');
+      await c.query('COMMIT');
+      const fs = require('fs'); const path = require('path'); const DIR = process.env.ARCHIVOS_DIR || path.join(__dirname, '..', 'datos-archivos');
+      for (const a of arch) if (a.ruta) fs.promises.unlink(path.join(DIR, a.ruta)).catch(() => {});
+      res.json({ ok: true, borrado: codigo(id), capturas: arch.length });
+    } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+  }));
+
   // Gestionar: estado, prioridad, tipo y la nota (lo que se ha hecho o por qué no)
   app.patch('/api/mejoras/:id(\\d+)', gestionar, asyncH(async (req, res) => {
     const b = req.body || {}; const id = Number(req.params.id);
