@@ -2445,6 +2445,7 @@ const MIGRACIONES = [
        INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_mejoras', 'true');
      END IF;
    END $$`,
+  `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_apps JSONB`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

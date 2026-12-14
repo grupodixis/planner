@@ -636,4 +636,6 @@ function montar(app, asyncH, { puerto } = {}) {
   }));
 }
 
-module.exports = { montar, montarPublico, ejecutar, escribir, herramientas: H, ajustesIA: ajustes };
+// leer una ruta GET de la API como una persona (lo usa el Inicio para sus cifras: mismos permisos que en las pantallas)
+const getComo = (usuario, ruta) => get({ usuario }, ruta);
+module.exports = { montar, montarPublico, ejecutar, escribir, getComo, herramientas: H, ajustesIA: ajustes };

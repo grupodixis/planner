@@ -256,6 +256,16 @@
       ['/documentacion.html', '📂 Documentación', 'documentos', 'Documentos de la empresa, operarios, máquinas y subcontratas: qué falta y qué vence']]],
   ];
 
+  // Todas las apps que puede abrir esta persona (para el Launchpad del Inicio): las del menú y unas pocas más
+  function apps() {
+    const extra = [['/mejoras.html', '💡 Mejoras y errores', ['mejoras', 'usuarios'], 'Lo que reporta la gente con su captura y los fallos que la app apunta sola'],
+      ['/ajustes.html', '⚙ Ajustes', PERMISOS_AJUSTES, 'Configuración de Planéalo'], ['/capturar.html', '＋ Capturar', null, 'Apuntar algo rápido: incidencia, idea, encargo…'],
+      ['/pendientes.html', '📋 Mis pendientes', null, 'Lo que te toca, por orden de prioridad']];
+    const ok = (perm) => !perm || (Array.isArray(perm) ? perm.some((k) => tiene(k)) : tiene(perm));
+    return [...GRUPOS.flatMap(([g, l]) => l.map((x) => [...x, g])), ...extra.map((x) => [...x, 'Otras'])]
+      .filter(([, , perm]) => ok(perm)).map(([href, texto, , desc, grupo]) => ({ href, texto, desc, grupo }));
+  }
+
   // quien tiene alguno de estos permisos ve el ⚙ de Ajustes (la página enseña solo sus secciones)
   const PERMISOS_AJUSTES = ['usuarios', 'aprobar_compras', 'ia', 'recursos', 'compras', 'logistica', 'presupuestos', 'costes', 'certificar', 'contabilidad', 'clausulas', 'componer'];
   // pantalla actual (un enlace con «?tipo=…» solo cuenta en esa pestaña)
@@ -380,6 +390,9 @@
     // En el teléfono solo va la app móvil (Mi día con su menú: supervisar, autorizar, recibir, capturar…); el resto, en el ordenador
     if (esTelefono() && location.pathname !== '/mi-dia.html') { location.replace(versionMovil()); return; }
     pintarNombre();
+    // el logo lleva al Inicio (Launchpad y dashboard)
+    const logo = document.querySelector('header.top h1.marca');
+    if (logo && !logo.dataset.inicio) { logo.dataset.inicio = '1'; logo.style.cursor = 'pointer'; logo.title = 'Inicio'; logo.addEventListener('click', () => { location.href = '/panel.html'; }); }
     const menu = document.querySelector('nav.menu');
     if (menu) pintarMenu(menu);
     refrescarPendientes();
@@ -540,7 +553,9 @@
       nodo.querySelector('.menu-num')?.remove();
       if (n) nodo.append(el('span', { class: 'menu-num', title: titulo }, String(n)));
     };
+    const numMenu = {};
     const poner = (href, n, titulo) => {
+      numMenu[href] = { n: n || 0, titulo };
       const a = document.querySelector(`a[data-menu="${href}"]`);
       if (!a) return;
       a.dataset.n = n || 0;
@@ -571,6 +586,9 @@
     poner('/logistica.html', nLog, [p.mat_revisar && `${p.mat_revisar} material(es) por revisar en stock`,
       p.mat_comprar && `${p.mat_comprar} por pedir`, p.mat_recibir && `${p.mat_recibir} pedido(s) por recibir`].filter(Boolean).join('\n'));
     poner('/inventario.html', p.inv_ubicar || 0, `${p.inv_ubicar} lote(s) recibido(s) por ubicar y etiquetar`);
+    // el Inicio (Launchpad) pone los mismos números en sus apps
+    poner('/compras.html', p.pedidos_aprobar || 0, `${p.pedidos_aprobar || 0} pedido(s) de compra por aprobar`);
+    window.s360numMenu = numMenu; document.dispatchEvent(new CustomEvent('s360:pendientes', { detail: numMenu }));
     // en el ☰ del móvil, el total
     const tot = [...document.querySelectorAll('header a[data-menu]')].reduce((t, a) => t + Number(a.dataset.n || 0), 0);
     document.querySelector('.menu-movil-num')?.replaceChildren(...(tot ? [el('span', { class: 'menu-num' }, String(tot))] : []));
@@ -805,5 +823,5 @@
   if (fondoLeer().length) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fondoPintar) : setTimeout(fondoPintar, 800));
 
   window.s360 = { fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
-    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer, reportar };
+    subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer, reportar, apps };
 })();

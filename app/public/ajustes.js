@@ -31,6 +31,8 @@
     ['🔌', 'Integraciones (API)', 'Conectar otros programas (Contasol/Factusol, Excel, Power BI, webs) para sacar y meter datos', [
       ['Claves de la API y registro', '/integraciones.html', 'usuarios', 'Una clave por programa, qué puede leer o escribir, desde qué IP, caducidad y cada llamada'],
       ['📘 Documentación API', '/manual.html?doc=api', 'usuarios', 'Normas de uso, acceso, recursos, escritura, errores y recetas (Contasol, Factusol, Excel, Power BI)']]],
+    ['⌂', 'Inicio por rol', 'Lo que ve cada rol al entrar en el ordenador: sus apps (Launchpad) y su dashboard', [
+      ['Apps de cada rol', '/panel.html?roles=1', 'usuarios', 'Qué apps salen en el Inicio de cada rol y en qué orden; cada persona puede ajustar las suyas']]],
     ['🧹', 'Reiniciar datos', 'Vaciar lo de las pruebas conservando áreas, recursos, catálogo, proveedores, clientes…', [
       ['Reiniciar datos', '/reinicio.html', 'usuarios', 'Elegir qué se vacía, vista previa, copia antes de borrar y restaurar']]],
     ['✉', 'Correo', 'Las cuentas de las que sale y a las que llega el correo', [

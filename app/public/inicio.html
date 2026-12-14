@@ -19,7 +19,7 @@
           // en el móvil se confirma y se avisa: quien tiene su ficha de persona va a Mi día
           // en el teléfono, siempre la app móvil (Mi día; sin ficha de operario, su inicio con supervisar, aprobar…)
           const movil = matchMedia('(max-width: 760px) and (pointer: coarse)').matches;
-          location.replace(u.solo_mi_dia || movil ? '/mi-dia.html' : '/');
+          location.replace(u.solo_mi_dia || movil ? '/mi-dia.html' : '/panel.html');
           return;
         }
         const d = await fetch('/api/pin/dispositivo', { credentials: 'same-origin' });
