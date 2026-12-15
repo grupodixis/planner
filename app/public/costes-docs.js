@@ -222,9 +222,10 @@
         el('td', { class: `num ${cc}` }, l.diferencia != null && Math.abs(l.diferencia) >= 0.01 ? `${l.diferencia > 0 ? '+' : ''}${eur(l.diferencia)}` : '', ct ? el('div', { class: `sub ${cc}` }, ct) : null),
         el('td', { class: 'dc-imput' }, imput, ed && !l.envio_id ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, l, otra, recargar) }, l.imputaciones.length || l.general ? '✎' : 'Imputar…') : null,
           ed && l.imputaciones.some((i) => i.propuesta) ? el('button', { type: 'button', class: 'ghost mini', title: 'Confirmar la propuesta', onclick: async () => { const i = l.imputaciones[0]; if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { imputacion: { tipo_coste: i.tipo_coste, proyecto_id: i.proyecto_id, partida_id: i.partida_id, orden_id: i.orden_id, tarea_id: i.tarea_id, centro_id: i.proyecto_id ? null : i.centro_id } })) recargar(); } }, '✔') : null),
-        el('td', {}, l.imputaciones.length ? el('select', { disabled: !ed, class: 'dc-tc', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { tipo_coste: ev.target.value })) recargar(); } },
-            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null),
-        el('td', {}, ['pedido'].includes(d.tipo) ? null : el('select', { disabled: !ed, class: 'dc-cta', title: CUENTA_POR[l.cuenta_por] || '', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { cuenta_id: ev.target.value || null })) recargar(); } },
+        // tipo de coste y cuenta, uno encima del otro (la tabla cabe sin cortarse)
+        el('td', { class: 'dc-tc-cta' }, l.imputaciones.length ? el('select', { disabled: !ed, class: 'dc-tc', 'aria-label': 'Tipo de coste', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { tipo_coste: ev.target.value })) recargar(); } },
+            Object.entries(d.tipos_coste).map(([k, t]) => el('option', { value: k, selected: k === tipoC }, t))) : null,
+          ['pedido'].includes(d.tipo) ? null : el('select', { disabled: !ed, class: 'dc-cta', 'aria-label': 'Cuenta', title: CUENTA_POR[l.cuenta_por] || '', onchange: async (ev) => { if (await otra('PUT', `/api/costes-docs/lineas/${l.id}`, { cuenta_id: ev.target.value || null })) recargar(); } },
             el('option', { value: '' }, '— cuenta'), (d.cuentas || []).map((c) => el('option', { value: c.id, selected: c.id === l.cuenta_id }, `${c.codigo} ${c.nombre}`))),
           l.cuenta_por && l.cuenta_por !== 'mano' ? el('div', { class: 'sub' }, CUENTA_POR[l.cuenta_por]) : null));
     });
@@ -234,11 +235,11 @@
     const cuadreTxt = d.compra_local_id ? (d.dif_necesita ? `${eur(d.dif_total)} en cosas que no se autorizaron: apruébalo (Operaciones o Compras) o reclámalo` : '✔ Todo lo comprado estaba autorizado.') : d.dif_total == null ? 'Sin pedido: se imputa línea a línea.' : Math.abs(d.dif_total) < 0.01 ? '✔ Cuadra con el pedido.' : `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)} respecto a lo pedido o a sus albaranes${d.dif_necesita ? ' · pasa de la tolerancia: lo decide Compras' : ' · dentro de la tolerancia'}`;
     const tabla = el('table', { class: 'tabla-inf dc-tabla' },
       el('thead', {}, el('tr', {}, el('th', {}, 'Línea del documento'), el('th', {}, 'Artículo de Planéalo'), el('th', { class: 'num' }, 'Cantidad'), el('th', { class: 'num' }, 'Precio'), el('th', { class: 'num' }, 'Importe'),
-        el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste'), el('th', {}, 'Cuenta'))),
-      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 10, class: 'ayuda' }, 'Sin líneas.'))),
+        el('th', {}, 'Pedido · recibido'), el('th', { class: 'num' }, 'Dif.'), el('th', {}, 'Imputado a'), el('th', {}, 'Tipo de coste · cuenta'))),
+      el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 9, class: 'ayuda' }, 'Sin líneas.'))),
       el('tfoot', {}, el('tr', { class: 'fila-total' }, el('td', { colspan: 4 }, 'Suma de las líneas', d.base != null && Math.abs(suma - d.base) > 0.05 && Math.abs(sumaDoc - d.base) > 0.05 ? el('span', { class: 'neg' }, ` · no da la base (${eur(d.base)})`) : null,
           Math.abs(sumaDoc - suma) >= 0.01 ? el('span', { class: 'sub' }, ` · ${eur(sumaDoc)} en el documento, ${eur(Math.round((sumaDoc - suma) * 100) / 100)} de descuento`) : null),
-        el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 3 },
+        el('td', { class: 'num' }, el('b', {}, eur(suma))), el('td', {}), el('td', { class: `num ${d.dif_necesita ? 'neg' : ''}` }, d.dif_total != null && Math.abs(d.dif_total) >= 0.01 ? `${d.dif_total > 0 ? '+' : ''}${eur(d.dif_total)}` : ''), el('td', { colspan: 2 },
           ed && sinArticulo(d).length ? el('button', { type: 'button', class: 'ghost mini', title: 'El mismo artículo para todas las líneas que aún no tienen', onclick: () => elegirArticulo(null, otra, recargar, d) }, `📦 Artículo para las ${sinArticulo(d).length} que faltan…`) : null, ' ',
           ed && d.lineas.some((l) => !l.envio_id && !l.general && !l.imputaciones.some((i) => !i.propuesta)) ? el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(d, null, otra, recargar) }, 'Imputar todo lo que falta a…') : null))));
 
