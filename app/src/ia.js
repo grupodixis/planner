@@ -82,15 +82,19 @@ herramienta({
 
 herramienta({
   nombre: 'proyectos_buscar', grupo: 'Proyectos',
-  descripcion: 'Busca proyectos por código, nombre, cliente u obra. Devuelve estado, OTs abiertas, avance y condiciones pendientes.',
-  entrada: { texto: { type: 'string', description: 'Código, nombre, cliente u obra' }, estado: { type: 'string', enum: ['activo', 'todos'], description: 'Por defecto, solo activos' } },
+  descripcion: 'Busca proyectos por ALIAS (como se le llama en el taller: «Garcia Cala Blanca», «Juzgados»), código, nombre, cliente u obra; acepta trozos y sin tildes. Devuelve estado, avance, condiciones pendientes y, si hay pocos resultados, sus OTs (código y título) para seguir con ot_detalle o crear_tarea_ot.',
+  entrada: { texto: { type: 'string', description: 'Alias, código, nombre, cliente u obra (o un trozo)' }, estado: { type: 'string', enum: ['activo', 'todos'], description: 'Por defecto, solo activos' } },
   async run(ctx, a) {
     const d = await get(ctx, '/api/proyectos');
-    const l = d.filter((p) => (a.estado === 'todos' || p.estado === 'activo') && contiene([p.codigo, p.nombre, p.cliente, p.obra].join(' '), a.texto))
-      .map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, cliente: p.cliente_ficha?.nombre || p.cliente, obra: p.obra_ficha?.nombre || p.obra, estado: p.estado,
-        ots: p.ots, ots_abiertas: p.ots_abiertas, avance_pct: p.avance?.avance_pct ?? null,
-        condiciones_pendientes: (p.condiciones || []).filter((c) => !c.hecha && !c.cumplida).map((c) => c.texto).slice(0, 10) }));
-    return cortar(l);
+    const palabras = norm(a.texto || '').split(/\s+/).filter((w) => w.length > 1);
+    const casa = (p) => { const t = norm([p.codigo, p.alias, p.nombre, p.cliente, p.cliente_ficha?.nombre, p.obra, p.obra_ficha?.nombre].join(' ')); return !palabras.length || palabras.every((w) => t.includes(w)); };
+    let l = d.filter((p) => (a.estado === 'todos' || p.estado === 'activo') && casa(p));
+    if (!l.length && palabras.length > 1) l = d.filter((p) => (a.estado === 'todos' || p.estado === 'activo') && palabras.some((w) => w.length > 3 && norm([p.alias, p.nombre, p.obra, p.cliente].join(' ')).includes(w)));
+    const ots = l.length && l.length <= 5 ? await get(ctx, '/api/ordenes') : [];
+    return cortar(l.map((p) => ({ id: p.id, codigo: p.codigo, alias: p.alias || null, nombre: p.nombre, cliente: p.cliente_ficha?.nombre || p.cliente, obra: p.obra_ficha?.nombre || p.obra, estado: p.estado,
+      ots: p.ots, ots_abiertas: p.ots_abiertas, avance_pct: p.avance?.avance_pct ?? null,
+      condiciones_pendientes: (p.condiciones || []).filter((c) => !c.hecha && !c.cumplida).map((c) => c.texto).slice(0, 10),
+      ...(ots.length ? { lista_ots: ots.filter((o) => o.proyecto_id === p.id).map((o) => ({ codigo: o.codigo, titulo: o.titulo, partida: o.partida_nombre || null, estado: o.estado })) } : {}) })));
   },
 });
 
@@ -108,7 +112,7 @@ herramienta({
     return {
       ot: d.codigo, titulo: d.titulo, proyecto: `${d.proyecto_codigo} ${d.proyecto_nombre}`, partida: d.partida_nombre, estado: d.estado, entrega: d.fecha_entrega,
       prioridad: d.prioridad, avance_pct: d.avance?.avance_pct ?? null, horas_estimadas: r1(d.horas), horas_planificadas: r1(d.horas_planificadas),
-      tareas: d.lista_tareas.map((t) => ({ codigo: t.codigo, nombre: t.nombre, horas: t.duracion_h, operarios: t.operarios_req, planificadas: r1(t.horas_planificadas), estado: t.estado,
+      tareas: d.lista_tareas.map((t) => ({ tarea_id: t.id, codigo: t.codigo, nombre: t.nombre, horas: t.duracion_h, operarios: t.operarios_req, planificadas: r1(t.horas_planificadas), estado: t.estado,
         planificada: t.primera_fecha ? `${t.primera_fecha} → ${t.ultima_fecha}` : null, proveedor: t.proveedor || null,
         despues_de: (t.dependencias || []).map((x) => `${nom.get(x.id) || x.nombre || x.id}${x.espera_h ? ` (+${x.espera_h} h)` : ''}`),
         capacidades: (t.capacidades || []).map((k) => k.nombre) })),
@@ -374,7 +378,7 @@ cambio({
 async function proyectoPor(texto) {
   const t = String(texto || '').trim(); if (!t) return null;
   const { rows } = await query(`SELECT id, codigo, COALESCE(NULLIF(alias, ''), nombre) AS nombre FROM proyectos
-     WHERE estado IS DISTINCT FROM 'cerrado' AND (codigo ILIKE $1 OR alias ILIKE $2 OR nombre ILIKE $2 OR obra ILIKE $2) ORDER BY creado DESC NULLS LAST LIMIT 5`, [t, `%${t}%`]).catch(() => ({ rows: [] }));
+     WHERE estado IS DISTINCT FROM 'cerrado' AND (codigo ILIKE $1 OR alias ILIKE $2 OR nombre ILIKE $2 OR obra ILIKE $2 OR cliente ILIKE $2) ORDER BY creado DESC NULLS LAST LIMIT 5`, [t, `%${t}%`]).catch(() => ({ rows: [] }));
   if (!rows.length) throw fallo(404, `No encuentro el proyecto «${t}». Pregunta el código o búscalo con proyectos_buscar.`);
   if (rows.length > 1 && !rows.some((r) => norm(r.codigo) === norm(t) || norm(r.nombre) === norm(t))) throw fallo(409, `Hay varios proyectos con «${t}»: ${rows.map((r) => `${r.codigo} ${r.nombre}`).join(', ')}. Pregunta cuál.`);
   return rows.find((r) => norm(r.codigo) === norm(t) || norm(r.nombre) === norm(t)) || rows[0];
@@ -440,7 +444,8 @@ cambio({
       const en = require('./lista-pendientes').avisoEn(a.aviso);
       if (!en) throw fallo(400, `Hora de aviso no válida: ${a.aviso} (usa AAAA-MM-DDTHH:MM)`);
       if (new Date(en) < Date.now() - 60e3) throw fallo(400, 'La hora del aviso ya ha pasado');
-      cuerpo.aviso_en = a.aviso; campos.push(['⏰ Aviso', new Date(en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+      cuerpo.aviso_en = a.aviso; if (!cuerpo.fecha) cuerpo.fecha = String(a.aviso).slice(0, 10);
+      campos.push(['⏰ Aviso', new Date(en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })]);
     }
     const avisos = [];
     if (a.departamento) {
@@ -457,7 +462,56 @@ cambio({
       cuerpo.usuario_id = u.id; campos.push(['Para', u.nombre]);
       if (u.id !== ctx.usuario.id && !avisos.length) avisos.push('Pasar un pendiente a otra persona lo puede hacer el responsable de su departamento');
     } else if (!a.departamento) { cuerpo.usuario_id = ctx.usuario.id; campos.push(['Para', 'Ti']); }
+    campos.push(['Dónde queda', `📋 Mis pendientes${cuerpo.fecha ? ', en el día que toca' : ''}${cuerpo.aviso_en ? ', y aviso al móvil a esa hora' : ''}`]);
     return { propuesta: { titulo: `${cuerpo.aviso_en ? '⏰' : '📌'} ${a.titulo}`, campos, avisos, metodo: 'POST', ruta: '/api/lista-pendientes/manual', cuerpo, abrir: '/pendientes.html' } };
+  },
+});
+
+herramienta({
+  nombre: 'mis_recordatorios', grupo: 'Pendientes', canales: ['app'],
+  descripcion: 'Los recordatorios y pendientes apuntados a mano que tiene quien habla (o los que ha pasado a otros): qué, para cuándo, aviso, proyecto y para quién. Se ven en 📋 Mis pendientes (icono 📋 de la cabecera; en el móvil, Menú › Mis pendientes).',
+  entrada: { incluir_hechos: { type: 'boolean', description: 'También los ya hechos (últimos 15 días)' } },
+  async run(ctx, a) {
+    const { rows } = await query(`SELECT m.id, m.titulo, m.nota, m.fecha::text AS fecha, m.aviso_en, m.hecho_en, u.nombre AS para, c.nombre AS de, d.nombre AS departamento,
+        COALESCE(NULLIF(p.alias, ''), p.nombre) AS proyecto
+      FROM pendientes_manual m LEFT JOIN usuarios u ON u.id = m.usuario_id LEFT JOIN usuarios c ON c.id = m.creado_por LEFT JOIN departamentos d ON d.id = m.departamento_id LEFT JOIN proyectos p ON p.id = m.proyecto_id
+      WHERE (m.usuario_id = $1 OR m.creado_por = $1) AND (m.hecho_en IS NULL OR ($2 AND m.hecho_en > now() - interval '15 days'))
+      ORDER BY m.hecho_en NULLS FIRST, COALESCE(m.aviso_en::date, m.fecha) NULLS LAST, m.id LIMIT 40`, [ctx.usuario.id, !!a.incluir_hechos]);
+    return { donde: '📋 Mis pendientes (icono 📋 de la cabecera; en el móvil, Menú › Mis pendientes)',
+      items: rows.map((r) => ({ titulo: r.titulo, nota: r.nota, para_el: r.fecha, aviso: r.aviso_en ? new Date(r.aviso_en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : null,
+        proyecto: r.proyecto, para: r.para || (r.departamento ? `Dpto. ${r.departamento}` : null), lo_pidio: r.de, hecho: !!r.hecho_en })) };
+  },
+});
+cambio({
+  nombre: 'crear_tarea_ot', permiso: 'proyectos',
+  descripcion: 'PREPARA añadir una TAREA a una OT (la persona la confirma): nombre, horas estimadas, operarios y área de trabajo. Si no sabes la OT, busca el proyecto con proyectos_buscar (también por alias) y mira sus OTs; si hay varias, pregunta en cuál. Luego se planifica en el cuadrante como cualquier otra.',
+  entrada: {
+    ot: { type: 'string', description: 'Código de la OT (p. ej. 58.03)' },
+    nombre: { type: 'string', description: 'Qué hay que hacer («Soldar refuerzos de la barandilla»)' },
+    horas: { type: 'number', description: 'Horas estimadas en total (en medias horas; por defecto 1)' },
+    operarios: { type: 'number', description: 'Personas a la vez (por defecto 1)' },
+    area: { type: 'string', description: 'Área de trabajo (Taller armado, Corte, Obra…), opcional' },
+  },
+  requeridos: ['ot', 'nombre'],
+  async run(ctx, a) {
+    const ots = await get(ctx, '/api/ordenes');
+    const o = ots.find((x) => norm(x.codigo) === norm(a.ot)) || ots.find((x) => norm(x.codigo_antiguo) === norm(a.ot));
+    if (!o) throw fallo(404, `No encuentro la OT ${a.ot}. Busca el proyecto con proyectos_buscar para ver sus OTs.`);
+    if (o.estado === 'cerrada') throw fallo(409, `La OT ${o.codigo} está cerrada`);
+    const horas = Math.round((Number(a.horas) || 1) * 2) / 2;
+    if (!(horas > 0 && horas <= 999)) throw fallo(400, 'Horas no válidas');
+    const operarios = Math.max(1, Math.min(50, Math.round(Number(a.operarios) || 1)));
+    const cuerpo = { nombre: String(a.nombre).trim().slice(0, 120), duracion_h: horas, operarios_req: operarios };
+    const campos = [['OT', `${o.codigo} · ${o.titulo}`], ['Proyecto', `${o.proyecto_codigo || ''} ${o.proyecto_nombre || ''}`.trim()], ['Tarea', cuerpo.nombre], ['Horas', String(horas).replace('.', ',')], ['Operarios', String(operarios)]];
+    if (a.area) {
+      const { rows } = await query('SELECT id, nombre FROM lineas WHERE nombre ILIKE $1 ORDER BY orden NULLS LAST, nombre LIMIT 4', [`%${String(a.area).trim()}%`]).catch(() => ({ rows: [] }));
+      if (!rows.length) throw fallo(404, `No hay ningún área «${a.area}». Pregunta cuál o déjala vacía.`);
+      if (rows.length > 1 && !rows.some((r) => norm(r.nombre) === norm(a.area))) throw fallo(409, `Hay varias áreas con «${a.area}»: ${rows.map((r) => r.nombre).join(', ')}. Pregunta cuál.`);
+      const l = rows.find((r) => norm(r.nombre) === norm(a.area)) || rows[0];
+      cuerpo.linea_id = l.id; campos.push(['Área', l.nombre]);
+    }
+    const ya = (await get(ctx, `/api/ordenes/${o.id}`)).lista_tareas.find((t) => norm(t.nombre) === norm(cuerpo.nombre));
+    return { propuesta: { titulo: `➕ Tarea nueva en la OT ${o.codigo}`, campos, avisos: ya ? [`La OT ya tiene una tarea «${ya.nombre}»`] : [], metodo: 'POST', ruta: `/api/ordenes/${o.id}/tareas`, cuerpo, abrir: `/proyectos.html?p=${o.proyecto_id}` } };
   },
 });
 

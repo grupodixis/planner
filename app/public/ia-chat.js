@@ -26,7 +26,7 @@
     '/': ['¿Qué avisos hay mañana en el cuadrante?', '¿Quién está libre mañana por la tarde para soldar?'],
     '/compras.html': ['¿Qué pedidos están pendientes de recibir?', '¿Qué envíos llegan esta semana?'],
     '/recursos.html': ['¿Quién está de vacaciones las próximas dos semanas?', '¿Quién sabe soldar TIG?'],
-    _: ['¿Qué OTs van en riesgo?', '¿Quién está libre mañana?', '¿Qué incidencias hay abiertas?'],
+    _: ['¿Qué OTs van en riesgo?', '¿Quién está libre mañana?', 'Recuérdame mañana a las 9 revisar los pedidos', '¿Qué recordatorios tengo?'],
   };
 
   // Markdown mínimo y seguro (se escapa todo; solo negrita, cursiva, código, listas, tablas y enlaces internos)
@@ -63,7 +63,7 @@
 
   function construir() {
     const yo = window.s360.usuario?.() || { nombre: est.nombre };
-    entrada = el('textarea', { rows: 1, placeholder: MOVIL ? 'Pregunta o dicta con 🎤…' : 'Pregunta algo…', enterkeyhint: 'send', 'aria-label': 'Pregunta para el asistente',
+    entrada = el('textarea', { rows: 1, placeholder: MOVIL ? 'Escribe, o pulsa 🎙 y habla con Sara…' : 'Escribe, o pulsa 🎙 y habla con Sara…', enterkeyhint: 'send', 'aria-label': 'Pregunta para el asistente',
       onkeydown: (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); enviar(); } },
       oninput: () => { entrada.style.height = 'auto'; entrada.style.height = `${Math.min(entrada.scrollHeight, 140)}px`; } });
     lista = el('div', { class: 'iac-lista', 'aria-live': 'polite' });
@@ -71,13 +71,12 @@
       el('div', { class: 'iac-cab' },
         el('b', {}, '✨ Asistente'),
         el('span', { class: 'iac-quien', title: 'La IA consulta con tus permisos' }, `como ${yo.nombre || ''}`),
-        hablar(),
         el('button', { type: 'button', class: 'ghost mini', title: 'Conversaciones anteriores', 'aria-label': 'Conversaciones anteriores', onclick: historial }, '🕘'),
         el('button', { type: 'button', class: 'ghost mini', title: 'Nueva conversación', 'aria-label': 'Nueva conversación', onclick: nueva }, '＋'),
         el('button', { type: 'button', class: 'ghost mini', title: 'Cerrar (Esc)', 'aria-label': 'Cerrar', onclick: () => abrir(false) }, '✕')),
       lista,
       el('form', { class: 'iac-pie', onsubmit: (ev) => { ev.preventDefault(); enviar(); } },
-        entrada, microfono(), el('button', { type: 'submit', class: 'primario', 'aria-label': 'Enviar', title: 'Enviar (Intro)' }, '➤')),
+        entrada, hablar(), el('button', { type: 'submit', class: 'primario', 'aria-label': 'Enviar', title: 'Enviar (Intro)' }, '➤')),
       el('div', { class: 'iac-nota' }, 'Consulta, y solo cambia lo que confirmas en una tarjeta. Puede equivocarse; comprueba lo importante.'));
     panel.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') abrir(false); });
     document.body.append(panel);
@@ -86,39 +85,22 @@
   // 🎙 Hablar con Sara en tiempo real (Gemini Live): se carga al pulsar. Al terminar, la conversación queda aquí.
   function hablar() {
     if (!(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode && window.WebSocket)) return null;
-    return el('button', { type: 'button', class: 'ghost mini iac-hablar', title: 'Hablar con el asistente (por voz, en tiempo real)', 'aria-label': 'Hablar con el asistente', onclick: async () => {
+    return el('button', { type: 'button', class: 'iac-mic iac-hablar', title: 'Hablar con Sara (por voz, en tiempo real)', 'aria-label': 'Hablar con Sara', onclick: async () => {
       if (!window.iaVoz) {
         const v = (document.querySelector('script[src*="ia-chat.js"]')?.getAttribute('src') || '').split('?')[1];
         await new Promise((ok, ko) => document.head.append(el('script', { src: `/ia-voz.js${v ? `?${v}` : ''}`, onload: ok, onerror: ko }))).catch(() => null);
       }
       if (!window.iaVoz) return window.s360.aviso?.('No se pudo abrir la voz', true);
       window.iaVoz.abrir({ pagina: location.pathname, alCerrar: (id) => { if (id) cargar(id); } });
-    } }, '🎙', el('span', {}, ' Hablar'));
-  }
-
-  // 🎤 Dictado (reconocimiento de voz del navegador; Chrome/Android y Safari/iPhone). Rellena el cuadro; se envía con ➤.
-  function microfono() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return null;
-    let rec = null; let base = '';
-    const b = el('button', { type: 'button', class: 'iac-mic', 'aria-label': 'Dictar', title: 'Dictar con la voz', onclick: () => {
-      if (rec) { rec.stop(); return; }
-      rec = new SR(); rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = false;
-      base = entrada.value ? `${entrada.value.trim()} ` : '';
-      rec.onresult = (ev) => { entrada.value = base + [...ev.results].map((r) => r[0].transcript).join(''); entrada.dispatchEvent(new Event('input')); };
-      rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') window.s360.aviso?.('Permite el micrófono para dictar', true); };
-      rec.onend = () => { rec = null; b.classList.remove('oyendo'); b.setAttribute('aria-label', 'Dictar'); entrada.focus(); };
-      b.classList.add('oyendo'); b.setAttribute('aria-label', 'Parar el dictado');
-      try { rec.start(); } catch { rec = null; b.classList.remove('oyendo'); }
-    } }, '🎤');
-    return b;
+    } }, '🎙');
   }
 
   function pintar() {
     if (!est.mensajes.length) {
       const sug = SUGERENCIAS[location.pathname] || SUGERENCIAS._;
       lista.replaceChildren(el('div', { class: 'iac-vacio' },
-        el('p', {}, est.info?.disponible === false ? `⚠ ${est.info.motivo}. Se configura en Recursos › IA.` : 'Pregúntame por OTs, el cuadrante, quién está libre, pedidos, envíos, incidencias…'),
+        el('p', {}, est.info?.disponible === false ? `⚠ ${est.info.motivo}. Se configura en Recursos › IA.` : 'Pregúntame por OTs, el cuadrante, quién está libre, pedidos, envíos, incidencias… También apunto imprevistos, recordatorios (quedan en 📋 Mis pendientes) y tareas nuevas en una OT.'),
+        est.info?.disponible === false ? null : (() => { const b = hablar(); if (!b) return null; b.className = 'primario iac-sara'; b.textContent = '🎙 Habla con Sara'; return b; })(),
         est.info?.disponible === false ? null : el('div', { class: 'iac-sug' }, sug.map((s) => el('button', { type: 'button', class: 'ghost', onclick: () => { entrada.value = s; enviar(); } }, s)))));
       return;
     }

@@ -479,7 +479,9 @@ function montar(app, asyncH) {
   app.get('/api/lista-pendientes/resumen', asyncH(async (req, res) => {
     const l = await lista(req.usuario, {});
     const n = (g) => l.items.filter((x) => x.grupo === g).length;
-    res.json({ prioridad: n('prioridad'), frena: n('frena'), hoy: n('hoy'), peticiones: l.peticiones.length });
+    // 📌 recordatorios apuntados a mano que tocan hoy (o ya pasaron): salen como tarjeta en Mi día
+    const rec = l.items.filter((x) => x.tipo === 'manual' && ['prioridad', 'frena', 'hoy'].includes(x.grupo));
+    res.json({ prioridad: n('prioridad'), frena: n('frena'), hoy: n('hoy'), peticiones: l.peticiones.length, recordatorios: rec.length, recordatorios_txt: rec.slice(0, 3).map((x) => x.titulo) });
   }));
 
   // Orden propio: la lista de claves en el orden que quiere (de un grupo)

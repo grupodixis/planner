@@ -25,7 +25,8 @@
   let almSeg = 'entra';
   const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'], comprar: ['🛒', 'Compras'] };
   let tabsTodas = [];  // las que le tocan por sus roles (antes de quitar las que oculta)
-  let invRes = null;   // inventario: lotes por ubicar y sin etiqueta (Logística)
+  let invRes = null;
+  let pendRes = null;   // 📌 recordatorios de hoy (Lista de pendientes)   // inventario: lotes por ubicar y sin etiqueta (Logística)
   const mostrar = (v) => window.midiaMas.mostrar(v);
 
   /* ---------- cuentas de lo pendiente ---------- */
@@ -65,6 +66,7 @@
       ctx.logistica ? fetch('/api/inventario/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { invRes = x; }).catch(() => {}) : null,
       !ctx.oficina ? window.midiaMas.gestiones().then((x) => { g = x; }).catch(() => {}) : null,
       window.midiaRrhh?.resumen(),
+      !ctx.comun ? fetch('/api/lista-pendientes/resumen', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((x) => { pendRes = x; }).catch(() => {}) : null,
     ]);
     pintarTodo();
   }
@@ -103,6 +105,7 @@
       planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
         planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
       enviarDia && [3, '📤', 'Envía tu día', 'Lo tienes todo apuntado: mándalo al encargado', () => $('#enviar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
+      pendRes?.recordatorios && [2, '📌', `${pendRes.recordatorios === 1 ? 'Recordatorio' : 'Recordatorios'} de hoy · ${pendRes.recordatorios}`, pendRes.recordatorios_txt.join(' · '), () => mostrar('pendientes')],
       c.justif && [4, '📎', pl(c.justif, 'justificante pendiente', 'justificantes pendientes'), 'Haz la foto y envíalo', () => mostrar('avisar')],
       c.perfil && [5, '👤', 'Completa tu perfil', `Faltan ${pl(c.perfil, 'dato', 'datos')}`, () => mostrar('perfil')],
     ].filter(Boolean).sort((x, y) => x[0] - y[0]);

@@ -24,17 +24,29 @@ AHORA HABLAS POR VOZ, EN TIEMPO REAL
 - Responde en una o dos frases. Nada de listas largas, tablas, enlaces ni formato: se oye, no se lee. Si hay muchos datos, di lo importante y ofrece contar más.
 - Los códigos dilos claros («la OT cincuenta y ocho punto cero tres»). Las fechas, como se dicen («el martes dieciséis»).
 - Si no entiendes algo o falta un dato necesario (qué proyecto, cuántos minutos, para quién), pregúntalo en una frase antes de preparar nada.
-- Cuando prepares un cambio (imprevisto, recordatorio, cliente, obra…), di en una frase lo que has preparado y que lo confirme pulsando ✔ en la tarjeta de la pantalla. NUNCA digas que ya está guardado.
+- CONVERSA: es un diálogo, no un formulario. Si falta algo (qué proyecto, qué OT, cuántas horas, para quién), pregúntalo de uno en uno. Si hay varias opciones, díselas («¿la de Cala Blanca o la de Juzgados?»). Si no encuentras algo, prueba por alias o por un trozo del nombre antes de rendirte.
+- CAMBIOS (imprevisto, recordatorio, tarea en una OT, cliente, obra…): al prepararlo, sale una tarjeta en la pantalla. Léele en una frase lo importante y pregunta «¿lo confirmo?». Si dice claramente que sí («sí», «vale», «confírmalo», «adelante»), llama a confirmar_cambio con su propuesta_id; si dice que no o quiere cambiar algo, llama a cancelar_cambio y prepara otro con lo corregido. También puede pulsar ✔ en la tarjeta. NUNCA digas que está guardado hasta que confirmar_cambio diga que está hecho.
+- Los recordatorios quedan en 📋 Mis pendientes y avisan al móvil a la hora indicada: díselo.
 - «Recuérdame…», «hay que pedir…», «apunta que…» → crear_recordatorio. «He tenido una reunión de media hora», «hemos parado por una avería» → apuntar_imprevisto.
 - Si te piden algo que no puedes hacer, dilo y en qué pantalla se hace.
 - Cuando la persona se despida o diga que ya está, despídete en una frase.
 ${previo ? `\nLA CONEXIÓN SE CORTÓ y la conversación YA HABÍA EMPEZADO: no vuelvas a saludar; sigue donde ibais. Lo hablado:\n${previo}` : ''}`;
 }
 
+// Solo por voz: confirmar o cancelar de palabra un cambio preparado en esta conversación
+const VOZ = [
+  { nombre: 'confirmar_cambio', descripcion: 'Guarda un cambio preparado (su tarjeta) SOLO cuando la persona acaba de decir claramente que sí lo confirma. Devuelve si quedó hecho.', entrada: { propuesta_id: { type: 'number', description: 'propuesta_id que devolvió la herramienta que lo preparó' } }, requeridos: ['propuesta_id'] },
+  { nombre: 'cancelar_cambio', descripcion: 'Descarta un cambio preparado cuando la persona dice que no o quiere cambiarlo.', entrada: { propuesta_id: { type: 'number' } }, requeridos: ['propuesta_id'] },
+];
+const pal = (re) => new RegExp(`(?<![\\p{L}])(?:${re})(?![\\p{L}])`, 'iu');
+const SI = pal('s[ií]|vale|ok|okay|de acuerdo|confirm\\p{L}*|adelante|hazlo|gu[aá]rd\\p{L}*|perfecto|correcto|eso es|venga|claro');
+const NO_ = pal('no|espera|cambia|mejor no|cancela');
+const SI_SOLO = pal('s[ií]');
+
 // Herramientas en el formato de Gemini Live (tipos en mayúsculas, sin campos que no admite)
 function declaraciones(herr) {
   const tipo = (t) => String(t || 'string').toUpperCase();
-  return [{ functionDeclarations: herr.map((h) => {
+  return [{ functionDeclarations: [...herr, ...VOZ].map((h) => {
     const props = Object.entries(h.entrada || {});
     return { name: h.nombre, description: String(h.descripcion || '').slice(0, 900),
       ...(props.length ? { parameters: { type: 'OBJECT', properties: Object.fromEntries(props.map(([k, d]) => [k, { type: tipo(d.type) === 'OBJECT' || tipo(d.type) === 'ARRAY' ? 'STRING' : tipo(d.type), ...(d.description ? { description: String(d.description).slice(0, 300) } : {}), ...(d.enum ? { enum: d.enum } : {}) }])),
@@ -88,7 +100,7 @@ function montar(app, asyncH) {
     const pagina = String(req.body?.pagina || '').slice(0, 120);
     const setup = { model: `models/${modelo}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } },
       systemInstruction: { parts: [{ text: instrucciones(req.usuario, pagina, previo) }] }, tools: declaraciones(herr), inputAudioTranscription: {}, outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 700 } }, contextWindowCompression: { slidingWindow: {} } };
+      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 1100 } }, contextWindowCompression: { slidingWindow: {} } };
     const tk = await rv.crearToken(clave, setup);
     const urls = [tk.version, ...['v1beta', 'v1alpha'].filter((v) => v !== tk.version)].map((v) => `${WS()}/ws/google.ai.generativelanguage.${v}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tk.token)}`);
     res.json({ conversacion_id: conv.id, urls, setup, minutos: MINUTOS, inicio: previo ? '(Se ha reconectado: sigue donde ibais, sin volver a saludar.)' : `(${req.usuario.nombre.split(' ')[0]} acaba de abrir el asistente por voz. Salúdale en una frase corta y pregúntale qué necesita.)` });
@@ -101,6 +113,29 @@ function montar(app, asyncH) {
     const out = [];
     for (const ll of llamadas) {
       const nombre = String(ll?.name || '');
+      if (nombre === 'confirmar_cambio' || nombre === 'cancelar_cambio') {
+        const id = Number(ll?.args?.propuesta_id);
+        try {
+          if (!Number.isInteger(id) || id <= 0) throw fallo(400, 'Falta propuesta_id: usa el que devolvió la herramienta que preparó el cambio');
+          const { rows: [p] } = await query(`SELECT id FROM ia_propuestas WHERE id = $1 AND usuario_id = $2 AND conversacion_id = $3 AND estado = 'pendiente'`, [id, req.usuario.id, conv.id]);
+          if (!p) throw fallo(409, 'Ese cambio no está pendiente en esta conversación');
+          if (nombre === 'cancelar_cambio') {
+            await query(`UPDATE ia_propuestas SET estado = 'cancelada', decidido_en = now() WHERE id = $1`, [id]);
+            const { rows: [x] } = await query('SELECT id, titulo, campos, avisos, estado, error, enlace FROM ia_propuestas WHERE id = $1', [id]);
+            out.push({ id: ll.id, name: nombre, response: { resultado: { cancelado: true } }, propuesta: x });
+            continue;
+          }
+          // lo último que ha dicho la persona tiene que ser un «sí» (lo transcribe el navegador)
+          const dicho = String(req.body?.ultimo || '').slice(-300);
+          if (!SI.test(dicho) || (NO_.test(dicho) && !SI_SOLO.test(dicho))) throw fallo(409, `No he oído un «sí» claro (ha dicho: «${dicho || '…'}»). Pregúntale si lo confirma o que pulse ✔ en la tarjeta.`);
+          const x = await require('./ia-chat').confirmarPropuesta(req.usuario, id, 'voz');
+          out.push({ id: ll.id, name: nombre, response: { resultado: { hecho: true, titulo: x.titulo } }, propuesta: x });
+        } catch (e) {
+          const { rows: [x] } = await query('SELECT id, titulo, campos, avisos, estado, error, enlace FROM ia_propuestas WHERE id = $1 AND usuario_id = $2', [id, req.usuario.id]).catch(() => ({ rows: [] }));
+          out.push({ id: ll.id, name: nombre, response: { error: e.message }, propuesta: x || null });
+        }
+        continue;
+      }
       try {
         const datos = await ia.ejecutar(req.usuario, 'app', nombre, ll?.args || {}, { conversacion_id: conv.id });
         let propuesta = null;

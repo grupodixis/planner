@@ -45,7 +45,7 @@
         el('div', { class: 'iav-cab' }, el('b', {}, '🎙 Sara · asistente de Planéalo'), reloj),
         el('div', { class: 'iav-escena' }, orb), estado, subt, tarjetas,
         el('div', { class: 'iav-pie' }, bMudo, bFin),
-        el('small', { class: 'iav-nota' }, 'Consulta con tus permisos. Lo que haya que cambiar sale en una tarjeta y no se guarda hasta que pulsas ✔.')));
+        el('small', { class: 'iav-nota' }, 'Consulta con tus permisos. Lo que haya que cambiar sale en una tarjeta: se guarda cuando le dices «sí» o pulsas ✔.')));
     capa.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') terminar(); });
     document.body.append(capa);
     document.documentElement.classList.add('iac-bloqueo');
@@ -79,7 +79,7 @@
         el('dl', {}, (p.campos || []).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
         ...(p.avisos || []).map((a) => el('p', { class: 'iac-prop-aviso' }, `⚠ ${a}`)),
         p.error ? el('p', { class: 'iac-prop-err' }, `✕ ${p.error}`) : null);
-      if (hecha) t.append(el('p', { class: 'iac-prop-ok' }, 'Guardado.', p.enlace ? [' ', el('a', { href: p.enlace, target: '_blank' }, 'Abrir →')] : null));
+      if (hecha) t.append(el('p', { class: 'iac-prop-ok' }, 'Guardado.', p.enlace ? [' ', el('a', { href: p.enlace, target: '_blank' }, p.enlace.startsWith('/pendientes') ? 'Ver en 📋 Mis pendientes →' : 'Abrir →')] : null));
       else if (cancelada) t.append(el('p', { class: 'iac-prop-ok' }, 'Cancelado: no se ha guardado nada.'));
       else {
         const ok = el('button', { type: 'button', class: 'primario', onclick: async () => {
@@ -100,7 +100,8 @@
     async function herramientas(fcs) {
       estado.textContent = 'Consultando…';
       let r;
-      try { r = await api('POST', '/api/ia/voz/herramienta', { conversacion_id: st.conversacion_id, llamadas: fcs.map((f) => ({ id: f.id, name: f.name, args: f.args || {} })) }); }
+      const ultimo = st.buf.usuario.trim() || [...st.conv].reverse().find((x) => x.rol === 'usuario')?.texto || '';
+      try { r = await api('POST', '/api/ia/voz/herramienta', { conversacion_id: st.conversacion_id, ultimo, llamadas: fcs.map((f) => ({ id: f.id, name: f.name, args: f.args || {} })) }); }
       catch (e) { r = { respuestas: fcs.map((f) => ({ id: f.id, name: f.name, response: { error: e.message } })) }; }
       for (const x of r.respuestas) if (x.propuesta) st.props.set(x.propuesta.id, x.propuesta);
       pintarTarjetas();
