@@ -146,7 +146,7 @@ module.exports = function (app, asyncH) {
   app.use('/api', auth.requiereSesion);
   // Los operarios (solo «mi_dia») no ven nada más que lo suyo
   app.use('/api', (req, res, next) => {
-    if (!req.usuario.solo_mi_dia || /^\/(me|me\/2fa(\/(iniciar|activar|codigos|desactivar))?|logout|eventos|mi-dia(\/.*)?|archivos(\/\d+)?|capturas|capturas\/(opciones|mias)|compras-locales\/(opciones|mias|nueva|tareas|\d+\/(ticket|anular))|push\/(clave|suscribir|preferencias|prueba)|inventario\/(codigo\/[^/]+|lotes\/\d+(\/(mover|usar))?|ubicaciones(\/\d+)?|tareas|etiquetas\.pdf)|piezas\/\d+(\/(estado|lotes|nota))?|lista-pendientes(\/(resumen|orden|cerrar|pedir|pedir\/anular|manual|manual\/\d+))?|rrhh\/mio(\/(firmas\/\d+(\/firmar)?|comunicados\/\d+(\/(abierto|adjunto))?|entrevistas\/\d+))?|rrhh\/firmas\/\d+\/pdf)$/.test(req.path)) return next();
+    if (!req.usuario.solo_mi_dia || /^\/(me|me\/2fa(\/(iniciar|activar|codigos|desactivar))?|logout|eventos|mi-dia(\/.*)?|archivos(\/\d+)?|capturas|capturas\/(opciones|mias)|compras-locales\/(opciones|mias|nueva|tareas|\d+\/(ticket|anular))|push\/(clave|suscribir|preferencias|prueba)|inventario\/(codigo\/[^/]+|lotes\/\d+(\/(mover|usar))?|ubicaciones(\/\d+)?|tareas|etiquetas\.pdf)|piezas\/\d+(\/(estado|lotes|nota))?|lista-pendientes(\/(resumen|orden|cerrar|pedir|pedir\/anular|manual|manual\/\d+))?|rrhh\/mio(\/(firmas\/\d+(\/firmar)?|comunicados\/\d+(\/(abierto|adjunto))?|entrevistas\/\d+))?|rrhh\/firmas\/\d+\/pdf|imprevistos|ia\/(asistente|chat|mensajes\/\d+|propuestas\/\d+\/(confirmar|cancelar)|conversaciones(\/\d+)?|voz\/(sesion|herramienta|progreso)))$/.test(req.path)) return next();
     res.status(403).json({ error: 'Con tu usuario solo puedes apuntar tu día' });
   });
 

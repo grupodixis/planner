@@ -41,6 +41,8 @@ async function migrar() {
       hecho_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL
     );
     CREATE INDEX IF NOT EXISTS pendientes_manual_abiertos ON pendientes_manual (usuario_id, departamento_id) WHERE hecho_en IS NULL;
+    ALTER TABLE pendientes_manual ADD COLUMN IF NOT EXISTS aviso_en TIMESTAMPTZ;
+    ALTER TABLE pendientes_manual ADD COLUMN IF NOT EXISTS avisado_en TIMESTAMPTZ;
     CREATE TABLE IF NOT EXISTS pendientes_orden (
       usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
       clave TEXT NOT NULL,
@@ -166,7 +168,7 @@ async function deManuales(us, { depId, sinDueno }) {
   [ids, !!sinDueno, depId || null]);
   return rows.map((m) => nuevo({
     clave: `m:${m.id}`, tipo: 'manual', icono: '📌', titulo: m.titulo, alias: m.alias, id: m.id,
-    porque: [m.nota, m.creado_nombre ? `Lo pide ${m.creado_nombre}` : null].filter(Boolean).join(' · '),
+    porque: [m.nota, m.creado_nombre ? `Lo pide ${m.creado_nombre}` : null, m.aviso_en && !m.avisado_en ? `⏰ Aviso el ${new Date(m.aviso_en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}` : null].filter(Boolean).join(' · '),
     fecha: m.fecha, duenos: m.usuario_id ? [m.usuario_id] : [], sin_dueno: !m.usuario_id,
     departamento_id: m.departamento_id, proyecto_id: m.proyecto_id, cerrable: true,
     url: m.proyecto_id ? `/proyectos.html?p=${m.proyecto_id}` : null, accion: m.proyecto_id ? 'Ir al proyecto' : null,
@@ -441,8 +443,31 @@ async function asignar(c, x, usuarioId, porId) {
   if (!rowCount) throw fallo(409, 'Esa tarea ya no tiene días sin asignar');
 }
 
+/* ⏰ Recordatorios: un pendiente con hora de aviso manda un aviso al móvil (a su dueño, o a quien lo apuntó) a esa hora */
+// «AAAA-MM-DDTHH:MM» en hora de Madrid (o con zona) → fecha absoluta
+function avisoEn(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) { const d = new Date(s); return Number.isNaN(d.getTime()) ? null : d.toISOString(); }
+  // hora de Madrid: se prueba el desfase de ese día
+  const base = Date.UTC(...m[1].split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0)), Number(m[2]), Number(m[3]));
+  const off = (new Date(base).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(11, 13) - new Date(base).getUTCHours() + 24) % 24;
+  return new Date(base - off * 3600e3).toISOString();
+}
+async function repasarAvisos() {
+  const { rows } = await query(`UPDATE pendientes_manual SET avisado_en = now()
+     WHERE hecho_en IS NULL AND avisado_en IS NULL AND aviso_en IS NOT NULL AND aviso_en <= now() AND aviso_en > now() - interval '1 day'
+     RETURNING id, titulo, nota, usuario_id, creado_por, proyecto_id`);
+  for (const m of rows) {
+    notif.avisarLuego([m.usuario_id || m.creado_por], 'pendientes', { titulo: `⏰ ${m.titulo}`, cuerpo: m.nota || 'Recordatorio', url: '/pendientes.html', tag: `pend-aviso-${m.id}`, urgente: true });
+  }
+}
+
 function montar(app, asyncH) {
   migrar().catch((e) => console.error('pendientes: migración', e.message));
+  setInterval(() => repasarAvisos().catch((e) => console.warn('pendientes: avisos', e.message)), 60 * 1000).unref?.();
 
   app.get('/api/lista-pendientes', asyncH(async (req, res) => {
     const usuarioId = Number(req.query.usuario) || null;
@@ -537,6 +562,7 @@ function montar(app, asyncH) {
     departamento_id: Number(b?.departamento_id) || null,
     usuario_id: Number(b?.usuario_id) || null,
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(b?.fecha || '') ? b.fecha : null,
+    aviso_en: avisoEn(b?.aviso_en),
   });
   app.post('/api/lista-pendientes/manual', asyncH(async (req, res) => {
     const m = leerManual(req.body);
@@ -544,8 +570,8 @@ function montar(app, asyncH) {
     const deps = await departamentos();
     const propio = m.usuario_id === req.usuario.id && !m.departamento_id;
     if (!propio && !esResponsable(req.usuario, m.departamento_id, deps)) throw fallo(403, 'Lo reparte el responsable del departamento');
-    const { rows: [n] } = await query(`INSERT INTO pendientes_manual (titulo, nota, proyecto_id, departamento_id, usuario_id, fecha, creado_por)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [m.titulo, m.nota, m.proyecto_id, m.departamento_id, m.usuario_id, m.fecha, req.usuario.id]);
+    const { rows: [n] } = await query(`INSERT INTO pendientes_manual (titulo, nota, proyecto_id, departamento_id, usuario_id, fecha, creado_por, aviso_en)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [m.titulo, m.nota, m.proyecto_id, m.departamento_id, m.usuario_id, m.fecha, req.usuario.id, m.aviso_en]);
     if (req.body?.prioridad) await query('INSERT INTO pendientes_prioridad (clave, por) VALUES ($1,$2) ON CONFLICT DO NOTHING', [`m:${n.id}`, req.usuario.id]);
     if (m.usuario_id && m.usuario_id !== req.usuario.id) {
       notif.avisarLuego([m.usuario_id], 'pendientes', { titulo: `📌 ${req.usuario.nombre} te pasa: ${m.titulo}`, cuerpo: m.fecha ? `Para el ${ddmm(m.fecha)}` : '', url: '/pendientes.html', tag: `pend-m${n.id}` });
@@ -560,6 +586,7 @@ function montar(app, asyncH) {
     if (!propio && !esResponsable(req.usuario, m.departamento_id, deps)) throw fallo(403, 'Lo cambia el responsable del departamento');
     const n = { ...m, ...Object.fromEntries(Object.entries(leerManual({ ...m, fecha: fecha10(m.fecha), ...req.body })).filter(([k]) => k in (req.body || {}))) };
     if (!n.titulo) throw fallo(400, 'Escribe qué hay que hacer');
+    if ('aviso_en' in (req.body || {})) await query('UPDATE pendientes_manual SET aviso_en = $2, avisado_en = NULL WHERE id = $1', [m.id, n.aviso_en]);
     await query(`UPDATE pendientes_manual SET titulo = $2, nota = $3, proyecto_id = $4, departamento_id = $5, usuario_id = $6, fecha = $7 WHERE id = $1`,
       [m.id, n.titulo, n.nota, n.proyecto_id, n.departamento_id, n.usuario_id, n.fecha]);
     if (n.usuario_id && n.usuario_id !== m.usuario_id && n.usuario_id !== req.usuario.id) {
@@ -611,4 +638,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, lista };
+module.exports = { avisoEn, montar, lista };

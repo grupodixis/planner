@@ -213,4 +213,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montarPublico, montar, preparar, textoConversacion, instrucciones };
+module.exports = { montarPublico, montar, preparar, textoConversacion, instrucciones, modeloVoz, crearToken };

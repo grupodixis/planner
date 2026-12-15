@@ -369,6 +369,98 @@ cambio({
   },
 });
 
+/* ---------- ⚡ imprevistos y ⏰ recordatorios (los usa sobre todo el asistente por voz) ---------- */
+// Nombres → fichas (solo lectura; para enseñar la tarjeta con nombres de verdad)
+async function proyectoPor(texto) {
+  const t = String(texto || '').trim(); if (!t) return null;
+  const { rows } = await query(`SELECT id, codigo, COALESCE(NULLIF(alias, ''), nombre) AS nombre FROM proyectos
+     WHERE estado IS DISTINCT FROM 'cerrado' AND (codigo ILIKE $1 OR alias ILIKE $2 OR nombre ILIKE $2 OR obra ILIKE $2) ORDER BY creado DESC NULLS LAST LIMIT 5`, [t, `%${t}%`]).catch(() => ({ rows: [] }));
+  if (!rows.length) throw fallo(404, `No encuentro el proyecto «${t}». Pregunta el código o búscalo con proyectos_buscar.`);
+  if (rows.length > 1 && !rows.some((r) => norm(r.codigo) === norm(t) || norm(r.nombre) === norm(t))) throw fallo(409, `Hay varios proyectos con «${t}»: ${rows.map((r) => `${r.codigo} ${r.nombre}`).join(', ')}. Pregunta cuál.`);
+  return rows.find((r) => norm(r.codigo) === norm(t) || norm(r.nombre) === norm(t)) || rows[0];
+}
+async function personasPor(texto) {
+  const nombres = String(texto || '').split(/,|\by\b/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const n of nombres) {
+    const { rows } = await query(`SELECT id, nombre FROM recursos WHERE activo AND tipo = 'operario' AND nombre ILIKE $1 ORDER BY nombre LIMIT 4`, [`%${n}%`]);
+    if (!rows.length) throw fallo(404, `No encuentro a «${n}» entre los operarios`);
+    if (rows.length > 1 && !rows.some((r) => norm(r.nombre) === norm(n))) throw fallo(409, `Hay varias personas con «${n}»: ${rows.map((r) => r.nombre).join(', ')}. Pregunta cuál.`);
+    out.push(rows.find((r) => norm(r.nombre) === norm(n)) || rows[0]);
+  }
+  return out;
+}
+cambio({
+  nombre: 'apuntar_imprevisto', permiso: 'mi_dia',
+  descripcion: 'PREPARA apuntar un IMPREVISTO o micro-tarea que no estaba planificada (reunión espontánea, revisión urgente en el taller por un fallo, una espera, ayudar en otra cosa…) como horas del parte; la persona lo confirma en una tarjeta. Por defecto es para quien habla y termina ahora («una reunión de 30 minutos» → minutos=30). Si fue trabajo de una obra concreta, pasa la tarea (tarea_id, de ot_detalle) y cuenta como horas de esa obra; si no, elige el motivo. El encargado puede apuntarlo a varias personas (personas) o a todos los operarios (todos_operarios).',
+  entrada: {
+    motivo: { type: 'string', enum: ['reunion', 'urgencia', 'averia', 'espera', 'desplazamiento', 'limpieza', 'mantenimiento', 'formacion', 'otro'], description: 'reunion = reunión; urgencia = imprevisto urgente; averia = revisión o reparación por un fallo; los demás, lo que dicen' },
+    minutos: { type: 'number', description: 'Cuánto duró, en minutos (si no se dan horas)' },
+    desde: { type: 'string', description: 'Hora de inicio HH:MM (opcional)' }, hasta: { type: 'string', description: 'Hora de fin HH:MM (opcional)' },
+    fecha: { type: 'string', description: 'AAAA-MM-DD, hoy o ayer (por defecto hoy)' },
+    notas: { type: 'string', description: 'Qué pasó, en pocas palabras («revisión de la plegadora por fallo hidráulico»)' },
+    tarea_id: { type: 'number', description: 'Tarea de una OT si fue trabajo de una obra (horas productivas de esa obra)' },
+    personas: { type: 'string', description: 'Solo el encargado: nombres de los operarios separados por comas. Vacío = quien habla' },
+    todos_operarios: { type: 'boolean', description: 'Solo el encargado: para todos los operarios activos ese día' },
+  },
+  async run(ctx, a) {
+    const imp = require('./imprevistos');
+    const recurso_ids = a.personas ? (await personasPor(a.personas)).map((r) => r.id) : [];
+    const cuerpo = { motivo: a.motivo, minutos: a.minutos, desde: a.desde, hasta: a.hasta, fecha: a.fecha ? fechaArg(a.fecha) : undefined, notas: a.notas, tarea_id: a.tarea_id, recurso_ids, todos_operarios: !!a.todos_operarios };
+    const p = await imp.preparar(ctx.usuario, cuerpo);
+    const { NO_PRODUCTIVO } = require('./partes');
+    const campos = [['Qué', p.tarea ? `${p.tarea.codigo} · ${p.tarea.nombre} (horas de la obra)` : NO_PRODUCTIVO[p.motivo]], ['Cuándo', `${p.fecha === hoyMadrid() ? 'Hoy' : p.fecha.split('-').reverse().join('/')} de ${imp.hh(p.desde)} a ${imp.hh(p.hasta)}`],
+      ['Para', p.personas.length > 6 ? `${p.personas.length} personas: ${p.personas.slice(0, 6).map((x) => x.nombre).join(', ')}…` : p.personas.map((x) => x.nombre).join(', ')]];
+    if (p.notas) campos.push(['Nota', p.notas]);
+    return { propuesta: { titulo: `⚡ Apuntar imprevisto: ${p.notas || (p.tarea ? p.tarea.nombre : NO_PRODUCTIVO[p.motivo])}`, campos,
+      avisos: p.encargado ? [] : ['Lo verá el encargado en el parte para darlo por bueno'], metodo: 'POST', ruta: '/api/imprevistos',
+      cuerpo: { ...cuerpo, fecha: p.fecha, desde: imp.hh(p.desde), hasta: imp.hh(p.hasta), recurso_ids: p.personas.map((x) => x.id), todos_operarios: false }, abrir: null } };
+  },
+});
+cambio({
+  nombre: 'crear_recordatorio',
+  descripcion: 'PREPARA un RECORDATORIO o pendiente («recuérdame programar una compra para el proyecto X», «hay que pedir presupuesto de…», «mañana a las 9 llamar a…»); la persona lo confirma. Queda en su Lista de pendientes y, si se da aviso, le llega un aviso al móvil a esa hora. Por defecto es para quien habla; se puede pasar a una persona o a un departamento (lo reparte su responsable).',
+  entrada: {
+    titulo: { type: 'string', description: 'Qué hay que hacer, corto y con verbo («Programar la compra de chapa para el proyecto 58»)' },
+    nota: { type: 'string', description: 'Detalles (opcional)' },
+    proyecto: { type: 'string', description: 'Código, alias o nombre del proyecto (opcional)' },
+    fecha: { type: 'string', description: 'Para cuándo, AAAA-MM-DD (opcional)' },
+    aviso: { type: 'string', description: 'Cuándo avisar al móvil, AAAA-MM-DDTHH:MM en hora de Madrid (opcional; si dice «mañana a las 9», calcula la fecha)' },
+    persona: { type: 'string', description: 'Nombre del usuario a quien se le pasa (opcional; vacío = quien habla)' },
+    departamento: { type: 'string', description: 'Departamento al que se le pasa (Compras, Oficina técnica…), opcional' },
+  },
+  requeridos: ['titulo'],
+  async run(ctx, a) {
+    const cuerpo = { titulo: a.titulo, nota: a.nota || null };
+    const campos = [['Qué', a.titulo]];
+    if (a.nota) campos.push(['Nota', a.nota]);
+    if (a.proyecto) { const p = await proyectoPor(a.proyecto); cuerpo.proyecto_id = p.id; campos.push(['Proyecto', `${p.codigo} · ${p.nombre}`]); }
+    if (a.fecha) { cuerpo.fecha = fechaArg(a.fecha); campos.push(['Para el', cuerpo.fecha.split('-').reverse().join('/')]); }
+    if (a.aviso) {
+      const en = require('./lista-pendientes').avisoEn(a.aviso);
+      if (!en) throw fallo(400, `Hora de aviso no válida: ${a.aviso} (usa AAAA-MM-DDTHH:MM)`);
+      if (new Date(en) < Date.now() - 60e3) throw fallo(400, 'La hora del aviso ya ha pasado');
+      cuerpo.aviso_en = a.aviso; campos.push(['⏰ Aviso', new Date(en).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+    }
+    const avisos = [];
+    if (a.departamento) {
+      const { rows } = await query('SELECT id, nombre FROM departamentos WHERE nombre ILIKE $1 OR clave ILIKE $1 ORDER BY orden LIMIT 2', [`%${String(a.departamento).trim()}%`]);
+      if (!rows.length) throw fallo(404, `No hay ningún departamento «${a.departamento}»`);
+      cuerpo.departamento_id = rows[0].id; campos.push(['Departamento', rows[0].nombre]);
+      avisos.push('Solo lo puede pasar a un departamento su responsable');
+    }
+    if (a.persona) {
+      const { rows } = await query(`SELECT id, nombre FROM usuarios WHERE activo AND nombre ILIKE $1 ORDER BY nombre LIMIT 4`, [`%${String(a.persona).trim()}%`]);
+      if (!rows.length) throw fallo(404, `No encuentro al usuario «${a.persona}»`);
+      if (rows.length > 1 && !rows.some((r) => norm(r.nombre) === norm(a.persona))) throw fallo(409, `Hay varios usuarios con «${a.persona}»: ${rows.map((r) => r.nombre).join(', ')}. Pregunta cuál.`);
+      const u = rows.find((r) => norm(r.nombre) === norm(a.persona)) || rows[0];
+      cuerpo.usuario_id = u.id; campos.push(['Para', u.nombre]);
+      if (u.id !== ctx.usuario.id && !avisos.length) avisos.push('Pasar un pendiente a otra persona lo puede hacer el responsable de su departamento');
+    } else if (!a.departamento) { cuerpo.usuario_id = ctx.usuario.id; campos.push(['Para', 'Ti']); }
+    return { propuesta: { titulo: `${cuerpo.aviso_en ? '⏰' : '📌'} ${a.titulo}`, campos, avisos, metodo: 'POST', ruta: '/api/lista-pendientes/manual', cuerpo, abrir: '/pendientes.html' } };
+  },
+});
+
 // presupuestos v2: lectura y borradores para los agentes (Aparejador, Despiece, Interventor)
 require('./ia-presupuestos2')({ herramienta, get, escribirBorrador, fallo, norm, cortar });
 

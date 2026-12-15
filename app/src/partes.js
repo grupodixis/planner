@@ -30,6 +30,9 @@ const NO_PRODUCTIVO = {
   limpieza: 'Limpieza / orden',
   mantenimiento: 'Mantenimiento del taller',
   formacion: 'Formación',
+  reunion: 'Reunión',
+  urgencia: 'Urgencia / imprevisto',
+  averia: 'Revisión o reparación por un fallo',
   otro: 'Otro',
 };
 

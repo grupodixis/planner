@@ -428,6 +428,8 @@ require('./recuperar').programar();
 require('./tarifas').montar(app, asyncH);   // Compras › Tarifas de proveedor (y su lector de la web)
 require('./tarifas').programar();
 require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
+require('./ia-voz').montar(app, asyncH);   // 🎙 el asistente por voz (Gemini Live, con las mismas herramientas)
+require('./imprevistos').montar(app, asyncH);   // ⚡ imprevistos y micro-tareas (reunión, urgencia, avería…)
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión
 require('./precios').montar(app, asyncH, auth);   // Lista de precios y lo que aprende la IA de cada proveedor

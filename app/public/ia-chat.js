@@ -19,7 +19,7 @@
   const NOMBRES = {
     ots_en_riesgo: 'OTs en riesgo', proyectos_buscar: 'proyectos', ot_detalle: 'detalle de OT', planificacion_dia: 'cuadrante del día',
     agenda_persona: 'agenda', personas_libres: 'quién está libre', ausencias: 'ausencias', pedidos_compra: 'pedidos', envios_transporte: 'envíos',
-    incidencias: 'incidencias', clientes_buscar: 'clientes', obras_buscar: 'obras', capacidades_quien: 'capacidades', materiales_buscar: 'materiales', crear_cliente: 'preparar cliente', editar_cliente: 'preparar cambios', anadir_contacto_cliente: 'preparar contacto', crear_obra: 'preparar obra',
+    incidencias: 'incidencias', clientes_buscar: 'clientes', obras_buscar: 'obras', capacidades_quien: 'capacidades', materiales_buscar: 'materiales', crear_cliente: 'preparar cliente', editar_cliente: 'preparar cambios', anadir_contacto_cliente: 'preparar contacto', crear_obra: 'preparar obra', apuntar_imprevisto: 'preparar imprevisto', crear_recordatorio: 'preparar recordatorio',
   };
   const SUGERENCIAS = {
     '/gantt.html': ['¿Qué OTs no llegan a su entrega?', '¿Qué falta por planificar esta semana?'],
@@ -71,6 +71,7 @@
       el('div', { class: 'iac-cab' },
         el('b', {}, '✨ Asistente'),
         el('span', { class: 'iac-quien', title: 'La IA consulta con tus permisos' }, `como ${yo.nombre || ''}`),
+        hablar(),
         el('button', { type: 'button', class: 'ghost mini', title: 'Conversaciones anteriores', 'aria-label': 'Conversaciones anteriores', onclick: historial }, '🕘'),
         el('button', { type: 'button', class: 'ghost mini', title: 'Nueva conversación', 'aria-label': 'Nueva conversación', onclick: nueva }, '＋'),
         el('button', { type: 'button', class: 'ghost mini', title: 'Cerrar (Esc)', 'aria-label': 'Cerrar', onclick: () => abrir(false) }, '✕')),
@@ -80,6 +81,19 @@
       el('div', { class: 'iac-nota' }, 'Consulta, y solo cambia lo que confirmas en una tarjeta. Puede equivocarse; comprueba lo importante.'));
     panel.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') abrir(false); });
     document.body.append(panel);
+  }
+
+  // 🎙 Hablar con Sara en tiempo real (Gemini Live): se carga al pulsar. Al terminar, la conversación queda aquí.
+  function hablar() {
+    if (!(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode && window.WebSocket)) return null;
+    return el('button', { type: 'button', class: 'ghost mini iac-hablar', title: 'Hablar con el asistente (por voz, en tiempo real)', 'aria-label': 'Hablar con el asistente', onclick: async () => {
+      if (!window.iaVoz) {
+        const v = (document.querySelector('script[src*="ia-chat.js"]')?.getAttribute('src') || '').split('?')[1];
+        await new Promise((ok, ko) => document.head.append(el('script', { src: `/ia-voz.js${v ? `?${v}` : ''}`, onload: ok, onerror: ko }))).catch(() => null);
+      }
+      if (!window.iaVoz) return window.s360.aviso?.('No se pudo abrir la voz', true);
+      window.iaVoz.abrir({ pagina: location.pathname, alCerrar: (id) => { if (id) cargar(id); } });
+    } }, '🎙', el('span', {}, ' Hablar'));
   }
 
   // 🎤 Dictado (reconocimiento de voz del navegador; Chrome/Android y Safari/iPhone). Rellena el cuadro; se envía con ➤.
@@ -113,7 +127,7 @@
       const her = (m.herramientas || []);
       const pend = m.pensando || m.estado === 'pensando';
       const div = el('div', { class: `iac-m ia${m.error ? ' mal' : ''}${pend ? ' pensando' : ''}` },
-        her.length ? el('div', { class: 'iac-her' }, her.map((h) => el('span', { class: h.ok === null ? 'va' : h.ok ? '' : 'mal', title: `${h.nombre} ${JSON.stringify(h.args || {})}${h.error ? `\n${h.error}` : ''}` }, `${/^(crear|editar|anadir)_/.test(h.nombre) ? '✎' : '🔎'} ${NOMBRES[h.nombre] || h.nombre}`))) : null);
+        her.length ? el('div', { class: 'iac-her' }, her.map((h) => el('span', { class: h.ok === null ? 'va' : h.ok ? '' : 'mal', title: `${h.nombre} ${JSON.stringify(h.args || {})}${h.error ? `\n${h.error}` : ''}` }, `${/^(crear|editar|anadir|apuntar)_/.test(h.nombre) ? '✎' : '🔎'} ${NOMBRES[h.nombre] || h.nombre}`))) : null);
       if (pend) {
         const seg = m.creado ? Math.max(0, Math.round((Date.now() - new Date(m.creado).getTime()) / 1000)) : 0;
         const fase = { consultando: 'Consultando', redactando: 'Redactando la respuesta', pensando: 'Pensando', esperando: 'El modelo está saturado, reintentando' }[m.fase] || 'Pensando';
@@ -243,6 +257,6 @@
     document.addEventListener('keydown', (ev) => { if (ev.altKey && (ev.key === 'a' || ev.key === 'A')) { ev.preventDefault(); abrir(); } });
     if (guardado('iac-abierto') === '1') abrir(true);
   }
-  window.s360chat = { abrir, md, prepararMovil };
+  window.s360chat = { abrir, md, prepararMovil, cargar };
   iniciar();
 })();

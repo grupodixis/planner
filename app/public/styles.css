@@ -5542,3 +5542,24 @@ body.mi-dia, .md-vista, main[id^="v-"] { max-width: 100vw; overflow-x: clip; }
 .co-seg .co-acciones { margin-top: 6px; }
 .co-adj.bloq, .bz-adj-peligroso { border-color: var(--rojo) !important; color: var(--rojo); }
 .co-adj.ojo, .bz-adj-sospechoso { border-color: var(--naranja) !important; color: var(--naranja); }
+
+/* 🎙 asistente por voz (public/ia-voz.js) */
+.iav { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.72); display: grid; place-items: center; padding: 12px; }
+.iav-caja { width: min(520px, 100%); max-height: calc(100vh - 24px); overflow-y: auto; background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.iav-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.iav-reloj { font-family: var(--mono); color: var(--suave); }
+.iav-escena { display: grid; place-items: center; padding: 10px 0 4px; }
+.iav .em-orb { width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9fd0ff, var(--azul) 60%, #10304f); transition: transform .08s linear; }
+.iav .em-orb.habla { box-shadow: 0 0 40px 6px color-mix(in srgb, var(--azul) 55%, transparent); }
+.iav .em-orb.escucha { box-shadow: 0 0 0 6px color-mix(in srgb, var(--azul) 35%, transparent); }
+.iav-estado { text-align: center; color: var(--suave); margin: 0; }
+.iav-subt { display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+.iav-subt p { margin: 0; font-size: 14px; line-height: 1.35; }
+.iav-subt p.q { color: var(--texto); }
+.iav-subt p.a { color: var(--suave); font-style: italic; text-align: right; }
+.iav-tarjetas { display: grid; gap: 8px; }
+.iav-tarjetas .iac-prop button { min-height: 40px; }
+.iav-pie { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.iav-nota { color: var(--suave); text-align: center; }
+.iac-hablar { white-space: nowrap; }
+.iac-movil .iac-hablar span { display: none; }

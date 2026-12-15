@@ -403,8 +403,19 @@ function montar(app, asyncH) {
 
   // Aceptar horas fuera del plan declaradas: se convierten en registro
   app.post('/api/declaraciones/:id/aceptar', encargado, asyncH(async (req, res) => {
-    const id = Number(req.params.id);
-    const out = await tx(async (c) => {
+    res.json(await aceptarDeclaracion(Number(req.params.id), req.usuario.id));
+  }));
+
+  app.post('/api/declaraciones/:id/descartar', encargado, asyncH(async (req, res) => {
+    await query(`UPDATE declaraciones SET resuelto = 'descartado', resuelto_en = now(), resuelto_por = $2 WHERE id = $1 AND resuelto IS NULL`,
+      [Number(req.params.id), req.usuario.id]);
+    res.json({ ok: true });
+  }));
+}
+
+// Horas fuera del plan → registro (lo hace el encargado, en el parte o al apuntar un imprevisto de su gente)
+async function aceptarDeclaracion(id, usuarioId) {
+    return tx(async (c) => {
       const { rows } = await c.query(`SELECT * FROM declaraciones WHERE id = $1 AND tipo <> 'tramo' FOR UPDATE`, [id]);
       if (!rows.length) throw fallo(404, 'No encontrado');
       const d = rows[0];
@@ -416,20 +427,12 @@ function montar(app, asyncH) {
       const { rows: g } = await c.query(
         `INSERT INTO registros (fecha, recurso_id, tarea_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [d.fecha, d.recurso_id, d.tarea_id, d.desde, d.hasta, horas, d.tipo, d.motivo, d.notas, rc[0]?.coste_hora ?? null, req.usuario.id]);
+        [d.fecha, d.recurso_id, d.tarea_id, d.desde, d.hasta, horas, d.tipo, d.motivo, d.notas, rc[0]?.coste_hora ?? null, usuarioId]);
       if (d.tipo === 'productivo') await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [d.tarea_id]);
       await c.query(`UPDATE declaraciones SET resuelto = 'confirmado', resuelto_en = now(), resuelto_por = $2, registro_id = $3 WHERE id = $1`,
-        [id, req.usuario.id, g[0].id]);
+        [id, usuarioId, g[0].id]);
       return { ok: true, registro_id: g[0].id };
     });
-    res.json(out);
-  }));
-
-  app.post('/api/declaraciones/:id/descartar', encargado, asyncH(async (req, res) => {
-    await query(`UPDATE declaraciones SET resuelto = 'descartado', resuelto_en = now(), resuelto_por = $2 WHERE id = $1 AND resuelto IS NULL`,
-      [Number(req.params.id), req.usuario.id]);
-    res.json({ ok: true });
-  }));
 }
 
-module.exports = { montar, propuesta, delDia, resolverTramo, reabrirTramo };
+module.exports = { montar, propuesta, delDia, resolverTramo, reabrirTramo, aceptarDeclaracion, editable };

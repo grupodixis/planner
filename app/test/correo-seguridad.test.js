@@ -72,3 +72,10 @@ test('sin antivirus configurado no bloquea ni falla', async () => {
   assert.equal(await seg.escanear(Buffer.from('hola')), null);
   assert.equal((await seg.estadoAntivirus()).disponible, false);
 });
+
+test('recordatorios: la hora de aviso se entiende en hora de Madrid', () => {
+  const { avisoEn } = require('../src/lista-pendientes');
+  assert.equal(avisoEn('2026-12-16T09:00'), '2026-12-16T08:00:00.000Z');   // invierno: +1
+  assert.equal(avisoEn('2026-07-16T09:00'), '2026-07-16T07:00:00.000Z');   // verano: +2
+  assert.equal(avisoEn('mañana'), null);
+});
