@@ -143,7 +143,7 @@ async function hacer(clase, por = null) {
     const conDrive = !!v.google?.refresh;
     fs.mkdirSync(TMP, { recursive: true }); fs.mkdirSync(LOCAL, { recursive: true });
     const ahora = madrid(); const s = sello(ahora);
-    const hechas = [];
+    const hechas = []; let driveFallo = null;
     const una = async (tipo, completa, nombre, generar) => {
       const { rows: [r] } = await query(`INSERT INTO copias_seguridad (tipo, clase, completa, nombre, version, por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [tipo, clase, completa, nombre, VERSION, por]);
       const archivo = path.join(TMP, nombre);
@@ -151,13 +151,17 @@ async function hacer(clase, por = null) {
         const extra = await generar(archivo);
         if (extra?.vacia) { await query(`UPDATE copias_seguridad SET estado = 'nada', fin = now() WHERE id = $1`, [r.id]); fs.rmSync(archivo, { force: true }); return; }
         const { bytes, md5 } = extra;
-        const driveId = conDrive ? await subir(v, archivo, nombre, md5) : null;
+        // si Google Drive falla, la copia NO se pierde: se queda en el servidor y se avisa (una vez por copia)
+        let driveId = null; let errDrive = null;
+        if (conDrive && !driveFallo) {
+          try { driveId = await subir(v, archivo, nombre, md5); } catch (e) { errDrive = e.message; driveFallo = e.message; }
+        } else if (conDrive) errDrive = driveFallo;
         // las 2 últimas de cada tipo también aquí
         fs.renameSync(archivo, path.join(LOCAL, nombre));
         const locales = fs.readdirSync(LOCAL).filter((f) => f.includes(`-${tipo}-`)).sort().reverse();
         for (const f of locales.slice(tipo === 'archivos' ? 8 : 2)) fs.rmSync(path.join(LOCAL, f), { force: true });
         await query(`UPDATE copias_seguridad SET estado = $2, fin = now(), bytes = $3, md5 = $4, drive_id = $5, archivos = $6, error = $7 WHERE id = $1`,
-          [r.id, conDrive ? 'ok' : 'local', bytes, md5, driveId, extra.archivos || null, conDrive ? null : 'Sin Google Drive: solo está en el servidor']);
+          [r.id, driveId ? 'ok' : 'local', bytes, md5, driveId, extra.archivos || null, driveId ? null : errDrive ? `Hecha y guardada en el servidor, pero no se pudo subir a Google Drive: ${errDrive}`.slice(0, 500) : 'Sin Google Drive: solo está en el servidor']);
         hechas.push({ tipo, nombre, bytes });
       } catch (e) {
         fs.rmSync(archivo, { force: true });
@@ -196,6 +200,7 @@ async function hacer(clase, por = null) {
     if (clase === 'actualizacion' || clase === 'diaria') v.version_copiada = VERSION;
     await guardarCfg(v);
     console.log(`[copias] ${clase}: ${hechas.map((h) => `${h.nombre} (${Math.round(h.bytes / 1024)} KB)`).join(', ') || 'nada nuevo'}`);
+    if (driveFallo && clase !== 'actualizacion') avisar(`Copia (${clase}) hecha y guardada en el servidor, pero no se pudo subir a Google Drive: ${driveFallo}`);
     return hechas;
   })();
   try { return await enMarcha; } catch (e) {
