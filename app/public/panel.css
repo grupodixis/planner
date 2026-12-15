@@ -54,3 +54,13 @@
 .ini-roles-fila { display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--borde); }
 .ini-roles-fila .apps { display: flex; gap: 6px; flex-wrap: wrap; }
 .ini-tag { padding: 4px 9px; border-radius: 8px; border: 1px solid var(--borde); font-size: 12.5px; background: transparent; color: var(--texto); cursor: grab; }
+
+/* Tus apps agrupadas por área */
+.ini-areas { display: flex; flex-wrap: wrap; gap: 18px 12px; align-items: stretch; padding-top: 8px; }
+.ini-area { position: relative; border: 1px solid color-mix(in srgb, var(--c) 35%, var(--borde)); border-radius: 14px; padding: 18px 10px 6px; background: color-mix(in srgb, var(--b) 18%, transparent); }
+.ini-area .ini-apps { gap: 4px; flex-wrap: wrap; }
+.ini-area .ini-app { width: 92px; }
+.ini-area-t { position: absolute; top: -10px; left: 12px; padding: 0 7px; border: 0; background: var(--bg); color: var(--c); font: inherit; font-weight: 700; font-size: 12.5px; letter-spacing: .3px; cursor: pointer; border-radius: 6px; }
+.ini-area-t:hover { text-decoration: underline; }
+.ini-area.plegada { padding: 14px 12px 8px; min-width: 120px; }
+.ini-area-n { margin-left: 8px; color: var(--suave); font-weight: 400; }

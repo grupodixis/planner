@@ -57,8 +57,27 @@
       el('div', { class: 'ini-sec-cab' }, el('b', {}, 'Tus apps'),
         el('span', { class: 'ayuda' }, est.editando ? 'Arrastra para ordenar, ✕ para quitar y ＋ para añadir' : (est.d.propias ? 'ordenadas a tu gusto' : 'las de tu rol · ✎ Ordenar para ajustarlas')),
         el('span', { class: 'acciones' }, acciones)),
-      el('div', { class: `ini-apps${est.editando ? ' ini-editando' : ''}` }, lista.length ? lista.map((a) => tile(a, est.editando)) : el('p', { class: 'ini-vacio' }, 'No tienes apps fijadas: ✎ Ordenar para añadirlas.')),
+      !lista.length ? el('p', { class: 'ini-vacio' }, 'No tienes apps fijadas: ✎ Ordenar para añadirlas.')
+        : est.editando ? el('div', { class: 'ini-apps ini-editando' }, lista.map((a) => tile(a, true)))
+          : porAreas(lista),
       ...(est.editando && otras.length ? [el('div', { class: 'ini-mas' }, otras.map((a) => el('button', { type: 'button', class: 'ghost mini', title: a.desc || '', onclick: () => { est.apps.push(a.href); pintarApps(); } }, `＋ ${a.icono} ${a.nombre}`)))] : []));
+  }
+  // Tus apps agrupadas por área: un recuadro por área con su nombre, uno detrás de otro (saltan de línea solos).
+  // Las áreas salen en el orden de tu primera app de cada una; dentro, en tu orden. Pinchando el título se pliega.
+  const TITULO = { Personas: '#e09ae8', Comercial: '#f08a8a', Proyectos: '#8ab4f0', 'Planificación': '#8ad69a', Materiales: '#f0c07a', Compras: '#b89af0', 'Administración': '#86d0c8', Recursos: '#cfcfcf', Otras: '#aaa' };
+  function porAreas(lista) {
+    const grupos = new Map();
+    for (const a of lista) { if (!grupos.has(a.grupo)) grupos.set(a.grupo, []); grupos.get(a.grupo).push(a); }
+    let plegadas = []; try { plegadas = JSON.parse(guardado('ini-plegadas') || '[]'); } catch { plegadas = []; }
+    return el('div', { class: 'ini-areas' }, [...grupos].map(([g, apps]) => {
+      const plegada = plegadas.includes(g);
+      const avisos = apps.reduce((t, a) => t + (num()[a.href]?.n || 0), 0);
+      return el('section', { class: `ini-area${plegada ? ' plegada' : ''}`, style: { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' }, 'aria-label': g },
+        el('button', { type: 'button', class: 'ini-area-t', 'aria-expanded': String(!plegada), title: plegada ? 'Desplegar' : 'Plegar', onclick: () => {
+          const l = plegada ? plegadas.filter((x) => x !== g) : [...plegadas, g]; guardado('ini-plegadas', JSON.stringify(l)); pintarApps();
+        } }, g === 'Otras' ? 'Otros' : g, plegada ? el('span', { class: 'ini-area-n' }, `${apps.length}${avisos ? ` · ${avisos} avisos` : ''} ▸`) : null),
+        plegada ? null : el('div', { class: 'ini-apps' }, apps.map((a) => tile(a, false))));
+    }));
   }
   document.addEventListener('s360:pendientes', () => { if (!est.editando && est.d) pintarApps(); });
 
