@@ -2447,6 +2447,14 @@ const MIGRACIONES = [
    END $$`,
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_apps JSONB`,
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_colores JSONB`,
+  // talleres externos: solo los proveedores marcados como tal salen en «Área / taller» (Pablo, 15/12/2026)
+  `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS taller_externo BOOLEAN NOT NULL DEFAULT FALSE`,
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_talleres_externos') THEN
+       UPDATE proveedores SET taller_externo = TRUE WHERE nombre ILIKE '%ferros%puig%' OR nombre ILIKE '%galvaniza%tenas%';
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_talleres_externos', 'true');
+     END IF;
+   END $$`,
   `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_rrhh') THEN
        UPDATE roles SET permisos = array_append(permisos, 'rrhh') WHERE ('vacaciones_rrhh' = ANY(permisos) OR 'usuarios' = ANY(permisos)) AND NOT ('rrhh' = ANY(permisos));

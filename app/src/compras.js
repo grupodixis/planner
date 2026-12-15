@@ -326,6 +326,7 @@ function montar(app, asyncH) {
     if ('activo' in b) { vals.push(!!b.activo); sets.push(`activo = $${vals.length}`); }
     if ('cuenta_gasto_id' in b) { vals.push(Number(b.cuenta_gasto_id) || null); sets.push(`cuenta_gasto_id = $${vals.length}`); }
     if ('transportista' in b) { vals.push(!!b.transportista); sets.push(`transportista = $${vals.length}`); }
+    if ('taller_externo' in b) { vals.push(!!b.taller_externo); sets.push(`taller_externo = $${vals.length}`); }
     if ('cuenta_credito' in b) { vals.push(!!b.cuenta_credito); sets.push(`cuenta_credito = $${vals.length}`); }
     if ('zona' in b) { vals.push(['menorca', 'peninsula', 'baleares', 'online'].includes(b.zona) ? b.zona : 'menorca'); sets.push(`zona = $${vals.length}`); }
     if (!sets.length) return res.json({ ok: true });

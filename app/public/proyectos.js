@@ -912,7 +912,7 @@
             onchange: (ev) => patch(t, { operarios_req: Number(ev.target.value) }),
           })),
         el('td', {}, el('select', {
-          'aria-label': 'Dónde se hace: área, taller externo o subcontrata en obra', disabled: !editar, class: t.proveedor_id ? 'sel-externo' : null,
+          'aria-label': 'Dónde se hace: área, taller externo o subcontrata en obra', disabled: !editar, 'data-buscar': true, class: t.proveedor_id ? 'sel-externo' : null,
           title: t.proveedor_id ? (t.ext_en_obra ? `La hace aquí una subcontrata: ${t.proveedor}` : `La hace un taller externo: ${t.proveedor}`) : 'Área donde se hace (o un taller externo, o una subcontrata en obra)',
           onchange: (ev) => {
             const v = ev.target.value;
@@ -920,10 +920,16 @@
           },
         },
         Object.entries(areas).map(([v, n]) => el('option', { value: v, selected: !t.proveedor_id && String(t.linea_id ?? '') === v }, n)),
-        (estado.catalogo.talleres || []).length ? el('optgroup', { label: 'Taller externo (lo hace un proveedor en su taller)' },
-          estado.catalogo.talleres.map((pv) => el('option', { value: `p${pv.id}`, selected: t.proveedor_id === pv.id && !t.ext_en_obra }, `🏭 ${pv.nombre}`))) : null,
-        (estado.catalogo.talleres || []).length ? el('optgroup', { label: 'Subcontrata en obra (la hace aquí un proveedor)' },
-          estado.catalogo.talleres.map((pv) => el('option', { value: `o${pv.id}`, selected: t.proveedor_id === pv.id && !!t.ext_en_obra }, `🏗 ${pv.nombre}`))) : null),
+        // talleres externos: solo los proveedores marcados como tal (y el que ya tenga la tarea, aunque no lo esté)
+        ...(() => {
+          const tl = [...(estado.catalogo.talleres || [])];
+          if (t.proveedor_id && !t.ext_en_obra && !tl.some((p) => p.id === t.proveedor_id)) tl.push({ id: t.proveedor_id, nombre: t.proveedor || 'proveedor' });
+          const sc = estado.catalogo.subcontratas || estado.catalogo.talleres || [];
+          return [tl.length ? el('optgroup', { label: 'Taller externo (lo hace un proveedor en su taller)' },
+            tl.map((pv) => el('option', { value: `p${pv.id}`, selected: t.proveedor_id === pv.id && !t.ext_en_obra }, `🏭 ${pv.nombre}`))) : null,
+          sc.length ? el('optgroup', { label: 'Subcontrata en obra (la hace aquí un proveedor)' },
+            sc.map((pv) => el('option', { value: `o${pv.id}`, selected: t.proveedor_id === pv.id && !!t.ext_en_obra }, `🏗 ${pv.nombre}`))) : null];
+        })()),
         t.proveedor_id ? el('span', { class: `ext-est ext-${t.ext?.estado || 'sin_empezar'}` }, EXT_EST[t.ext?.estado || 'sin_empezar']) : null),
         el('td', {}, t.proveedor_id
           ? el('span', { class: 'req-externo', title: 'Lo que pide la tarea (operarios, capacidades, máquinas) es de vuestra gente: no aplica mientras la haga un proveedor. Se conserva por si vuelve a hacerse con gente propia.' }, t.ext_en_obra ? 'no aplica (subcontrata)' : 'no aplica (fuera)')

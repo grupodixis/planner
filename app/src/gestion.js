@@ -44,7 +44,7 @@ async function siguienteCodigo(prefijo) {
 module.exports = function montar(app, asyncH) {
   /* ---------- Catálogo para formularios ---------- */
   app.get('/api/catalogo', asyncH(async (req, res) => {
-    const [areas, recursos, tipos, departamentos, talleres, capacidades] = await Promise.all([
+    const [areas, recursos, tipos, departamentos, talleres, capacidades, subcontratas] = await Promise.all([
       query(`SELECT l.id, l.nombre, l.tipo, l.proyecto_id, l.departamento_id, d.nombre AS departamento, l.proveedor_id
                FROM lineas l LEFT JOIN proyectos p ON p.id = l.proyecto_id LEFT JOIN departamentos d ON d.id = l.departamento_id
               WHERE l.activo AND (l.tipo <> 'obra' OR ${require('./obras-clientes').SQL_OBRA_ACTIVA('l', 'p')}) AND l.tipo <> 'externo'
@@ -55,14 +55,15 @@ module.exports = function montar(app, asyncH) {
                       WHERE rt.tipo_recurso_id = t.id) AS recursos
                FROM tipos_recurso t ORDER BY t.clase, t.familia NULLS LAST, lower(t.nombre)`),
       query('SELECT id, clave, nombre FROM departamentos ORDER BY orden, nombre'),
-      query('SELECT id, nombre, email, telefono FROM proveedores WHERE activo ORDER BY lower(nombre)'),
+      query('SELECT id, nombre, email, telefono FROM proveedores WHERE activo AND (taller_externo OR transportista) ORDER BY transportista, lower(nombre)'),
       query(`SELECT k.id, k.familia, k.nombre,
                     (SELECT count(*)::int FROM recurso_capacidades rc JOIN recursos r ON r.id = rc.recurso_id AND r.activo
                       WHERE rc.capacidad_id = k.id AND rc.estado = 'validada') AS personas
                FROM capacidades k ORDER BY k.orden, lower(k.nombre)`),
+      query('SELECT id, nombre, email, telefono FROM proveedores WHERE activo ORDER BY lower(nombre)'),
     ]);
     res.json({ areas: areas.rows, recursos: recursos.rows, tipos: tipos.rows, departamentos: departamentos.rows,
-      talleres: talleres.rows, capacidades: capacidades.rows, colores: COLORES, jornada_h: require('./config').jornada.horas });
+      talleres: talleres.rows, subcontratas: subcontratas.rows, capacidades: capacidades.rows, colores: COLORES, jornada_h: require('./config').jornada.horas });
   }));
 
   /* ---------- Proyectos ---------- */

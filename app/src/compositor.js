@@ -94,7 +94,7 @@ async function sembrar() {
 
 // Talleres, galvanizadoras, transportistas y subcontratas que puede usar la IA
 async function proveedoresTaller() {
-  const { rows } = await query(`SELECT id, nombre, zona, transportista, left(array_to_string(materiales, ', '), 120) AS sirve FROM proveedores WHERE activo ORDER BY lower(nombre)`);
+  const { rows } = await query(`SELECT id, nombre, zona, transportista, taller_externo, left(array_to_string(materiales, ', '), 120) AS sirve FROM proveedores WHERE activo ORDER BY taller_externo DESC, lower(nombre)`);
   return rows;
 }
 const JORNADA_H = 8;   // 1 día de un taller externo = una jornada (así lo muestra el cuadrante)
@@ -234,7 +234,7 @@ Reglas:
 - Partida con «precio_cerrado_sin_desglose» (viene de un presupuesto emitido en PDF): no trae escandallo ni horas presupuestadas. NO la marques como suministro por eso: deduce de su descripción qué se fabrica (y dónde), qué se compra y qué se monta, y compón con horas razonables para su importe; di en «dudas» lo que hayas supuesto.
 - Partida de SOLO OBRA («solo_obra»: true, o el trabajo es todo en obra sin fabricar nada: demolición, desmontaje, reparación, mantenimiento, montar material que pone el cliente, PRL o supervisión): «fabricacion.donde» = "obra". No compongas tareas de taller (corte, soldadura, pintura en taller) ni de planos de fabricación: solo tareas de obra (area_tipo "obra" o "transporte"), con sus capacidades, equipos y subcontratas. Si además lleva alguna pieza a fabricar, NO es solo obra: usa "propio".
 - Partida de SOLO SUMINISTRO («solo_suministro»: true, o el encargo dice que se vende el producto sin fabricarlo: material, perfiles sueltos, una pieza comprada…): «fabricacion.donde» = "suministro". No compongas oficina técnica, taller, pintura ni montaje: una OT «Suministro» con UNA tarea «Preparar y entregar» (area_tipo "transporte", 1 operario, las horas justas de preparar el pedido y llevarlo). Si además se instala, añade la tarea de montaje en obra. El material va en el escandallo como siempre (es lo que se compra y se vende).
-- Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores» para taller_externo y subcontrata_obra. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
+- Partida que se fabrica FUERA (Skill «Talleres externos»): «fabricacion.donde» = "externo" con su taller; la fabricación, el galvanizado y el transporte son tareas con «taller_externo» y «dias» (sin operarios, capacidades ni desglose); nosotros hacemos los planos, la recepción, los retoques o la pintura local y el montaje (o un autónomo con «subcontrata_obra»). Usa SOLO nombres de «proveedores»: para taller_externo, los que tienen taller_externo: true (o transportista: true para el transporte); para subcontrata_obra, cualquiera. Si el taller es de la península, va un transporte a Menorca y el material lo pone el taller.`;
 }
 
 /* ---------- construir el s360-import/2 a partir de lo que devuelve la IA ---------- */

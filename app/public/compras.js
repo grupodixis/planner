@@ -731,6 +731,7 @@
             [['menorca', 'Menorca'], ['peninsula', 'Península (llega por transporte a Menorca)'], ['baleares', 'Baleares'], ['online', 'Online / paquetería']].map(([v, t]) => el('option', { value: v, selected: x.zona === v }, t))))),
         el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.transportista, disabled: !editar, onchange: (ev) => guardarCampo('transportista', ev.target.checked) }), ' Es transportista (península → Menorca: sale en Transportes)'),
         x.transportista ? almacenesDe(x, editar) : null,
+        el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.taller_externo, disabled: !editar, onchange: (ev) => guardarCampo('taller_externo', ev.target.checked) }), ' Es taller externo (fabrica, galvaniza o pinta en su taller: sale en «Área / taller» de las tareas)'),
         el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.cuenta_credito, disabled: !editar, onchange: (ev) => guardarCampo('cuenta_credito', ev.target.checked) }), ' Tiene cuenta de crédito (sale para las compras locales del móvil)'),
         editar ? el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: x.activo, onchange: (ev) => guardarCampo('activo', ev.target.checked) }), ' Activo (sale para elegir en los pedidos)') : null,
         contaProveedor(x, editar, guardarCampo),
