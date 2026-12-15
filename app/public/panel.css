@@ -64,3 +64,9 @@
 .ini-area-t:hover { text-decoration: underline; }
 .ini-area.plegada { padding: 14px 12px 8px; min-width: 120px; }
 .ini-area-n { margin-left: 8px; color: var(--suave); font-weight: 400; }
+
+/* ordenar: áreas por su título, apps dentro de su área */
+.ini-areas.ini-editando .ini-area { cursor: grab; border-style: dashed; }
+.ini-areas.ini-editando .ini-area.arrastrando { opacity: .4; }
+.ini-areas.ini-editando .ini-area.soltar { outline: 2px solid var(--azul); outline-offset: 3px; }
+.ini-asa { cursor: grab; }

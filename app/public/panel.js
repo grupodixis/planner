@@ -14,7 +14,7 @@
     '/clientes.html': '👥', '/presupuestos2.html': '🧾', '/compras.html': '🛒', '/compras.html?vista=locales': '🏪', '/compras.html?vista=proveedores': '🏭',
     '/logistica.html': '🧱', '/recursos.html': '👷', '/recursos.html?tipo=areas': '🏭', '/recursos.html?tipo=calendario': '🌴', '/capacidades.html': '🧠', '/informes.html': '⏱', '/gestor-informes.html': '📈', '/personas.html': '👥', '/comunicados.html': '📣', '/seleccion.html': '🧑‍💼' };
   const COLOR = { Personas: '#2a1f33', Comercial: '#3a1d1d', Proyectos: '#1d2b3a', 'Planificación': '#16301c', Materiales: '#33270f', Compras: '#2b2140', 'Administración': '#1f2a2a', Recursos: '#262626', Otras: '#222' };
-  const EMOJI = /^(\p{Extended_Pictographic}|[＋↶✉⚙])️?\s*/u;
+  const EMOJI = /^(\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*|[＋↶✉⚙])\uFE0F?\s*/u;
   const catalogo = new Map(window.s360.apps().map((a) => {
     const m = a.texto.match(EMOJI);
     return [a.href, { ...a, icono: m ? m[1] : (ICONO[a.href] || '▫'), nombre: a.texto.replace(EMOJI, '') }];
@@ -31,12 +31,14 @@
       editable ? el('button', { type: 'button', class: 'ini-quitar', title: 'Quitar de mis apps', 'aria-label': `Quitar ${a.nombre}`, onclick: (ev) => { ev.preventDefault(); est.apps = est.apps.filter((h) => h !== a.href); pintarApps(); } }, '✕') : null);
     if (editable) {
       t.addEventListener('click', (ev) => ev.preventDefault());
-      t.addEventListener('dragstart', (ev) => { t.classList.add('arrastrando'); ev.dataTransfer.setData('text/plain', a.href); ev.dataTransfer.effectAllowed = 'move'; });
-      t.addEventListener('dragend', () => t.classList.remove('arrastrando'));
-      t.addEventListener('dragover', (ev) => ev.preventDefault());
+      t.addEventListener('dragstart', (ev) => { ev.stopPropagation(); t.classList.add('arrastrando'); est.arrastre = { app: a.href, grupo: a.grupo }; ev.dataTransfer.setData('text/plain', a.href); ev.dataTransfer.effectAllowed = 'move'; });
+      t.addEventListener('dragend', () => { t.classList.remove('arrastrando'); est.arrastre = null; });
+      // solo se puede soltar en otra app de la misma área: las apps no salen de su grupo
+      t.addEventListener('dragover', (ev) => { if (est.arrastre?.app && est.arrastre.grupo === a.grupo) { ev.preventDefault(); ev.stopPropagation(); } });
       t.addEventListener('drop', (ev) => {
-        ev.preventDefault(); const de = ev.dataTransfer.getData('text/plain'); if (!de || de === a.href) return;
-        const l = est.apps.filter((h) => h !== de); l.splice(l.indexOf(a.href), 0, de); est.apps = l; pintarApps();
+        const de = est.arrastre?.app; if (!de || de === a.href || est.arrastre.grupo !== a.grupo) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const l = est.apps.filter((h) => h !== de); l.splice(l.indexOf(a.href), 0, de); est.apps = l; est.arrastre = null; pintarApps();
       });
     }
     return t;
@@ -55,22 +57,41 @@
         est.d.puede_roles ? el('button', { type: 'button', class: 'ghost', title: 'Las apps que ve cada rol al entrar', onclick: porRoles }, '⚙ Por rol') : null];
     secApps.replaceChildren(
       el('div', { class: 'ini-sec-cab' }, el('b', {}, 'Tus apps'),
-        el('span', { class: 'ayuda' }, est.editando ? 'Arrastra para ordenar, ✕ para quitar y ＋ para añadir' : (est.d.propias ? 'ordenadas a tu gusto' : 'las de tu rol · ✎ Ordenar para ajustarlas')),
+        el('span', { class: 'ayuda' }, est.editando ? 'Arrastra un área por su título para moverla, y las apps dentro de su área; ✕ para quitar y ＋ para añadir' : (est.d.propias ? 'ordenadas a tu gusto' : 'las de tu rol · ✎ Ordenar para ajustarlas')),
         el('span', { class: 'acciones' }, acciones)),
       !lista.length ? el('p', { class: 'ini-vacio' }, 'No tienes apps fijadas: ✎ Ordenar para añadirlas.')
-        : est.editando ? el('div', { class: 'ini-apps ini-editando' }, lista.map((a) => tile(a, true)))
-          : porAreas(lista),
-      ...(est.editando && otras.length ? [el('div', { class: 'ini-mas' }, otras.map((a) => el('button', { type: 'button', class: 'ghost mini', title: a.desc || '', onclick: () => { est.apps.push(a.href); pintarApps(); } }, `＋ ${a.icono} ${a.nombre}`)))] : []));
+        : porAreas(lista, est.editando),
+      ...(est.editando && otras.length ? [el('div', { class: 'ini-mas' }, otras.map((a) => el('button', { type: 'button', class: 'ghost mini', title: a.desc || '', onclick: () => {
+        const l = est.apps; let i = -1; l.forEach((h, k) => { if (catalogo.get(h)?.grupo === a.grupo) i = k; });
+        if (i < 0) l.push(a.href); else l.splice(i + 1, 0, a.href); pintarApps();
+      } }, `＋ ${a.icono} ${a.nombre}`)))] : []));
   }
   // Tus apps agrupadas por área: un recuadro por área con su nombre, uno detrás de otro (saltan de línea solos).
   // Las áreas salen en el orden de tu primera app de cada una; dentro, en tu orden. Pinchando el título se pliega.
   const TITULO = { Personas: '#e09ae8', Comercial: '#f08a8a', Proyectos: '#8ab4f0', 'Planificación': '#8ad69a', Materiales: '#f0c07a', Compras: '#b89af0', 'Administración': '#86d0c8', Recursos: '#cfcfcf', Otras: '#aaa' };
-  function porAreas(lista) {
+  function porAreas(lista, editando) {
     const grupos = new Map();
     for (const a of lista) { if (!grupos.has(a.grupo)) grupos.set(a.grupo, []); grupos.get(a.grupo).push(a); }
+    // la lista queda ordenada por áreas (así lo que se guarda es lo que se ve)
+    if (editando) est.apps = [...grupos.values()].flat().map((a) => a.href);
     let plegadas = []; try { plegadas = JSON.parse(guardado('ini-plegadas') || '[]'); } catch { plegadas = []; }
-    return el('div', { class: 'ini-areas' }, [...grupos].map(([g, apps]) => {
-      const plegada = plegadas.includes(g);
+    const moverArea = (de, a) => {
+      const orden = [...grupos.keys()].filter((g) => g !== de); orden.splice(orden.indexOf(a), 0, de);
+      est.apps = orden.flatMap((g) => grupos.get(g).map((x) => x.href)); pintarApps();
+    };
+    return el('div', { class: `ini-areas${editando ? ' ini-editando' : ''}` }, [...grupos].map(([g, apps]) => {
+      const plegada = !editando && plegadas.includes(g);
+      if (editando) {
+        const sec = el('section', { class: 'ini-area', style: { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' }, 'aria-label': g, draggable: 'true' },
+          el('span', { class: 'ini-area-t ini-asa', title: 'Arrastra para mover el área' }, '⠿ ', g === 'Otras' ? 'Otros' : g),
+          el('div', { class: 'ini-apps' }, apps.map((a) => tile(a, true))));
+        sec.addEventListener('dragstart', (ev) => { if (est.arrastre?.app) return; est.arrastre = { area: g }; sec.classList.add('arrastrando'); ev.dataTransfer.setData('text/plain', g); ev.dataTransfer.effectAllowed = 'move'; });
+        sec.addEventListener('dragend', () => { sec.classList.remove('arrastrando'); est.arrastre = null; });
+        sec.addEventListener('dragover', (ev) => { if (est.arrastre?.area && est.arrastre.area !== g) { ev.preventDefault(); sec.classList.add('soltar'); } });
+        sec.addEventListener('dragleave', () => sec.classList.remove('soltar'));
+        sec.addEventListener('drop', (ev) => { sec.classList.remove('soltar'); const de = est.arrastre?.area; if (!de || de === g) return; ev.preventDefault(); est.arrastre = null; moverArea(de, g); });
+        return sec;
+      }
       const avisos = apps.reduce((t, a) => t + (num()[a.href]?.n || 0), 0);
       return el('section', { class: `ini-area${plegada ? ' plegada' : ''}`, style: { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' }, 'aria-label': g },
         el('button', { type: 'button', class: 'ini-area-t', 'aria-expanded': String(!plegada), title: plegada ? 'Desplegar' : 'Plegar', onclick: () => {
