@@ -177,7 +177,8 @@ async function lineasCandidatas(proveedorId, docId = 0) {
     `SELECT l.id, l.pedido_id, pc.codigo AS pedido, pc.tipo AS pedido_tipo, pc.prov_num_confirmacion AS su_numero, l.descripcion, l.cantidad::float, l.unidad, l.precio::float,
             l.escandallo_id, l.tarea_id, e.partida_id AS e_partida, pa.proyecto_id AS e_proyecto,
             e.recibido_en, e.num_albaran, e.compra AS e_estado,
-            t.orden_id AS t_orden, o.partida_id AS t_partida, o.proyecto_id AS t_proyecto, t.estado AS t_estado
+            t.orden_id AS t_orden, o.partida_id AS t_partida, o.proyecto_id AS t_proyecto, t.estado AS t_estado,
+            pc.centro_id AS p_centro, (SELECT cc.codigo FROM centros_coste cc WHERE cc.id = pc.centro_id) AS p_centro_codigo
        FROM pedido_compra_lineas l JOIN pedidos_compra pc ON pc.id = l.pedido_id
        LEFT JOIN partida_escandallo e ON e.id = l.escandallo_id LEFT JOIN partidas pa ON pa.id = e.partida_id
        LEFT JOIN tareas t ON t.id = l.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
@@ -317,6 +318,8 @@ function parecido(a, b) {
 function destinoPedido(l) {
   if (l.tarea_id) return { tipo_coste: 'subcontratas', proyecto_id: l.t_proyecto, partida_id: l.t_partida, orden_id: l.t_orden, tarea_id: l.tarea_id, por: 'pedido' };
   if (l.escandallo_id) return { tipo_coste: 'material', proyecto_id: l.e_proyecto, partida_id: l.e_partida, orden_id: null, tarea_id: null, por: 'pedido' };
+  // pedido sin obra: a su centro de coste (stock = «Almacén y logística»: al aprobar la factura entra en el inventario)
+  if (l.p_centro) return { tipo_coste: l.p_centro_codigo === 'EST-ALMACEN' ? 'material' : 'otros', centro_id: l.p_centro, por: 'pedido' };
   return null;
 }
 function recibidoDe(l) {

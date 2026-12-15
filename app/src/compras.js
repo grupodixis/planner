@@ -59,7 +59,9 @@ const SQL_PEDIDO = `
          (SELECT count(*)::int FROM pedido_compra_lineas l WHERE l.pedido_id = c.id) AS n_lineas,
          COALESCE((SELECT string_agg(DISTINCT pr.codigo, ', ') FROM pedido_compra_lineas l JOIN partida_escandallo e ON e.id = l.escandallo_id
             JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE l.pedido_id = c.id),
-           (SELECT '🏭 OT ' || o.codigo || ' ' || o.titulo FROM ordenes o WHERE o.id = c.orden_id)) AS proyectos,
+           (SELECT '🏭 OT ' || o.codigo || ' ' || o.titulo FROM ordenes o WHERE o.id = c.orden_id),
+           (SELECT CASE WHEN cc.codigo = 'EST-ALMACEN' THEN '📦 Stock del almacén' ELSE '🏷 ' || cc.codigo || ' ' || cc.nombre END FROM centros_coste cc WHERE cc.id = c.centro_id)) AS proyectos,
+         (SELECT CASE WHEN cc.codigo = 'EST-ALMACEN' THEN '📦 Stock del almacén' ELSE cc.codigo || ' ' || cc.nombre END FROM centros_coste cc WHERE cc.id = c.centro_id) AS centro,
          (SELECT o.codigo FROM ordenes o WHERE o.id = c.orden_id) AS ot_codigo, (SELECT o.titulo FROM ordenes o WHERE o.id = c.orden_id) AS ot_titulo
     FROM pedidos_compra c LEFT JOIN proveedores p ON p.id = c.proveedor_id
     LEFT JOIN usuarios uc ON uc.id = c.creado_por LEFT JOIN usuarios ua ON ua.id = c.aprobado_por LEFT JOIN usuarios ue ON ue.id = c.enviado_por`;
@@ -151,16 +153,40 @@ async function ponerPrecios(c, pedidoId, precios, usuarioId) {
   return cambios;
 }
 
-async function crearPedido(c, { proveedor_id, lineas, fecha_entrega, referencia, usuarioId, tipo = 'material', orden_id = null, observaciones = null }) {
+// El centro de coste de un pedido o petición sin obra (stock = «Almacén y logística»)
+async function centroDestino(b) {
+  if (b.stock) {
+    await require('./contabilidad').sincronizar().catch(() => {});
+    const { rows: [a] } = await query(`SELECT id FROM centros_coste WHERE codigo = 'EST-ALMACEN'`);
+    if (!a) throw fallo(400, 'No existe el centro «Almacén y logística» (Administración › Centros de coste)');
+    return { id: a.id, ref: 'Stock del almacén' };
+  }
+  const { rows: [cc] } = await query('SELECT id, codigo, nombre, activo FROM centros_coste WHERE id = $1', [Number(b.centro_id) || 0]);
+  if (!cc || !cc.activo) throw fallo(400, 'Elige para qué es: un centro de coste o stock del almacén');
+  return { id: cc.id, ref: `${cc.codigo} ${cc.nombre}` };
+}
+async function lineasLibresDeTexto(lineas) {
+  const out = [];
+  for (const l of (Array.isArray(lineas) ? lineas : []).slice(0, 100)) {
+    const desc = texto(l.descripcion, 300); if (!desc) continue;
+    const cant = num(l.cantidad); const precio = num(l.precio);
+    // unidad que no está dada de alta (cajas, rollos…): va en el texto y la línea queda en ud
+    const ud = l.unidad ? await require('./unidades-medida').normalizar(l.unidad) : 'ud';
+    out.push({ descripcion: ud ? desc : `${desc} (${texto(l.unidad, 20)})`, cantidad: cant > 0 ? cant : 1, unidad: ud || 'ud', precio: precio >= 0 ? precio : null });
+  }
+  return out;
+}
+
+async function crearPedido(c, { proveedor_id, lineas, fecha_entrega, referencia, usuarioId, tipo = 'material', orden_id = null, observaciones = null, centro_id = null }) {
   const aj = await ajustes();
   let formaPago = null;
   if (proveedor_id) { const { rows } = await c.query('SELECT forma_pago FROM proveedores WHERE id = $1', [proveedor_id]); formaPago = rows[0]?.forma_pago || null; }
   const codigo = await siguienteCodigo(c);
   const { rows } = await c.query(
-    `INSERT INTO pedidos_compra (codigo, proveedor_id, fecha_entrega, entregar_en, referencia, forma_pago, creado_por, tipo, orden_id, observaciones)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+    `INSERT INTO pedidos_compra (codigo, proveedor_id, fecha_entrega, entregar_en, referencia, forma_pago, creado_por, tipo, orden_id, observaciones, centro_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
     [codigo, proveedor_id || null, fecha_entrega || null, tipo === 'subcontratacion' ? null : aj.entregar_en, texto(referencia, 300), formaPago, usuarioId,
-      tipo, orden_id, texto(observaciones, 3000)]);
+      tipo, orden_id, texto(observaciones, 3000), centro_id || null]);
   const pid = rows[0].id;
   let i = 0;
   for (const l of lineas) {
@@ -367,6 +393,26 @@ function montar(app, asyncH) {
     res.status(201).json(await pedido(id));
   }));
 
+  // centros de coste para pedidos sin obra (los de las obras van por su proyecto)
+  app.get('/api/compras/centros', pCompras, asyncH(async (req, res) => {
+    const { rows } = await query(`SELECT cc.id, cc.codigo, cc.nombre, cc.matricula, k.nombre AS categoria, k.icono FROM centros_coste cc LEFT JOIN cc_categorias k ON k.id = cc.categoria_id
+      WHERE cc.activo AND cc.proyecto_id IS NULL ORDER BY (cc.codigo = 'EST-ALMACEN') DESC, k.nombre NULLS LAST, cc.codigo`);
+    res.json(rows);
+  }));
+
+  // Pedido sin obra: para un centro de coste (vehículo, máquina, taller, oficina…) o para stock del almacén.
+  // { proveedor_id, centro_id | stock: true, referencia, lineas: [{ descripcion, cantidad, unidad, precio }] } → borrador
+  app.post('/api/compras/pedidos/nuevo', pCompras, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const centro = await centroDestino(b);
+    const id = await tx(async (c) => crearPedido(c, {
+      proveedor_id: Number(b.proveedor_id) || null, centro_id: centro.id, usuarioId: req.usuario.id, fecha_entrega: fechaOk(b.fecha_entrega),
+      referencia: texto(b.referencia, 300) || centro.ref,
+      lineas: await lineasLibresDeTexto(b.lineas),
+    }));
+    res.status(201).json(await pedido(id));
+  }));
+
   const editable = (p) => ['borrador', 'por_aprobar'].includes(p.estado);
 
   // Cambiar datos y líneas: { proveedor_id, fecha_entrega, entregar_en, referencia, forma_pago, observaciones,
@@ -381,6 +427,7 @@ function montar(app, asyncH) {
       const sets = []; const vals = [id];
       const poner = (k, v) => { vals.push(v); sets.push(`${k} = $${vals.length}`); };
       if ('proveedor_id' in b) poner('proveedor_id', b.proveedor_id ? Number(b.proveedor_id) : null);
+      if ('centro_id' in b || 'stock' in b) poner('centro_id', (b.centro_id || b.stock) ? (await centroDestino(b)).id : null);
       if ('fecha_entrega' in b) poner('fecha_entrega', fechaOk(b.fecha_entrega));
       for (const [k, m] of [['entregar_en', 300], ['referencia', 300], ['forma_pago', 120], ['observaciones', 3000]]) if (k in b) poner(k, texto(b[k], m));
       // si ya se había pedido aprobación y cambia algo, vuelve a borrador
@@ -641,4 +688,4 @@ async function migrarPedidosSueltos() {
   if (rows.length) console.log(`Pedidos sueltos: ${rows.length} línea(s) pasadas a ${grupos.size} pedido(s) por teléfono`);
 }
 
-module.exports = { montar, ajustes, lineasLibres, crearPedido, ponerPrecios, migrarPedidosSueltos, eur, cantTxt, texto, num, fechaOk, ddmm };
+module.exports = { montar, ajustes, lineasLibres, crearPedido, centroDestino, lineasLibresDeTexto, ponerPrecios, migrarPedidosSueltos, eur, cantTxt, texto, num, fechaOk, ddmm };

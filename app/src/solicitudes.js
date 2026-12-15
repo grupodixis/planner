@@ -10,7 +10,7 @@ const auth = require('./auth');
 const correo = require('./correo');
 const archivos = require('./archivos');
 const portal = require('./ofertas-portal');
-const { ajustes, lineasLibres, crearPedido, eur, cantTxt, texto, num, fechaOk } = require('./compras');
+const { ajustes, lineasLibres, crearPedido, centroDestino, lineasLibresDeTexto, eur, cantTxt, texto, num, fechaOk } = require('./compras');
 
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
 const fechaTxt = (f) => (f ? new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES') : '');
@@ -23,7 +23,8 @@ async function siguienteCodigo(c) {
 
 async function solicitud(id, c = { query }) {
   const { rows } = await c.query(
-    `SELECT s.*, u.nombre AS creado_por_nombre, COALESCE(pz.codigo, p2.codigo) AS presupuesto_codigo, COALESCE(pz.titulo, p2.titulo) AS presupuesto_titulo
+    `SELECT s.*, u.nombre AS creado_por_nombre, COALESCE(pz.codigo, p2.codigo) AS presupuesto_codigo, COALESCE(pz.titulo, p2.titulo) AS presupuesto_titulo,
+            (SELECT CASE WHEN cc.codigo = 'EST-ALMACEN' THEN '📦 Stock del almacén' ELSE cc.codigo || ' ' || cc.nombre END FROM centros_coste cc WHERE cc.id = s.centro_id) AS centro
        FROM solicitudes_precio s LEFT JOIN usuarios u ON u.id = s.creado_por LEFT JOIN presupuestos pz ON pz.id = s.presupuesto_id
        LEFT JOIN p2_presupuestos p2 ON p2.id = s.p2_presupuesto_id WHERE s.id = $1`, [id]);
   if (!rows.length) return null;
@@ -228,7 +229,8 @@ function montar(app, asyncH) {
               COALESCE((SELECT string_agg(DISTINCT pr.codigo, ', ') FROM solicitud_lineas l JOIN partida_escandallo e ON e.id = l.escandallo_id
                  JOIN partidas pa ON pa.id = e.partida_id JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE l.solicitud_id = s.id),
                 (SELECT '🏭 OT ' || o.codigo || ' ' || o.titulo FROM ordenes o WHERE o.id = s.orden_id),
-                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id), (SELECT '📐 para presupuestar · ' || p.codigo FROM p2_presupuestos p WHERE p.id = s.p2_presupuesto_id), (SELECT '📚 precio de la plantilla · ' || k.codigo FROM p2_compuestos k WHERE k.id = s.p2_compuesto_id), CASE WHEN s.motivo = 'inventario' THEN '📦 para valorar el inventario' END) AS proyectos, s.tipo, s.motivo
+                (SELECT '📐 para presupuestar · ' || p.codigo FROM presupuestos p WHERE p.id = s.presupuesto_id), (SELECT '📐 para presupuestar · ' || p.codigo FROM p2_presupuestos p WHERE p.id = s.p2_presupuesto_id), (SELECT '📚 precio de la plantilla · ' || k.codigo FROM p2_compuestos k WHERE k.id = s.p2_compuesto_id), CASE WHEN s.motivo = 'inventario' THEN '📦 para valorar el inventario' END,
+                (SELECT CASE WHEN cc.codigo = 'EST-ALMACEN' THEN '📦 Stock del almacén' ELSE '🏷 ' || cc.codigo || ' ' || cc.nombre END FROM centros_coste cc WHERE cc.id = s.centro_id)) AS proyectos, s.tipo, s.motivo
          FROM solicitudes_precio s
         WHERE s.estado = 'abierta' OR s.creado > now() - interval '90 days'
         ORDER BY (s.estado = 'abierta') DESC, s.creado DESC LIMIT 200`);
@@ -264,6 +266,27 @@ function montar(app, asyncH) {
       }
       for (const p of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [sid, p]);
       return sid;
+    });
+    res.status(201).json(await solicitud(id));
+  }));
+
+  // Petición de precio sin obra: para un centro de coste o para stock. { centro_id | stock, proveedor_ids, lineas: [{ descripcion, cantidad, unidad }], responder_antes, necesario_el, notas }
+  app.post('/api/compras/solicitudes/nueva', pCompras, asyncH(async (req, res) => {
+    const b = req.body || {};
+    const centro = await centroDestino(b);
+    const provs = [...new Set((Array.isArray(b.proveedor_ids) ? b.proveedor_ids : []).map(Number).filter(Number.isInteger))].slice(0, 20);
+    const ls = await lineasLibresDeTexto(b.lineas);
+    if (!ls.length) throw fallo(400, 'Pon al menos una línea: qué necesitas y cuánto');
+    if (!provs.length) throw fallo(400, 'Elige al menos un proveedor');
+    const id = await tx(async (c) => {
+      const codigo = await siguienteCodigo(c);
+      const { rows: [s] } = await c.query(
+        `INSERT INTO solicitudes_precio (codigo, responder_antes, necesario_el, notas, creado_por, centro_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [codigo, fechaOk(b.responder_antes), fechaOk(b.necesario_el), texto(b.notas, 2000), req.usuario.id, centro.id]);
+      let i = 0;
+      for (const l of ls) await c.query(`INSERT INTO solicitud_lineas (solicitud_id, descripcion, cantidad, unidad, orden) VALUES ($1,$2,$3,$4,$5)`, [s.id, l.descripcion, l.cantidad, l.unidad, i++]);
+      for (const p of provs) await c.query('INSERT INTO solicitud_proveedores (solicitud_id, proveedor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [s.id, p]);
+      return s.id;
     });
     res.status(201).json(await solicitud(id));
   }));
@@ -426,8 +449,8 @@ function montar(app, asyncH) {
         const pid = await crearPedido(c, {
           proveedor_id: prov.proveedor_id, lineas,
           fecha_entrega: prov.fecha_entrega || s.necesario_el,
-          referencia: `${ot ? `OT ${ot.codigo} ${ot.titulo}` : refs}${prov.ref_oferta ? ` · su oferta ${prov.ref_oferta}` : ''} · ${s.codigo}`,
-          usuarioId: req.usuario.id, tipo: s.tipo, orden_id: s.orden_id, observaciones: sub ? s.notas : null,
+          referencia: `${ot ? `OT ${ot.codigo} ${ot.titulo}` : refs || s.centro || ''}${prov.ref_oferta ? ` · su oferta ${prov.ref_oferta}` : ''} · ${s.codigo}`,
+          usuarioId: req.usuario.id, tipo: s.tipo, orden_id: s.orden_id, observaciones: sub ? s.notas : null, centro_id: s.centro_id || null,
         });
         out.push(pid);
       }

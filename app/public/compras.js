@@ -170,7 +170,8 @@
     if (!estado.pedido && d.pedidos.length) estado.pedido = (d.pedidos.find((p) => p.estado !== 'enviado') || d.pedidos[0]).id;
     const lista = el('section', { class: 'panel cmp-lista' },
       el('div', { class: 'cab-panel' }, el('h2', {}, 'Pedidos'),
-        tiene('compras') ? el('button', { type: 'button', class: 'ghost mini', onclick: nuevoAMano }, '＋ Pedido a mano') : null),
+        tiene('compras') ? el('span', {}, el('button', { type: 'button', class: 'ghost mini', onclick: () => sinObra('pedido') }, '＋ Para centro de coste o stock'), ' ',
+          el('button', { type: 'button', class: 'ghost mini', onclick: nuevoAMano }, '＋ Pedido a mano')) : null),
       el('p', { class: 'ayuda' }, 'Los pedidos de material se crean desde ', el('a', { href: '/logistica.html?vista=comprar' }, 'Material de las partidas › Por pedir'), ', marcando las líneas.'),
       d.correo ? null : el('p', { class: 'aviso-coste' }, 'El correo de salida (compras@) aún no está configurado: de momento se descarga el PDF y se envía a mano.'),
       ...grupos.map(([k, t]) => {
@@ -188,6 +189,50 @@
     $('#panel-compras').replaceChildren(el('div', { class: 'cmp-dos' }, lista, detalle));
     if (estado.pedido) await pintarPedido(detalle);
     else detalle.append(el('p', { class: 'ayuda' }, 'Elige un pedido de la lista.'));
+  }
+
+  // Pedido o petición de precio sin obra: para un centro de coste (vehículo, máquina, taller, oficina…) o para stock
+  async function sinObra(que) {
+    let centros; try { [centros] = await Promise.all([api('GET', '/api/compras/centros'), estado.proveedores?.length ? null : api('GET', '/api/proveedores').then((p) => { estado.proveedores = p; })]); } catch (e) { toast(e.message, true); return; }
+    const provs = estado.proveedores.filter((x) => x.activo);
+    const para = el('select', { 'data-buscar': true, 'aria-label': 'Para qué es' },
+      el('option', { value: '' }, '¿Para qué es?'), el('option', { value: 'stock' }, '📦 Stock del almacén (entra en el inventario)'),
+      ...Object.entries(centros.filter((c) => c.codigo !== 'EST-ALMACEN').reduce((g, c) => { (g[c.categoria || 'Otros'] ||= []).push(c); return g; }, {}))
+        .map(([k, cs]) => el('optgroup', { label: k }, cs.map((c) => el('option', { value: c.id }, `${c.icono || '🏷'} ${c.codigo} · ${c.nombre}${c.matricula ? ` (${c.matricula})` : ''}`)))));
+    const prov = el('select', { 'data-buscar': true, 'aria-label': 'Proveedor' }, el('option', { value: '' }, que === 'pedido' ? '— proveedor (puedes elegirlo luego) —' : 'Añadir proveedor…'), provs.map((x) => el('option', { value: x.id }, x.nombre)));
+    const elegidos = new Map(); const chips = el('div', { class: 'cmp-chips' });
+    const pintarChips = () => chips.replaceChildren(...[...elegidos].map(([id, n]) => el('span', { class: 'chip' }, n, el('button', { type: 'button', class: 'ghost mini', 'aria-label': `Quitar ${n}`, onclick: () => { elegidos.delete(id); pintarChips(); } }, '✕'))));
+    if (que === 'peticion') prov.addEventListener('change', () => { if (prov.value) { elegidos.set(Number(prov.value), prov.selectedOptions[0].textContent); prov.value = ''; pintarChips(); } });
+    const lineas = el('textarea', { rows: 6, placeholder: 'Una línea por artículo, con la cantidad delante:\n10 ud Disco de corte 230 mm\n2 cajas Electrodos rutilo 2,5\n50 m Tubo 40x40x2' });
+    const ref = el('input', { placeholder: 'Referencia (opcional: matrícula, máquina, motivo…)' });
+    const antes = el('input', { type: 'date' });
+    const leer = () => lineas.value.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => {
+      const m = t.match(/^(\d+(?:[.,]\d+)?)\s*(ud|uds|u|m|ml|m2|kg|l|cajas?|rollos?|pack|paquetes?|h)?\.?\s+(.+)$/i);
+      return m ? { cantidad: Number(m[1].replace(',', '.')), unidad: (m[2] || 'ud').toLowerCase().replace(/^uds?$|^u$/, 'ud').replace(/^cajas$/, 'caja').replace(/^rollos$/, 'rollo').replace(/^paquetes$/, 'paquete'), descripcion: m[3] } : { cantidad: 1, unidad: 'ud', descripcion: t };
+    });
+    const msg = el('p', { class: 'rojo' });
+    const d = el('dialog', { class: 'dlg cmp-sinobra' },
+      el('h3', {}, que === 'pedido' ? 'Pedido para un centro de coste o stock' : 'Petición de precio para un centro de coste o stock'),
+      el('p', { class: 'ayuda' }, 'Sin obra: el coste va al centro que elijas (vehículo, máquina, taller, oficina…). Si es para stock, al aprobar su factura el material entra en el inventario y pasa a la obra cuando se consume.'),
+      el('label', {}, 'Para', para), el('label', {}, que === 'pedido' ? 'Proveedor' : 'Proveedores a los que se pide precio', prov), que === 'peticion' ? chips : null,
+      el('label', {}, 'Qué se pide', lineas), el('label', {}, 'Referencia', ref), que === 'peticion' ? el('label', {}, 'Responder antes del', antes) : null, msg,
+      el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'pri', onclick: async (ev) => {
+          msg.textContent = '';
+          if (!para.value) { msg.textContent = 'Elige para qué es'; return; }
+          const destino = para.value === 'stock' ? { stock: true } : { centro_id: Number(para.value) };
+          const b = ev.currentTarget; b.disabled = true;
+          try {
+            if (que === 'pedido') {
+              const p = await api('POST', '/api/compras/pedidos/nuevo', { ...destino, proveedor_id: Number(prov.value) || null, referencia: ref.value, lineas: leer() });
+              d.close(); estado.pedido = p.id; guardarURL(); pintar(); toast(`Pedido ${p.codigo} creado: revísalo y envíalo`);
+            } else {
+              const s = await api('POST', '/api/compras/solicitudes/nueva', { ...destino, proveedor_ids: [...elegidos.keys()], lineas: leer(), responder_antes: antes.value || null, notas: ref.value });
+              d.close(); estado.sol = s.id; guardarURL(); pintar(); toast(`Petición ${s.codigo} creada: envíala a los proveedores`);
+            }
+          } catch (e) { msg.textContent = e.message; b.disabled = false; }
+        } }, que === 'pedido' ? 'Crear pedido' : 'Crear petición')));
+    d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); para.focus();
   }
 
   async function nuevoAMano() {
@@ -268,7 +313,8 @@
       el('div', { class: 'cab-panel' },
         el('div', {}, el('h2', {}, `Pedido ${p.codigo}`), el('p', { class: 'ayuda', style: 'margin:2px 0 0' },
           [`Preparado por ${p.creado_por_nombre || '—'} el ${cuando(p.creado)}`, p.aprobado_en && `aprobado por ${p.aprobado_por_nombre} el ${cuando(p.aprobado_en)}`,
-            p.enviado_en && `enviado por ${p.enviado_por_nombre} el ${cuando(p.enviado_en)}${p.enviado_correo ? ` a ${p.enviado_a}` : ' (a mano)'}`].filter(Boolean).join(' · '))),
+            p.enviado_en && `enviado por ${p.enviado_por_nombre} el ${cuando(p.enviado_en)}${p.enviado_correo ? ` a ${p.enviado_a}` : ' (a mano)'}`].filter(Boolean).join(' · ')),
+          p.centro ? el('p', { class: 'cmp-para', title: 'Sin obra: el coste va a este centro (stock: entra en el inventario al aprobar la factura)' }, `Para: ${p.centro.startsWith('📦') ? p.centro : `🏷 ${p.centro}`}`) : null),
         el('span', { class: `cmp-estado ${claseEstado}` }, txtEstado)),
       el('ol', { class: 'cmp-pasos' }, pasos.filter(([, v]) => v !== null).map(([t, v], i, arr) => el('li', { class: v ? 'hecho' : arr.findIndex(([, x]) => !x) === i ? 'ahora' : '' }, el('i', {}, v ? '✓' : String(i + 1)), t))),
       p.rechazo ? el('p', { class: 'aviso-coste' }, `✗ Dirección no lo aprobó: ${p.rechazo}`) : null,
@@ -367,7 +413,8 @@
     const lista = await api('GET', '/api/compras/solicitudes');
     if (!estado.sol && lista.length) estado.sol = lista[0].id;
     const izq = el('section', { class: 'panel cmp-lista' },
-      el('div', { class: 'cab-panel' }, el('h2', {}, 'Peticiones de precio')),
+      el('div', { class: 'cab-panel' }, el('h2', {}, 'Peticiones de precio'),
+        tiene('compras') ? el('button', { type: 'button', class: 'ghost mini', onclick: () => sinObra('peticion') }, '＋ Para centro de coste o stock') : null),
       el('p', { class: 'ayuda' }, 'Se crean desde ', el('a', { href: '/logistica.html?vista=comprar' }, 'Material de las partidas › Por pedir'), ': marca las líneas y pulsa «✉ Pedir precio».'),
       ...[['abierta', '✉ Abiertas'], ['cerrada', '✔ Cerradas (90 días)']].map(([k, t]) => {
         const ss = lista.filter((x) => x.estado === k);
@@ -472,7 +519,8 @@
     if (convQ && !window.__convAbierta) { const pc = s.proveedores.find((x) => x.id === convQ); if (pc) { window.__convAbierta = true; setTimeout(() => conversacion(s, pc), 200); } }
     caja.replaceChildren(...[
       el('div', { class: 'cab-panel' },
-        el('div', {}, el('h2', {}, `Petición ${s.codigo}`), el('p', { class: 'ayuda', style: 'margin:2px 0 0' }, `Creada por ${s.creado_por_nombre || '—'} el ${cuando(s.creado)}${s.cerrado_en ? ` · ${s.estado} el ${cuando(s.cerrado_en)}` : ''}`)),
+        el('div', {}, el('h2', {}, `Petición ${s.codigo}`), el('p', { class: 'ayuda', style: 'margin:2px 0 0' }, `Creada por ${s.creado_por_nombre || '—'} el ${cuando(s.creado)}${s.cerrado_en ? ` · ${s.estado} el ${cuando(s.cerrado_en)}` : ''}`),
+          s.centro ? el('p', { class: 'cmp-para' }, `Para: ${s.centro.startsWith('📦') ? s.centro : `🏷 ${s.centro}`}`) : null),
         el('span', { class: `cmp-estado ${s.estado === 'abierta' ? 'aviso' : ''}` }, { abierta: 'Abierta', cerrada: 'Cerrada · pedidos creados', anulada: 'Anulada' }[s.estado])),
       el('div', { class: 'cmp-campos' }, inFecha('responder_antes', 'Responder antes del'), inFecha('necesario_el', 'Lo necesitamos el')),
       el('h3', { class: 'cmp-h3' }, 'Proveedores'),

@@ -2449,6 +2449,9 @@ const MIGRACIONES = [
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_colores JSONB`,
   // talleres externos: solo los proveedores marcados como tal salen en «Área / taller» (Pablo, 15/12/2026)
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS taller_externo BOOLEAN NOT NULL DEFAULT FALSE`,
+  // pedidos y peticiones de precio para un centro de coste o para stock (centro EST-ALMACEN), sin obra (15/12/2026)
+  `ALTER TABLE pedidos_compra ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  `ALTER TABLE solicitudes_precio ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
   `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_talleres_externos') THEN
        UPDATE proveedores SET taller_externo = TRUE WHERE nombre ILIKE '%ferros%puig%' OR nombre ILIKE '%galvaniza%tenas%';

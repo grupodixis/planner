@@ -5521,3 +5521,11 @@ body.mi-dia, .md-vista, main[id^="v-"] { max-width: 100vw; overflow-x: clip; }
 .tabla-pin details.pin-rol > summary { display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; }
 .tabla-pin td:nth-child(1) { min-width: 110px; }
 .tabla-pin td:nth-child(3) { white-space: nowrap; }
+
+/* Compras: pedido o petición para centro de coste o stock */
+.cmp-sinobra { width: min(620px, calc(100vw - 32px)); }
+.cmp-sinobra label { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--suave); }
+.cmp-sinobra select, .cmp-sinobra textarea, .cmp-sinobra input { width: 100%; box-sizing: border-box; }
+.cmp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cmp-chips .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border: 1px solid var(--borde); border-radius: 999px; font-size: 12.5px; }
+.cmp-para { margin: 4px 0 0; font-weight: 600; color: #f0c07a; font-size: 13px; }
