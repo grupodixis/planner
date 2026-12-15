@@ -335,6 +335,23 @@
     });
     return det;
   }
+  // el menú se pinta flotando sobre la página (fixed) para que no lo corte el marco de la tabla; si no cabe abajo, se abre hacia arriba
+  function colocarMenu(d) {
+    const m = d.querySelector('.pin-rol-menu');
+    if (!m) return;
+    if (!d.open) { m.classList.remove('flotante'); m.style.cssText = ''; return; }
+    const r = d.querySelector('summary').getBoundingClientRect();
+    m.classList.add('flotante');
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    const abajo = innerHeight - r.bottom - 8;
+    const alto = m.offsetHeight;
+    if (alto > abajo && r.top > abajo) { m.style.top = ''; m.style.bottom = `${innerHeight - r.top + 4}px`; m.style.maxHeight = `${r.top - 12}px`; }
+    else { m.style.bottom = ''; m.style.top = `${r.bottom + 4}px`; m.style.maxHeight = `${abajo - 4}px`; }
+  }
+  document.addEventListener('toggle', (ev) => { if (ev.target.matches?.('details.pin-rol')) colocarMenu(ev.target); }, true);
+  const recolocar = () => document.querySelectorAll('details.pin-rol[open]').forEach(colocarMenu);
+  addEventListener('scroll', recolocar, true);
+  addEventListener('resize', recolocar);
   // cerrar el desplegable de roles al pulsar fuera (y así se guarda)
   document.addEventListener('click', (ev) => {
     document.querySelectorAll('details.pin-rol[open]').forEach((d) => { if (!d.contains(ev.target)) d.open = false; });

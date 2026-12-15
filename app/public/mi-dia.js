@@ -240,6 +240,8 @@
         el('span', { class: 'md-t-hora' }, `${hhmm(t.desde)}–${hhmm(t.hasta)}`),
         el('span', { class: 'md-t-area' }, t.area || '')),
       el('div', { class: 'md-t-tarea' }, el('b', {}, t.orden_codigo), ` ${t.tarea}`),
+      t.alias || t.partida || t.orden_titulo ? el('div', { class: 'md-t-obra' }, t.alias ? el('b', {}, `🏗 ${t.alias}`) : null,
+        t.partida || t.orden_titulo ? `${t.alias ? ' · ' : ''}${t.partida || t.orden_titulo}` : null) : null,
       window.midiaPlanos?.boton(t),
       t.horas_extra && t.horas_extra.estado !== 'rechazada' ? el('div', { class: `md-t-extra ${t.horas_extra.estado}` },
         t.horas_extra.estado === 'autorizada' ? `⏱ ${hhmm(t.horas_extra.desde)}–${hhmm(t.horas_extra.hasta)} horas extra autorizadas`

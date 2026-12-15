@@ -129,6 +129,11 @@
   /* ---------- 🧾 Parte de hoy ---------- */
   const EST = { hecho: 'hecho', parcial: 'en parte', no: 'no lo hizo' };
   let parteTab = 'confirmar';
+  // 🏗 alias del proyecto · partida · área
+  const obraDe = (tr) => {
+    const resto = [tr.partida || tr.orden_titulo, tr.area].filter(Boolean).join(' · ');
+    return el('small', {}, tr.alias ? el('b', {}, `🏗 ${tr.alias}`) : null, tr.alias && resto ? ' · ' : '', resto);
+  };
   async function cargarParte() {
     const d = await api('GET', `/api/parte?fecha=${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' })}`);
     const caja = $('#v-parte');
@@ -151,7 +156,7 @@
       const avisos = tr.propuesta?.avisos || [];
       return el('li', { class: `sv-card${avisos.length ? ' am' : ''}` },
         el('div', { class: 'sv-cab' }, el('b', {}, cod(tr.orden_codigo), ` ${tr.tarea}`), el('span', { class: 'sv-est' }, `${hhmm(tr.hora_inicio)}–${hhmm(tr.hora_inicio + tr.duracion_h)}`)),
-        el('small', {}, [tr.area, tr.orden_titulo].filter(Boolean).join(' · ')),
+        obraDe(tr),
         el('ul', { class: 'sv-decl' }, decl.map((x) => el('li', {}, el('b', {}, x.recurso), ': ', EST[x.estado] || x.estado,
           x.estado === 'parcial' ? ` ${hhmm(x.desde)}–${hhmm(x.hasta)}` : '',
           x.estado !== 'no' && x.terminada === true ? ' · terminada' : x.estado !== 'no' && x.terminada === false ? ' · sigue' : '',
@@ -200,7 +205,7 @@
         } }, 'Apuntar que no se hizo'));
       return el('li', { class: 'sv-card' },
         el('div', { class: 'sv-cab' }, el('b', {}, cod(tr.orden_codigo), ` ${tr.tarea}`), el('span', { class: 'sv-est' }, `${hhmm(tr.hora_inicio)}–${hhmm(tr.hora_inicio + tr.duracion_h)}`)),
-        el('small', {}, [tr.area, tr.orden_titulo].filter(Boolean).join(' · ')),
+        obraDe(tr),
         el('small', { class: 'sv-quien' }, `👷 ${ops.map((a) => `${a.nombre} ${hhmm(a.desde)}–${hhmm(a.hasta)}`).join(' · ') || 'sin operarios'} · sin apuntar`),
         el('div', { class: 'cl-botones' },
           el('button', { type: 'button', class: 'si', onclick: async (ev) => {

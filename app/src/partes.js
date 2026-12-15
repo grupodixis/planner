@@ -190,6 +190,7 @@ function montar(app, asyncH) {
       query(`SELECT x.id, x.tarea_id, x.fecha, x.hora_inicio::float AS hora_inicio, x.duracion_h::float AS duracion_h, x.linea_id, x.cierre,
                     l.nombre AS area, t.nombre AS tarea, t.estado AS tarea_estado, t.duracion_h::float AS tarea_h, t.operarios_req,
                     o.codigo AS orden_codigo, o.titulo AS orden_titulo, o.color, p.codigo AS proyecto, p.id AS proyecto_id,
+                    COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias, (SELECT pa.nombre FROM partidas pa WHERE pa.id = o.partida_id) AS partida,
                     (SELECT COALESCE(sum(y.duracion_h), 0)::float FROM tramos y WHERE y.tarea_id = t.id) AS tarea_planificadas,
                     (SELECT count(*)::int FROM tramos y WHERE y.tarea_id = t.id AND (y.fecha, y.hora_inicio) > (x.fecha, x.hora_inicio)) AS tramos_despues,
                     COALESCE((SELECT json_agg(json_build_object('fecha', y.fecha, 'hora_inicio', y.hora_inicio::float, 'duracion_h', y.duracion_h::float)
