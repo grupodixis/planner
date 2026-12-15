@@ -109,8 +109,10 @@ async function acuse(c, p, cl, falta, obraFalta, tipoRef = 'acuse_presupuesto') 
   if (!c.de_email || NO_RESPONDER.test(c.de_email)) return null;
   // 🤝 nivel de automatización (⚙ Ajustes › Comunicación con el cliente): manual = no se escribe; asistido = queda para revisar
   const cc = require('./comunicacion-cliente');
-  const nivel = await cc.acuseNivel().catch(() => 'automatico');
+  let nivel = await cc.acuseNivel().catch(() => 'automatico');
   if (nivel === 'manual') return null;
+  // 🛡 correo sospechoso (remitente sin verificar, enlaces raros…): no se contesta solo; queda para que lo revise una persona
+  if (c.riesgo && c.riesgo !== 'ok' && nivel === 'automatico') nivel = 'asistido';
   const b = await cuentaDe(c);
   if (b && String(c.de_email).toLowerCase() === String(b.direccion || '').toLowerCase()) return null;   // nosotros mismos
   const aj = await require('./compras').ajustes();
@@ -164,7 +166,7 @@ async function presupuestoDelHilo(c) {
 // Adjuntos del correo → adjuntos del presupuesto
 async function copiarAdjuntos(c, presupuestoId, v2 = false) {
   const pia = require('./presupuestos-ia'); const buz = require('./buzones');
-  const { rows } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [c.id]);
+  const { rows } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 AND bloqueado IS NULL AND virus IS NULL ORDER BY id', [c.id]);
   const ids = [];
   const { rows: ya } = await query(`SELECT nombre, bytes FROM presupuesto_adjuntos WHERE ${v2 ? 'p2_presupuesto_id' : 'presupuesto_id'} = $1`, [presupuestoId]);
   const vistos = new Set(ya.map((a) => `${a.nombre}|${a.bytes}`));

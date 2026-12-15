@@ -286,7 +286,8 @@ async function completarConPeticion(c, asoc, archivos, d) {
 // Adjuntos para la IA: PDF y fotos (máx. 4 / 15 MB). Si un PDF tiene cosas escritas encima, además sus páginas dibujadas.
 async function adjuntosIA(correoId) {
   const { rows: adj } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [correoId]);
-  const archivos = []; let bytes = 0; const otros = []; const encima = [];
+  const archivos = []; let bytes = 0;
+  for (const a of adj.filter((x) => x.bloqueado || x.virus)) a.tipo = 'bloqueado';   // 🛡 lo peligroso no se lee const otros = []; const encima = [];
   for (const a of adj) {
     if (LEIBLES.includes(a.tipo) && archivos.length < MAX_ADJ_IA && bytes + a.bytes <= MAX_BYTES_IA) {
       let datos; try { datos = fs.readFileSync(buz.absoluta(a.ruta)); } catch { otros.push(`${a.nombre} (no está)`); continue; }
@@ -309,6 +310,8 @@ async function adjuntosIA(correoId) {
 async function analizar(id) {
   const { rows: [c] } = await query('SELECT c.*, b.direccion AS buzon, b.uso AS buzon_uso FROM correos c LEFT JOIN buzones b ON b.id = c.buzon_id WHERE c.id = $1', [id]);
   if (!c) return;
+  // 🛡 en cuarentena no se hace nada con él (ni IA, ni clientes, ni respuestas, ni mover en el buzón) hasta que alguien lo libere
+  if (c.riesgo === 'peligroso' && !c.liberado_en) { await query(`UPDATE correos SET estado = 'cuarentena' WHERE id = $1`, [id]); return; }
   const t0 = Date.now();
   const aj = await ia.ajustesIA();
   const cfg = await prov.activo();
@@ -603,7 +606,7 @@ async function reanudar() {
 
 /* ---------- 4. confirmar (personas) ---------- */
 async function adjuntosLegibles(correoId) {
-  const { rows } = await query(`SELECT * FROM correo_adjuntos WHERE correo_id = $1 AND tipo = ANY($2) ORDER BY id`, [correoId, LEIBLES]);
+  const { rows } = await query(`SELECT * FROM correo_adjuntos WHERE correo_id = $1 AND tipo = ANY($2) AND bloqueado IS NULL AND virus IS NULL ORDER BY id`, [correoId, LEIBLES]);
   return rows;
 }
 
@@ -699,7 +702,7 @@ async function confirmarPedido(c, b, usuario) {
 
 /* ---------- API de la pantalla ---------- */
 const SQL_LISTA = `SELECT c.id, c.buzon_id, COALESCE(b.nombre, 'Portal del proveedor') AS buzon, c.origen, c.de_email, c.de_nombre, c.asunto, c.fecha, c.estado, c.tipo, c.confianza::float AS confianza,
-    c.resumen, c.error, c.carpeta, c.archivado_en, c.archivo_error, c.resultado, c.proveedor_id, pr.nombre AS proveedor,
+    c.resumen, c.error, c.riesgo, c.seguridad, c.liberado_en, c.carpeta, c.archivado_en, c.archivo_error, c.resultado, c.proveedor_id, pr.nombre AS proveedor,
     s.codigo AS sol_codigo, pc.codigo AS pedido_codigo, (SELECT count(*)::int FROM correo_adjuntos a WHERE a.correo_id = c.id) AS n_adjuntos,
     jsonb_array_length(COALESCE(c.alertas, '[]'::jsonb)) AS n_alertas
   FROM correos c LEFT JOIN buzones b ON b.id = c.buzon_id LEFT JOIN proveedores pr ON pr.id = c.proveedor_id
@@ -709,7 +712,7 @@ const SQL_LISTA = `SELECT c.id, c.buzon_id, COALESCE(b.nombre, 'Portal del prove
 async function detalle(id) {
   const { rows: [c] } = await query(`${SQL_LISTA.replace('c.resumen,', 'c.resumen, c.texto, c.para, c.alertas, c.extraccion, c.modelo, c.analizado_en, c.sp_id, c.pedido_id, c.revisado_en, c.message_id,')} WHERE c.id = $1`, [id]);
   if (!c) throw fallo(404, 'Correo no encontrado');
-  const { rows: adjuntos } = await query('SELECT id, nombre, tipo, bytes FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [id]);
+  const { rows: adjuntos } = await query('SELECT id, nombre, tipo, bytes, bloqueado, aviso, virus FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [id]);
   const out = { ...c, adjuntos, lineas: [], candidatos: { sps: [], pedidos: [] } };
   if (c.sp_id) {
     const { rows: [sp] } = await query(`SELECT sp.id, sp.estado, sp.correo_id, s.id AS sol_id, s.codigo, s.estado AS sol_estado, p.nombre AS proveedor FROM solicitud_proveedores sp
@@ -738,6 +741,7 @@ function montar(app, asyncH, auth) {
     const w = []; const vals = [];
     const p = (x) => { vals.push(x); return `$${vals.length}`; };
     if (v === 'revisar') w.push(`c.estado IN ('revisar','sin_asignar','error','nuevo')`);
+    else if (v === 'cuarentena') w.push(`(c.estado = 'cuarentena' OR (c.riesgo = 'peligroso' AND c.liberado_en IS NULL))`);
     else if (v === 'clasificados') w.push(`c.estado = 'clasificado'`);
     else if (v === 'hechos') w.push(`c.estado IN ('hecho','descartado')`);
     if (req.query.buzon) w.push(`c.buzon_id = ${p(Number(req.query.buzon))}`);
@@ -745,7 +749,7 @@ function montar(app, asyncH, auth) {
     if (req.query.q) w.push(`(c.asunto ILIKE ${p(`%${req.query.q}%`)} OR c.de_email ILIKE $${vals.length} OR c.de_nombre ILIKE $${vals.length} OR pr.nombre ILIKE $${vals.length})`);
     const { rows } = await query(`${SQL_LISTA} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY c.fecha DESC NULLS LAST, c.id DESC LIMIT 200`, vals);
     const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado IN ('revisar','sin_asignar','error','nuevo'))::int AS revisar,
-      count(*) FILTER (WHERE estado = 'clasificado')::int AS clasificados FROM correos`);
+      count(*) FILTER (WHERE estado = 'clasificado')::int AS clasificados, count(*) FILTER (WHERE estado = 'cuarentena')::int AS cuarentena FROM correos`);
     res.json({ correos: rows, cuentas: n, tipos: NOMBRE_TIPO });
   }));
   app.get('/api/correo/:id(\\d+)', ver, asyncH(async (req, res) => res.json(await detalle(Number(req.params.id)))));
@@ -753,7 +757,10 @@ function montar(app, asyncH, auth) {
   app.get('/api/correo/adjuntos/:id(\\d+)', ver, asyncH(async (req, res) => {
     const { rows: [a] } = await query('SELECT * FROM correo_adjuntos WHERE id = $1', [req.params.id]);
     if (!a) throw fallo(404, 'Adjunto no encontrado');
-    const enLinea = LEIBLES.includes(a.tipo) && req.query.descargar == null;
+    // 🛡 lo que ha encontrado el antivirus no sale nunca; lo bloqueado, solo para quien administra y pidiéndolo expresamente
+    if (a.virus) throw fallo(403, `Bloqueado: el antivirus ha encontrado «${a.virus}». No se puede descargar.`);
+    if (a.bloqueado && !(req.query.forzar === '1' && require('./auth').tiene(req.usuario, 'usuarios'))) throw fallo(403, `Adjunto bloqueado por seguridad: ${a.bloqueado}`);
+    const enLinea = LEIBLES.includes(a.tipo) && req.query.descargar == null && !a.bloqueado && !a.aviso;
     res.setHeader('Content-Type', enLinea ? a.tipo : 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // (el visor de PDF del navegador no funciona dentro de un «sandbox»: a los PDF no se les pone)
@@ -762,8 +769,9 @@ function montar(app, asyncH, auth) {
     fs.createReadStream(buz.absoluta(a.ruta)).on('error', () => res.status(404).end()).pipe(res);
   }));
   app.get('/api/correo/:id(\\d+)/eml', ver, asyncH(async (req, res) => {
-    const { rows: [c] } = await query('SELECT ruta FROM correos WHERE id = $1', [req.params.id]);
+    const { rows: [c] } = await query('SELECT ruta, riesgo, liberado_en FROM correos WHERE id = $1', [req.params.id]);
     if (!c?.ruta) throw fallo(404, 'No está guardado');
+    if (c.riesgo === 'peligroso' && !c.liberado_en && !require('./auth').tiene(req.usuario, 'usuarios')) throw fallo(403, 'Está en cuarentena: el original solo lo descarga quien administra');
     res.setHeader('Content-Type', 'message/rfc822');
     res.setHeader('Content-Disposition', `attachment; filename="correo-${req.params.id}.eml"`);
     fs.createReadStream(buz.absoluta(`${c.ruta}/mensaje.eml`)).on('error', () => res.status(404).end()).pipe(res);
@@ -817,7 +825,23 @@ function montar(app, asyncH, auth) {
       await buz.archivar(c.id);
     }
   }));
-  app.post('/api/correo/:id/reanalizar', pCompras, accion(async (c) => { await query(`UPDATE correos SET estado = 'nuevo', error = NULL WHERE id = $1`, [c.id]); await encolar(c.id); }));
+  app.post('/api/correo/:id/reanalizar', pCompras, accion(async (c) => {
+    if (c.riesgo === 'peligroso' && !c.liberado_en) throw fallo(409, 'Está en cuarentena: primero tiene que liberarlo quien administra');
+    await query(`UPDATE correos SET estado = 'nuevo', error = NULL WHERE id = $1`, [c.id]); await encolar(c.id);
+  }));
+  // 🛡 cuarentena: liberar (es de fiar: se procesa como cualquier otro) o descartar (spam / peligroso)
+  const pAdmin = auth.permiso('usuarios');
+  app.post('/api/correo/:id/liberar', pAdmin, accion(async (c, b, u) => {
+    if (c.estado !== 'cuarentena' && !(c.riesgo === 'peligroso' && !c.liberado_en)) throw fallo(409, 'Este correo no está en cuarentena');
+    await query(`UPDATE correos SET liberado_en = now(), liberado_por = $2, estado = 'nuevo', error = NULL WHERE id = $1`, [c.id, u.id]);
+    await query(`UPDATE correo_adjuntos SET aviso = COALESCE(aviso || ' · ', '') || 'Liberado: ' || bloqueado, bloqueado = NULL WHERE correo_id = $1 AND bloqueado IS NOT NULL AND virus IS NULL`, [c.id]);
+    encolar(c.id);
+  }));
+  app.post('/api/correo/:id/descartar-peligroso', pAdmin, accion(async (c, b, u) => {
+    await query(`UPDATE correos SET estado = 'descartado', tipo = COALESCE(tipo, 'publicidad'), resultado = $2, revisado_por = $3, revisado_en = now() WHERE id = $1`,
+      [c.id, texto(b.motivo, 300) || 'Descartado por seguridad (cuarentena)', u.id]);
+  }));
+  app.get('/api/correo/antivirus', ver, asyncH(async (req, res) => res.json(await require('./correo-seguridad').estadoAntivirus())));
   app.post('/api/correo/:id/descartar', pCompras, accion(async (c, b, u) => {
     await query(`UPDATE correos SET estado = 'descartado', resultado = $2, revisado_por = $3, revisado_en = now() WHERE id = $1`, [c.id, texto(b.motivo, 300) || 'Descartado', u.id]);
     if (!c.tipo) await query(`UPDATE correos SET tipo = 'otro' WHERE id = $1`, [c.id]);

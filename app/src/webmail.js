@@ -72,7 +72,7 @@ function tieneAdjuntos(bs) {
 // el estado en Planéalo de cada correo (por Message-ID)
 async function estadoPlanealo(buzonId, mids) {
   if (!mids.length) return new Map();
-  const { rows } = await query(`SELECT id, message_id, estado, tipo, resumen, error FROM correos WHERE buzon_id = $1 AND message_id = ANY($2)`, [buzonId, mids]);
+  const { rows } = await query(`SELECT id, message_id, estado, tipo, resumen, error, riesgo FROM correos WHERE buzon_id = $1 AND message_id = ANY($2)`, [buzonId, mids]);
   return new Map(rows.map((r) => [r.message_id, r]));
 }
 
@@ -243,12 +243,18 @@ function montar(app, asyncH) {
     const cids = new Map();
     (m.attachments || []).forEach((a) => { if (a.contentId && a.contentType?.startsWith('image/') && a.size < 2e6) cids.set(a.contentId.replace(/[<>]/g, ''), `data:${a.contentType};base64,${a.content.toString('base64')}`); });
     const limpio = m.html ? limpiarHtml(m.html, { imagenes: req.query.imagenes === '1', cids }) : null;
-    const adj = (m.attachments || []).map((a, i) => ({ i, nombre: a.filename || `adjunto-${i + 1}`, tipo: a.contentType, bytes: a.size, en_linea: !!(a.contentId && cids.has(a.contentId.replace(/[<>]/g, '')) && a.contentDisposition === 'inline') }));
+    const segu = require('./correo-seguridad');
+    const adj = (m.attachments || []).map((a, i) => ({ i, nombre: a.filename || `adjunto-${i + 1}`, tipo: a.contentType, bytes: a.size, en_linea: !!(a.contentId && cids.has(a.contentId.replace(/[<>]/g, '')) && a.contentDisposition === 'inline'),
+      seguridad: segu.revisarAdjunto(a.filename || '', a.contentType, a.content) }));
+    // 🛡 lo mismo que se mira al entrar (sin antivirus aquí, para que abra rápido: el antivirus pasa al guardarlo Planéalo)
+    let seguridad = null;
+    try { const { rows } = await query('SELECT direccion FROM buzones'); seguridad = await segu.revisarCorreo(m, source, [...new Set(rows.map((r) => String(r.direccion || '').split('@')[1]).filter(Boolean))], { antivirus: false }); } catch { /* sin aviso */ }
     const mid = m.messageId || null;
     const est = mid ? (await estadoPlanealo(bz(req), [mid])).get(mid) : null;
     res.json({ carpeta, uid, flags, mid, de: dir(m.from), para: dir(m.to), cc: dir(m.cc), responder_a: dir(m.replyTo), asunto: m.subject || '(sin asunto)', fecha: m.date,
       texto: (m.text || '').slice(0, 200000), html: limpio?.html || null, imagenes_bloqueadas: limpio?.bloqueadas || 0, adjuntos: adj.filter((a) => !a.en_linea),
       en_respuesta_a: m.inReplyTo || null, referencias: [].concat(m.references || []),
+      seguridad: seguridad && seguridad.nivel !== 'ok' ? { nivel: est?.riesgo === 'peligroso' || seguridad.nivel === 'peligroso' ? 'peligroso' : seguridad.nivel, motivos: seguridad.motivos } : null,
       planealo: est ? { id: est.id, estado: est.estado, tipo: est.tipo, resumen: est.resumen, error: est.error } : null });
   }));
   // la conversación: lo de la misma carpeta y de Enviados que responde o es respondido por este correo
@@ -286,7 +292,12 @@ function montar(app, asyncH) {
     const a = (m.attachments || [])[Number(req.query.i)];
     if (!a) throw fallo(404, 'Adjunto no encontrado');
     const nombre = a.filename || `adjunto-${Number(req.query.i) + 1}`;
-    const ver1 = req.query.ver === '1' && /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/.test(a.contentType);
+    // 🛡 un adjunto peligroso (programa, macros, comprimido con contraseña…) solo lo descarga quien administra, pidiéndolo expresamente
+    const sg = require('./correo-seguridad').revisarAdjunto(nombre, a.contentType, a.content);
+    if (sg.nivel === 'peligroso' && !(req.query.forzar === '1' && auth.tiene(req.usuario, 'usuarios'))) throw fallo(403, `Adjunto bloqueado por seguridad: ${sg.motivos.join(' · ')}`);
+    const av = await require('./correo-seguridad').escanear(a.content);
+    if (av?.virus) throw fallo(403, `Bloqueado: el antivirus ha encontrado «${av.virus}». No se puede descargar.`);
+    const ver1 = req.query.ver === '1' && sg.nivel === 'ok' && /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/.test(a.contentType);
     res.set({ 'Content-Type': a.contentType || 'application/octet-stream', 'Content-Disposition': `${ver1 ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nombre)}`,
       'X-Content-Type-Options': 'nosniff', ...(a.contentType === 'application/pdf' ? {} : { 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" }) });
     res.send(a.content);

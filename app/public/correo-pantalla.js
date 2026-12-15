@@ -22,7 +22,9 @@
   const ddmm = (f) => (f ? `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}` : '');
   const TIPO_ICO = { oferta: '💶', confirmacion_pedido: '✅', albaran: '📦', factura: '🧾', pedido_cliente: '🛒', peticion_presupuesto: '📐', respuesta_presupuesto: '📐', consulta: '💬', publicidad: '📣', otro: '📄' };
   const ESTADO = { nuevo: ['Sin leer por la IA', 'gris'], analizando: ['La IA está leyendo…', 'azul'], revisar: ['Por revisar', 'naranja'], sin_asignar: ['Sin asignar', 'rojo'],
-    clasificado: ['Clasificado', 'gris'], hecho: ['Resuelto', 'verde'], descartado: ['Descartado', 'gris'], error: ['Error', 'rojo'] };
+    clasificado: ['Clasificado', 'gris'], hecho: ['Resuelto', 'verde'], descartado: ['Descartado', 'gris'], error: ['Error', 'rojo'], cuarentena: ['🛡 Cuarentena', 'rojo'] };
+  // 🛡 lo que ha visto el control de seguridad al entrar
+  const RIESGO = { sospechoso: ['⚠ Sospechoso', 'naranja'], peligroso: ['🛡 Peligroso', 'rojo'] };
   const est = { vista: 'revisar', buzon: '', tipo: '', q: '', lista: [], sel: null, c: null, tipos: {}, sucio: false, buzones: [], yo: null, adj: null };
 
   /* ---------- lista ---------- */
@@ -30,7 +32,8 @@
     const q = new URLSearchParams({ vista: est.vista, ...(est.buzon ? { buzon: est.buzon } : {}), ...(est.tipo ? { tipo: est.tipo } : {}), ...(est.q ? { q: est.q } : {}) });
     const r = await api('GET', `/api/correo?${q}`);
     est.lista = r.correos; est.tipos = r.tipos;
-    $('#co-tabs').replaceChildren(...[['revisar', `Por revisar${r.cuentas.revisar ? ` (${r.cuentas.revisar})` : ''}`], ['clasificados', `Clasificados${r.cuentas.clasificados ? ` (${r.cuentas.clasificados})` : ''}`], ['hechos', 'Resueltos'], ['todos', 'Todo']]
+    $('#co-tabs').replaceChildren(...[['revisar', `Por revisar${r.cuentas.revisar ? ` (${r.cuentas.revisar})` : ''}`], ['clasificados', `Clasificados${r.cuentas.clasificados ? ` (${r.cuentas.clasificados})` : ''}`], ['hechos', 'Resueltos'], ['todos', 'Todo'],
+      ...(r.cuentas.cuarentena || est.vista === 'cuarentena' ? [['cuarentena', `🛡 Cuarentena${r.cuentas.cuarentena ? ` (${r.cuentas.cuarentena})` : ''}`]] : [])]
       .map(([k, t]) => el('button', { type: 'button', role: 'tab', class: `co-tab${est.vista === k ? ' activo' : ''}`, 'aria-selected': String(est.vista === k), onclick: () => { est.vista = k; recordar(); cargarLista(); } }, t)));
     if ($('#co-tipo').options.length <= 1) $('#co-tipo').replaceChildren(el('option', { value: '' }, 'Todos los tipos'), ...Object.entries(est.tipos).map(([k, t]) => el('option', { value: k }, `${TIPO_ICO[k]} ${t}`)));
     pintarLista();
@@ -51,6 +54,7 @@
           c.origen === 'portal' ? el('span', { class: 'co-chip azul', title: 'PDF subido por el proveedor a su enlace' }, '🌐 Portal') : null,
           c.tipo ? el('span', { class: 'co-chip' }, `${TIPO_ICO[c.tipo] || ''} ${est.tipos[c.tipo] || c.tipo}`) : null,
           el('span', { class: `co-chip ${col}` }, et),
+          RIESGO[c.riesgo] && c.estado !== 'cuarentena' ? el('span', { class: `co-chip ${RIESGO[c.riesgo][1]}`, title: (c.seguridad?.motivos || []).join('\n') }, RIESGO[c.riesgo][0]) : null,
           c.sol_codigo || c.pedido_codigo ? el('span', { class: 'co-chip ref' }, c.sol_codigo || c.pedido_codigo) : null,
           c.n_adjuntos ? el('span', { class: 'co-mini' }, `📎${c.n_adjuntos}`) : null,
           c.n_alertas ? el('span', { class: 'co-mini aviso', title: 'Con avisos' }, `⚠${c.n_alertas}`) : null));
@@ -63,7 +67,8 @@
     est.sel = id; est.sucio = false; recordar();
     pintarLista();
     try { est.c = await api('GET', `/api/correo/${id}`); } catch (e) { $('#co-det').replaceChildren(el('p', { class: 'co-vacio' }, e.message)); return; }
-    if (!est.adj || !est.c.adjuntos.some((a) => a.id === est.adj)) est.adj = (est.c.adjuntos.find((a) => a.tipo === 'application/pdf') || est.c.adjuntos.find((a) => /^image\//.test(a.tipo)))?.id || null;
+    const segur = est.c.adjuntos.filter((a) => !a.bloqueado && !a.virus && !a.aviso);
+    if (!est.adj || !segur.some((a) => a.id === est.adj)) est.adj = (segur.find((a) => a.tipo === 'application/pdf') || segur.find((a) => /^image\//.test(a.tipo)))?.id || null;
     pintarDet();
     if (!sinScroll) $('#co-det').scrollTop = 0;
   }
@@ -72,7 +77,8 @@
     const c = est.c;
     if (!c) { $('#co-det').replaceChildren(el('p', { class: 'co-vacio' }, 'Elige un correo de la lista.')); return; }
     const [et, col] = ESTADO[c.estado] || [c.estado, 'gris'];
-    const abierto = !['hecho', 'descartado'].includes(c.estado);
+    const abierto = !['hecho', 'descartado', 'cuarentena'].includes(c.estado);
+    const cuar = c.estado === 'cuarentena';
     const izq = el('div', { class: 'co-izq' },
       el('div', { class: 'co-cab' },
         el('h2', {}, c.asunto),
@@ -83,6 +89,7 @@
           c.tipo ? el('span', { class: 'co-chip' }, `${TIPO_ICO[c.tipo]} ${est.tipos[c.tipo] || c.tipo}`) : null,
           c.confianza != null ? el('span', { class: 'co-chip', title: 'Seguridad de la IA' }, `${Math.round(c.confianza * 100)} %`) : null,
           c.carpeta ? el('span', { class: 'co-chip gris', title: 'Carpeta en el buzón' }, `📁 ${c.carpeta}`) : c.archivo_error ? el('span', { class: 'co-chip rojo', title: c.archivo_error }, '📁 sin mover') : null)),
+      bloqueSeguridad(c),
       c.estado === 'analizando' || c.estado === 'nuevo' ? el('div', { class: 'co-ia' }, c.estado === 'analizando' ? '🤖 La IA está leyendo este correo…' : `🤖 ${c.error || 'Pendiente de leer por la IA.'}`) : null,
       c.estado === 'error' ? el('div', { class: 'co-ia mal' }, `✕ La IA no pudo leerlo: ${c.error}`) : null,
       c.resumen ? el('div', { class: 'co-ia' }, el('b', {}, '🤖 '), c.resumen,
@@ -94,23 +101,58 @@
       abierto && c.tipo === 'oferta' && c.sp ? formOferta(c) : null,
       abierto && c.tipo === 'confirmacion_pedido' && c.pedido ? formPedido(c) : null,
       el('div', { class: 'co-acciones' },
-        abierto && c.estado !== 'analizando' ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('reanalizar', {}, 'La IA lo vuelve a leer') }, '↻ Volver a leer') : null,
-        abierto ? el('button', { type: 'button', class: 'ghost', onclick: descartar }, '✕ Descartar') : null,
-        !c.archivado_en && c.origen !== 'portal' ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('archivar', {}, 'Archivado en el buzón') }, '📁 Archivar en el buzón') : null,
-        c.de_email ? el('button', { type: 'button', class: 'primario', onclick: () => responder(c) }, '✉ Responder') : null,
-        c.origen !== 'portal' ? el('a', { class: 'ghost boton', href: `/api/correo/${c.id}/eml` }, '⬇ Correo original') : null),
+        abierto && !['analizando', 'cuarentena'].includes(c.estado) ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('reanalizar', {}, 'La IA lo vuelve a leer') }, '↻ Volver a leer') : null,
+        abierto && c.estado !== 'cuarentena' ? el('button', { type: 'button', class: 'ghost', onclick: descartar }, '✕ Descartar') : null,
+        !c.archivado_en && c.origen !== 'portal' && !cuar ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('archivar', {}, 'Archivado en el buzón') }, '📁 Archivar en el buzón') : null,
+        c.de_email && c.estado !== 'cuarentena' ? el('button', { type: 'button', class: 'primario', onclick: () => responder(c) }, '✉ Responder') : null,
+        c.origen !== 'portal' && (!cuar || window.s360.tiene('usuarios')) ? el('a', { class: 'ghost boton', href: `/api/correo/${c.id}/eml`, onclick: (ev) => { if (cuar && !confirm('🛡 El correo original lleva dentro los adjuntos peligrosos. ¿Descargarlo igualmente?')) ev.preventDefault(); } }, '⬇ Correo original') : null),
       hiloBloque(c),
       el('details', { class: 'co-texto', open: !c.adjuntos.length }, el('summary', {}, 'Texto del correo'), el('pre', {}, c.texto || '(sin texto)')));
     // documento
     const adj = c.adjuntos.find((a) => a.id === est.adj);
     const doc = el('div', { class: 'co-doc' },
-      c.adjuntos.length ? el('div', { class: 'co-adj-tabs' }, c.adjuntos.map((a) => el('button', { type: 'button', class: `co-adj${a.id === est.adj ? ' activo' : ''}`, title: `${a.nombre} · ${Math.round(a.bytes / 1024)} KB`, onclick: () => {
-        if (/^(application\/pdf|image\/)/.test(a.tipo)) { est.adj = a.id; pintarDet(); } else location.href = `/api/correo/adjuntos/${a.id}?descargar`;
-      } }, `${a.tipo === 'application/pdf' ? '📄' : /^image\//.test(a.tipo) ? '🖼' : '📎'} ${a.nombre}`))) : null,
-      adj ? (/^image\//.test(adj.tipo) ? el('img', { src: `/api/correo/adjuntos/${adj.id}`, alt: adj.nombre, class: 'co-img' })
+      c.adjuntos.length ? el('div', { class: 'co-adj-tabs' }, c.adjuntos.map((a) => el('button', { type: 'button', class: `co-adj${a.id === est.adj ? ' activo' : ''}${a.bloqueado || a.virus ? ' bloq' : a.aviso ? ' ojo' : ''}`,
+        title: `${a.nombre} · ${Math.round(a.bytes / 1024)} KB${a.virus ? `\n🦠 ${a.virus}` : a.bloqueado ? `\n🛡 Bloqueado: ${a.bloqueado}` : a.aviso ? `\n⚠ ${a.aviso}` : ''}`, onclick: () => abrirAdjunto(a),
+      }, `${a.virus ? '🦠' : a.bloqueado ? '🛡' : a.aviso ? '⚠' : a.tipo === 'application/pdf' ? '📄' : /^image\//.test(a.tipo) ? '🖼' : '📎'} ${a.nombre}`))) : null,
+      adj && !adj.bloqueado && !adj.virus && !adj.aviso ? (/^image\//.test(adj.tipo) ? el('img', { src: `/api/correo/adjuntos/${adj.id}`, alt: adj.nombre, class: 'co-img' })
         : el('iframe', { src: `/api/correo/adjuntos/${adj.id}#view=FitH`, title: adj.nombre, class: 'co-pdf' }))
         : el('div', { class: 'co-sin-doc' }, el('p', {}, c.adjuntos.length ? 'Este adjunto no se puede ver aquí: pulsa en él para descargarlo.' : 'Sin adjuntos.'), el('pre', {}, (c.texto || '').slice(0, 4000))));
     $('#co-det').replaceChildren(izq, doc);
+  }
+
+  /* 🛡 Seguridad: por qué está en cuarentena o es sospechoso, y qué se puede hacer */
+  function bloqueSeguridad(c) {
+    const s = c.seguridad;
+    if (!s || !RIESGO[c.riesgo]) return null;
+    const cuar = c.estado === 'cuarentena';
+    const admin = window.s360.tiene('usuarios');
+    return el('div', { class: `co-seg ${c.riesgo}` },
+      el('b', {}, cuar ? '🛡 En cuarentena: Planéalo no ha hecho nada con este correo' : c.riesgo === 'peligroso' ? `🛡 Era peligroso · liberado${c.liberado_en ? ` el ${fcorta(c.liberado_en)}` : ''}` : '⚠ Correo sospechoso: no se ha contestado solo'),
+      el('ul', {}, (s.motivos || []).map((m) => el('li', {}, m))),
+      el('small', { class: 'ayuda' }, cuar
+        ? 'No lo abras ni descargues sus adjuntos si no esperabas este correo. Si es de fiar (lo has comprobado con quien lo envía, por teléfono), libéralo y se procesará como cualquier otro.'
+        : `${s.antivirus === undefined || s.escaneado ? 'Revisado también con el antivirus. ' : ''}Antes de pagar, abrir enlaces o dar datos, compruébalo con quien lo envía por otra vía (teléfono).`),
+      cuar ? el('div', { class: 'co-acciones' },
+        admin ? el('button', { type: 'button', class: 'ghost', onclick: () => {
+          if (!confirm('¿Seguro que es de fiar? Se procesará como cualquier otro correo y sus adjuntos se podrán abrir (salvo lo que haya detectado el antivirus).')) return;
+          accion('liberar', {}, 'Liberado: se procesa ahora');
+        } }, '✔ Es de fiar: liberar') : null,
+        admin ? el('button', { type: 'button', class: 'primario', onclick: () => accion('descartar-peligroso', {}, 'Descartado') }, '🗑 Descartar (spam / peligroso)') : null,
+        !admin ? el('small', { class: 'ayuda' }, 'Solo quien administra los usuarios puede liberarlo o descartarlo.') : null) : null);
+  }
+  // un adjunto: lo bloqueado no se abre; lo sospechoso se descarga avisando; lo demás se ve aquí
+  function abrirAdjunto(a) {
+    if (a.virus) return toast(`Bloqueado: el antivirus ha encontrado «${a.virus}»`, true);
+    if (a.bloqueado) {
+      if (!window.s360.tiene('usuarios')) return toast(`Adjunto bloqueado por seguridad: ${a.bloqueado}`, true);
+      if (!confirm(`🛡 Adjunto bloqueado: ${a.bloqueado}\n\nDescárgalo solo si lo has comprobado con quien lo envía, y no lo abras en un ordenador de la empresa sin antivirus. ¿Descargar igualmente?`)) return;
+      location.href = `/api/correo/adjuntos/${a.id}?descargar&forzar=1`; return;
+    }
+    if (a.aviso) {
+      if (!confirm(`⚠ Cuidado con este adjunto: ${a.aviso}\n\n¿Descargarlo?`)) return;
+      location.href = `/api/correo/adjuntos/${a.id}?descargar`; return;
+    }
+    if (/^(application\/pdf|image\/)/.test(a.tipo)) { est.adj = a.id; pintarDet(); } else location.href = `/api/correo/adjuntos/${a.id}?descargar`;
   }
 
   /* La conversación: lo recibido y lo enviado del mismo hilo. Se carga aparte para no retrasar la ficha; mientras
@@ -342,6 +384,10 @@
       ? el('span', { class: 'rojo', title: mal.map((b) => `${b.nombre}: ${b.ultimo_error || b.estado}`).join('\n') }, `○ ${mal.map((b) => b.nombre).join(', ')} sin conexión`)
       : el('span', { class: 'verde', title: 'Conectado: el correo nuevo se lee en cuanto llega' }, `● Escuchando ${lee.map((b) => b.direccion).join(', ')}`)]
       : est.buzones.length ? [el('span', { class: 'gris' }, 'Ninguna cuenta con la entrada activada')] : []));
+    // 🛡 antivirus del servidor (el resto de controles funcionan siempre)
+    api('GET', '/api/correo/antivirus').then((av) => $('#co-estado-buz').append(' ', av.disponible
+      ? el('span', { class: 'verde', title: `Cada correo que entra pasa por el antivirus (${av.version || 'ClamAV'})` }, '🛡 Antivirus activo')
+      : el('span', { class: 'gris', title: `${av.motivo || 'Sin antivirus'}. Se revisan igualmente los adjuntos peligrosos, la suplantación y el fraude.` }, '🛡 Control de seguridad (sin antivirus)'))).catch(() => {});
   }
   function abrirBuzones() {
     const d = $('#co-dlg');

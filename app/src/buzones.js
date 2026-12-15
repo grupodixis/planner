@@ -57,6 +57,25 @@ async function moverEnDisco(correoId, tipo) {
   await query(`UPDATE correo_adjuntos SET ruta = $2 || substr(ruta, length($3) + 1) WHERE correo_id = $1 AND ruta LIKE $3 || '/%'`, [correoId, nueva, c.ruta]);
 }
 
+/* ---------- 🛡 seguridad ---------- */
+let propiosCache = null;
+async function dominiosPropios() {
+  if (propiosCache && Date.now() - propiosCache.t < 10 * 60 * 1000) return propiosCache.d;
+  const { rows } = await query('SELECT direccion FROM buzones');
+  const d = [...new Set(rows.map((r) => String(r.direccion || '').toLowerCase().split('@')[1]).filter(Boolean))]
+    .filter((x) => !/^(gmail|googlemail|hotmail|outlook|live|yahoo|icloud)\./.test(x));
+  propiosCache = { t: Date.now(), d };
+  return d;
+}
+function avisarCuarentena(b, c, seg) {
+  const notif = require('./notificaciones');
+  notif.avisarLuego(notif.conPermiso('usuarios'), 'seguridad', {
+    titulo: '🛡 Correo en cuarentena',
+    cuerpo: `${c.de_email || '¿?'} → ${b.direccion}: «${String(c.asunto || '').slice(0, 80)}». ${seg.motivos[0] || ''}`.slice(0, 240),
+    url: `/compras.html#correo=${c.id}`, tag: `cuarentena-${c.id}`,
+  });
+}
+
 /* ---------- guardar un correo recibido ---------- */
 async function guardar(b, uid, source) {
   if (source.length > MAX_CORREO) console.warn(`Correo de ${Math.round(source.length / 1e6)} MB en ${b.direccion}: se guarda sin adjuntos grandes`);
@@ -65,11 +84,19 @@ async function guardar(b, uid, source) {
   const de = m.from?.value?.[0] || {};
   const refs = [].concat(m.references || []).map(String).slice(0, 50);
   const texto = (m.text || (m.html ? String(m.html).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ') : '') || '').replace(/\n{3,}/g, '\n\n').slice(0, 60000);
+  // 🛡 antes de nada: virus, adjuntos peligrosos, suplantación, fraude (lo peligroso queda en cuarentena)
+  const { rows: ya } = await query('SELECT 1 FROM correos WHERE buzon_id = $1 AND message_id = $2', [b.id, mid]);
+  let seg = null;
+  if (!ya.length) {
+    try { seg = await require('./correo-seguridad').revisarCorreo(m, source, await dominiosPropios()); }
+    catch (e) { console.error('Seguridad del correo:', e.message); seg = { nivel: 'sospechoso', motivos: [`No se pudo revisar: ${e.message}`], adjuntos: [] }; }
+  }
   const { rows } = await query(
-    `INSERT INTO correos (buzon_id, uid, message_id, en_respuesta_a, referencias, de_email, de_nombre, para, asunto, fecha, texto, bytes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (buzon_id, message_id) DO NOTHING RETURNING *`,
+    `INSERT INTO correos (buzon_id, uid, message_id, en_respuesta_a, referencias, de_email, de_nombre, para, asunto, fecha, texto, bytes, riesgo, seguridad, estado)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (buzon_id, message_id) DO NOTHING RETURNING *`,
     [b.id, uid, mid, m.inReplyTo ? String(m.inReplyTo).slice(0, 500) : null, refs, (de.address || '').toLowerCase().slice(0, 200) || null,
-      (de.name || '').slice(0, 200) || null, (m.to?.text || '').slice(0, 1000), (m.subject || '(sin asunto)').slice(0, 500), m.date || new Date(), texto, source.length]);
+      (de.name || '').slice(0, 200) || null, (m.to?.text || '').slice(0, 1000), (m.subject || '(sin asunto)').slice(0, 500), m.date || new Date(), texto, source.length,
+      seg?.nivel || null, seg ? JSON.stringify(seg) : null, seg?.nivel === 'peligroso' ? 'cuarentena' : 'nuevo']);
   if (!rows.length) {   // ya estaba (p. ej. se volvió a mover a la entrada): solo se actualiza su UID
     await query('UPDATE correos SET uid = $3 WHERE buzon_id = $1 AND message_id = $2', [b.id, mid, uid]);
     return null;
@@ -79,16 +106,22 @@ async function guardar(b, uid, source) {
   fs.mkdirSync(absoluta(rel), { recursive: true });
   fs.writeFileSync(path.join(absoluta(rel), 'mensaje.eml'), source);
   const usados = new Set();
+  const segAdj = [...(seg?.adjuntos || [])];
   for (const a of (m.attachments || [])) {
     if (a.related && /^image\//.test(a.contentType) && (a.size || 0) < 40000) continue;   // logotipos de la firma
+    const r = segAdj.shift() || { nivel: 'ok', motivos: [] };
     let nombre = slug(a.filename || `adjunto.${(a.contentType || 'bin').split('/')[1] || 'bin'}`, 90);
+    if (r.nivel === 'peligroso') nombre = `${nombre}.bloqueado`;   // (en disco, que nadie lo abra con doble clic)
     while (usados.has(nombre)) nombre = `1-${nombre}`;
     usados.add(nombre);
     fs.writeFileSync(path.join(absoluta(rel), nombre), a.content);
-    await query('INSERT INTO correo_adjuntos (correo_id, nombre, tipo, bytes, ruta, sha256) VALUES ($1,$2,$3,$4,$5,$6)',
+    await query('INSERT INTO correo_adjuntos (correo_id, nombre, tipo, bytes, ruta, sha256, bloqueado, aviso, virus) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [c.id, a.filename || nombre, (a.contentType || 'application/octet-stream').toLowerCase(), a.size || a.content.length, `${rel}/${nombre}`,
-        crypto.createHash('sha256').update(a.content).digest('hex')]);
+        crypto.createHash('sha256').update(a.content).digest('hex'),
+        r.nivel === 'peligroso' ? r.motivos.join(' · ').slice(0, 500) : null, r.nivel === 'sospechoso' ? r.motivos.join(' · ').slice(0, 500) : null,
+        seg?.antivirus && r.nivel !== 'ok' ? seg.antivirus : null]);
   }
+  if (seg?.nivel === 'peligroso') avisarCuarentena(b, c, seg);
   await query('UPDATE correos SET ruta = $2 WHERE id = $1', [c.id, rel]);
   await query('UPDATE buzones SET ultimo_correo = now() WHERE id = $1', [b.id]);
   return c.id;
@@ -184,7 +217,7 @@ class Conexion {
         }
       }
     } finally { lock.release(); }
-    for (const id of nuevos) require('./correo-ia').encolar(id);
+    for (const id of nuevos) require('./correo-ia').encolar(id);   // (los de cuarentena no se procesan: lo mira analizar)
     return nuevos.length;
   }
 

@@ -7,7 +7,7 @@
   const q0 = new URLSearchParams(location.search);
   const est = { cuentas: [], b: q0.get('b') ? Number(q0.get('b')) : null, carpeta: q0.get('carpeta') || 'INBOX', vista: q0.get('b') ? 'correo' : 'monitor',
     pag: 1, q: '', solo: '', sel: new Set(), abierto: null, carpetas: {}, tipos: {} };
-  const ESTADO_PL = { nuevo: ['⏳ En cola', 'a'], analizando: ['⏳ Leyéndolo la IA', 'a'], revisar: ['✔ Leído · por revisar', 'v'], sin_asignar: ['✔ Leído · sin asignar', 'a'], clasificado: ['✔ Procesado', 'v'], hecho: ['✔ Hecho', 'v'], descartado: ['Descartado', ''], error: ['⚠ Error', 'r'] };
+  const ESTADO_PL = { nuevo: ['⏳ En cola', 'a'], analizando: ['⏳ Leyéndolo la IA', 'a'], revisar: ['✔ Leído · por revisar', 'v'], sin_asignar: ['✔ Leído · sin asignar', 'a'], clasificado: ['✔ Procesado', 'v'], hecho: ['✔ Hecho', 'v'], descartado: ['Descartado', ''], error: ['⚠ Error', 'r'], cuarentena: ['🛡 Cuarentena', 'r'] };
   const ICONO = { '\\Inbox': '📥', '\\Sent': '📤', '\\Drafts': '📝', '\\Trash': '🗑', '\\Junk': '🚫', '\\Archive': '🗄' };
   const NOMBRE_ESP = { '\\Inbox': 'Bandeja de entrada', '\\Sent': 'Enviados', '\\Drafts': 'Borradores', '\\Trash': 'Papelera', '\\Junk': 'Spam', '\\Archive': 'Archivo' };
   const nombreCarpeta = (f) => (f.ruta === 'INBOX' ? 'Bandeja de entrada' : f.nivel === 0 && NOMBRE_ESP[f.especial] ? NOMBRE_ESP[f.especial] : f.nombre);
@@ -223,11 +223,25 @@
         !m.planealo || ['error'].includes(m.planealo.estado) ? el('button', { type: 'button', class: 'ghost mini', title: 'Que la IA de Planéalo lo lea y lo lleve a su sitio (oferta, factura, petición…)', onclick: async (ev) => {
           ev.target.disabled = true; try { const r = await api('POST', `/api/webmail/${est.b}/procesar`, { carpeta: est.carpeta, uid: m.uid }); toast(r.ya_estaba ? 'Planéalo ya lo tenía' : 'Enviado a procesar'); setTimeout(() => leer(m.uid, { sinMarcar: true }), 2500); } catch (e) { toast(e.message, true); ev.target.disabled = false; }
         } }, '⚙ Procesar con Planéalo') : null),
+      m.seguridad ? el('div', { class: `co-seg ${m.seguridad.nivel}` },
+        el('b', {}, m.seguridad.nivel === 'peligroso' ? '🛡 Correo peligroso: no abras sus adjuntos ni sus enlaces' : '⚠ Correo sospechoso: compruébalo con quien lo envía antes de fiarte'),
+        el('ul', {}, m.seguridad.motivos.map((x) => el('li', {}, x)))) : null,
       conv,
       m.imagenes_bloqueadas ? el('div', { class: 'bz-aviso' }, `🖼 ${m.imagenes_bloqueadas} imagen(es) de fuera bloqueadas (así el remitente no sabe que lo has abierto). `,
         el('button', { type: 'button', class: 'ghost mini', onclick: () => leer(m.uid, { sinMarcar: true, imagenes: true }) }, 'Mostrar imágenes')) : null,
-      m.adjuntos.length ? el('div', { class: 'bz-adj' }, m.adjuntos.map((a) => el('a', { class: 'boton ghost mini', href: `/api/webmail/${est.b}/adjunto?carpeta=${encodeURIComponent(est.carpeta)}&uid=${m.uid}&i=${a.i}${/pdf|image|text\/plain/.test(a.tipo) ? '&ver=1' : ''}`, target: '_blank', rel: 'noopener' },
-        `📎 ${a.nombre} · ${kb(a.bytes)}`))) : null,
+      m.adjuntos.length ? el('div', { class: 'bz-adj' }, m.adjuntos.map((a) => {
+        const sg = a.seguridad || { nivel: 'ok', motivos: [] };
+        const url = `/api/webmail/${est.b}/adjunto?carpeta=${encodeURIComponent(est.carpeta)}&uid=${m.uid}&i=${a.i}`;
+        if (sg.nivel === 'ok') return el('a', { class: 'boton ghost mini', href: `${url}${/pdf|image|text\/plain/.test(a.tipo) ? '&ver=1' : ''}`, target: '_blank', rel: 'noopener' }, `📎 ${a.nombre} · ${kb(a.bytes)}`);
+        return el('button', { type: 'button', class: `ghost mini bz-adj-${sg.nivel}`, title: sg.motivos.join('\n'), onclick: () => {
+          if (sg.nivel === 'peligroso') {
+            if (!window.s360.tiene('usuarios')) return toast(`Adjunto bloqueado por seguridad: ${sg.motivos.join(' · ')}`, true);
+            if (!confirm(`🛡 Adjunto bloqueado: ${sg.motivos.join(' · ')}\n\nDescárgalo solo si lo has comprobado con quien lo envía. ¿Descargar igualmente?`)) return;
+            location.href = `${url}&forzar=1`; return;
+          }
+          if (confirm(`⚠ Cuidado con este adjunto: ${sg.motivos.join(' · ')}\n\n¿Descargarlo?`)) location.href = url;
+        } }, `${sg.nivel === 'peligroso' ? '🛡' : '⚠'} ${a.nombre} · ${kb(a.bytes)}`);
+      })) : null,
       cuerpo].filter(Boolean));
     if (li && !li.leido_antes) { li.leido_antes = true; cargarCarpetas(est.b).then(pintarCuentas); }
   }

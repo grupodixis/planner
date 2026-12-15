@@ -248,6 +248,15 @@ responde() {
   return 1
 }
 
+# 🛡 antivirus del correo (ClamAV): S360_ANTIVIRUS=si|no|auto (auto: si hay ≥ 2 GB libres o ya está funcionando)
+antivirus() {
+  case "${S360_ANTIVIRUS:-auto}" in si) return 0 ;; no) return 1 ;; esac
+  docker compose --profile antivirus ps --status running clamav 2>/dev/null | grep -q clamav && return 0
+  local libre; libre="$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)"
+  [ "${libre:-0}" -ge 2048 ]
+}
+if antivirus; then export COMPOSE_PROFILES=antivirus; else echo "Antivirus del correo: no se arranca (poca memoria libre o S360_ANTIVIRUS=no)"; fi
+
 paso "Construyendo y arrancando"
 if docker compose up -d --build && responde; then
   echo "El planificador responde en http://127.0.0.1:${PUERTO} (versión $(cat app/public/version.txt))"

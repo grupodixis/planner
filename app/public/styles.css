@@ -5533,3 +5533,12 @@ body.mi-dia, .md-vista, main[id^="v-"] { max-width: 100vw; overflow-x: clip; }
 .cmp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cmp-chips .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border: 1px solid var(--borde); border-radius: 999px; font-size: 12.5px; }
 .cmp-para { margin: 4px 0 0; font-weight: 600; color: #f0c07a; font-size: 13px; }
+
+/* 🛡 seguridad del correo */
+.co-seg { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--naranja); border-radius: 8px; background: color-mix(in srgb, var(--naranja) 10%, transparent); }
+.co-seg.peligroso { border-color: var(--rojo); background: color-mix(in srgb, var(--rojo) 12%, transparent); }
+.co-seg ul { margin: 4px 0 6px; padding-left: 18px; }
+.co-seg li { margin: 2px 0; }
+.co-seg .co-acciones { margin-top: 6px; }
+.co-adj.bloq, .bz-adj-peligroso { border-color: var(--rojo) !important; color: var(--rojo); }
+.co-adj.ojo, .bz-adj-sospechoso { border-color: var(--naranja) !important; color: var(--naranja); }

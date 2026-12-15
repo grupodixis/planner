@@ -67,7 +67,7 @@ async function desdeCorreo(correoId) {
 }
 
 async function adjuntosDe(correoId) {
-  const { rows } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [correoId]);
+  const { rows } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 AND bloqueado IS NULL AND virus IS NULL ORDER BY id', [correoId]);
   const out = [];
   for (const a of rows) {
     let datos = null; try { datos = await fs.promises.readFile(path.join(DIR, a.ruta)); } catch { /* ya no está */ }

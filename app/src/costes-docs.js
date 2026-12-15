@@ -130,7 +130,7 @@ async function desdeArchivos({ ids, usuario, tipo_doc = null, nota = null, compr
 async function desdeCorreo(correoId) {
   const { rows: ya } = await query('SELECT id FROM documentos_coste WHERE correo_id = $1 LIMIT 1', [correoId]);
   if (ya.length) return 0;
-  const { rows: adj } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [correoId]);
+  const { rows: adj } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 AND bloqueado IS NULL AND virus IS NULL ORDER BY id', [correoId]);
   const buz = require('./buzones');
   let n = 0;
   for (const a of adj.filter((x) => LEIBLES.includes(x.tipo)).slice(0, 6)) {

@@ -1514,6 +1514,10 @@ const MIGRACIONES = [
      creado TIMESTAMPTZ NOT NULL DEFAULT now(),
      UNIQUE (buzon_id, message_id))`,
   `CREATE INDEX IF NOT EXISTS correos_estado ON correos (estado, creado DESC)`,
+  // 🛡 control de seguridad del correo entrante (src/correo-seguridad.js)
+  `ALTER TABLE correos ADD COLUMN IF NOT EXISTS riesgo TEXT, ADD COLUMN IF NOT EXISTS seguridad JSONB,
+     ADD COLUMN IF NOT EXISTS liberado_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS liberado_por INT REFERENCES usuarios(id) ON DELETE SET NULL`,
+  `ALTER TABLE correo_adjuntos ADD COLUMN IF NOT EXISTS bloqueado TEXT, ADD COLUMN IF NOT EXISTS aviso TEXT, ADD COLUMN IF NOT EXISTS virus TEXT`,
   `CREATE TABLE IF NOT EXISTS correo_adjuntos (
      id SERIAL PRIMARY KEY,
      correo_id INT NOT NULL REFERENCES correos(id) ON DELETE CASCADE,

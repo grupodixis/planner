@@ -44,6 +44,8 @@ services:
       VACACIONES_DIAS: ${VACACIONES_DIAS:-22}
       ARCHIVOS_DIR: /data/archivos
       TZ: Europe/Madrid
+      # 🛡 antivirus del correo entrante (servicio «clamav», perfil «antivirus»); si no está, se revisa sin él
+      CLAMD_HOST: ${CLAMD_HOST:-clamav}
     volumes:
       # audios y vídeos de las capturas (las fotos van en la base de datos)
       - archivos:/data/archivos
@@ -51,6 +53,19 @@ services:
       # En el PC: todas las interfaces. En el servidor: WEB_BIND=127.0.0.1 (lo publica nginx/Plesk)
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:3000"
 
+  # 🛡 Antivirus (ClamAV) para el correo entrante. Solo arranca con el perfil «antivirus» (desplegar-vps.sh lo activa si
+  # el servidor tiene memoria libre: necesita ~1,2 GB). Actualiza sus firmas solo. No se publica fuera del servidor.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    profiles: ["antivirus"]
+    mem_limit: 2g
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav_db:/var/lib/clamav
+
 volumes:
   db_data:
   archivos:
+  clamav_db:
