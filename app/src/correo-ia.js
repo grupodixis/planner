@@ -877,12 +877,31 @@ function montar(app, asyncH, auth) {
       ORDER BY (c.proveedor_id = $1) DESC NULLS LAST, (c.tipo = 'oferta') DESC, COALESCE(c.fecha, c.creado) DESC LIMIT 25`, [sp.proveedor_id]);
     res.json(rows);
   }));
+  // Elegir a qué petición o pedido corresponde un correo: lista de los abiertos (primero los de su proveedor) y búsqueda
+  // por código, proveedor, referencia, obra/proyecto u OT. Con todos=1 también los recibidos o cerrados.
   app.get('/api/correo/buscar-destino', ver, asyncH(async (req, res) => {
-    const q = `%${String(req.query.q || '').trim()}%`;
-    const { rows: sps } = await query(`SELECT sp.id AS sp_id, s.codigo, p.nombre AS proveedor FROM solicitud_proveedores sp JOIN solicitudes_precio s ON s.id = sp.solicitud_id
-      JOIN proveedores p ON p.id = sp.proveedor_id WHERE s.estado = 'abierta' AND (s.codigo ILIKE $1 OR p.nombre ILIKE $1) ORDER BY s.id DESC LIMIT 15`, [q]);
-    const { rows: pedidos } = await query(`SELECT pc.id AS pedido_id, pc.codigo, p.nombre AS proveedor FROM pedidos_compra pc LEFT JOIN proveedores p ON p.id = pc.proveedor_id
-      WHERE pc.estado IN ('enviado','aprobado') AND (pc.codigo ILIKE $1 OR p.nombre ILIKE $1) ORDER BY pc.id DESC LIMIT 15`, [q]);
+    const txt = String(req.query.q || '').trim().slice(0, 80);
+    const q = `%${txt}%`; const todos = req.query.todos === '1'; const prov = Number(req.query.proveedor_id) || 0;
+    const { rows: sps } = await query(`SELECT sp.id AS sp_id, s.codigo, s.estado, p.nombre AS proveedor, s.creado::date::text AS fecha, (sp.proveedor_id = $3) AS suyo,
+        (SELECT string_agg(DISTINCT trim(pr.codigo || ' ' || pr.nombre), ' · ') FROM proyectos pr WHERE pr.id IN (
+          SELECT o.proyecto_id FROM ordenes o WHERE o.id = s.orden_id
+          UNION SELECT o.proyecto_id FROM solicitud_lineas l JOIN tareas t ON t.id = l.tarea_id JOIN ordenes o ON o.id = t.orden_id WHERE l.solicitud_id = s.id)) AS proyectos
+      FROM solicitud_proveedores sp JOIN solicitudes_precio s ON s.id = sp.solicitud_id JOIN proveedores p ON p.id = sp.proveedor_id
+      WHERE ($2 OR s.estado = 'abierta')
+        AND ($1 = '%%' OR s.codigo ILIKE $1 OR p.nombre ILIKE $1 OR COALESCE(s.notas, '') ILIKE $1 OR EXISTS (
+          SELECT 1 FROM proyectos pr JOIN ordenes o ON o.proyecto_id = pr.id WHERE (o.id = s.orden_id OR o.id IN (SELECT t.orden_id FROM solicitud_lineas l JOIN tareas t ON t.id = l.tarea_id WHERE l.solicitud_id = s.id))
+            AND (pr.nombre ILIKE $1 OR pr.codigo ILIKE $1 OR o.codigo ILIKE $1)))
+      ORDER BY (sp.proveedor_id = $3) DESC, s.id DESC LIMIT 40`, [q, todos, prov]);
+    const { rows: pedidos } = await query(`SELECT pc.id AS pedido_id, pc.codigo, pc.estado, p.nombre AS proveedor, COALESCE(pc.enviado_en, pc.creado)::date::text AS fecha, pc.total, pc.referencia, (pc.proveedor_id = $3) AS suyo,
+        (SELECT string_agg(DISTINCT trim(pr.codigo || ' ' || pr.nombre), ' · ') FROM proyectos pr WHERE pr.id IN (
+          SELECT o.proyecto_id FROM ordenes o WHERE o.id = pc.orden_id
+          UNION SELECT o.proyecto_id FROM pedido_compra_lineas l JOIN tareas t ON t.id = l.tarea_id JOIN ordenes o ON o.id = t.orden_id WHERE l.pedido_id = pc.id)) AS proyectos
+      FROM pedidos_compra pc LEFT JOIN proveedores p ON p.id = pc.proveedor_id
+      WHERE (CASE WHEN $2 THEN pc.estado NOT IN ('anulado', 'borrador') ELSE pc.estado IN ('enviado', 'aprobado') END)
+        AND ($1 = '%%' OR pc.codigo ILIKE $1 OR p.nombre ILIKE $1 OR COALESCE(pc.referencia, '') ILIKE $1 OR COALESCE(pc.observaciones, '') ILIKE $1 OR COALESCE(pc.prov_num_confirmacion, '') ILIKE $1 OR EXISTS (
+          SELECT 1 FROM proyectos pr JOIN ordenes o ON o.proyecto_id = pr.id WHERE (o.id = pc.orden_id OR o.id IN (SELECT t.orden_id FROM pedido_compra_lineas l JOIN tareas t ON t.id = l.tarea_id WHERE l.pedido_id = pc.id))
+            AND (pr.nombre ILIKE $1 OR pr.codigo ILIKE $1 OR o.codigo ILIKE $1)))
+      ORDER BY (pc.proveedor_id = $3) DESC, pc.id DESC LIMIT 40`, [q, todos, prov]);
     res.json({ sps, pedidos });
   }));
 }

@@ -177,6 +177,11 @@
     const tipoSel = el('select', { 'aria-label': 'Tipo de correo', onchange: (ev) => accion('asignar', { tipo: ev.target.value }, 'Tipo cambiado') },
       Object.entries(est.tipos).map(([k, t]) => el('option', { value: k, selected: k === c.tipo }, `${TIPO_ICO[k]} ${t}`)));
     const cands = c.tipo === 'oferta' ? c.candidatos.sps.map((s) => [`sp:${s.sp_id}`, `${s.codigo} · ${s.proveedor}`]) : c.tipo === 'confirmacion_pedido' ? c.candidatos.pedidos.map((p) => [`ped:${p.pedido_id}`, `${p.codigo} · ${p.proveedor}`]) : [];
+    if (!cands.length) {
+      return el('div', { class: `co-asoc${!actual && acc ? ' falta' : ''}` }, el('label', {}, 'Es ', tipoSel),
+        acc ? el('span', {}, actual ? el('b', {}, `→ ${actual}`) : el('b', { class: 'rojo' }, '→ ¿de qué petición o pedido es?'), ' ',
+          el('button', { type: 'button', class: 'ghost mini', onclick: buscarDestino }, actual ? 'Cambiar…' : '🔎 Elegir…')) : null);
+    }
     const elegir = el('select', { 'aria-label': 'Asignar a', onchange: (ev) => {
       const [k, v] = ev.target.value.split(':');
       if (k === 'buscar') { buscarDestino(); ev.target.value = ''; return; }
@@ -186,14 +191,35 @@
       el('label', {}, 'Es ', tipoSel),
       acc ? el('span', {}, actual ? el('b', {}, `→ ${actual}`) : el('b', { class: 'rojo' }, '→ ¿de qué petición o pedido es?'), ' ', elegir) : null);
   }
-  async function buscarDestino() {
-    const q = prompt(est.c.tipo === 'oferta' ? 'Código de la petición (SOL-…) o proveedor:' : 'Código del pedido (PC-…) o proveedor:');
-    if (!q) return;
-    const r = await api('GET', `/api/correo/buscar-destino?q=${encodeURIComponent(q)}`);
-    const lista = est.c.tipo === 'oferta' ? r.sps.map((s) => ({ v: { sp_id: s.sp_id }, t: `${s.codigo} · ${s.proveedor}` })) : r.pedidos.map((p) => ({ v: { pedido_id: p.pedido_id }, t: `${p.codigo} · ${p.proveedor}` }));
-    if (!lista.length) { toast('No se ha encontrado nada abierto con eso', true); return; }
-    const v = await window.s360.preguntar('¿Cuál es?', 'Elige a qué corresponde este correo:', [...lista.slice(0, 8).map((x, i) => ({ valor: String(i), texto: x.t })), { valor: null, texto: 'Cancelar', clase: 'ghost' }]);
-    if (v != null) accion('asignar', lista[Number(v)].v, 'Asignado: la IA lo vuelve a leer con esas líneas');
+  // Elegir de qué petición o pedido es: lista para pinchar (primero los de su proveedor) con buscador por obra, código o proveedor
+  function buscarDestino() {
+    const c = est.c; const esOferta = c.tipo === 'oferta';
+    const caja = el('input', { type: 'search', placeholder: 'Obra o proyecto, código, proveedor o referencia…', 'aria-label': 'Buscar', autocomplete: 'off' });
+    const todos = el('input', { type: 'checkbox' });
+    const lista = el('div', { class: 'co-dest-lista', role: 'listbox' });
+    const EST = { abierta: 'abierta', cerrada: 'cerrada', enviado: 'enviado', aprobado: 'aprobado', recibido: 'recibido', parcial: 'recibido en parte' };
+    let n = 0; let t = null;
+    const cargar = async () => {
+      const yo = ++n;
+      lista.replaceChildren(el('p', { class: 'ayuda' }, 'Buscando…'));
+      let r; try { r = await api('GET', `/api/correo/buscar-destino?q=${encodeURIComponent(caja.value.trim())}&todos=${todos.checked ? 1 : 0}&proveedor_id=${c.proveedor_id || ''}`); } catch (e) { lista.replaceChildren(el('p', { class: 'rojo' }, e.message)); return; }
+      if (yo !== n) return;
+      const filas = esOferta ? r.sps.map((x) => ({ v: { sp_id: x.sp_id }, x })) : r.pedidos.map((x) => ({ v: { pedido_id: x.pedido_id }, x }));
+      if (!filas.length) { lista.replaceChildren(el('p', { class: 'ayuda' }, caja.value.trim() ? `Nada ${todos.checked ? '' : 'abierto '}con «${caja.value.trim()}».${todos.checked ? '' : ' Marca «Ver también los cerrados».'}` : `No hay ${esOferta ? 'peticiones' : 'pedidos'} abiertos.`)); return; }
+      lista.replaceChildren(...filas.map(({ v, x }) => el('button', { type: 'button', role: 'option', class: `co-dest${x.suyo ? ' suyo' : ''}`, onclick: () => { dlg.close(); accion('asignar', v, 'Asignado: la IA lo vuelve a leer con esas líneas'); } },
+        el('span', { class: 'co-dest-cab' }, el('b', {}, x.codigo), el('span', {}, x.proveedor || '—'), x.suyo ? el('span', { class: 'co-dest-et' }, 'su proveedor') : null),
+        el('span', { class: 'co-dest-sub' }, [x.proyectos ? `📁 ${x.proyectos}` : null, x.referencia ? `ref. ${x.referencia}` : null, x.fecha ? new Date(x.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' }) : null, EST[x.estado] || x.estado, x.total ? eur(Number(x.total)) : null].filter(Boolean).join(' · ')))));
+    };
+    caja.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 250); });
+    caja.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lista.querySelector('button')?.click(); } });
+    todos.addEventListener('change', cargar);
+    const dlg = el('dialog', { class: 'dlg co-dlg-dest' },
+      el('h3', {}, esOferta ? '¿De qué petición de precio es?' : '¿De qué pedido es?'),
+      el('p', { class: 'ayuda' }, `${c.asunto || ''}${c.de_nombre || c.de_email ? ` · ${c.de_nombre || c.de_email}` : ''}`),
+      caja, el('label', { class: 'co-dest-todos' }, todos, ' Ver también los cerrados o ya recibidos'), lista,
+      el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal(); caja.focus(); cargar();
   }
 
   // Formulario de la oferta: lo que ha leído la IA, editable
