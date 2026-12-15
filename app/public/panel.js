@@ -49,15 +49,15 @@
     const lista = est.apps.map((h) => catalogo.get(h)).filter(Boolean);
     const otras = [...catalogo.values()].filter((a) => !est.apps.includes(a.href));
     const acciones = est.editando
-      ? [el('button', { type: 'button', class: 'primario', onclick: async () => { try { await api('PUT', '/api/inicio/mis-apps', { apps: est.apps }); est.d.apps = [...est.apps]; est.d.propias = true; est.editando = false; aviso('Guardado'); pintarApps(); } catch (e) { aviso(e.message); } } }, 'Guardar'),
+      ? [el('button', { type: 'button', class: 'primario', onclick: async () => { try { await api('PUT', '/api/inicio/mis-apps', { apps: est.apps, colores: est.colores }); est.d.apps = [...est.apps]; est.d.colores = { ...est.colores }; est.d.propias = true; est.editando = false; aviso('Guardado'); pintarApps(); } catch (e) { aviso(e.message); } } }, 'Guardar'),
         el('button', { type: 'button', class: 'ghost', onclick: async () => { try { await api('PUT', '/api/inicio/mis-apps', { apps: null }); est.apps = [...est.d.apps_rol]; est.d.apps = [...est.d.apps_rol]; est.d.propias = false; est.editando = false; aviso('Vuelven a ser las de tu rol'); pintarApps(); } catch (e) { aviso(e.message); } } }, 'Volver a lo del rol'),
-        el('button', { type: 'button', class: 'ghost', onclick: () => { est.apps = [...est.d.apps]; est.editando = false; pintarApps(); } }, 'Cancelar')]
+        el('button', { type: 'button', class: 'ghost', onclick: () => { est.apps = [...est.d.apps]; est.colores = { ...(est.d.colores || {}) }; est.editando = false; pintarApps(); } }, 'Cancelar')]
       : [el('button', { type: 'button', class: 'ghost', onclick: () => { est.editando = true; pintarApps(); } }, '✎ Ordenar'),
         el('button', { type: 'button', class: 'ghost', onclick: todas }, 'Todas las apps ▸'),
         est.d.puede_roles ? el('button', { type: 'button', class: 'ghost', title: 'Las apps que ve cada rol al entrar', onclick: porRoles }, '⚙ Por rol') : null];
     secApps.replaceChildren(
       el('div', { class: 'ini-sec-cab' }, el('b', {}, 'Tus apps'),
-        el('span', { class: 'ayuda' }, est.editando ? 'Arrastra un área por su título para moverla, y las apps dentro de su área; ✕ para quitar y ＋ para añadir' : (est.d.propias ? 'ordenadas a tu gusto' : 'las de tu rol · ✎ Ordenar para ajustarlas')),
+        el('span', { class: 'ayuda' }, est.editando ? 'Arrastra un área por su título para moverla, y las apps dentro de su área; 🎨 para su color, ✕ para quitar y ＋ para añadir' : (est.d.propias ? 'ordenadas a tu gusto' : 'las de tu rol · ✎ Ordenar para ajustarlas')),
         el('span', { class: 'acciones' }, acciones)),
       !lista.length ? el('p', { class: 'ini-vacio' }, 'No tienes apps fijadas: ✎ Ordenar para añadirlas.')
         : porAreas(lista, est.editando),
@@ -69,6 +69,15 @@
   // Tus apps agrupadas por área: un recuadro por área con su nombre, uno detrás de otro (saltan de línea solos).
   // Las áreas salen en el orden de tu primera app de cada una; dentro, en tu orden. Pinchando el título se pliega.
   const TITULO = { Personas: '#e09ae8', Comercial: '#f08a8a', Proyectos: '#8ab4f0', 'Planificación': '#8ad69a', Materiales: '#f0c07a', Compras: '#b89af0', 'Administración': '#86d0c8', Recursos: '#cfcfcf', Otras: '#aaa' };
+  // color de un área: el que elegiste o el de serie; de él salen el título, el borde, el fondo y los iconos
+  const colorDe = (g) => est.colores?.[g] || null;
+  const estiloArea = (g) => (colorDe(g) ? { '--c': colorDe(g), '--b': colorDe(g), '--ico': `color-mix(in srgb, ${colorDe(g)} 32%, #161616)` } : { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' });
+  function selectorColor(g) {
+    const inp = el('input', { type: 'color', value: colorDe(g) || TITULO[g] || '#aaaaaa', 'aria-label': `Color de ${g}`, title: 'Color del recuadro',
+      oninput: (ev) => { est.colores = { ...est.colores, [g]: ev.target.value }; const s = ev.target.closest('.ini-area'); for (const [k, v] of Object.entries(estiloArea(g))) s.style.setProperty(k, v); } });
+    return el('span', { class: 'ini-color' }, el('label', { title: 'Color del recuadro' }, '🎨', inp),
+      colorDe(g) ? el('button', { type: 'button', class: 'ini-color-x', title: 'Volver al color de serie', onclick: () => { const c = { ...est.colores }; delete c[g]; est.colores = c; pintarApps(); } }, '↺') : null);
+  }
   function porAreas(lista, editando) {
     const grupos = new Map();
     for (const a of lista) { if (!grupos.has(a.grupo)) grupos.set(a.grupo, []); grupos.get(a.grupo).push(a); }
@@ -82,8 +91,8 @@
     return el('div', { class: `ini-areas${editando ? ' ini-editando' : ''}` }, [...grupos].map(([g, apps]) => {
       const plegada = !editando && plegadas.includes(g);
       if (editando) {
-        const sec = el('section', { class: 'ini-area', style: { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' }, 'aria-label': g, draggable: 'true' },
-          el('span', { class: 'ini-area-t ini-asa', title: 'Arrastra para mover el área' }, '⠿ ', g === 'Otras' ? 'Otros' : g),
+        const sec = el('section', { class: 'ini-area', style: estiloArea(g), 'aria-label': g, draggable: 'true' },
+          el('span', { class: 'ini-area-t ini-asa', title: 'Arrastra para mover el área' }, '⠿ ', g === 'Otras' ? 'Otros' : g, selectorColor(g)),
           el('div', { class: 'ini-apps' }, apps.map((a) => tile(a, true))));
         sec.addEventListener('dragstart', (ev) => { if (est.arrastre?.app) return; est.arrastre = { area: g }; sec.classList.add('arrastrando'); ev.dataTransfer.setData('text/plain', g); ev.dataTransfer.effectAllowed = 'move'; });
         sec.addEventListener('dragend', () => { sec.classList.remove('arrastrando'); est.arrastre = null; });
@@ -93,7 +102,7 @@
         return sec;
       }
       const avisos = apps.reduce((t, a) => t + (num()[a.href]?.n || 0), 0);
-      return el('section', { class: `ini-area${plegada ? ' plegada' : ''}`, style: { '--c': TITULO[g] || '#aaa', '--b': COLOR[g] || '#333' }, 'aria-label': g },
+      return el('section', { class: `ini-area${plegada ? ' plegada' : ''}`, style: estiloArea(g), 'aria-label': g },
         el('button', { type: 'button', class: 'ini-area-t', 'aria-expanded': String(!plegada), title: plegada ? 'Desplegar' : 'Plegar', onclick: () => {
           const l = plegada ? plegadas.filter((x) => x !== g) : [...plegadas, g]; guardado('ini-plegadas', JSON.stringify(l)); pintarApps();
         } }, g === 'Otras' ? 'Otros' : g, plegada ? el('span', { class: 'ini-area-n' }, `${apps.length}${avisos ? ` · ${avisos} avisos` : ''} ▸`) : null),
@@ -180,7 +189,7 @@
 
   async function cargar() {
     est.d = await api('GET', '/api/inicio');
-    est.apps = [...est.d.apps];
+    est.apps = [...est.d.apps]; est.colores = { ...(est.d.colores || {}) };
     const pref = guardado('inicio_panel');
     est.panel = est.d.paneles.some((p) => p.clave === pref) ? pref : est.d.panel;
     const hora = new Date().getHours();

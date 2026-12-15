@@ -2446,6 +2446,7 @@ const MIGRACIONES = [
      END IF;
    END $$`,
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_apps JSONB`,
+  `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS inicio_colores JSONB`,
   `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_rrhh') THEN
        UPDATE roles SET permisos = array_append(permisos, 'rrhh') WHERE ('vacaciones_rrhh' = ANY(permisos) OR 'usuarios' = ANY(permisos)) AND NOT ('rrhh' = ANY(permisos));

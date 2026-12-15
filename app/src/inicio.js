@@ -458,8 +458,8 @@ function montar(app, asyncH) {
     const pref = roles.map((r) => PANEL_DE_ROL[r]).find((k) => paneles.some((p) => p.clave === k)) || paneles[0]?.clave || null;
     const pr = await porRol();
     const delRol = [...new Set(roles.flatMap((r) => pr[r] || []))];
-    const { rows: [m] } = await query('SELECT inicio_apps FROM usuarios WHERE id = $1', [u.id]);
-    res.json({ paneles, panel: pref, apps: m?.inicio_apps || delRol, apps_rol: delRol, propias: !!m?.inicio_apps, puede_roles: auth.tiene(u, 'usuarios') });
+    const { rows: [m] } = await query('SELECT inicio_apps, inicio_colores FROM usuarios WHERE id = $1', [u.id]);
+    res.json({ paneles, panel: pref, apps: m?.inicio_apps || delRol, apps_rol: delRol, propias: !!m?.inicio_apps, colores: m?.inicio_colores || {}, puede_roles: auth.tiene(u, 'usuarios') });
   }));
 
   app.get('/api/inicio/panel/:clave', asyncH(async (req, res) => {
@@ -473,6 +473,12 @@ function montar(app, asyncH) {
   app.put('/api/inicio/mis-apps', asyncH(async (req, res) => {
     const l = req.body?.apps == null ? null : listaHrefs(req.body.apps);
     await query('UPDATE usuarios SET inicio_apps = $2 WHERE id = $1', [req.usuario.id, l ? JSON.stringify(l) : null]);
+    // el color de cada área (solo #rrggbb; vacío = el de serie)
+    if (req.body && 'colores' in req.body) {
+      const c = {};
+      for (const [g, v] of Object.entries(req.body.colores || {}).slice(0, 20)) if (/^#[0-9a-f]{6}$/i.test(String(v))) c[String(g).slice(0, 40)] = String(v).toLowerCase();
+      await query('UPDATE usuarios SET inicio_colores = $2 WHERE id = $1', [req.usuario.id, Object.keys(c).length ? JSON.stringify(c) : null]);
+    }
     res.json({ ok: true });
   }));
 
