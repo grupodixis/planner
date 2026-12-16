@@ -20,7 +20,7 @@
     capa.append(caja, lista);
     document.body.append(capa);
     // posición: debajo del desplegable (o encima si no cabe), al menos tan ancho como él
-    const ancho = Math.max(r.width, 260); const alto = Math.min(360, window.innerHeight * 0.6);
+    const ancho = Math.min(Math.max(r.width, 360), window.innerWidth - 12); const alto = Math.min(360, window.innerHeight * 0.6);
     const abajo = window.innerHeight - r.bottom > alto + 10 || r.top < alto;
     Object.assign(capa.style, { left: `${Math.max(6, Math.min(r.left, window.innerWidth - ancho - 6))}px`, width: `${ancho}px`, maxHeight: `${alto}px`,
       top: abajo ? `${r.bottom + 2}px` : '', bottom: abajo ? '' : `${window.innerHeight - r.top + 2}px` });
@@ -88,8 +88,8 @@
   const css = `.sb-capa{position:fixed;z-index:3000;display:flex;flex-direction:column;background:var(--panel,#1f1f1f);border:1px solid var(--borde,#3a3a3a);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);overflow:hidden}
 .sb-caja{margin:6px;padding:7px 9px;border-radius:7px;font:inherit;font-size:13.5px}
 .sb-lista{overflow:auto;padding:0 4px 6px;display:flex;flex-direction:column}
-.sb-grupo{font-size:11px;color:var(--suave,#999);text-transform:uppercase;letter-spacing:.04em;padding:8px 8px 3px}
-.sb-op{text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13.5px;padding:6px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-grupo{flex:none;font-size:11px;color:var(--suave,#999);text-transform:uppercase;letter-spacing:.04em;padding:8px 8px 3px}
+.sb-op{flex:none;height:auto;min-height:0;line-height:1.3;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:13.5px;padding:6px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-op.act,.sb-op:hover{background:color-mix(in srgb,var(--azul,#3d8be8) 22%,transparent)}
 .sb-op.sel{font-weight:700}.sb-nada{padding:10px;color:var(--suave,#999);font-size:13px}`;
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);

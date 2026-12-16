@@ -451,6 +451,45 @@ function montar(app, asyncH) {
     res.json({ ok: true });
   }));
 
+  /* ---------- ⚡ Imputar a una OT las horas que se apuntaron sin obra (imprevistos, reuniones…) ---------- */
+  const imputa = (req) => { if (!auth.tiene(req.usuario, 'planificar') && !auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso'); };
+  // OTs abiertas con sus tareas (para elegir): las del proyecto que se nombra en las notas, primero (lo hace la pantalla)
+  app.get('/api/parte/ots', asyncH(async (req, res) => {
+    imputa(req);
+    const { rows } = await query(`SELECT o.id, o.codigo, o.titulo, p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
+        COALESCE((SELECT json_agg(json_build_object('id', t.id, 'nombre', t.nombre, 'codigo', t.codigo, 'estado', t.estado, 'generica', t.extra->>'generica' IS NOT NULL) ORDER BY t.orden_en_of, t.id)
+                    FROM tareas t WHERE t.orden_id = o.id AND (t.estado <> 'hecha' OR t.extra->>'generica' IS NOT NULL) AND NOT t.baja_presupuesto), '[]') AS tareas
+      FROM ordenes o JOIN proyectos p ON p.id = o.proyecto_id WHERE o.estado = 'abierta' ORDER BY p.codigo DESC, o.codigo`);
+    res.json(rows);
+  }));
+  // { registro_id | declaracion_id, tarea_id | orden_id (→ su tarea «Contradictorios e imprevistos») }
+  app.post('/api/parte/imputar', asyncH(async (req, res) => {
+    imputa(req);
+    const b = req.body || {};
+    const out = await tx(async (c) => {
+      const tarea = b.tarea_id ? await tareaAbierta(c, Number(b.tarea_id)) : await tareaGenerica(c, Number(b.orden_id), req.usuario.id);
+      const NP = (m) => NO_PRODUCTIVO[m] || m;
+      if (b.registro_id) {
+        const { rows: [g] } = await c.query('SELECT * FROM registros WHERE id = $1 FOR UPDATE', [Number(b.registro_id)]);
+        if (!g) throw fallo(404, 'Apunte no encontrado');
+        if (g.tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: corrígelas en el tramo');
+        await exigirAbierto(c, g.fecha);
+        await c.query(`UPDATE registros SET tipo = 'productivo', tarea_id = $2, motivo = NULL, notas = $3 WHERE id = $1`,
+          [g.id, tarea.id, [g.motivo ? NP(g.motivo) : null, g.notas].filter(Boolean).join(' · ').slice(0, 500) || null]);
+        await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [tarea.id]);
+        await historial(c, req.usuario.id, tarea.id, 'sin_planificar', { fecha: g.fecha, recurso_id: g.recurso_id, horas: Number(g.horas), imputado: true });
+      } else if (b.declaracion_id) {
+        const { rows: [d] } = await c.query('SELECT * FROM declaraciones WHERE id = $1 AND resuelto IS NULL FOR UPDATE', [Number(b.declaracion_id)]);
+        if (!d) throw fallo(404, 'Apunte no encontrado o ya revisado');
+        await exigirAbierto(c, d.fecha);
+        await c.query(`UPDATE declaraciones SET tipo = 'productivo', tarea_id = $2, motivo = NULL, notas = $3 WHERE id = $1`,
+          [d.id, tarea.id, [d.motivo ? NP(d.motivo) : null, d.notas].filter(Boolean).join(' · ').slice(0, 500) || null]);
+      } else throw fallo(400, 'Falta qué apunte imputar');
+      return { ok: true, tarea_id: tarea.id, tarea: tarea.nombre, ot: tarea.orden_codigo };
+    });
+    res.json(out);
+  }));
+
   /* ---------- Cerrar / reabrir el día ---------- */
   // { fecha, validar_resto: true } valida como «hecho» lo que quede sin cerrar
   app.post('/api/parte/cerrar', puede, asyncH(async (req, res) => {
@@ -513,4 +552,27 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm };
+/* La tarea genérica «Contradictorios e imprevistos» de una OT: donde van las horas de imprevistos que no son de una
+   tarea concreta. Se crea la primera vez (ya «hecha», para que no salga por planificar) y se reutiliza. */
+const GENERICA = 'Contradictorios e imprevistos';
+async function tareaGenerica(c, ordenId, usuarioId) {
+  const { rows: [o] } = await c.query(`SELECT id, codigo, estado FROM ordenes WHERE id = $1`, [ordenId]);
+  if (!o) throw fallo(404, 'OT no encontrada');
+  if (o.estado !== 'abierta') throw fallo(409, `La OT ${o.codigo} está cerrada`);
+  await c.query('SELECT pg_advisory_xact_lock(424242, $1)', [ordenId]);
+  const { rows: [ya] } = await c.query(`SELECT id, nombre FROM tareas WHERE orden_id = $1 AND (extra->>'generica' = 'imprevistos' OR lower(nombre) = lower($2)) ORDER BY id LIMIT 1`, [ordenId, GENERICA]);
+  if (ya) return { ...ya, orden_codigo: o.codigo };
+  const { rows: [t] } = await c.query(
+    `INSERT INTO tareas (orden_id, nombre, duracion_h, operarios_req, estado, orden_en_of, extra, actualizado_por, notas)
+     VALUES ($1, $2, 0.5, 1, 'hecha', COALESCE((SELECT max(orden_en_of) FROM tareas WHERE orden_id = $1), 0) + 1, '{"generica":"imprevistos"}', $3,
+       'Horas de imprevistos, reuniones y contradictorios de esta OT (se crea sola al imputarlas desde el parte)') RETURNING id, nombre`, [ordenId, GENERICA, usuarioId]);
+  await c.query('INSERT INTO historial (usuario_id, tarea_id, accion) VALUES ($1,$2,$3)', [usuarioId, t.id, 'crear']);
+  return { ...t, orden_codigo: o.codigo };
+}
+async function tareaAbierta(c, id) {
+  const { rows: [t] } = await c.query(`SELECT t.id, t.nombre, o.codigo AS orden_codigo FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1 AND o.estado = 'abierta'`, [id]);
+  if (!t) throw fallo(400, 'Esa tarea no existe o su OT está cerrada');
+  return t;
+}
+
+module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, GENERICA };

@@ -392,10 +392,45 @@
       ...[...ots.values()].map((o) => el('optgroup', { label: `${o.cod} · ${o.tit}` }, o.ts.map((t) => el('option', { value: t.id }, t.nombre)))));
     f.motivo.replaceChildren(el('option', { value: '' }, '¿Qué hizo?'), ...Object.entries(d.no_productivo).map(([k, t]) => el('option', { value: k }, t)));
     const NP = d.no_productivo;
-    $('#sueltos').replaceChildren(...d.sueltos.map((g) => el('li', {},
-      el('span', { class: 'sl-quien' }, g.recurso),
-      el('span', {}, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${g.tipo === 'productivo' ? `${g.orden_codigo} ${g.tarea}` : NP[g.motivo] || g.motivo}${g.notas ? ` · ${g.notas}` : ''}`),
-      editar ? el('button', { type: 'button', class: 'ghost mini borrar', 'aria-label': 'Quitar', onclick: () => accion(() => api('DELETE', `/api/registros/${g.id}`), 'Quitado') }, '✕') : null)));
+    $('#sueltos').replaceChildren(...d.sueltos.map((g) => {
+      const li = el('li', {},
+        el('span', { class: 'sl-quien' }, g.recurso),
+        el('span', {}, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${g.tipo === 'productivo' ? `${g.orden_codigo} ${g.tarea}` : NP[g.motivo] || g.motivo}${g.notas ? ` · ${g.notas}` : ''}`),
+        editar && g.tipo !== 'productivo' ? botonImputar(() => li, { registro_id: g.id }, g.notas) : null,
+        editar ? el('button', { type: 'button', class: 'ghost mini borrar', 'aria-label': 'Quitar', onclick: () => accion(() => api('DELETE', `/api/registros/${g.id}`), 'Quitado') }, '✕') : null);
+      return li;
+    }));
+  }
+
+  /* ⚡ «＋ OT»: pasar a una obra unas horas apuntadas sin obra (una reunión, un imprevisto…): a una tarea de la OT o a su
+     tarea genérica «Contradictorios e imprevistos» (se crea sola). Las OTs del proyecto que se nombra en la nota, primero. */
+  let otsCache = null;
+  function botonImputar(fila, ids, notas) {
+    return el('button', { type: 'button', class: 'ghost mini', title: 'Imputar estas horas a una OT (a una tarea o a «Contradictorios e imprevistos»)', onclick: async (ev) => {
+      const li = fila();
+      if (li.querySelector('.imputar')) { li.querySelector('.imputar').remove(); return; }
+      ev.currentTarget.disabled = true;
+      try { otsCache = otsCache || await api('GET', '/api/parte/ots'); }
+      catch (e) { toast(e.message, true); return; }
+      finally { ev.target.disabled = false; }
+      const n = String(notas || '').toLowerCase();
+      const nombrado = (o) => (o.proyecto && n.includes(String(o.proyecto).toLowerCase())) || (o.alias && o.alias.length > 3 && n.includes(o.alias.toLowerCase()));
+      const ots = [...otsCache].sort((a, b) => nombrado(b) - nombrado(a));
+      const sel = el('select', { 'data-buscar': '', 'aria-label': 'OT y tarea' }, el('option', { value: '' }, '¿A qué OT y tarea?'),
+        ots.map((o) => el('optgroup', { label: `${nombrado(o) ? '★ ' : ''}${o.codigo} · ${o.titulo} — ${o.alias || o.proyecto}` },
+          o.tareas.some((t) => t.generica) ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos (tarea genérica)`),
+          o.tareas.map((t) => el('option', { value: `t${t.id}` }, `${t.generica ? '⚡ ' : ''}${t.codigo || o.codigo} · ${t.nombre}`)))));
+      const caja = el('div', { class: 'imputar' }, sel,
+        el('button', { type: 'button', class: 'primario mini', onclick: () => {
+          const v = sel.value;
+          if (!v) return toast('Elige la OT y la tarea', true);
+          otsCache = null;
+          accion(() => api('POST', '/api/parte/imputar', { ...ids, ...(v[0] === 'g' ? { orden_id: Number(v.slice(1)) } : { tarea_id: Number(v.slice(1)) }) }), 'Imputado a la OT');
+        } }, 'Imputar'),
+        el('button', { type: 'button', class: 'ghost mini', onclick: () => caja.remove() }, 'Cancelar'));
+      li.append(caja);
+      sel.focus();
+    } }, '＋ OT');
   }
 
   // Avisos de ausencia de los operarios (de este día) e incidencias abiertas
@@ -423,12 +458,16 @@
     const NP = d.no_productivo;
     $('#declarado-extra').replaceChildren(...(d.declarado_extra.length ? [
       el('p', { class: 'tp-decl-tit' }, 'Apuntado por los operarios'),
-      el('ul', { class: 'sueltos declarados' }, d.declarado_extra.map((x) => el('li', {},
-        el('span', { class: 'sl-quien' }, x.recurso),
-        el('span', {}, `${hhmm(x.desde)}–${hhmm(x.hasta)} · ${x.tipo === 'productivo' ? `${x.orden_codigo} ${x.tarea}` : NP[x.motivo] || x.motivo}${x.notas ? ` · ${x.notas}` : ''}`),
-        editar ? el('span', { class: 'sl-acc' },
-          el('button', { type: 'button', class: 'primario mini', onclick: () => accion(() => api('POST', `/api/declaraciones/${x.id}/aceptar`), 'Aceptado') }, 'Aceptar'),
-          el('button', { type: 'button', class: 'ghost mini', onclick: () => accion(() => api('POST', `/api/declaraciones/${x.id}/descartar`), 'Descartado') }, 'Descartar')) : null)))] : []));
+      el('ul', { class: 'sueltos declarados' }, d.declarado_extra.map((x) => {
+        const li = el('li', {},
+          el('span', { class: 'sl-quien' }, x.recurso),
+          el('span', {}, `${hhmm(x.desde)}–${hhmm(x.hasta)} · ${x.tipo === 'productivo' ? `${x.orden_codigo} ${x.tarea}` : NP[x.motivo] || x.motivo}${x.notas ? ` · ${x.notas}` : ''}`),
+          editar ? el('span', { class: 'sl-acc' },
+            x.tipo !== 'productivo' ? botonImputar(() => li, { declaracion_id: x.id }, x.notas) : null,
+            el('button', { type: 'button', class: 'primario mini', onclick: () => accion(() => api('POST', `/api/declaraciones/${x.id}/aceptar`), 'Aceptado') }, 'Aceptar'),
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => accion(() => api('POST', `/api/declaraciones/${x.id}/descartar`), 'Descartado') }, 'Descartar')) : null);
+        return li;
+      }))] : []));
   }
 
   function irA(f) { estado.fecha = f; cargar().catch((e) => toast(e.message, true)); }

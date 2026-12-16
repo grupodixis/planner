@@ -396,24 +396,31 @@ async function personasPor(texto) {
 }
 cambio({
   nombre: 'apuntar_imprevisto', permiso: 'mi_dia',
-  descripcion: 'PREPARA apuntar un IMPREVISTO o micro-tarea que no estaba planificada (reunión espontánea, revisión urgente en el taller por un fallo, una espera, ayudar en otra cosa…) como horas del parte; la persona lo confirma en una tarjeta. Por defecto es para quien habla y termina ahora («una reunión de 30 minutos» → minutos=30). Si fue trabajo de una obra concreta, pasa la tarea (tarea_id, de ot_detalle) y cuenta como horas de esa obra; si no, elige el motivo. El encargado puede apuntarlo a varias personas (personas) o a todos los operarios (todos_operarios).',
+  descripcion: 'PREPARA apuntar un IMPREVISTO o micro-tarea que no estaba planificada (reunión espontánea, revisión urgente en el taller por un fallo, una espera, ayudar en otra cosa…) como horas del parte; la persona lo confirma en una tarjeta. Por defecto es para quien habla y termina ahora («una reunión de 30 minutos» → minutos=30). Si fue de una obra o proyecto (p. ej. «reunión sobre el proyecto 16»), imputa a la obra: a una tarea concreta (tarea_id, de ot_detalle) o, si no es de ninguna tarea, a la OT (ot) y va a su tarea «Contradictorios e imprevistos»; si no hay obra, elige el motivo. El encargado puede apuntarlo a varias personas (personas) o a todos los operarios (todos_operarios).',
   entrada: {
     motivo: { type: 'string', enum: ['reunion', 'urgencia', 'averia', 'espera', 'desplazamiento', 'limpieza', 'mantenimiento', 'formacion', 'otro'], description: 'reunion = reunión; urgencia = imprevisto urgente; averia = revisión o reparación por un fallo; los demás, lo que dicen' },
     minutos: { type: 'number', description: 'Cuánto duró, en minutos (si no se dan horas)' },
     desde: { type: 'string', description: 'Hora de inicio HH:MM (opcional)' }, hasta: { type: 'string', description: 'Hora de fin HH:MM (opcional)' },
     fecha: { type: 'string', description: 'AAAA-MM-DD, hoy o ayer (por defecto hoy)' },
     notas: { type: 'string', description: 'Qué pasó, en pocas palabras («revisión de la plegadora por fallo hidráulico»)' },
-    tarea_id: { type: 'number', description: 'Tarea de una OT si fue trabajo de una obra (horas productivas de esa obra)' },
+    tarea_id: { type: 'number', description: 'Tarea de una OT si fue trabajo de una tarea concreta (de ot_detalle)' },
+    ot: { type: 'string', description: 'Código de la OT si fue de una obra pero no de una tarea concreta (una reunión sobre el proyecto, un contradictorio…): va a su tarea «Contradictorios e imprevistos». Busca la OT con proyectos_buscar (también por alias).' },
     personas: { type: 'string', description: 'Solo el encargado: nombres de los operarios separados por comas. Vacío = quien habla' },
     todos_operarios: { type: 'boolean', description: 'Solo el encargado: para todos los operarios activos ese día' },
   },
   async run(ctx, a) {
     const imp = require('./imprevistos');
     const recurso_ids = a.personas ? (await personasPor(a.personas)).map((r) => r.id) : [];
-    const cuerpo = { motivo: a.motivo, minutos: a.minutos, desde: a.desde, hasta: a.hasta, fecha: a.fecha ? fechaArg(a.fecha) : undefined, notas: a.notas, tarea_id: a.tarea_id, recurso_ids, todos_operarios: !!a.todos_operarios };
+    let orden_id;
+    if (a.ot && !a.tarea_id) {
+      const o = (await get(ctx, '/api/ordenes')).find((x) => norm(x.codigo) === norm(a.ot) || norm(x.codigo_antiguo) === norm(a.ot));
+      if (!o) throw fallo(404, `No encuentro la OT ${a.ot}. Busca el proyecto con proyectos_buscar para ver sus OTs.`);
+      orden_id = o.id;
+    }
+    const cuerpo = { motivo: a.motivo, minutos: a.minutos, desde: a.desde, hasta: a.hasta, fecha: a.fecha ? fechaArg(a.fecha) : undefined, notas: a.notas, tarea_id: a.tarea_id, orden_id, recurso_ids, todos_operarios: !!a.todos_operarios };
     const p = await imp.preparar(ctx.usuario, cuerpo);
     const { NO_PRODUCTIVO } = require('./partes');
-    const campos = [['Qué', p.tarea ? `${p.tarea.codigo} · ${p.tarea.nombre} (horas de la obra)` : NO_PRODUCTIVO[p.motivo]], ['Cuándo', `${p.fecha === hoyMadrid() ? 'Hoy' : p.fecha.split('-').reverse().join('/')} de ${imp.hh(p.desde)} a ${imp.hh(p.hasta)}`],
+    const campos = [['Qué', p.tarea ? `${p.tarea.codigo} · ${p.tarea.nombre} (horas de la obra)` : `${NO_PRODUCTIVO[p.motivo]} (sin obra)`], ['Cuándo', `${p.fecha === hoyMadrid() ? 'Hoy' : p.fecha.split('-').reverse().join('/')} de ${imp.hh(p.desde)} a ${imp.hh(p.hasta)}`],
       ['Para', p.personas.length > 6 ? `${p.personas.length} personas: ${p.personas.slice(0, 6).map((x) => x.nombre).join(', ')}…` : p.personas.map((x) => x.nombre).join(', ')]];
     if (p.notas) campos.push(['Nota', p.notas]);
     return { propuesta: { titulo: `⚡ Apuntar imprevisto: ${p.notas || (p.tarea ? p.tarea.nombre : NO_PRODUCTIVO[p.motivo])}`, campos,

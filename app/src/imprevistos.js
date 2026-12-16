@@ -44,6 +44,11 @@ async function preparar(usuario, b) {
     const { rows: [t] } = await query(`SELECT t.id, t.nombre, o.codigo FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1 AND o.estado = 'abierta'`, [Number(b.tarea_id)]);
     if (!t) throw fallo(400, 'Esa tarea no existe o su OT está cerrada');
     tarea = t;
+  } else if (b.orden_id) {
+    // de una OT pero sin tarea concreta → su tarea «Contradictorios e imprevistos» (se crea al apuntarlo)
+    const { rows: [o] } = await query(`SELECT id, codigo FROM ordenes WHERE id = $1 AND estado = 'abierta'`, [Number(b.orden_id)]);
+    if (!o) throw fallo(400, 'Esa OT no existe o está cerrada');
+    tarea = { id: null, orden_id: o.id, nombre: require('./partes').GENERICA, codigo: o.codigo };
   }
   const motivo = tarea ? null : (NO_PRODUCTIVO[b.motivo] ? b.motivo : 'urgencia');
   // para quién: uno mismo, o (encargado) su gente
@@ -69,6 +74,7 @@ const resumen = (p) => `${p.tarea ? `${p.tarea.codigo} ${p.tarea.nombre}` : NO_P
 
 async function apuntar(usuario, b) {
   const p = await preparar(usuario, b);
+  if (p.tarea && !p.tarea.id) p.tarea.id = (await require('./db').tx((c) => require('./partes').tareaGenerica(c, p.tarea.orden_id, usuario.id))).id;
   const hechos = [];
   for (const r of p.personas) {
     const { rows: [d] } = await query(
