@@ -30,6 +30,9 @@
   const H0 = 7; const H1 = 21; const ALTO = 44;   // horas visibles y píxeles por hora
   const movil = () => window.matchMedia('(max-width: 760px)').matches;
 
+  // dentro de la app del móvil (pestaña Agenda) los enlaces los abre la app, no este marco
+  const embebida = new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window;
+  const ir = (url) => { if (embebida) window.parent.postMessage({ agd: 'ir', url }, location.origin); else location.href = url; };
   let yo = null; let pers = []; let de = null; let fecha = hoy(); let modo = 'semana'; let datos = null; let configurar = false;
 
   const rango = () => (modo === 'dia' ? [fecha, fecha] : [lunes(fecha), sumar(lunes(fecha), 6)]);
@@ -54,7 +57,7 @@
   }
   function abrirItem(i) {
     if (i.tipo === 'cita' && !i.oculta) return editarCita(i);
-    if (i.url) location.href = i.url;
+    if (i.url) ir(i.url);
   }
   const clase = (i) => `agd-it agd-${i.tipo}${i.oculta ? ' agd-oculta' : ''}${i.estado === 'hecha' ? ' agd-hecha' : ''}${i.estado === 'no_hecha' ? ' agd-nohecha' : ''}`;
 
@@ -197,7 +200,7 @@
       el('label', { class: 'agd-dlg-col' }, 'Lugar', lugar),
       el('label', { class: 'agd-dlg-col' }, 'Notas', notas),
       el('label', { class: 'agd-check' }, privada, ' Privada: los demás solo ven «Ocupado»'),
-      c?.url ? el('p', {}, el('a', { href: c.url }, `Abrir ${c.de_que || 'el expediente'} →`)) : null,
+      c?.url ? el('p', {}, el('a', { href: c.url, onclick: (ev) => { ev.preventDefault(); dlg.close(); ir(c.url); } }, `Abrir ${c.de_que || 'el expediente'} →`)) : null,
       el('div', { class: 'acciones' },
         !nueva && ed ? el('button', { type: 'button', class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar la cita? Se avisa a quien iba.')) return; try { await api('DELETE', `/api/citas/${c.id}`); hecho('Cita borrada'); } catch (e) { aviso(e.message); } } }, '🗑 Borrar') : null,
         !nueva && ed && c.estado !== 'hecha' ? el('button', { type: 'button', class: 'ghost', onclick: () => estado('hecha', '✓ Hecha') }, '✓ Hecha') : null,
@@ -256,7 +259,6 @@
 
   async function iniciar() {
     try { yo = await api('GET', '/api/me'); } catch { (window.top || window).location.href = '/login.html'; return; }
-    const embebida = new URLSearchParams(location.search).get('embed') === '1';
     document.body.classList.toggle('agd-embed', embebida);
     if (!embebida) window.s360.iniciar(yo);
     const q = new URLSearchParams(location.search);

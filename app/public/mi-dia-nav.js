@@ -18,6 +18,8 @@
   const num = (n) => String(Math.round((n || 0) * 100) / 100).replace('.', ',');
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   const api = (...a) => window.s360.api(...a);
+  // nunca la app dentro de la app: si acaba en un marco, sale a la ventana entera
+  if (window.top !== window.self) { try { window.top.location.href = location.href; } catch { /* otro origen */ } }
 
   let ctx = {};      // { nombre, oficina, comun, logistica, compras, ia, leads, misPantallas, dia() }
   let g = null;      // gestiones del operario (vacaciones, justificantes)

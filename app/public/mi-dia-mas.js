@@ -40,6 +40,13 @@
 
   /* ---------- pestañas ---------- */
   const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras', ot: '🏗 OT', carga: '🚚 Preparar la carga', almacen: '📦 Almacén', comprar: '🛒 Compras', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo', agenda: '📅 Agenda' };
+  // lo que se toca en la pestaña Agenda: los pendientes se abren aquí; lo demás, en la pantalla entera
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== location.origin || ev.data?.agd !== 'ir') return;
+    const url = String(ev.data.url || '');
+    if (!url.startsWith('/')) return;
+    if (url.startsWith('/pendientes.html')) mostrar('pendientes'); else location.href = url;
+  });
   function mostrar(vista) {
     est.vista = vista;
     for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga', 'almacen', 'comprar', 'agenda']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
