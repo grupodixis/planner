@@ -370,6 +370,11 @@ async function congelar(p, buf, req, { nuevo = false } = {}) {
 async function enviar(p, b, usuario, req = null) {
   if (!p.partidas) throw fallo(400, 'El presupuesto no tiene partidas');
   if (p.sin_precio) throw fallo(400, `Hay ${p.sin_precio} línea(s) sin precio: ponlas antes de enviarlo`);
+  // (Pablo, 16-12-2026) no sale nada sin componer ni sin revisar por una persona
+  const pas = (p.capitulos || []).flatMap((c) => c.partidas || []);
+  const aCero = pas.filter((x) => !Number(x.venta)).length; const sinRev = pas.filter((x) => !x.revisada).length;
+  if (aCero) throw fallo(400, `Hay ${aCero} partida(s) sin componer (a 0 €): complétalas antes de enviarlo`);
+  if (sinRev) throw fallo(400, `Hay ${sinRev} partida(s) sin revisar: márcalas en «Revisar» antes de enviarlo`);
   const para = texto(b.para, 300); if (!para || !/@/.test(para)) throw fallo(400, 'Falta el correo del cliente');
   const buf = await pdf(p, { formato: b.formato });
   let url = b.enlace === false ? null : await congelar(p, buf, req);

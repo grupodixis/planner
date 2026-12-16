@@ -40,6 +40,7 @@
     const q = new URLSearchParams();
     if (estado.p) q.set('p', estado.p);
     if (estado.pa) q.set('pa', estado.pa);
+    if (estado.paso) q.set('paso', estado.paso);
     if (estado.v === 'banco') q.set('banco', '1');
     if (estado.v === 'agentes') q.set('agentes', '1');
     if (estado.v === 'leads') { q.set('vista', 'leads'); if (estado.f && estado.f !== 'abiertos') q.set('f', estado.f); }
@@ -55,12 +56,13 @@
     if (q.get('agentes')) return { v: 'agentes' };
     if (q.get('vista') === 'leads') return { v: 'leads', f: q.get('f') || 'abiertos' };
     if (q.get('pa') && q.get('p')) return { v: 'pa', p: Number(q.get('p')), pa: Number(q.get('pa')) };
-    if (q.get('p')) return { v: 'p', p: Number(q.get('p')) };
+    if (q.get('p')) return { v: 'p', p: Number(q.get('p')), paso: Number(q.get('paso')) || null };
     return { v: 'lista' };
   }
   async function ir(s) {
     if (s.v === 'p' || s.v === 'pa') {
       if (!est.p || est.p.id !== s.p) est.p = await api('GET', `/api/p2/presupuestos/${s.p}`);
+      if (s.v === 'p' && s.paso) { est.paso = s.paso - 1; est.pasoDe = s.p; }
       if (s.v === 'pa') verPartida(s.pa); else verPresupuesto();
     } else if (s.v === 'banco') await verBanco();
     else if (s.v === 'agentes') await verAjustesAgentes();
@@ -328,109 +330,232 @@
   };
   const chatBoton = (pa, ev) => { ev?.stopPropagation(); window.p2chat?.abrir(est.p, pa ? { partida: pa } : {}); };
 
-  /* ---------- el presupuesto: árbol de capítulos y partidas ---------- */
+  /* ---------- el presupuesto, en seis pasos (diseño 16-12-2026: canvas «Presupuesto paso a paso») ----------
+     Encargo → Qué se pide → Componer → Revisar → Documento → Enviar y seguir. Arriba la barra de pasos (cada uno dice
+     si está hecho o qué le falta); a la derecha, siempre: cuánto va, lo pendiente y la acción que toca ahora. Al abrir
+     un presupuesto se va al primer paso con algo pendiente. «Enviar» no se abre hasta que no quede nada sin precio, sin
+     componer ni sin revisar. */
+  const PASOS = ['Encargo', 'Qué se pide', 'Componer', 'Revisar', 'Documento', 'Enviar y seguir'];
+  const todas = (p) => p.capitulos.flatMap((c) => c.partidas);
+  function estadoPasos(p) {
+    const pas = todas(p);
+    const preg = (p.preguntas || []).filter((x) => x.estado !== 'contestada').length;
+    const aCero = pas.filter((x) => !Number(x.venta) && !x.sin_precio).length;
+    const sinPrecio = pas.filter((x) => x.sin_precio).length;
+    const sinRevisar = pas.filter((x) => !x.revisada).length;
+    const obs = p.avisos_control || 0;
+    const redactado = !!(p.redaccion && p.redaccion.resumen);
+    const falta = { preg, aCero, sinPrecio, sinRevisar, obs, redactado, partidas: pas.length };
+    const e = [];
+    e.push(p.cliente_id && (p.encargo || (p.adjuntos || []).length) ? ['hecho', 'Hecho'] : ['aviso', p.cliente_id ? 'Falta el encargo' : 'Falta el cliente']);
+    e.push(pas.length ? ['hecho', preg ? `${preg} pregunta${preg > 1 ? 's' : ''} al cliente` : 'Hecho'] : ['pend', 'Sin partidas']);
+    e.push(!pas.length ? ['pend', 'Pendiente'] : (aCero + sinPrecio) ? ['aviso', `${aCero + sinPrecio} por completar`] : ['hecho', 'Hecho']);
+    e.push(!pas.length ? ['pend', 'Pendiente'] : obs ? ['aviso', `${obs} observación${obs > 1 ? 'es' : ''}`] : sinRevisar ? ['aviso', `${sinRevisar} sin revisar`] : ['hecho', 'Hecho']);
+    e.push(redactado ? ['hecho', 'Redactado'] : ['pend', 'Sin redactar']);
+    e.push(['aceptado', 'perdido'].includes(p.estado) ? ['hecho', p.estado === 'aceptado' ? 'Aceptado' : 'Perdido'] : p.estado === 'enviado' ? ['aviso', 'Enviado · esperando'] : ['pend', 'Sin enviar']);
+    return { e, falta };
+  }
+  // ¿se puede enviar? (decisión de Pablo: no, hasta que no quede nada sin precio, sin componer ni sin revisar)
+  const puedeEnviar = (f) => f.partidas > 0 && !f.aCero && !f.sinPrecio && !f.sinRevisar;
+  const motivoNoEnviar = (f) => [f.aCero ? `${f.aCero} partida(s) sin componer` : '', f.sinPrecio ? `${f.sinPrecio} con líneas sin precio` : '', f.sinRevisar ? `${f.sinRevisar} sin revisar` : ''].filter(Boolean).join(', ');
   function verPresupuesto() {
     if (esLead()) return verLead();
-    est.vista = 'presupuesto'; const p = est.p; marcar({ v: 'p', p: p.id });
+    est.vista = 'presupuesto'; const p = est.p;
+    const { e: pasos, falta } = estadoPasos(p);
+    const q = new URLSearchParams(location.search);
+    if (est.pasoDe !== p.id) {
+      est.pasoDe = p.id;
+      const pedido = Number(q.get('paso'));
+      est.paso = pedido >= 1 && pedido <= 6 ? pedido - 1 : Math.max(0, pasos.findIndex(([x]) => x !== 'hecho'));
+      if (est.paso < 0) est.paso = 5;
+    }
+    marcar({ v: 'p', p: p.id, paso: est.paso + 1 });
+    const irA = (i) => { est.paso = i; verPresupuesto(); window.scrollTo(0, 0); };
     const put = (b, msg) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, b, msg).then((r) => { est.p = r; verPresupuesto(); });
-    const filas = [];
     if (est.selDe !== p.id) { est.sel.clear(); est.selDe = p.id; }
-    // marcar partidas para pedir precio de varias a la vez (barra de abajo)
     const marca = (ids, titulo) => (abierto() ? el('input', { type: 'checkbox', class: 'p2-sel', title: titulo, 'aria-label': titulo,
       checked: ids.length > 0 && ids.every((x) => est.sel.has(x)), onclick: (ev) => ev.stopPropagation(),
       onchange: (ev) => { for (const x of ids) { if (ev.target.checked) est.sel.add(x); else est.sel.delete(x); } verPresupuesto(); } }) : null);
-    for (const c of p.capitulos) {
-      filas.push(el('tr', { class: 'p2-cap' },
-        el('td', { class: 'p2-cod-td' }, marca(c.partidas.map((x) => x.id), `Marcar todo el capítulo ${c.codigo || c.nombre}`), campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
-        el('td', { colspan: 3 }, campo(c.nombre, (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { nombre: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-nom', disabled: !abierto() })),
-        el('td', { class: 'n' }, el('b', {}, eur(c.venta))),
-        el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Despiece compone partidas nuevas en este capítulo a partir de lo que escribas', onclick: () => despiece({ capitulo: c }) }, '🤖 Despiece') : null,
-          abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
-          abierto() ? el('button', { class: 'ghost mini peligro', onclick: () => borrarCap(c) }, '✕') : null)));
-      for (const pa of c.partidas) {
-        filas.push(el('tr', { class: `p2-fila${est.sel.has(pa.id) ? ' p2-marcada' : ''}`, onclick: () => verPartida(pa.id) },
-          el('td', { class: 'p2-cod-td' }, marca([pa.id], `Marcar ${pa.codigo || pa.resumen}`), pa.codigo || ''),
-          el('td', {}, el('b', {}, pa.resumen), pa.sin_precio ? el('small', { class: 'p2-rojo' }, ` ⚠ ${pa.sin_precio} sin precio`) : null, origenChip(pa), controlChip(pa),
-            window.p2chat?.deP(pa.id) ? el('button', { class: 'p2c-chip', title: 'Propuestas de los agentes sin decidir', onclick: (ev) => chatBoton(pa, ev) }, `💬 ${window.p2chat.deP(pa.id)} propuesta${window.p2chat.deP(pa.id) > 1 ? 's' : ''}`) : null),
-          el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
-          el('td', { class: 'n' }, eur(pa.venta_ud)),
-          el('td', { class: 'n' }, eur(pa.venta)),
-          el('td', { class: 'n p2c-acc' }, abierto() && window.p2chat ? el('button', { class: 'ghost mini p2c-fila', title: 'Pedir un cambio de esta partida a los agentes', 'aria-label': `Hablar con los agentes de ${pa.codigo || pa.resumen}`, onclick: (ev) => chatBoton(pa, ev) }, '💬') : null,
-            el('button', { class: 'ghost mini', onclick: (ev) => { ev.stopPropagation(); verPartida(pa.id); } }, '→'))));
+    const chipEstado = (pa) => (pa.sin_precio ? el('span', { class: 'p2-st p2-st-rojo' }, `Sin precio · ${pa.sin_precio}`)
+      : !Number(pa.venta) ? el('span', { class: 'p2-st p2-st-nar' }, 'Sin componer')
+        : el('span', { class: 'p2-st p2-st-ok' }, '✓ Compuesta'));
+
+    /* la tabla de capítulos y partidas: en «Qué se pide» (sin precios) y en «Componer» (con precios, estado y acción) */
+    const tabla = (conPrecio) => {
+      const filas = [];
+      for (const c of p.capitulos) {
+        filas.push(el('tr', { class: 'p2-cap' },
+          el('td', { class: 'p2-cod-td' }, conPrecio ? marca(c.partidas.map((x) => x.id), `Marcar todo el capítulo ${c.codigo || c.nombre}`) : null, campo(c.codigo || '', (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { codigo: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-cod', disabled: !abierto() })),
+          el('td', { colspan: conPrecio ? 4 : 2 }, campo(c.nombre, (v) => guardar('PUT', `/api/p2/capitulos/${c.id}`, { nombre: v }).then((r) => { est.p = r; verPresupuesto(); }), { class: 'p2-nom', disabled: !abierto() })),
+          conPrecio ? el('td', { class: 'n' }, el('b', {}, eur(c.venta))) : null,
+          el('td', { class: 'n' }, abierto() ? el('button', { class: 'ghost mini', title: 'Despiece compone partidas nuevas en este capítulo a partir de lo que escribas', onclick: () => despiece({ capitulo: c }) }, '🤖 Despiece') : null,
+            abierto() ? el('button', { class: 'ghost mini', title: 'Añadir una partida a este capítulo', onclick: () => nuevaPartida(c.id) }, '+ partida') : null,
+            abierto() ? el('button', { class: 'ghost mini peligro', 'aria-label': `Borrar el capítulo ${c.nombre}`, onclick: () => borrarCap(c) }, '✕') : null)));
+        for (const pa of c.partidas) {
+          const prop = window.p2chat?.deP(pa.id);
+          filas.push(el('tr', { class: `p2-fila${est.sel.has(pa.id) ? ' p2-marcada' : ''}`, onclick: () => verPartida(pa.id) },
+            el('td', { class: 'p2-cod-td' }, conPrecio ? marca([pa.id], `Marcar ${pa.codigo || pa.resumen}`) : null, pa.codigo || ''),
+            el('td', {}, el('b', {}, pa.resumen), origenChip(pa), controlChip(pa),
+              prop ? el('button', { class: 'p2c-chip', title: 'Propuestas de los agentes sin decidir', onclick: (ev) => chatBoton(pa, ev) }, `💬 ${prop} propuesta${prop > 1 ? 's' : ''}`) : null),
+            el('td', { class: 'n' }, `${num(pa.medicion)} ${pa.unidad}`),
+            conPrecio ? el('td', { class: 'n' }, eur(pa.venta_ud)) : null,
+            conPrecio ? el('td', { class: 'n' }, eur(pa.venta)) : null,
+            conPrecio ? el('td', {}, chipEstado(pa)) : null,
+            el('td', { class: 'n p2c-acc' },
+              conPrecio && abierto() && pa.sin_precio ? el('button', { class: 'mini p2-accion', onclick: (ev) => { ev.stopPropagation(); pedirPrecio(pa); } }, '📨 Pedir precio') : null,
+              abierto() && window.p2chat ? el('button', { class: 'ghost mini p2c-fila', title: 'Pedir un cambio de esta partida a los agentes', 'aria-label': `Hablar con los agentes de ${pa.codigo || pa.resumen}`, onclick: (ev) => chatBoton(pa, ev) }, '💬') : null,
+              el('button', { class: 'ghost mini', 'aria-label': `Abrir ${pa.codigo || pa.resumen}`, onclick: (ev) => { ev.stopPropagation(); verPartida(pa.id); } }, '→'))));
+        }
       }
-    }
-    $('#p2-panel').replaceChildren(
-      el('div', { class: 'p2-barra' },
-        el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
-        el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
-        p.proyecto_id ? el('a', { class: 'boton ghost', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
-        !p.proyecto_id && (p.composicion_id || p.estado === 'aceptado') && window.s360.tiene('componer')
-          ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', title: 'El Compositor convierte las partidas, horas y material de este presupuesto en el plan de trabajo (partidas › OTs › tareas)', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` },
-            p.composicion_id ? '🏗 Ver la composición' : '🏗 Componer el proyecto') : null,
-        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco'),
-        abierto() && window.p2chat ? el('button', { class: `ghost p2c-btn${window.p2chat.pendientes(p.id) ? ' con' : ''}`, title: 'Hablar con el Aparejador, Despiece y el Proyectista: proponen cambios y tú decides', onclick: () => chatBoton(null) },
-          '💬 Agentes', window.p2chat.pendientes(p.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.pendientes(p.id))) : null) : null,
-        !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el presupuesto (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p) }, '🗑 Borrar') : null),
-      bandaOculto(p),
+      const cols = conPrecio ? 7 : 4;
+      return el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'),
+          conPrecio ? [el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}, 'Estado')] : null, el('th', {}))),
+        el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: cols, class: 'ayuda' }, 'Aún no hay partidas: en el paso 1, «🤖 Aparejador: leer el expediente», o empieza por un capítulo.')))));
+    };
+    const fichaCliente = () => el('div', { class: 'p2-cab p2-cab-ficha' },
+      fichaCampo({
+        etiqueta: 'Cliente', abierto: abierto(), id: p.cliente_id, nombre: p.cliente,
+        sub: [p.cliente_cif, p.cliente_localidad].filter(Boolean).join(' · '),
+        href: p.cliente_id ? `/clientes.html?id=${p.cliente_id}` : null,
+        url: '/api/p2/clientes', placeholder: 'Buscar cliente por nombre o CIF…',
+        fila: (c) => [c.nombre, [c.cif, c.localidad].filter(Boolean).join(' · ') + (c.activo === false ? ' · de baja' : '')],
+        poner: (c) => put({ cliente_id: c.id }, `Cliente: ${c.nombre}`),
+        quitar: () => put({ cliente_id: null }, 'Cliente quitado'),
+        crear: nuevoCliente,
+      }),
+      fichaCampo({
+        etiqueta: 'Obra', abierto: abierto(), id: p.obra_id, nombre: p.obra_nombre || p.obra,
+        sub: [p.obra_direccion, p.obra_localidad].filter(Boolean).join(' · '),
+        href: p.obra_id ? `/obras.html?id=${p.obra_id}` : null,
+        url: '/api/p2/obras', placeholder: 'Buscar obra por nombre o dirección…',
+        fila: (o) => [o.nombre, [o.direccion, o.localidad].filter(Boolean).join(' · ')],
+        poner: (o) => put({ obra_id: o.id, obra: o.nombre }, `Obra: ${o.nombre}`),
+        quitar: () => put({ obra_id: null }, 'Obra quitada'),
+        crear: nuevaObra,
+      }),
+      p.cliente_id ? el('label', {}, el('span', {}, 'Contacto'),
+        el('select', { disabled: !abierto(), onchange: (ev) => put({ contacto_id: ev.target.value || null }, 'Contacto guardado') },
+          el('option', { value: '', selected: !p.contacto_id }, p.contactos.length ? '— sin contacto —' : 'sin contactos en la ficha'),
+          (p.contactos || []).map((k) => el('option', { value: k.id, selected: k.id === p.contacto_id }, `${k.nombre}${k.papel ? ` · ${k.papel}` : ''}`)))) : null);
+    const margenes = () => el('section', { class: 'p2-bloque' },
+      el('h3', {}, 'Márgenes', el('small', {}, ' · se deciden con el presupuesto ya compuesto')),
       el('div', { class: 'p2-cab p2-cab-ficha' },
-        fichaCampo({
-          etiqueta: 'Cliente', abierto: abierto(), id: p.cliente_id, nombre: p.cliente,
-          sub: [p.cliente_cif, p.cliente_localidad].filter(Boolean).join(' · '),
-          href: p.cliente_id ? `/clientes.html?id=${p.cliente_id}` : null,
-          url: '/api/p2/clientes', placeholder: 'Buscar cliente por nombre o CIF…',
-          fila: (c) => [c.nombre, [c.cif, c.localidad].filter(Boolean).join(' · ') + (c.activo === false ? ' · de baja' : '')],
-          poner: (c) => put({ cliente_id: c.id }, `Cliente: ${c.nombre}`),
-          quitar: () => put({ cliente_id: null }, 'Cliente quitado'),
-          crear: nuevoCliente,
-        }),
-        fichaCampo({
-          etiqueta: 'Obra', abierto: abierto(), id: p.obra_id, nombre: p.obra_nombre || p.obra,
-          sub: [p.obra_direccion, p.obra_localidad].filter(Boolean).join(' · '),
-          href: p.obra_id ? `/obras.html?id=${p.obra_id}` : null,
-          url: '/api/p2/obras', placeholder: 'Buscar obra por nombre o dirección…',
-          fila: (o) => [o.nombre, [o.direccion, o.localidad].filter(Boolean).join(' · ')],
-          poner: (o) => put({ obra_id: o.id, obra: o.nombre }, `Obra: ${o.nombre}`),
-          quitar: () => put({ obra_id: null }, 'Obra quitada'),
-          crear: nuevaObra,
-        }),
-        p.cliente_id ? el('label', {}, el('span', {}, 'Contacto'),
-          el('select', { disabled: !abierto(), onchange: (ev) => put({ contacto_id: ev.target.value || null }, 'Contacto guardado') },
-            el('option', { value: '', selected: !p.contacto_id }, p.contactos.length ? '— sin contacto —' : 'sin contactos en la ficha'),
-            (p.contactos || []).map((k) => el('option', { value: k.id, selected: k.id === p.contacto_id }, `${k.nombre}${k.papel ? ` · ${k.papel}` : ''}`)))) : null,
         ...(p.por_tipo
           ? GRUPOS_M.map(([g, t, ayuda]) => el('label', { title: ayuda }, el('span', {}, `${t} %`),
             campo(nf(p.margenes[g]), (v) => put({ [`margen_${g}`]: leer(v) }, 'Margen guardado'), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })))
           : [el('label', {}, el('span', {}, 'Gastos generales %'), campo(nf(p.gg_pct), (v) => put({ gg_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
             el('label', {}, el('span', {}, 'Beneficio %'), campo(nf(p.bi_pct), (v) => put({ bi_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
             abierto() ? el('button', { class: 'ghost mini', title: 'Material grande 30 %, pequeño material 50 %, mano de obra 50 %, subcontratas 40 %, sobre coste', onclick: () => put({ por_tipo: true }, 'Márgenes por tipo de concepto') }, 'Pasar a margen por tipo') : null]),
-        el('label', {}, el('span', {}, 'IVA %'), campo(nf(p.iva_pct), (v) => put({ iva_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() })),
-        el('label', {}, el('span', {}, 'Estado'),
-          el('select', { disabled: false, onchange: (ev) => put({ estado: ev.target.value }, 'Estado guardado') },
-            ['preparacion', 'enviado', 'aceptado', 'perdido'].map((e) => el('option', { value: e, selected: e === p.estado }, e))))),
-      el('div', { class: 'p2-kpis' },
-        kpi('Coste', eur(p.coste), 'lo que cuesta hacerlo'),
-        kpi('Venta', eur(p.venta), p.por_tipo ? `margen ${nf(p.margen_pct_coste, 1)} % sobre coste · ${nf(p.margen_pct_venta, 1)} % sobre venta` : `con ${nf(p.gg_pct + p.bi_pct, 1)} % de GG + beneficio`),
-        kpi('IVA', eur(p.iva), `${nf(p.iva_pct, 0)} %`),
-        kpi('Total', eur(p.total), `${p.partidas} partida(s)`),
-        p.sin_precio ? kpi('Sin precio', `${p.sin_precio} línea(s)`, 'suman 0 € al coste', 'p2-rojo') : null),
-      bloqueExpediente(p),
-      bloqueEsperas(p),
-      bloqueConversacion(p),
-      bloquePreguntas(p),
-      bloqueDocumento(p),
-      el('div', { class: 'tabla-scroll' }, el('table', { class: 'p2-tabla' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Cód.'), el('th', {}, 'Capítulo / partida'), el('th', { class: 'n' }, 'Medición'), el('th', { class: 'n' }, 'Venta / ud'), el('th', { class: 'n' }, 'Importe'), el('th', {}))),
-        el('tbody', {}, filas.length ? filas : el('tr', {}, el('td', { colspan: 6, class: 'ayuda' }, 'Empieza por un capítulo.')))),
-      ),
-      abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo'),
-        p.partidas ? el('button', { class: 'ghost', title: 'El Interventor revisa cada partida y el Aparejador atiende sus observaciones (como mucho 2 vueltas); lo que quede, para ti', onclick: async () => {
-          try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/revisar`, {}); seguirAgente(r.id, null, '🧐 Revisión: Interventor ↔ Aparejador'); } catch (e) { aviso(e.message, true); }
-        } }, `🧐 Revisar con el Interventor${p.avisos_control ? ` (${p.avisos_control})` : ''}`) : null) : null,
-      abierto() && est.sel.size ? el('div', { class: 'p2-barra-sel' },
+        el('label', {}, el('span', {}, 'IVA %'), campo(nf(p.iva_pct), (v) => put({ iva_pct: leer(v) }), { class: 'p2-num', inputmode: 'decimal', disabled: !abierto() }))));
+    const vistoBueno = () => el('section', { class: 'p2-bloque' },
+      el('h3', {}, 'Visto bueno por partida', el('small', {}, ' · lo que hacen los agentes queda «sin revisar» hasta que lo mira una persona')),
+      todas(p).length ? el('div', { class: 'p2-vb' }, todas(p).map((pa) => {
+        const listo = Number(pa.venta) && !pa.sin_precio;
+        return el('label', { class: `p2-desp-chk${listo ? '' : ' ayuda'}` },
+          el('input', { type: 'checkbox', checked: !!pa.revisada, disabled: !abierto() || (!listo && !pa.revisada), onchange: async (ev) => {
+            try { await guardar('PUT', `/api/p2/partidas/${pa.id}`, { revisada: ev.target.checked }, ev.target.checked ? 'Partida revisada' : 'Vuelve a «sin revisar»'); await recargar(); verPresupuesto(); } catch (e) { aviso(e.message, true); ev.target.checked = !ev.target.checked; }
+          } }),
+          ` ${pa.codigo || ''} ${pa.resumen}`, !listo ? el('small', {}, pa.sin_precio ? ' · falta precio' : ' · falta componer') : controlChip(pa));
+      })) : el('p', { class: 'ayuda' }, 'Sin partidas todavía.'),
+      abierto() && todas(p).length ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', title: 'El Interventor revisa cada partida y el Aparejador atiende sus observaciones (como mucho 2 vueltas); lo que quede, para ti', onclick: async () => {
+        try { const r = await api('POST', `/api/p2/presupuestos/${p.id}/revisar`, {}); seguirAgente(r.id, null, '🧐 Revisión: Interventor ↔ Aparejador'); } catch (e) { aviso(e.message, true); }
+      } }, `🧐 Revisar con el Interventor${p.avisos_control ? ` (${p.avisos_control})` : ''}`)) : null);
+    const observaciones = () => {
+      const lista = todas(p).flatMap((pa) => [...(pa.control || []).filter((c) => c.gravedad !== 'info').map((c) => ({ pa, texto: c.texto, grave: c.gravedad })),
+        ...(pa.observaciones || []).filter((o) => o.estado === 'abierta').map((o) => ({ pa, texto: o.texto, grave: o.gravedad || 'aviso' }))]);
+      if (!lista.length) return el('section', { class: 'p2-bloque' }, el('h3', {}, '🧐 Observaciones'), el('p', { class: 'ayuda' }, p.avisos_control ? '' : 'Nada pendiente. Si has cambiado algo, «🧐 Revisar con el Interventor» lo vuelve a mirar.'));
+      return el('section', { class: 'p2-bloque' }, el('h3', {}, `🧐 Observaciones · ${lista.length}`, el('small', {}, ' · cada una lleva a su partida')),
+        el('ul', { class: 'p2-obs' }, lista.map((o) => el('li', {},
+          el('span', { class: `p2-st ${o.grave === 'error' || o.grave === 'grave' ? 'p2-st-rojo' : 'p2-st-nar'}` }, o.grave === 'error' || o.grave === 'grave' ? 'Importante' : 'Revisar'),
+          el('span', { style: 'flex:1' }, o.texto, el('small', { class: 'ayuda' }, ` · ${o.pa.codigo || ''} ${o.pa.resumen}`)),
+          el('button', { class: 'ghost mini', onclick: () => verPartida(o.pa.id) }, 'Ver la partida →')))));
+    };
+    const enviar = () => {
+      if (!puedeEnviar(falta)) return aviso(`Aún no se puede enviar: ${motivoNoEnviar(falta)}`, true);
+      api('GET', `/api/p2/presupuestos/${p.id}/documento`).then((d) => enviarCliente(p, d, d.formato)).catch((e) => aviso(e.message, true));
+    };
+    const pasoEnviar = () => el('section', { class: 'p2-bloque' },
+      el('h3', {}, '📨 Enviar al cliente'),
+      puedeEnviar(falta) ? el('p', { class: 'ayuda' }, 'Va el PDF en el formato elegido en «Documento» y, si quieres, el enlace para aceptarlo y firmarlo.')
+        : el('p', { class: 'p2-rojo' }, `No se puede enviar todavía: ${motivoNoEnviar(falta)}.`),
+      el('div', { class: 'p2-acc' },
+        el('button', { class: 'primario', disabled: !puedeEnviar(falta) || !abierto(), onclick: enviar }, p.estado === 'enviado' ? '📨 Enviar otra versión' : '📨 Enviar al cliente'),
+        el('label', {}, el('span', { class: 'ayuda' }, 'Estado '),
+          el('select', { onchange: (ev) => put({ estado: ev.target.value }, 'Estado guardado') },
+            [['preparacion', 'En preparación'], ['enviado', 'Enviado'], ['aceptado', 'Aceptado'], ['perdido', 'Perdido']].map(([v, t]) => el('option', { value: v, selected: v === p.estado }, t)))),
+        !p.proyecto_id && (p.composicion_id || p.estado === 'aceptado') && window.s360.tiene('componer')
+          ? el('a', { class: p.composicion_id ? 'boton ghost' : 'boton primario', href: p.composicion_id ? `/compositor.html?id=${p.composicion_id}` : `/compositor.html?p2=${p.id}` }, p.composicion_id ? '🏗 Ver la composición' : '🏗 Aceptado → componer el proyecto') : null));
+
+    // el contenido de cada paso
+    const CONT = [
+      () => [fichaCliente(), bloqueExpediente(p)],
+      () => [el('section', { class: 'p2-bloque' }, el('h3', {}, 'Lo que se va a presupuestar', el('small', {}, ' · la lista del Aparejador (o la tuya); se abre cada partida con →')), tabla(false),
+        abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo')) : null), bloquePreguntas(p)],
+      () => [bloqueEsperas(p), el('section', { class: 'p2-bloque' },
+        el('h3', {}, 'Componer cada partida', el('small', {}, ` · ${todas(p).filter((x) => Number(x.venta) && !x.sin_precio).length} de ${todas(p).length} compuestas`)), tabla(true),
+        abierto() ? el('div', { class: 'p2-acc' }, el('button', { class: 'ghost', onclick: nuevoCap }, '+ Capítulo')) : null)],
+      () => [observaciones(), margenes(), vistoBueno()],
+      () => [bloqueDocumento(p)],
+      () => [pasoEnviar(), bloqueConversacion(p)],
+    ];
+    const contenido = CONT[est.paso]().filter(Boolean);
+    for (const n of contenido) if (n.tagName === 'DETAILS') n.open = true;   // en su paso, los bloques van abiertos
+
+    // lo que toca ahora (el primer paso con algo pendiente)
+    const SIG = [
+      () => (!p.cliente_id ? 'Elige el cliente y pega lo que pide.' : 'Pega lo que pide el cliente o sube sus archivos. Luego, que el Aparejador lo lea.'),
+      () => 'Que el Aparejador lea el expediente y apruebes su lista, o empieza tú por un capítulo.',
+      () => (falta.sinPrecio ? `Hay ${falta.sinPrecio} partida(s) con líneas sin precio: márcalas y «📨 Pedir precios» en una sola petición.` : `Faltan ${falta.aCero} partida(s) por componer: ábrelas o pide a Despiece que las componga.`),
+      () => (falta.obs ? `Quedan ${falta.obs} observación(es) del Interventor: cada una lleva a su partida.` : `Marca como revisadas las ${falta.sinRevisar} partida(s) que faltan.`),
+      () => 'Pide al ✍️ Redactor el resumen, los textos y las condiciones, y revisa el PDF.',
+      () => (p.estado === 'enviado' ? 'Enviado: cuando conteste, marca si lo acepta o se pierde.' : 'Todo listo: envíalo al cliente.'),
+    ];
+    const sig = Math.max(0, pasos.findIndex(([x]) => x !== 'hecho'));
+    const todoHecho = pasos.every(([x]) => x === 'hecho');
+    const lado = el('aside', { class: 'p2-lado' },
+      el('div', { class: 'p2-lado-caja' },
+        el('small', { class: 'p2-lado-tit' }, 'Cuánto va'),
+        el('dl', {}, el('dt', {}, 'Coste'), el('dd', {}, eur(p.coste)), el('dt', {}, 'Venta'), el('dd', {}, eur(p.venta)),
+          el('dt', {}, 'Margen'), el('dd', {}, p.por_tipo ? `${nf(p.margen_pct_venta, 1)} % s/ venta` : `${nf(p.gg_pct + p.bi_pct, 1)} % GG+BI`),
+          el('dt', {}, 'IVA'), el('dd', {}, eur(p.iva)), el('dt', {}, 'Total'), el('dd', { class: 'p2-lado-total' }, eur(p.total))),
+        p.sin_precio ? el('small', { class: 'p2-rojo' }, `⚠ ${p.sin_precio} línea(s) sin precio: suman 0 €`) : null),
+      el('div', { class: 'p2-lado-caja' },
+        el('small', { class: 'p2-lado-tit' }, 'Pendiente'),
+        falta.preg ? el('button', { class: 'p2-lado-it', onclick: () => irA(1) }, `❓ ${falta.preg} pregunta(s) al cliente`) : null,
+        falta.aCero + falta.sinPrecio ? el('button', { class: 'p2-lado-it', onclick: () => irA(2) }, `🧩 ${falta.aCero + falta.sinPrecio} partida(s) por completar`) : null,
+        falta.obs ? el('button', { class: 'p2-lado-it', onclick: () => irA(3) }, `🧐 ${falta.obs} observación(es) del Interventor`) : null,
+        falta.sinRevisar && !(falta.aCero + falta.sinPrecio) ? el('button', { class: 'p2-lado-it', onclick: () => irA(3) }, `✔ ${falta.sinRevisar} partida(s) sin revisar`) : null,
+        !(falta.preg || falta.aCero || falta.sinPrecio || falta.obs || falta.sinRevisar) ? el('small', { class: 'ayuda' }, 'Nada pendiente.') : null),
+      el('div', { class: 'p2-lado-caja p2-lado-sig' },
+        el('small', { class: 'p2-lado-tit' }, 'Lo siguiente'),
+        el('p', {}, todoHecho ? 'Este presupuesto está cerrado.' : SIG[sig]()),
+        !todoHecho ? el('button', { class: 'primario', onclick: () => irA(sig) }, sig === est.paso ? `Estás en: ${PASOS[sig]}` : `Ir a: ${PASOS[sig]} →`) : null,
+        est.paso < 5 ? el('button', { class: 'ghost', onclick: () => irA(est.paso + 1) }, `Paso siguiente: ${PASOS[est.paso + 1]} →`) : null));
+
+    const COLOR = { hecho: 'ok', aviso: 'aviso', pend: 'pend' };
+    $('#p2-panel').replaceChildren(...[
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', onclick: verLista }, '← Presupuestos'),
+        el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
+        el('span', { class: `p2-estado p2-estado-${p.estado}` }, { preparacion: 'En preparación', enviado: 'Enviado', aceptado: 'Aceptado', perdido: 'Perdido' }[p.estado] || p.estado),
+        p.proyecto_id ? el('a', { class: 'boton ghost', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
+        el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco'),
+        abierto() && window.p2chat ? el('button', { class: `ghost p2c-btn${window.p2chat.pendientes(p.id) ? ' con' : ''}`, title: 'Hablar con el Aparejador, Despiece y el Proyectista: proponen cambios y tú decides', onclick: () => chatBoton(null) },
+          '💬 Agentes', window.p2chat.pendientes(p.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.pendientes(p.id))) : null) : null,
+        !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el presupuesto (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p) }, '🗑 Borrar') : null),
+      bandaOculto(p),
+      el('nav', { class: 'p2-pasos', 'aria-label': 'Pasos del presupuesto' }, pasos.map(([estado, nota], i) => el('button', {
+        class: `p2-paso p2-paso-${COLOR[estado]}${i === est.paso ? ' actual' : ''}`, 'aria-current': i === est.paso ? 'step' : false, onclick: () => irA(i) },
+      el('span', { class: 'p2-paso-n' }, estado === 'hecho' && i !== est.paso ? '✓' : String(i + 1)),
+      el('span', { class: 'p2-paso-t' }, el('b', {}, PASOS[i]), el('small', {}, nota))))),
+      el('div', { class: 'p2-pasos-cuerpo' }, el('div', { class: 'p2-pasos-main' }, contenido), lado),
+      abierto() && est.sel.size && est.paso === 2 ? el('div', { class: 'p2-barra-sel' },
         el('b', {}, `${est.sel.size} partida${est.sel.size > 1 ? 's' : ''} marcada${est.sel.size > 1 ? 's' : ''}`),
         el('button', { class: 'ghost mini', onclick: () => { est.sel.clear(); verPresupuesto(); } }, 'Quitar marcas'),
         el('span', { style: 'flex:1' }),
-        el('button', { class: 'primario', onclick: () => pedirPrecios([...est.sel]) }, '📨 Pedir precios')) : null);
+        el('button', { class: 'primario', onclick: () => pedirPrecios([...est.sel]) }, '📨 Pedir precios')) : null,
+    ].filter(Boolean));
   }
 
   /* ---------- Expediente y Aparejador ----------
@@ -942,6 +1067,8 @@
   }
   // 📨 enviar al cliente: el correo del Redactor, el PDF y el enlace para aceptar y firmar
   function enviarCliente(p, d, formato) {
+    const f = estadoPasos(est.p || p).falta;
+    if (!puedeEnviar(f)) { aviso(`Aún no se puede enviar: ${motivoNoEnviar(f)}`, true); return; }
     const co = d.redaccion?.correo || {};
     const para = el('input', { class: 'p2-busca', value: p.contacto_email || p.cliente_email || '', placeholder: 'correo del cliente', 'aria-label': 'Para' });
     const cc = el('input', { class: 'p2-busca', placeholder: 'CC (opcional)', 'aria-label': 'CC' });
