@@ -270,7 +270,8 @@
   function apps() {
     const extra = [['/mejoras.html', '💡 Mejoras y errores', ['mejoras', 'usuarios'], 'Lo que reporta la gente con su captura y los fallos que la app apunta sola'],
       ['/ajustes.html', '⚙ Ajustes', PERMISOS_AJUSTES, 'Configuración de Planéalo'], ['/capturar.html', '＋ Capturar', null, 'Apuntar algo rápido: incidencia, idea, encargo…'],
-      ['/pendientes.html', '📋 Mis pendientes', null, 'Lo que te toca, por orden de prioridad']];
+      ['/pendientes.html', '📋 Mis pendientes', null, 'Lo que te toca, por orden de prioridad'],
+      ['/agenda.html', '📅 Agenda', null, 'Tus citas, tus tareas de OT, ausencias y pendientes con fecha, por semana o por día; y la de quien tu rol te deja ver']];
     const ok = (perm) => !perm || (Array.isArray(perm) ? perm.some((k) => tiene(k)) : tiene(perm));
     return [...GRUPOS.flatMap(([g, l]) => l.map((x) => [...x, g])), ...extra.map((x) => [...x, 'Otras'])]
       .filter(([, , perm]) => ok(perm)).map(([href, texto, , desc, grupo]) => ({ href, texto, desc, grupo }));

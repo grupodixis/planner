@@ -13,7 +13,7 @@ const NO = /^\/api\/(parte\/reparto|oficina\/|login|logout|recuperar|restablecer
 
 // módulo (primer tramo de la ruta) → área y nombre para leerlo
 const MODULOS = {
-  recursos: ['rrhh', 'recurso'], expedientes: ['comercial', 'expediente'],
+  recursos: ['rrhh', 'recurso'], expedientes: ['comercial', 'expediente'], citas: ['comercial', 'cita'],
   p2: ['comercial', 'presupuesto'], presupuestos: ['comercial', 'presupuesto'], 'presupuesto-lineas': ['comercial', 'presupuesto'], 'presupuesto-partidas': ['comercial', 'presupuesto'],
   'presupuesto-capitulos': ['comercial', 'presupuesto'], 'presupuesto-opciones': ['comercial', 'presupuesto'], 'presupuesto-clausulas': ['comercial', 'presupuesto'],
   'presupuestos-adjuntos': ['comercial', 'presupuesto'], oferta: ['comercial', 'oferta'], clientes: ['comercial', 'cliente'], obras: ['comercial', 'obra'],

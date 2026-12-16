@@ -831,7 +831,9 @@
     return el('div', { class: 'p2-expd' },
       el('span', { class: 'p2-exp-cod', title: 'Código del expediente: el mismo del lead al presupuesto y al proyecto. Lo pone Planéalo.' }, `📁 ${p.expediente_codigo}`),
       alias,
-      conProyecto && p.proyecto_id ? el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null);
+      conProyecto && p.proyecto_id ? el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
+      el('a', { class: 'boton ghost mini', title: 'Poner una cita de este expediente (visita, reunión, llamada…)',
+        href: `/agenda.html?${new URLSearchParams({ exp: p.expediente_id, txt: `${p.expediente_codigo}${p.alias ? ` · ${p.alias}` : ''}` })}` }, '📅 Cita'));
   }
   async function crearProyectoYa(p, tras) {
     if (!confirm(`¿Crear ya el proyecto de «${p.alias || p.titulo}»?\n\nNace con el código del expediente y los datos del lead. El lead sigue abierto para presupuestarlo cuando toque.`)) return;
