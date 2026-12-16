@@ -17,6 +17,7 @@
   };
   const num = (n) => String(Math.round((n || 0) * 100) / 100).replace('.', ',');
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const api = (...a) => window.s360.api(...a);
 
   let ctx = {};      // { nombre, oficina, comun, logistica, compras, ia, leads, misPantallas, dia() }
   let g = null;      // gestiones del operario (vacaciones, justificantes)
@@ -125,6 +126,23 @@
       ctx.autoriza && ['🛒', 'Compras locales', c.porAutorizar ? `${c.porAutorizar} por autorizar` : 'Nada por autorizar', c.porAutorizar, () => mostrar('compras')],
     ].filter(Boolean);
   }
+  // 📅 las citas de hoy, arriba en Hoy (se piden una vez cada 5 minutos)
+  let citasHoy = null; let citasEn = 0;
+  function agendaHoy() {
+    if (ctx.comun) return null;
+    const f = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+    if (Date.now() - citasEn > 300000) {
+      citasEn = Date.now();
+      api('GET', `/api/agenda?desde=${f}&hasta=${f}`).then((d) => { citasHoy = d.items.filter((i) => i.tipo === 'cita'); pintarHoy(); }).catch(() => { citasHoy = []; });
+    }
+    if (!citasHoy?.length) return null;
+    const hh = (x) => `${Math.floor(x)}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
+    return el('section', { class: 'md-agenda' },
+      el('h2', { class: 'md-pend-tit' }, 'Hoy en tu agenda'),
+      citasHoy.map((i) => el('a', { class: `md-cita${i.estado === 'hecha' ? ' hecha' : ''}`, href: `/agenda.html?d=${f}&cita=${i.id}` },
+        el('b', {}, i.hora_desde != null ? hh(i.hora_desde) : 'Todo el día'), el('span', {}, i.titulo, i.de_que ? el('small', {}, ` · ${i.de_que}`) : null))),
+      el('a', { class: 'md-cita-ver', href: '/agenda.html' }, 'Ver la agenda ›'));
+  }
   function pintarHoy() {
     const caja = $('#md-pend');
     if (!caja) return;
@@ -133,9 +151,13 @@
     if (!ctx.oficina && d && d.fecha !== d.hoy) { caja.replaceChildren(); return; }
     // varios roles: «Todo · Técnico · Compras» filtra lo que ve (no le quita nada) y cada tarjeta dice de qué rol es
     const rs = ctx.misRoles || [];
-    const vr = vistaRol();
+    const todas = pendientes();
+    const cuantos = (r) => todas.filter((x) => x[5] && x[5].some((k) => (r.permisos || []).includes(k))).length;
+    const conAlgo = rs.map((r) => ({ ...r, n: cuantos(r) })).filter((r) => r.n > 0);
+    const vr0 = vistaRol();
+    const vr = vr0 && conAlgo.some((r) => r.clave === vr0.clave) ? vr0 : null;   // si ese rol ya no tiene nada: Todo
     const deRol = (perms) => (perms ? rs.filter((r) => perms.some((k) => (r.permisos || []).includes(k))) : []);
-    const ps = pendientes().filter((x) => !vr || !x[5] || x[5].some((k) => (vr.permisos || []).includes(k) || (ctx.permisosMas || []).includes(k)));
+    const ps = todas.filter((x) => !vr || !x[5] || x[5].some((k) => (vr.permisos || []).includes(k) || (ctx.permisosMas || []).includes(k)));
     const tarjetas = ps.map(([p, ico, tit, det, fn, perms]) => {
       const etiq = rs.length > 1 && !vr ? deRol(perms).map((r) => r.nombre)[0] : null;
       return el('button', { type: 'button', class: `md-pend p${p}`, onclick: fn },
@@ -143,19 +165,22 @@
         el('span', { class: 'md-pend-txt' }, el('b', {}, tit, etiq ? el('span', { class: 'md-rol-et' }, etiq) : null), det ? el('small', {}, det) : null),
         el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›'));
     });
-    const chips = rs.length > 1 ? el('div', { class: 'md-rol-chips', role: 'tablist', 'aria-label': 'Ver lo de' },
-      [{ clave: '', nombre: 'Todo' }, ...rs].map((r) => el('button', { type: 'button', role: 'tab', 'aria-selected': String((vr?.clave || '') === r.clave),
-        class: (vr?.clave || '') === r.clave ? 'activo' : '', onclick: () => { try { localStorage.setItem('vista_rol', r.clave); } catch { /* sin almacenamiento */ } pintarHoy(); } }, r.nombre))) : null;
+    // filtros solo de las áreas que tienen algo ahora (con su número), y solo si hay bastante que filtrar
+    const chips = conAlgo.length > 1 && todas.length > 3 ? el('div', { class: 'md-rol-chips', role: 'tablist', 'aria-label': 'Ver lo de' },
+      [{ clave: '', nombre: 'Todo', n: todas.length }, ...conAlgo].map((r) => el('button', { type: 'button', role: 'tab', 'aria-selected': String((vr?.clave || '') === r.clave),
+        class: (vr?.clave || '') === r.clave ? 'activo' : '', onclick: () => { try { localStorage.setItem('vista_rol', r.clave); } catch { /* sin almacenamiento */ } pintarHoy(); } }, r.nombre, el('small', {}, ` ${r.n}`)))) : null;
+    const agenda = agendaHoy();
     if (ctx.oficina) {
       caja.replaceChildren(...[
         el('p', { class: 'md-resumen' }, `Hola, ${String(ctx.nombre || '').split(' ')[0]}.`),
+        agenda,
         chips,
         ps.length ? el('h2', { class: 'md-pend-tit' }, 'Te espera') : null,
         ...tarjetas,
         ps.length ? null : el('div', { class: 'md-todo-ok' }, el('b', {}, '✔ Todo al día'), el('small', {}, 'Nada espera por ti ahora mismo.')),
         tabs[1] ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar(tabs[1]) }, `Ir a ${NOMBRE_TAB[tabs[1]][1]}`) : null].filter(Boolean));
     } else {
-      caja.replaceChildren(...[chips, ...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : [])].filter(Boolean));
+      caja.replaceChildren(...[agenda, chips, ...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : [])].filter(Boolean));
     }
   }
 
@@ -302,29 +327,39 @@
     const c = cuentas();
     const s = c.s;
     const op = !ctx.oficina;
-    const ops = [
-      !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
-      op && ['📅', 'Mi mes', 'Lo planificado y lo trabajado', 0, () => mostrar('mes')],
-      op && ['🌴', 'Vacaciones', g?.saldo ? `Te quedan ${num(g.saldo.quedan)} días` : 'Pedir días y ver tu saldo', 0, () => mostrar('vac')],
-      op && ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', 0, () => mostrar('avisar')],
-      op && c.justif && ['📎', 'Justificantes', `${c.justif} pendiente(s)`, c.justif, () => mostrar('avisar')],
-      op && ['👤', 'Mi perfil', c.perfil ? `Faltan ${pl(c.perfil, 'dato', 'datos')}` : 'Tus datos', c.perfil, () => mostrar('perfil')],
-      op && ['🧠', 'Mis capacidades', 'Lo que sabes hacer', 0, () => mostrar('caps')],
-      window.midiaRrhh?.ultimo() && ['📄', 'Mis documentos y firmas', window.midiaRrhh.ultimo().firmas.length ? `${window.midiaRrhh.ultimo().firmas.length} por firmar` : 'Lo que has firmado, tus EPIs y tu formación', window.midiaRrhh.ultimo().firmas.length, () => window.midiaRrhh.misDocs()],
-      op && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
-      !ctx.comun && ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
-      s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
-      ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
-      hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
-      ...tabsTodas.filter((k) => !tabs.includes(k)).map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
-      tabsTodas.length > 3 && ['⚙', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas],
-      ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
-      ['💡', 'Mejora o error', 'Cuéntanos qué falla o qué mejorarías, con la captura de la pantalla', 0, () => window.s360?.reportar.modoMovil()],
-      ['📨', 'Mis reportes', 'Las mejoras y errores que has enviado y en qué están', 0, () => window.s360?.reportar.mios()],
-      ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
-      ['🚪', 'Salir', null, 0, () => $('#salir').click()],
-    ].filter(Boolean);
-    caja.replaceChildren(el('p', { class: 'md-yo-nombre' }, ctx.nombre || ''), el('ul', { class: 'md-filas' }, ops.map(fila)));
+    // lo de taller (Mi mes, No vengo, PIN, capacidades) solo a quien apunta su día; la oficina no lo necesita
+    const taller = op && !!ctx.miDia;
+    const grupos = [
+      ['Mi trabajo', [
+        !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
+        !ctx.comun && ['📅', 'Agenda', 'Tus citas, tareas y ausencias', 0, () => { location.href = '/agenda.html'; }],
+        s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
+        ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
+        hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
+        ...tabsTodas.filter((k) => !tabs.includes(k)).map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
+        ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
+      ]],
+      ['Mi tiempo y mis datos', [
+        taller && ['🗓', 'Mi mes', 'Lo planificado y lo trabajado', 0, () => mostrar('mes')],
+        op && ['🌴', 'Vacaciones', g?.saldo ? `Te quedan ${num(g.saldo.quedan)} días` : 'Pedir días y ver tu saldo', 0, () => mostrar('vac')],
+        taller && ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', 0, () => mostrar('avisar')],
+        op && c.justif && ['📎', 'Justificantes', `${c.justif} pendiente(s)`, c.justif, () => mostrar('avisar')],
+        op && ['👤', 'Mi perfil', c.perfil ? `Faltan ${pl(c.perfil, 'dato', 'datos')}` : 'Tus datos', c.perfil, () => mostrar('perfil')],
+        window.midiaRrhh?.ultimo() && ['📄', 'Mis documentos y firmas', window.midiaRrhh.ultimo().firmas.length ? `${window.midiaRrhh.ultimo().firmas.length} por firmar` : 'Lo que has firmado, tus EPIs y tu formación', window.midiaRrhh.ultimo().firmas.length, () => window.midiaRrhh.misDocs()],
+        taller && ['🧠', 'Mis capacidades', 'Lo que sabes hacer', 0, () => mostrar('caps')],
+      ]],
+      ['Ajustes y ayuda', [
+        !ctx.comun && ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
+        taller && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
+        tabsTodas.length > 3 && ['⚙', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas],
+        ['💡', 'Mejora o error', 'Cuéntanos qué falla o qué mejorarías', 0, () => window.s360?.reportar.modoMovil()],
+        ['📨', 'Mis reportes', 'Las mejoras y errores que has enviado', 0, () => window.s360?.reportar.mios()],
+        ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
+        ['🚪', 'Salir', null, 0, () => $('#salir').click()],
+      ]],
+    ].map(([t, l]) => [t, l.filter(Boolean)]).filter(([, l]) => l.length);
+    caja.replaceChildren(el('p', { class: 'md-yo-nombre' }, ctx.nombre || ''),
+      ...grupos.map(([t, l]) => el('section', { class: 'md-yo-grupo' }, el('h2', { class: 'md-pend-tit' }, t), el('ul', { class: 'md-filas' }, l.map(fila)))));
   }
 
   function elegirPestanas() {
@@ -424,6 +459,19 @@
     const ia = $('#md-asistente');
     ia.hidden = !ctx.ia;
     if (ctx.ia) ia.onclick = () => window.s360chat.abrir(true);
+    // 🎙 Sara, a un toque: se carga la voz al pulsar
+    const sara = $('#md-sara');
+    if (sara) {
+      sara.hidden = !ctx.ia || !(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode && window.WebSocket);
+      sara.onclick = async () => {
+        if (!window.iaVoz) {
+          const v = (document.querySelector('script[src*="ia-chat.js"]')?.getAttribute('src') || '').split('?')[1];
+          await new Promise((ok, ko) => document.head.append(el('script', { src: `/ia-voz.js${v ? `?${v}` : ''}`, onload: ok, onerror: ko }))).catch(() => null);
+        }
+        if (!window.iaVoz) { window.s360?.aviso?.('No se pudo abrir la voz', true); return; }
+        window.iaVoz.abrir({ pagina: location.pathname, alCerrar: (id) => { if (id) window.s360chat?.cargar?.(id); } });
+      };
+    }
     // en la tablet común se sale desde arriba; en el móvil de cada uno, desde Yo
     $('#salir').hidden = !ctx.comun;
     window.addEventListener('planealo:sincronizado', () => refrescar().catch(() => {}));

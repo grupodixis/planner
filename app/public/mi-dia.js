@@ -421,7 +421,7 @@
     await window.midiaComprar?.iniciar({ activo: comprar, autorizar: () => window.midiaNav?.filasAutorizar() || [], fila: (f) => window.midiaNav.fila(f) });
     await window.midiaNav?.iniciar({
       nombre: yo.nombre, oficina: estado.oficina, comun: !!estado.d.comun, logistica, compras: estado.pedirCompras,
-      autoriza: p.includes('autorizar_compras_locales'), leads: p.includes('presupuestos'), equipo, ops: p.includes('planificar'), obras, comprar, tecnico: p.includes('escandallo'),
+      autoriza: p.includes('autorizar_compras_locales'), miDia: p.includes('mi_dia'), leads: p.includes('presupuestos'), equipo, ops: p.includes('planificar'), obras, comprar, tecnico: p.includes('escandallo'),
       misRoles: estado.d.comun ? [] : yo.mis_roles || [], permisosMas: yo.permisos_mas || [],
       ia: usaIA && !!window.s360chat, misPantallas: estado.d.comun ? null : estado.misPantallas || null, dia: () => (estado.oficina ? null : estado.d),
     });
