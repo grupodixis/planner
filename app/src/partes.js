@@ -217,9 +217,10 @@ function montar(app, asyncH) {
                LEFT JOIN lineas l ON l.id = c.linea_id LEFT JOIN usuarios u ON u.id = c.cerrado_por
               WHERE c.fecha = $1`, [fecha]),
       query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.creado_por, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
-                    g.tipo, g.motivo, g.notas, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo
+                    g.tipo, g.motivo, g.notas, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo,
+                    t.codigo AS tarea_codigo, o.titulo AS orden_titulo, o.color, COALESCE(NULLIF(p.alias, ''), p.nombre) AS proyecto_alias, (t.extra->>'generica') IS NOT NULL AS generica
                FROM registros g JOIN recursos r ON r.id = g.recurso_id
-               LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
+               LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos p ON p.id = o.proyecto_id
               WHERE g.fecha = $1 ORDER BY r.nombre, g.desde NULLS LAST`, [fecha]),
       query(`SELECT a.recurso_id, a.tipo, a.hora_desde::float AS hora_desde, a.hora_hasta::float AS hora_hasta, a.justificante
                FROM ausencias a WHERE $1 BETWEEN a.desde AND a.hasta`, [fecha]),
@@ -434,6 +435,37 @@ function montar(app, asyncH) {
       return { id: rows[0].id };
     });
     res.status(201).json(out);
+  }));
+
+  // ✎ corregir unas horas fuera del plan (imprevistos…): horas, a qué tarea/OT o sin obra, y la nota. Mismo permiso que borrar.
+  // { desde, hasta, tarea_id | orden_id (→ «Contradictorios e imprevistos») | motivo (sin obra), notas }
+  app.put('/api/registros/:id', asyncH(async (req, res) => {
+    const ops = auth.tiene(req.usuario, 'planificar');
+    if (!ops && !auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
+    const b = req.body || {};
+    await tx(async (c) => {
+      const { rows: [g] } = await c.query('SELECT * FROM registros WHERE id = $1 FOR UPDATE', [Number(req.params.id)]);
+      if (!g) throw fallo(404, 'Registro no encontrado');
+      if (!ops && g.creado_por !== req.usuario.id) throw fallo(403, 'Solo puedes cambiar lo que has apuntado tú');
+      if (g.tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: corrígelas en el tramo («Corregir»)');
+      await exigirAbierto(c, g.fecha);
+      const desde = b.desde != null ? leerHora(b.desde, 'Hora de inicio') : Number(g.desde);
+      const hasta = b.hasta != null ? leerHora(b.hasta, 'Hora de fin') : Number(g.hasta);
+      if (hasta <= desde) throw fallo(400, 'La hora de fin debe ser posterior a la de inicio');
+      let tipo = g.tipo; let tareaId = g.tarea_id; let motivo = g.motivo;
+      if (b.tarea_id) { tareaId = (await tareaAbierta(c, Number(b.tarea_id))).id; tipo = 'productivo'; motivo = null; }
+      else if (b.orden_id) { tareaId = (await tareaGenerica(c, Number(b.orden_id), req.usuario.id)).id; tipo = 'productivo'; motivo = null; }
+      else if (b.motivo) {
+        if (!NO_PRODUCTIVO[b.motivo]) throw fallo(400, 'Motivo no válido');
+        tipo = 'no_productivo'; tareaId = null; motivo = b.motivo;
+      }
+      const notas = 'notas' in b ? String(b.notas || '').trim().slice(0, 500) || null : g.notas;
+      await c.query('UPDATE registros SET desde = $2, hasta = $3, horas = $4, tipo = $5, tarea_id = $6, motivo = $7, notas = $8 WHERE id = $1',
+        [g.id, desde, hasta, r2(hasta - desde), tipo, tareaId, motivo, notas]);
+      if (tareaId && tareaId !== g.tarea_id) await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [tareaId]);
+      if (tareaId) await historial(c, req.usuario.id, tareaId, 'sin_planificar', { fecha: g.fecha, recurso_id: g.recurso_id, horas: r2(hasta - desde), corregido: true });
+    });
+    res.json({ ok: true });
   }));
 
   // borrar: Operaciones, o el encargado lo que apuntó él

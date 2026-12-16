@@ -5569,3 +5569,12 @@ body.mi-dia, .md-vista, main[id^="v-"] { max-width: 100vw; overflow-x: clip; }
 .sueltos li .imputar { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .sueltos li .imputar select { flex: 1 1 260px; min-width: 0; }
 .sueltos li { flex-wrap: wrap; }
+
+/* ⚡ fuera del plan en el parte */
+.fp-tit { margin: 14px 0 6px; font-size: 14px; }
+.tarjeta-parte.fuera-plan { border-left-color: var(--naranja); }
+.tarjeta-parte.fuera-plan.sin-obra { border-left-style: dashed; }
+.fp-acc { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fp-acc .imputar, .tarjeta-parte .imputar { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.fp-corregir .cor-pie { flex-wrap: wrap; }
+.fp-corregir select { flex: 1 1 280px; min-width: 0; }

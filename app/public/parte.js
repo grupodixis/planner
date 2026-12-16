@@ -79,6 +79,7 @@
     $('#tramos').replaceChildren(...(d.tramos.length ? d.tramos.map((tr) => tarjeta(tr, editar, ausDe))
       : [el('p', { class: 'ayuda' }, 'No había nada planificado este día. Si se trabajó, apúntalo en «Horas fuera del plan».')]));
 
+    pintarFueraPlan(d, editar || (window.s360.tiene('asignar_equipo') && !d.cerrado));
     $('#no-hechos').replaceChildren(...(d.no_hechos.length ? [el('h3', {}, 'No se hizo'),
       ...d.no_hechos.map((c) => el('div', { class: 'tarjeta-parte cerrada no-hecho' },
         el('div', { class: 'tp-cab' },
@@ -392,14 +393,55 @@
       ...[...ots.values()].map((o) => el('optgroup', { label: `${o.cod} · ${o.tit}` }, o.ts.map((t) => el('option', { value: t.id }, t.nombre)))));
     f.motivo.replaceChildren(el('option', { value: '' }, '¿Qué hizo?'), ...Object.entries(d.no_productivo).map(([k, t]) => el('option', { value: k }, t)));
     const NP = d.no_productivo;
-    $('#sueltos').replaceChildren(...d.sueltos.map((g) => {
-      const li = el('li', {},
-        el('span', { class: 'sl-quien' }, g.recurso),
-        el('span', {}, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${g.tipo === 'productivo' ? `${g.orden_codigo} ${g.tarea}` : NP[g.motivo] || g.motivo}${g.notas ? ` · ${g.notas}` : ''}`),
-        editar && g.tipo !== 'productivo' ? botonImputar(() => li, { registro_id: g.id }, g.notas) : null,
-        editar ? el('button', { type: 'button', class: 'ghost mini borrar', 'aria-label': 'Quitar', onclick: () => accion(() => api('DELETE', `/api/registros/${g.id}`), 'Quitado') }, '✕') : null);
-      return li;
-    }));
+    $('#sueltos').replaceChildren(...(d.sueltos.length ? [el('li', { class: 'ayuda' }, `${d.sueltos.length} apunte(s) de este día: están en «Lo planificado», en ⚡ Fuera del plan, para corregirlos o pasarlos a una OT.`)] : []));
+  }
+
+  /* ⚡ Fuera del plan: lo que se apuntó sin tramo (imprevistos, reuniones, horas en una tarea sin planificar). Es parte
+     del día como lo planificado: se ve aquí, se corrige (horas, a qué tarea u OT, o sin obra) y se quita. */
+  function pintarFueraPlan(d, editar) {
+    const NP = d.no_productivo;
+    const ls = d.sueltos;
+    if (!ls.length) { $('#fuera-plan').replaceChildren(); return; }
+    const total = ls.reduce((a, g) => a + g.horas, 0);
+    $('#fuera-plan').replaceChildren(el('h3', { class: 'fp-tit' }, `⚡ Fuera del plan · ${hTxt(total)}`),
+      ...ls.map((g) => {
+        const zona = el('div');
+        const prod = g.tipo === 'productivo';
+        const caja = el('div', { class: `tarjeta-parte cerrada fuera-plan${prod ? '' : ' sin-obra'}` },
+          el('div', { class: 'tp-cab' },
+            el('span', { class: 'marca' }, '⚡'),
+            prod ? [el('span', { class: 'tp-ot', style: g.color ? `color:${g.color}` : '' }, g.tarea_codigo || g.orden_codigo), ` ${g.tarea}`] : el('b', {}, `${NP[g.motivo] || g.motivo} · sin obra`),
+            el('span', { class: 'tp-hora' }, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${hTxt(g.horas)}${prod && g.proyecto_alias ? ` · ${g.proyecto_alias}` : ''}`)),
+          el('p', { class: 'tp-res' }, `Real: ${g.recurso} ${hhmm(g.desde)}–${hhmm(g.hasta)}${g.notas ? ` · ${g.notas}` : ''}`),
+          editar ? el('div', { class: 'fp-acc' },
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => corregirSuelto(g, zona) }, '✎ Corregir'),
+            !prod ? botonImputar(() => caja, { registro_id: g.id }, g.notas) : null,
+            el('button', { type: 'button', class: 'ghost mini', onclick: () => confirm(`¿Quitar estas horas de ${g.recurso}?`) && accion(() => api('DELETE', `/api/registros/${g.id}`), 'Quitado') }, 'Quitar')) : null,
+          zona);
+        return caja;
+      }));
+  }
+  async function corregirSuelto(g, zona) {
+    if (zona.firstChild) { zona.replaceChildren(); return; }
+    try { otsCache = otsCache || await api('GET', '/api/parte/ots'); } catch (e) { toast(e.message, true); return; }
+    const NP = estado.datos.no_productivo;
+    const hm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+    const desde = el('input', { type: 'time', step: 900, value: hm(g.desde), 'aria-label': 'Desde' });
+    const hasta = el('input', { type: 'time', step: 900, value: hm(g.hasta), 'aria-label': 'Hasta' });
+    const sel = el('select', { 'data-buscar': '', 'aria-label': 'A qué va' },
+      el('optgroup', { label: 'Sin obra (no productivo)' }, Object.entries(NP).map(([k, t]) => el('option', { value: `m${k}`, selected: g.tipo !== 'productivo' && g.motivo === k }, t))),
+      otsCache.map((o) => el('optgroup', { label: `${o.codigo} · ${o.titulo} — ${o.alias || o.proyecto}` },
+        o.tareas.some((t) => t.generica) ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos`),
+        o.tareas.map((t) => el('option', { value: `t${t.id}`, selected: t.id === g.tarea_id }, `${t.generica ? '⚡ ' : ''}${t.codigo || o.codigo} · ${t.nombre}`)))));
+    const notas = el('input', { value: g.notas || '', placeholder: 'Nota', maxlength: 500, 'aria-label': 'Nota' });
+    zona.replaceChildren(el('div', { class: 'corregir fp-corregir' },
+      el('div', { class: 'cor-pie' }, desde, '–', hasta, sel, notas,
+        el('button', { type: 'button', class: 'primario', onclick: () => {
+          const v = sel.value; otsCache = null;
+          accion(() => api('PUT', `/api/registros/${g.id}`, { desde: aHora(desde.value), hasta: aHora(hasta.value), notas: notas.value,
+            ...(v[0] === 'm' ? { motivo: v.slice(1) } : v[0] === 'g' ? { orden_id: Number(v.slice(1)) } : { tarea_id: Number(v.slice(1)) }) }), 'Corregido');
+        } }, 'Guardar'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => zona.replaceChildren() }, 'Cancelar'))));
   }
 
   /* ⚡ «＋ OT»: pasar a una obra unas horas apuntadas sin obra (una reunión, un imprevisto…): a una tarea de la OT o a su
