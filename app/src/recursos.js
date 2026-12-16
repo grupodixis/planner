@@ -33,7 +33,7 @@ function leer(b, parcial) {
   if ('activo' in b) r.activo = !!b.activo;
   // 🔄 parte automático por actividad: '' (no), 'logistica' u 'oficina' (técnico y compras)
   if ('parte_auto' in b) {
-    if (b.parte_auto && !['logistica', 'oficina'].includes(b.parte_auto)) throw fallo(400, 'Parte automático no válido');
+    if (b.parte_auto && !['logistica', 'oficina', 'comercial', 'administracion', 'rrhh', 'operaciones'].includes(b.parte_auto)) throw fallo(400, 'Parte automático no válido');
     r.parte_auto = b.parte_auto || null;
   }
   if ('dias_vacaciones' in b) {

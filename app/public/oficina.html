@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#141414">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
+  <title>Planéalo · Parte de oficina</title>
+  <link rel="stylesheet" href="styles.css?v=202612161020">
+</head>
+<body class="of-pant">
+  <header class="top">
+    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· Parte de oficina</span></h1>
+    <nav class="menu" aria-label="Pantallas">
+      <a href="/">Cuadrante</a>
+      <a href="/proyectos.html">Proyectos</a>
+    </nav>
+    <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
+  </header>
+  <main class="of-main">
+    <div class="of-cab">
+      <div class="of-pestanas" role="tablist" aria-label="Vistas">
+        <button type="button" role="tab" id="tab-dia" aria-selected="true">🗂 Parte del día</button>
+        <button type="button" role="tab" id="tab-mia" aria-selected="false">📜 Mi actividad</button>
+        <button type="button" role="tab" id="tab-vender" aria-selected="false" hidden>💼 Coste de vender</button>
+      </div>
+      <div class="of-fecha" id="of-fecha">
+        <button type="button" class="ghost" id="dia-ant" aria-label="Día anterior">‹</button>
+        <input type="date" id="fecha" aria-label="Día">
+        <button type="button" class="ghost" id="dia-sig" aria-label="Día siguiente">›</button>
+      </div>
+    </div>
+    <p class="ayuda" id="of-intro"></p>
+    <div id="of-cuerpo"></div>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="pwa.js?v=202612161020"></script>
+  <script src="comun.js?v=202612161020"></script>
+  <script src="ayuda-textos.js?v=202612161020"></script>
+  <script src="ayuda.js?v=202612161020"></script>
+  <script src="oficina-pantalla.js?v=202612161020"></script>
+</body>
+</html>

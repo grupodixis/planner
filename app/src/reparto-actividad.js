@@ -16,7 +16,85 @@ const { jornada } = require('./config');
 const r4 = (x) => Math.round(x * 4) / 4;
 const hoyMadrid = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
-const MODOS = { logistica: 'Logística', oficina: 'Oficina técnica y compras' };
+const MODOS = { logistica: 'Logística', oficina: 'Oficina técnica y compras', comercial: 'Comercial', administracion: 'Administración', rrhh: 'RRHH', operaciones: 'Operaciones' };
+// áreas de oficina (16/12/2026): su trabajo de un proyecto va a su «OT 00 · Gestión del proyecto», tarea de su departamento;
+// lo de un presupuesto o lead aún sin proyecto es preventa; lo demás, a su centro de Estructura
+const OFICINA = {
+  comercial: { tarea: 'comercial', centro: ['EST-COMERCIAL', 'Comercial'] },
+  administracion: { tarea: 'administracion', centro: ['EST-ADMIN', 'Administración'] },
+  rrhh: { tarea: 'administracion', centro: ['EST-RRHH', 'Recursos humanos'] },
+  operaciones: { tarea: 'operaciones', centro: ['EST-OPER', 'Operaciones'] },
+};
+const CENTRO_SIN_OBRA = { logistica: ['EST-ALMACEN', 'Almacén y logística'], oficina: ['EST-OFTEC', 'Oficina técnica'] };
+// el centro de Estructura de un área (se crea si falta)
+async function centroEstructura(c, [codigo, nombre]) {
+  const { rows: [x] } = await c.query('SELECT id FROM centros_coste WHERE codigo = $1', [codigo]);
+  if (x) return x.id;
+  const { rows: [k] } = await c.query(`SELECT id FROM cc_categorias WHERE base = 'estructura' ORDER BY id LIMIT 1`);
+  if (!k) return null;
+  const { rows: [n] } = await c.query('INSERT INTO centros_coste (categoria_id, codigo, nombre) VALUES ($1,$2,$3) ON CONFLICT (codigo) DO NOTHING RETURNING id', [k.id, codigo, nombre]);
+  return n?.id || (await c.query('SELECT id FROM centros_coste WHERE codigo = $1', [codigo])).rows[0]?.id || null;
+}
+
+/* ---------- áreas de oficina: lo que ha hecho, del log de actividad (src/actividad-log.js) ---------- */
+async function actividadLog(usuarioId, fecha) {
+  const { MODULOS } = require('./actividad-log');
+  const { rows } = await query(`SELECT en, hasta, n, modulo, proyecto_id, orden_id, p2_id, presupuesto_id FROM actividad
+     WHERE usuario_id = $1 AND en >= (($2::date)::timestamp AT TIME ZONE 'Europe/Madrid') AND en < (($2::date)::timestamp AT TIME ZONE 'Europe/Madrid') + interval '1 day'
+       AND COALESCE(via, '') <> 'agente' ORDER BY en`, [usuarioId, fecha]);
+  return rows.map((a) => {
+    const min = Math.max(0, (new Date(a.hasta) - new Date(a.en)) / 60000);
+    return { en: a.en, proyecto_id: a.proyecto_id, orden_id: a.orden_id, p2_id: a.p2_id, presupuesto_id: a.presupuesto_id,
+      peso: 1 + Math.min(a.n - 1, 20) * 0.1 + Math.min(min / 10, 3), que: MODULOS[a.modulo]?.[1] || a.modulo || 'Planéalo' };
+  });
+}
+
+async function calcularOficina(r, fecha, forzar) {
+  const dep = OFICINA[r.parte_auto];
+  const ev = await actividadLog(r.usuario_id, fecha);
+  const pids = [...new Set(ev.map((x) => x.proyecto_id).filter(Boolean))];
+  const { rows: act } = pids.length ? await query(`SELECT id FROM proyectos WHERE id = ANY($1) AND estado = 'activo'`, [pids]) : { rows: [] };
+  const activos = new Set(act.map((x) => x.id));
+  const grupos = new Map();
+  const add = (k, base, x) => {
+    if (!grupos.has(k)) grupos.set(k, { k, peso: 0, que: new Map(), ...base });
+    const g = grupos.get(k); g.peso += x.peso; g.que.set(x.que, (g.que.get(x.que) || 0) + 1);
+  };
+  for (const x of ev) {
+    if (x.proyecto_id && activos.has(x.proyecto_id)) add(`p:${x.proyecto_id}`, { proyecto_id: x.proyecto_id }, x);
+    else if (!x.proyecto_id && (x.p2_id || x.presupuesto_id)) add(`pre:${x.p2_id || 0}:${x.presupuesto_id || 0}`, { p2_id: x.p2_id, presupuesto_id: x.presupuesto_id, motivo: 'preventa' }, x);
+    else add('est', { motivo: 'gestion' }, x);
+  }
+  if (!grupos.size) grupos.set('est', { k: 'est', motivo: 'gestion', peso: 1, que: new Map([['sin movimientos en Planéalo', 1]]) });
+  return tx(async (c) => {
+    await c.query(`DELETE FROM registros WHERE recurso_id = $1 AND fecha = $2 AND auto = 'actividad'`, [r.id, fecha]);
+    const libres = await huecos(c, r.id, fecha);
+    const trozos = repartir(libres, [...grupos.values()]);
+    const { tareaGenerica, ot00 } = require('./partes');
+    const centroArea = await centroEstructura(c, dep.centro);
+    const centroCom = await centroEstructura(c, OFICINA.comercial.centro);
+    const tareas = new Map();
+    for (const t of trozos) {
+      const g = t.g; let tareaId = null;
+      if (g.proyecto_id) {
+        if (!tareas.has(g.proyecto_id)) { const o = await ot00(c, g.proyecto_id); tareas.set(g.proyecto_id, o ? (await tareaGenerica(c, o.id, r.usuario_id, dep.tarea)).id : null); }
+        tareaId = tareas.get(g.proyecto_id);
+      }
+      const nota = `🔄 Reparto automático: ${[...g.que].map(([q, n]) => (n > 1 ? `${n} × ${q}` : q)).join(', ')}`.slice(0, 500);
+      const motivo = tareaId ? null : (g.motivo || 'gestion');
+      await c.query(`INSERT INTO registros (fecha, recurso_id, tarea_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por, auto, centro_id, p2_id, presupuesto_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'actividad',$12,$13,$14)`,
+      [fecha, r.id, tareaId, t.desde, t.hasta, Math.round((t.hasta - t.desde) * 100) / 100, tareaId ? 'productivo' : 'no_productivo', motivo, nota, r.coste_hora, r.usuario_id,
+        tareaId ? null : (motivo === 'preventa' ? centroCom : centroArea), tareaId ? null : g.p2_id || null, tareaId ? null : g.presupuesto_id || null]);
+    }
+    const detalle = { area: r.parte_auto, libres_h: libres.length / 4, movimientos: ev.length,
+      grupos: [...grupos.values()].map((g) => ({ proyecto_id: g.proyecto_id || null, p2_id: g.p2_id || null, presupuesto_id: g.presupuesto_id || null, motivo: g.motivo || null, peso: Math.round(g.peso * 100) / 100 })) };
+    await c.query(`INSERT INTO reparto_dias (recurso_id, fecha, calculado_en, detalle) VALUES ($1,$2,now(),$3)
+      ON CONFLICT (recurso_id, fecha) DO UPDATE SET calculado_en = now(), detalle = EXCLUDED.detalle, bloqueado = CASE WHEN $4 THEN FALSE ELSE reparto_dias.bloqueado END`,
+    [r.id, fecha, JSON.stringify(detalle), forzar]);
+    return { ok: true, trozos: trozos.length, horas: libres.length / 4, movimientos: ev.length };
+  });
+}
 const CLASES = { logistica: 'logistica', tecnico: 'tecnico', compras: 'compras' };
 const SIN_OBRA = { logistica: 'almacen', tecnico: 'gestion', compras: 'gestion' };
 
@@ -172,6 +250,7 @@ async function calcular(recursoId, fecha, { forzar = false } = {}) {
   if (cerr) return { ok: false, motivo: 'Día cerrado' };
   const { rows: [st] } = await query('SELECT bloqueado FROM reparto_dias WHERE recurso_id = $1 AND fecha = $2', [recursoId, fecha]);
   if (st?.bloqueado && !forzar) return { ok: false, motivo: 'Corregido a mano: ya no se reparte solo' };
+  if (OFICINA[r.parte_auto]) return calcularOficina(r, fecha, forzar);
   const ev = await actividad(r.usuario_id, fecha);
   // grupos: OT + clase (las OTs cerradas van sin obra), o sin obra por clase
   const { rows: abiertas } = ev.length ? await query(`SELECT id FROM ordenes WHERE id = ANY($1) AND estado = 'abierta'`, [[...new Set(ev.map((x) => x.orden_id).filter(Boolean))]]) : { rows: [] };
@@ -189,6 +268,7 @@ async function calcular(recursoId, fecha, { forzar = false } = {}) {
     const libres = await huecos(c, recursoId, fecha);
     const trozos = repartir(libres, [...grupos.values()]);
     const { tareaGenerica } = require('./partes');
+    const centroSin = CENTRO_SIN_OBRA[r.parte_auto] ? await centroEstructura(c, CENTRO_SIN_OBRA[r.parte_auto]) : null;
     const tareas = new Map();
     for (const t of trozos) {
       const g = t.g;
@@ -199,9 +279,9 @@ async function calcular(recursoId, fecha, { forzar = false } = {}) {
         tareaId = tareas.get(k);
       }
       const nota = `🔄 Reparto automático: ${[...g.que].map(([q, n]) => (n > 1 ? `${n} × ${q}` : q)).join(', ')}`.slice(0, 500);
-      await c.query(`INSERT INTO registros (fecha, recurso_id, tarea_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por, auto)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'actividad')`,
-        [fecha, recursoId, tareaId, t.desde, t.hasta, Math.round((t.hasta - t.desde) * 100) / 100, tareaId ? 'productivo' : 'no_productivo', tareaId ? null : g.motivo, nota, r.coste_hora, r.usuario_id]);
+      await c.query(`INSERT INTO registros (fecha, recurso_id, tarea_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por, auto, centro_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'actividad',$12)`,
+        [fecha, recursoId, tareaId, t.desde, t.hasta, Math.round((t.hasta - t.desde) * 100) / 100, tareaId ? 'productivo' : 'no_productivo', tareaId ? null : g.motivo, nota, r.coste_hora, r.usuario_id, tareaId ? null : centroSin]);
     }
     const detalle = { libres_h: libres.length / 4, movimientos: ev.length, grupos: [...grupos.values()].map((g) => ({ orden_id: g.orden_id, clase: g.clase, motivo: g.motivo, peso: Math.round(g.peso * 100) / 100 })) };
     await c.query(`INSERT INTO reparto_dias (recurso_id, fecha, calculado_en, detalle) VALUES ($1,$2,now(),$3)
@@ -232,4 +312,4 @@ function arrancar() {
   }, 30 * 60 * 1000).unref?.();
 }
 
-module.exports = { calcular, calcularDia, actividad, repartir, arrancar, MODOS, PESOS, hhmm };
+module.exports = { calcular, calcularDia, actividad, actividadLog, repartir, arrancar, MODOS, OFICINA, PESOS, hhmm };

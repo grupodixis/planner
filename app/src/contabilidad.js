@@ -199,7 +199,12 @@ async function informe({ desde, hasta, categoria = null }) {
   const { rows: mo } = await query(
     `SELECT p.centro_id, to_char(g.fecha, 'YYYY-MM') AS mes, sum(g.horas)::float AS horas, sum(g.horas * COALESCE(g.coste_hora, r.coste_hora, 0))::float AS importe
        FROM registros g JOIN recursos r ON r.id = g.recurso_id JOIN tareas t ON t.id = g.tarea_id JOIN ordenes o ON o.id = t.orden_id JOIN proyectos p ON p.id = o.proyecto_id
-      WHERE g.tipo = 'productivo' AND g.fecha BETWEEN $1 AND $2 AND p.centro_id IS NOT NULL GROUP BY 1, 2`, v);
+      WHERE g.tipo = 'productivo' AND g.fecha BETWEEN $1 AND $2 AND p.centro_id IS NOT NULL GROUP BY 1, 2
+     UNION ALL
+     -- horas de oficina sin obra (parte por actividad): a su centro de Estructura; la preventa, a Estructura · Comercial
+     SELECT g.centro_id, to_char(g.fecha, 'YYYY-MM'), sum(g.horas)::float, sum(g.horas * COALESCE(g.coste_hora, r.coste_hora, 0))::float
+       FROM registros g JOIN recursos r ON r.id = g.recurso_id
+      WHERE g.tarea_id IS NULL AND g.centro_id IS NOT NULL AND g.fecha BETWEEN $1 AND $2 GROUP BY 1, 2`, v);
   /* Ingresos: lo certificado y aprobado de cada proyecto va a su centro. Se cuenta por la fecha de la factura si ya
      está facturada y, si no, por la de aprobación: es cuando el ingreso se ha ganado. Sin ingresos no hay margen. */
   const { rows: ing } = await query(

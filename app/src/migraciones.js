@@ -1519,6 +1519,16 @@ const MIGRACIONES = [
   `ALTER TABLE registros ADD COLUMN IF NOT EXISTS auto TEXT`,
   `CREATE TABLE IF NOT EXISTS reparto_dias (recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE, fecha DATE NOT NULL, calculado_en TIMESTAMPTZ,
      bloqueado BOOLEAN NOT NULL DEFAULT FALSE, detalle JSONB, PRIMARY KEY (recurso_id, fecha))`,
+  // 📜 log de actividad (src/actividad-log.js): un gesto por línea (quién, qué, de qué proyecto/OT/presupuesto)
+  `CREATE TABLE IF NOT EXISTS actividad (id BIGSERIAL PRIMARY KEY, usuario_id INT REFERENCES usuarios(id) ON DELETE CASCADE,
+     en TIMESTAMPTZ NOT NULL DEFAULT now(), hasta TIMESTAMPTZ NOT NULL DEFAULT now(), n INT NOT NULL DEFAULT 1,
+     metodo TEXT, ruta TEXT, modulo TEXT, area TEXT, objeto_id INT, proyecto_id INT, orden_id INT, p2_id INT, presupuesto_id INT, via TEXT)`,
+  `CREATE INDEX IF NOT EXISTS actividad_usuario ON actividad (usuario_id, en)`,
+  `CREATE INDEX IF NOT EXISTS actividad_proyecto ON actividad (proyecto_id, en DESC) WHERE proyecto_id IS NOT NULL`,
+  // parte de oficina: lo que no es de una obra va a su centro de Estructura, y la preventa a su presupuesto o lead
+  `ALTER TABLE registros ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS p2_id INT REFERENCES p2_presupuestos(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS presupuesto_id INT REFERENCES presupuestos(id) ON DELETE SET NULL`,
   // 🩺 seguimiento de bajas (src/bajas-it.js; aquí también porque el cuadrante las lee en las ausencias)
   `CREATE TABLE IF NOT EXISTS rrhh_bajas (id SERIAL PRIMARY KEY, recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE,
       ausencia_id INT REFERENCES ausencias(id) ON DELETE SET NULL, inicio DATE NOT NULL, contingencia TEXT NOT NULL DEFAULT 'comun', duracion TEXT,

@@ -1378,6 +1378,49 @@
     zona.addEventListener('drop', (ev) => { ev.preventDefault(); zona.classList.remove('encima'); leerArchivoImp(ev.dataTransfer.files[0]); });
   }
 
+
+  /* ---------- 📜 Movimientos del proyecto: gestión por departamento (parte de oficina) y lo que se ha hecho ---------- */
+  async function abrirMovimientos() {
+    const p = estado.proyectos.find((x) => x.id === estado.proyectoId);
+    if (!p) return;
+    const dlg = el('dialog', { class: 'dlg-of', style: 'max-width:900px', 'aria-labelledby': 'mv-tit' });
+    const cuerpo = el('div', {}, el('p', { class: 'ayuda' }, 'Cargando…'));
+    dlg.append(el('div', { class: 'cab-panel' }, el('h2', { id: 'mv-tit' }, `📜 Movimientos · ${p.codigo} ${p.alias || p.nombre}`),
+      el('button', { type: 'button', class: 'ghost', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, '✕')), cuerpo);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
+    const hh = (n) => { const m = Math.round((n || 0) * 60); return `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`; };
+    const eur = (n) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { maximumFractionDigits: 0 })} €`);
+    let area = '';
+    const pintar = async () => {
+      let d;
+      try { d = await api('GET', `/api/proyectos/${p.id}/movimientos${area ? `?area=${area}` : ''}`); } catch (e) { cuerpo.replaceChildren(el('p', { class: 'ayuda' }, e.message)); return; }
+      const max = Math.max(1, ...d.departamentos.map((x) => x.horas));
+      const resumen = el('section', {},
+        el('h3', {}, 'Gestión del proyecto por departamento'),
+        el('p', { class: 'ayuda' }, 'Horas de oficina de este proyecto (OT «Gestión del proyecto» y las tareas de logística, oficina técnica y compras de cada OT). La preventa son las horas de sus presupuestos antes de ganarlo: cuentan aquí y también en el coste de vender.'),
+        d.departamentos.length ? el('table', { class: 'tabla mv-deps' }, el('tbody', {}, d.departamentos.map((x) => el('tr', {},
+          el('td', {}, el('b', {}, x.departamento), x.preventa ? el('div', { class: 'ayuda' }, `incluye ${hh(x.preventa)} de preventa`) : null),
+          el('td', { class: 'ayuda' }, x.ots.join(', ')), el('td', { class: 'num' }, hh(x.horas)),
+          el('td', {}, el('div', { class: 'mv-barra' }, el('div', { style: `width:${Math.round((x.horas / max) * 100)}%` }))),
+          d.euros ? el('td', { class: 'num' }, eur(x.coste)) : null)),
+        el('tr', {}, el('td', {}, el('b', {}, 'Total')), el('td'), el('td', { class: 'num' }, el('b', {}, hh(d.total))), el('td'), d.euros ? el('td', { class: 'num' }, el('b', {}, eur(d.coste))) : null)))
+          : el('p', { class: 'ayuda' }, 'Aún no hay horas de oficina en este proyecto.'),
+        d.gg_presupuestado != null ? el('p', {}, `Gastos generales presupuestados: ${eur(d.gg_presupuestado)} · gestión real ${eur(d.coste)} · `, el('b', { class: d.consumido_pct > 100 ? 'of-rojo' : d.consumido_pct > 75 ? 'of-naranja' : 'of-verde' }, `${d.consumido_pct} % consumido`)) : null);
+      const feed = d.ver_log ? el('section', {},
+        el('h3', {}, 'Lo que se ha hecho'),
+        el('div', { class: 'mv-chips' }, [['', 'Todas'], ...Object.entries(d.areas)].map(([k, n]) => el('button', { type: 'button', class: area === k ? '' : 'ghost', onclick: () => { area = k; pintar(); } }, n))),
+        d.movimientos.length ? el('div', { class: 'mv-feed' }, el('ul', {}, d.movimientos.map((m) => el('li', {},
+          el('span', { class: 'ayuda', style: 'min-width:7.5rem' }, new Date(m.en).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })),
+          el('span', { style: 'flex:1' }, m.texto, m.ot ? ` · ${m.ot}` : '', m.p2_codigo ? ` · ${m.p2_codigo}` : ''),
+          el('span', { class: 'ayuda' }, `${m.usuario || ''}${m.area_nombre ? ` · ${m.area_nombre}` : ''}`)))))
+          : el('p', { class: 'ayuda' }, 'Nada apuntado todavía (se apunta desde el 16/12/2026).'))
+        : null;
+      cuerpo.replaceChildren(resumen, feed);
+    };
+    pintar();
+  }
+
   /* ---------- partidas del proyecto (diálogo) ---------- */
   function abrirPartidas() {
     const p = estado.proyectos.find((x) => x.id === estado.proyectoId);
@@ -1464,6 +1507,7 @@
 
     prepararImportar();
     $('#btn-partidas').onclick = abrirPartidas;
+    $('#btn-movimientos').onclick = abrirMovimientos;
     $('#dlg-partidas-cerrar').onclick = () => $('#dlg-partidas').close();
     $('#form-partida').addEventListener('submit', async (ev) => {
       ev.preventDefault();

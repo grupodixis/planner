@@ -34,6 +34,7 @@ const NO_PRODUCTIVO = {
   medicion: 'Toma de medidas en obra',
   almacen: 'Almacén (sin obra)',
   gestion: 'Gestión y oficina (sin obra)',
+  preventa: 'Preventa (presupuesto o lead)',
   urgencia: 'Urgencia / imprevisto',
   averia: 'Revisión o reparación por un fallo',
   otro: 'Otro',
@@ -607,7 +608,8 @@ function montar(app, asyncH) {
    tarea concreta. Se crea la primera vez (ya «hecha», para que no salga por planificar) y se reutiliza. */
 const GENERICA = 'Contradictorios e imprevistos';
 // las tareas genéricas por clase (las de logística, oficina y compras las usa el parte automático por actividad)
-const GENERICAS = { imprevistos: GENERICA, logistica: 'Logística y control de material', tecnico: 'Oficina técnica', compras: 'Compras y gestión de material' };
+const GENERICAS = { imprevistos: GENERICA, logistica: 'Logística y control de material', tecnico: 'Oficina técnica', compras: 'Compras y gestión de material',
+  comercial: 'Comercial', administracion: 'Administración', operaciones: 'Operaciones' };
 async function tareaGenerica(c, ordenId, usuarioId, clave = 'imprevistos') {
   const nombre = GENERICAS[clave] || GENERICA;
   const { rows: [o] } = await c.query(`SELECT id, codigo, estado FROM ordenes WHERE id = $1`, [ordenId]);
@@ -624,10 +626,25 @@ async function tareaGenerica(c, ordenId, usuarioId, clave = 'imprevistos') {
   await c.query('INSERT INTO historial (usuario_id, tarea_id, accion) VALUES ($1,$2,$3)', [usuarioId, t.id, 'crear']);
   return { ...t, orden_codigo: o.codigo };
 }
+/* OT «Gestión del proyecto»: donde va el trabajo de oficina de un proyecto (comercial, administración, operaciones),
+   con una tarea genérica por departamento. Se crea sola la primera vez que hace falta, solo en proyectos activos. */
+async function ot00(c, proyectoId) {
+  const { rows: [p] } = await c.query(`SELECT id, codigo, estado FROM proyectos WHERE id = $1`, [proyectoId]);
+  if (!p || p.estado !== 'activo') return null;
+  await c.query('SELECT pg_advisory_xact_lock(424243, $1)', [proyectoId]);
+  const { rows: [ya] } = await c.query(`SELECT id, codigo, estado FROM ordenes WHERE proyecto_id = $1 AND extra->>'gestion' = 'si' ORDER BY id LIMIT 1`, [proyectoId]);
+  if (ya) return ya.estado === 'abierta' ? ya : null;
+  // el código lo pone la base de datos (el siguiente del proyecto, como cualquier OT)
+  const { rows: [o] } = await c.query(
+    `INSERT INTO ordenes (codigo, titulo, descripcion, proyecto_id, color, extra) VALUES ($1, 'Gestión del proyecto', $2, $3, '#8a8f98', '{"gestion":"si"}'::jsonb)
+     RETURNING id, codigo, estado`,
+    [`tmp-gestion-${proyectoId}`, 'Horas de oficina de este proyecto (comercial, administración, operaciones). Las reparte solas el parte por actividad.', proyectoId]);
+  return o || null;
+}
 async function tareaAbierta(c, id) {
   const { rows: [t] } = await c.query(`SELECT t.id, t.nombre, o.codigo AS orden_codigo FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1 AND o.estado = 'abierta'`, [id]);
   if (!t) throw fallo(400, 'Esa tarea no existe o su OT está cerrada');
   return t;
 }
 
-module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, GENERICA, GENERICAS };
+module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, ot00, exigirAbierto, leerHora, GENERICA, GENERICAS };

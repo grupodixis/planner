@@ -28,6 +28,9 @@ app.use('/api/rrhh/mio', express.json({ limit: '600kb' }));   // la firma del op
 app.use(express.json({ limit: '100kb' }));
 const eventos = require('./eventos');
 app.use(eventos.notificador);   // avisa en vivo a las demás pantallas abiertas
+const actividadLog = require('./actividad-log');
+app.use(actividadLog.middleware);   // 📜 log de actividad: cada cambio que sale bien (para el parte y los Movimientos)
+actividadLog.arrancar();
 
 const asyncH = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -76,6 +79,7 @@ eventos.montar(app);   // GET /api/eventos (con sesión)
 /* ---------- Cuadrante y tramos ---------- */
 
 require('./partes').montar(app, asyncH);
+require('./oficina').montar(app, asyncH);   // 🗂 parte de oficina, coste de vender y movimientos del proyecto
 require('./midia').montar(app, asyncH);   // «Mi día» de cada operario y lo que declara para el parte   // parte del día (va antes: protege lo ya cerrado)
 require('./tramos')(app, asyncH);
 // sin permiso «costes», los informes salen sin euros (coste, coste/hora, importe, margen)
