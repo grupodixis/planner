@@ -255,8 +255,10 @@
   }
 
   async function iniciar() {
-    try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
-    window.s360.iniciar(yo);
+    try { yo = await api('GET', '/api/me'); } catch { (window.top || window).location.href = '/login.html'; return; }
+    const embebida = new URLSearchParams(location.search).get('embed') === '1';
+    document.body.classList.toggle('agd-embed', embebida);
+    if (!embebida) window.s360.iniciar(yo);
     const q = new URLSearchParams(location.search);
     de = Number(q.get('de')) || yo.id;
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('d') || '')) fecha = q.get('d');

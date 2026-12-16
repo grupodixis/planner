@@ -24,7 +24,7 @@
   let gestion = false;
   let tabs = ['dia'];   // pestañas de abajo de este rol (sin ＋ ni Yo)
   let almSeg = 'entra';
-  const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'], comprar: ['🛒', 'Compras'] };
+  const NOMBRE_TAB = { dia: ['🏠', 'Hoy'], agenda: ['📅', 'Agenda'], mes: ['📅', 'Mi mes'], equipo: ['👷', 'Equipo'], obras: ['🏗', 'Obras'], almacen: ['📦', 'Almacén'], comprar: ['🛒', 'Compras'] };
   let tabsTodas = [];  // las que le tocan por sus roles (antes de quitar las que oculta)
   let invRes = null;
   let pendRes = null;   // 📌 recordatorios de hoy (Lista de pendientes)   // inventario: lotes por ubicar y sin etiqueta (Logística)
@@ -141,7 +141,7 @@
       el('h2', { class: 'md-pend-tit' }, 'Hoy en tu agenda'),
       citasHoy.map((i) => el('a', { class: `md-cita${i.estado === 'hecha' ? ' hecha' : ''}`, href: `/agenda.html?d=${f}&cita=${i.id}` },
         el('b', {}, i.hora_desde != null ? hh(i.hora_desde) : 'Todo el día'), el('span', {}, i.titulo, i.de_que ? el('small', {}, ` · ${i.de_que}`) : null))),
-      el('a', { class: 'md-cita-ver', href: '/agenda.html' }, 'Ver la agenda ›'));
+      el('button', { type: 'button', class: 'md-cita-ver', onclick: () => mostrar('agenda') }, 'Ver la agenda ›'));
   }
   function pintarHoy() {
     const caja = $('#md-pend');
@@ -332,7 +332,6 @@
     const grupos = [
       ['Mi trabajo', [
         !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
-        !ctx.comun && ['📅', 'Agenda', 'Tus citas, tareas y ausencias', 0, () => { location.href = '/agenda.html'; }],
         s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
         ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
         hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
@@ -426,6 +425,7 @@
     // una barra por rol: pestañas con nombre de cosa (Equipo, Obras, Almacén); lo demás vive dentro, en Hoy o en Yo
     tabs = ['dia'];
     if (!ctx.comun) {
+      tabs.push('agenda');
       if (ctx.equipo) tabs.push('equipo');
       if (ctx.obras) tabs.push('obras');
       if (ctx.logistica) tabs.push('almacen');
@@ -440,7 +440,7 @@
       if (!vis.length) vis = tabsTodas.slice(0, 3);
       tabs = ['dia', ...vis];
     }
-    if (!ctx.oficina && tabs.length === 1) tabs.push('mes');
+    if (!ctx.oficina && tabs.length <= 2) tabs.push('mes');
     gestion = tabs.some((k) => ['equipo', 'obras', 'almacen'].includes(k));
     document.body.classList.toggle('md-gestiona', gestion);
     const barra = document.querySelector('.md-tabs');

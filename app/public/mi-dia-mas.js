@@ -39,10 +39,10 @@
   const est = { vista: 'dia', mes: null, g: null, ctx: null, ausMotivo: null, incTipo: null };
 
   /* ---------- pestañas ---------- */
-  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras', ot: '🏗 OT', carga: '🚚 Preparar la carga', almacen: '📦 Almacén', comprar: '🛒 Compras', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo' };
+  const TITULOS = { pendientes: '📋 Mis pendientes', estado: '🚦 Proyectos', mes: 'Mi mes', vac: 'Vacaciones', avisar: 'Avisar', capturar: 'Capturar', perfil: 'Mi perfil', caps: 'Mis capacidades', stock: 'Material', compras: 'Compras locales', recibir: 'Recibir envíos', parte: 'Parte de hoy', aprobar: 'Aprobar', donde: 'Dónde está cada cosa', equipo: '👷 Equipo', obras: '🏗 Obras', ot: '🏗 OT', carga: '🚚 Preparar la carga', almacen: '📦 Almacén', comprar: '🛒 Compras', whatsapp: '💬 Copiar para WhatsApp', 'equipo-cambios': '🔁 Cambios de los encargados', gestionar: '🧰 Gestionar', yo: '👤 Yo', agenda: '📅 Agenda' };
   function mostrar(vista) {
     est.vista = vista;
-    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga', 'almacen', 'comprar']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
+    for (const v of ['pendientes', 'estado', 'dia', 'gestionar', 'yo', 'mes', 'vac', 'avisar', 'capturar', 'perfil', 'caps', 'stock', 'compras', 'recibir', 'parte', 'aprobar', 'donde', 'equipo', 'whatsapp', 'equipo-cambios', 'obras', 'ot', 'carga', 'almacen', 'comprar', 'agenda']) { const n = $(`#v-${v}`); if (n) n.hidden = v !== vista; }
     // la pestaña de abajo que se ilumina: la vista o la cosa de la que cuelga (si ese rol no la tiene, Hoy o Yo)
     const PADRE = { parte: 'equipo', whatsapp: 'equipo', 'equipo-cambios': 'equipo', ot: 'obras', estado: 'obras', donde: 'obras',
       stock: 'almacen', recibir: 'almacen', carga: 'almacen', aprobar: 'yo', compras: 'yo', gestionar: 'dia',
@@ -66,6 +66,13 @@
     if (vista === 'pendientes') {
       if (!est.pendientes) est.pendientes = window.Pendientes.montar($('#v-pendientes'), { movil: true, toast });
       else est.pendientes.recargar();
+    }
+    // 📅 la agenda completa (agenda.html) dentro de la app; se recarga cada vez que se vuelve a ella
+    if (vista === 'agenda') {
+      const caja = $('#v-agenda');
+      const f = caja.querySelector('iframe');
+      if (!f) caja.append(Object.assign(document.createElement('iframe'), { src: '/agenda.html?embed=1', title: 'Agenda', className: 'md-agenda-frame' }));
+      else f.contentWindow?.location.reload();
     }
     if (vista === 'mes') cargarMes().catch((e) => toast(e.message, true));
     if (vista === 'perfil' || vista === 'caps') window.midiaMenu?.cargar(vista).catch((e) => toast(e.message, true));
