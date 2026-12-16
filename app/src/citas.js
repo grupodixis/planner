@@ -56,8 +56,8 @@ function puedeVerCon(yo, otro, R) {
 }
 async function visibles(yo) {
   const R = await reglas();
-  const { rows } = await query(`SELECT id, nombre, rol, roles_extra, recurso_id FROM usuarios WHERE activo IS NOT FALSE ORDER BY nombre`).catch(() =>
-    query('SELECT id, nombre, rol, roles_extra, recurso_id FROM usuarios ORDER BY nombre'));
+  const { rows } = await query(`SELECT u.id, u.nombre, u.rol, u.roles_extra, u.recurso_id, r.nombre AS rol_nombre, split_part(u.email, '@', 1) AS cuenta
+      FROM usuarios u LEFT JOIN roles r ON r.clave = u.rol WHERE u.activo IS NOT FALSE ORDER BY u.nombre`);
   return rows.filter((u) => puedeVerCon(yo, u, R));
 }
 async function exigirVer(yo, ids) {
@@ -121,7 +121,9 @@ function montar(app, asyncH) {
   // de quién puedo ver la agenda
   app.get('/api/agenda/personas', asyncH(async (req, res) => {
     const vis = await visibles(req.usuario);
-    res.json({ yo: req.usuario.id, personas: vis.map((u) => ({ id: u.id, nombre: u.nombre })), configurar: auth.tiene(req.usuario, 'usuarios') });
+    res.json({ yo: req.usuario.id, personas: vis.map((u) => ({ id: u.id, nombre: u.nombre, rol: u.rol_nombre,
+      // si hay dos cuentas con el mismo nombre, se distinguen por la cuenta
+      cuenta: vis.filter((x) => x.nombre.trim().toLowerCase() === u.nombre.trim().toLowerCase()).length > 1 ? u.cuenta : null })), configurar: auth.tiene(req.usuario, 'usuarios') });
   }));
 
   // la agenda de una persona entre dos días
