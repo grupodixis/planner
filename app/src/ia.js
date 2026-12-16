@@ -522,6 +522,59 @@ cambio({
   },
 });
 
+/* ---------- 🩺 bajas médicas (seguimiento administrativo: solo fechas y trámites, nunca datos de salud) ---------- */
+herramienta({
+  nombre: 'bajas_abiertas', grupo: 'Personas', canales: ['app'], permiso: 'rrhh',
+  descripcion: 'Las bajas médicas abiertas (incapacidad temporal): persona, desde cuándo, días, tipo, próxima revisión (y si se pasó sin apuntar), confirmaciones y cuándo llega a 365 días. Solo RRHH.',
+  entrada: {},
+  async run(ctx) {
+    const d = await get(ctx, '/api/rrhh/bajas');
+    return d.abiertas.map((b) => ({ persona: b.nombre, desde: b.inicio, dias: b.dias, tipo: b.contingencia_txt, duracion_estimada: b.duracion_txt, mutua: b.mutua,
+      proxima_revision: b.proxima_revision, revision_sin_apuntar: !!b.revision_pasada, confirmaciones: b.confirmaciones, llega_a_365_el: b.dia_365 }));
+  },
+});
+cambio({
+  nombre: 'baja_medica', permiso: 'rrhh',
+  descripcion: 'PREPARA (RRHH lo confirma) el seguimiento de una BAJA MÉDICA de un operario: abrirla, apuntar una confirmación (sigue de baja, con la próxima revisión) o el alta. NUNCA guardes ni preguntes diagnósticos ni datos de salud: solo fechas y trámites. «A Juan le han confirmado la baja, próxima revisión el 20» → accion=confirmacion.',
+  entrada: {
+    persona: { type: 'string', description: 'Nombre del operario' },
+    accion: { type: 'string', enum: ['abrir', 'confirmacion', 'alta'], description: 'abrir = nueva baja; confirmacion = sigue de baja; alta = vuelve' },
+    fecha: { type: 'string', description: 'AAAA-MM-DD: primer día de baja (abrir) o fecha del parte (confirmación/alta). Por defecto hoy' },
+    proxima_revision: { type: 'string', description: 'AAAA-MM-DD de la próxima revisión (abrir o confirmación)' },
+    contingencia: { type: 'string', enum: ['comun', 'accidente_no_laboral', 'accidente_trabajo', 'enfermedad_profesional'], description: 'Solo al abrir; por defecto enfermedad común' },
+    duracion: { type: 'string', enum: ['muy_corta', 'corta', 'media', 'larga'], description: 'Duración estimada que pone el parte (solo al abrir)' },
+    mutua: { type: 'string', description: 'Solo al abrir, si la lleva una mutua' },
+    nota: { type: 'string', description: 'Nota administrativa, sin datos médicos' },
+  },
+  requeridos: ['persona', 'accion'],
+  async run(ctx, a) {
+    const [p] = await personasPor(a.persona);
+    const f = a.fecha ? fechaArg(a.fecha) : hoyMadrid();
+    const prox = a.proxima_revision ? fechaArg(a.proxima_revision) : null;
+    const ddmm = (x) => x.split('-').reverse().join('/');
+    if (a.accion === 'abrir') {
+      const { CONTINGENCIA, DURACION } = require('./bajas-it');
+      const campos = [['Persona', p.nombre], ['Primer día', ddmm(f)], ['Tipo', CONTINGENCIA[a.contingencia || 'comun']]];
+      if (a.duracion) campos.push(['Duración estimada', DURACION[a.duracion]]);
+      if (a.mutua) campos.push(['Mutua', a.mutua]);
+      campos.push(['Próxima revisión', prox ? ddmm(prox) : 'sin fecha']);
+      return { propuesta: { titulo: `🩺 Abrir la baja de ${p.nombre}`, campos, avisos: ['Sale en el cuadrante como «de baja» hasta la próxima revisión'], metodo: 'POST', ruta: `/api/rrhh/personas/${p.id}/bajas`,
+        cuerpo: { inicio: f, contingencia: a.contingencia || 'comun', duracion: a.duracion || null, mutua: a.mutua || null, proxima_revision: prox, notas: a.nota || null }, abrir: `/personas.html?id=${p.id}&tab=bajas` } };
+    }
+    const d = await get(ctx, '/api/rrhh/bajas');
+    const b = d.abiertas.find((x) => x.recurso_id === p.id);
+    if (!b) throw fallo(404, `${p.nombre} no tiene ninguna baja abierta. ¿Quieres abrirla (accion=abrir)?`);
+    const alta = a.accion === 'alta';
+    if (!alta && !prox) throw fallo(400, 'Falta la fecha de la próxima revisión: pregúntala');
+    const campos = [['Persona', p.nombre], ['De baja desde', `${ddmm(b.inicio)} (${b.dias} días)`], [alta ? 'Alta el' : 'Parte de confirmación', ddmm(f)]];
+    if (alta) campos.push(['Vuelve', ddmm(new Date(Date.parse(`${f}T12:00:00Z`) + 864e5).toISOString().slice(0, 10))]);
+    else campos.push(['Próxima revisión', ddmm(prox)]);
+    return { propuesta: { titulo: alta ? `✅ Alta de ${p.nombre}` : `🔁 ${p.nombre} sigue de baja`, campos,
+      avisos: alta ? ['Se avisa a quien planifica y le llega una entrevista de vuelta al móvil'] : [], metodo: 'POST', ruta: `/api/rrhh/bajas/${b.id}/revision`,
+      cuerpo: { fecha: f, resultado: alta ? 'alta' : 'confirmacion', proxima: alta ? null : prox, notas: a.nota || null }, abrir: `/personas.html?id=${p.id}&tab=bajas` } };
+  },
+});
+
 // presupuestos v2: lectura y borradores para los agentes (Aparejador, Despiece, Interventor)
 require('./ia-presupuestos2')({ herramienta, get, escribirBorrador, fallo, norm, cortar });
 

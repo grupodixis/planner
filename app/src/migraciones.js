@@ -1514,6 +1514,11 @@ const MIGRACIONES = [
      creado TIMESTAMPTZ NOT NULL DEFAULT now(),
      UNIQUE (buzon_id, message_id))`,
   `CREATE INDEX IF NOT EXISTS correos_estado ON correos (estado, creado DESC)`,
+  // 🩺 seguimiento de bajas (src/bajas-it.js; aquí también porque el cuadrante las lee en las ausencias)
+  `CREATE TABLE IF NOT EXISTS rrhh_bajas (id SERIAL PRIMARY KEY, recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE,
+      ausencia_id INT REFERENCES ausencias(id) ON DELETE SET NULL, inicio DATE NOT NULL, contingencia TEXT NOT NULL DEFAULT 'comun', duracion TEXT,
+      mutua TEXT, proxima_revision DATE, alta DATE, notas TEXT, aviso_revision DATE, aviso_365 BOOLEAN NOT NULL DEFAULT FALSE,
+      creado TIMESTAMPTZ NOT NULL DEFAULT now(), creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL)`,
   // 🛡 control de seguridad del correo entrante (src/correo-seguridad.js)
   `ALTER TABLE correos ADD COLUMN IF NOT EXISTS riesgo TEXT, ADD COLUMN IF NOT EXISTS seguridad JSONB,
      ADD COLUMN IF NOT EXISTS liberado_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS liberado_por INT REFERENCES usuarios(id) ON DELETE SET NULL`,

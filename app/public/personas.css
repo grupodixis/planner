@@ -58,3 +58,5 @@
 .pe-paso { grid-template-columns: 22px 1fr auto; }
 .pe-paso.hecho > span:nth-child(2), .pe-paso.no_aplica > span:nth-child(2) { color: var(--suave); }
 .pe-paso.no_aplica > span:nth-child(2) { text-decoration: line-through; }
+
+.pe-aviso { color: var(--naranja); font-weight: 600; font-size: 13px; }

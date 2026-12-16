@@ -64,7 +64,8 @@ require('./dos-pasos').montar(app, asyncH);   // 🔐 verificación en dos pasos
 require('./inicio').montar(app, asyncH);
 require('./personal').montar(app, asyncH);   // 👥 Personas (RRHH): expediente, ciclo de vida y vencimientos
 require('./rrhh-voz').montar(app, asyncH);   // 🎙 diagnóstico de la entrevista por voz
-require('./rrhh').montar(app, asyncH);   // 👥 RRHH: firmas, EPIs, formación, comunicados, incorporación y salida, selección, entrevistas, gestoría
+require('./rrhh').montar(app, asyncH);
+require('./bajas-it').montar(app, asyncH);   // 🩺 seguimiento de bajas (revisiones, alta, avisos)   // 👥 RRHH: firmas, EPIs, formación, comunicados, incorporación y salida, selección, entrevistas, gestoría
 require('./informes-gestor').montar(app, asyncH);   // 📈 gestor de informes: en pantalla, Excel y PDF   // ⌂ Inicio en el ordenador: Launchpad por rol y dashboard   // 💡 mejoras y errores reportados (con captura) y fallos que la app apunta sola
 require('./operario').montar(app, asyncH);   // app del operario: vacaciones, avisos, justificantes, su mes
 require('./capturas').montar(app, asyncH);

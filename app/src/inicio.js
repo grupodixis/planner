@@ -429,6 +429,10 @@ async function panelRrhh(u) {
     ]);
     kpis.push({ titulo: 'Firmas pendientes', valor: String(fp.n), sub: fp.viejas ? `${fp.viejas} de hace más de 3 días` : 'documentos enviados al móvil', tono: fp.viejas ? 'justo' : null, href: '/personas.html' });
     kpis.push({ titulo: 'Candidatos por revisar', valor: String(cn.n), sub: `${cn.semana} esta semana`, tono: null, href: '/seleccion.html' });
+    // 🩺 bajas abiertas: días y próxima revisión (⚠ si pasó sin apuntar)
+    for (const b of (await require('./bajas-it').abiertas().catch(() => [])).slice(0, 5)) {
+      atencion.push({ ic: b.revision_pasada ? '⚠' : '🩺', texto: `${b.nombre} · de baja ${b.dias} días`, sub: b.revision_pasada ? `revisión del ${new Date(`${b.proxima_revision}T12:00:00Z`).toLocaleDateString('es-ES')} sin apuntar` : b.proxima_revision ? `revisión el ${new Date(`${b.proxima_revision}T12:00:00Z`).toLocaleDateString('es-ES')}` : 'sin fecha de revisión', href: `/personas.html?id=${b.recurso_id}&tab=bajas`, accion: 'Ver' });
+    }
     for (const x of (await require('./rrhh').incidencias().catch(() => [])).slice(0, 4)) atencion.push({ ic: x.ic, texto: `${x.nombre} · ${x.texto.toLowerCase()}`, sub: x.sub, href: `/personas.html?id=${x.recurso_id}&tab=tiempo`, accion: 'Ver' });
     for (const x of v.slice(0, 5)) atencion.push({ ic: x.ic, texto: `${x.nombre} · ${x.texto.toLowerCase()}`, sub: new Date(`${x.fecha}T12:00:00Z`).toLocaleDateString('es-ES'), href: `/personas.html?id=${x.recurso_id}`, accion: 'Ver' });
   }

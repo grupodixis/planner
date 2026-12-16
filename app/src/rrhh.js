@@ -344,12 +344,13 @@ async function procesosDe(recursoId) {
 const PREGUNTAS = {
   semana: ['¿Qué tal tu primera semana?', '¿Tienes todo lo que necesitas para trabajar (EPIs, herramienta, ropa)?', '¿Hay algo que no te hayan explicado bien o que no entiendas?', '¿Cómo te has sentido con el equipo?'],
   mes: ['¿Qué tal tu primer mes en la empresa?', '¿Te falta algo para hacer bien tu trabajo?', '¿Qué te gustaría aprender o mejorar?', '¿Hay algo que cambiarías de cómo trabajamos?'],
+  vuelta: ['¡Bienvenido de vuelta! ¿Qué tal la vuelta al trabajo? (no hace falta que cuentes nada de tu salud)', '¿Necesitas algo para reincorporarte (horario, tareas, EPIs, formación)?', '¿Hay algo que haya cambiado mientras no estabas y quieras que te expliquemos?', '¿Algo que quieras decirle a la empresa?'],
   seguimiento: ['¿Cómo te ves en tu trabajo estos meses? (del 1 al 5 y por qué)', '¿Qué has hecho mejor y qué te ha costado más?', '¿Qué formación o máquina te gustaría aprender?', '¿Tienes todo lo que necesitas (EPIs, herramienta, información)?', '¿Algo que quieras decirle a la empresa?'],
   salida: ['¿Por qué dejas la empresa?', '¿Qué es lo que más te ha gustado de trabajar aquí?', '¿Qué mejorarías?', '¿Recomendarías la empresa a un amigo? ¿Por qué?'],
 };
-const TIPO_ENT = { semana: 'Primera semana', mes: 'Primer mes', seguimiento: 'Seguimiento', salida: 'Salida' };
+const TIPO_ENT = { semana: 'Primera semana', mes: 'Primer mes', seguimiento: 'Seguimiento', salida: 'Salida', vuelta: 'Vuelta tras una baja' };
 async function programarEntrevista(recursoId, tipo, fecha) {
-  const { rows: [ya] } = await query(`SELECT id FROM rrhh_entrevistas WHERE recurso_id = $1 AND tipo = $2 AND estado <> 'anulada' AND (tipo <> 'seguimiento' OR programada >= $3::date - 30)`, [recursoId, tipo, fecha]);
+  const { rows: [ya] } = await query(`SELECT id FROM rrhh_entrevistas WHERE recurso_id = $1 AND tipo = $2 AND estado <> 'anulada' AND (tipo NOT IN ('seguimiento', 'vuelta') OR programada >= $3::date - 30)`, [recursoId, tipo, fecha]);
   if (ya) return ya.id;
   const { rows: [e] } = await query(`INSERT INTO rrhh_entrevistas (recurso_id, tipo, preguntas, programada) VALUES ($1,$2,$3,$4) RETURNING id`, [recursoId, tipo, JSON.stringify(PREGUNTAS[tipo]), fecha]);
   return e.id;
@@ -486,6 +487,8 @@ async function diario() {
   // entrevistas que tocan hoy: aviso a la persona
   const { rows: es } = await query(`SELECT id, recurso_id, tipo FROM rrhh_entrevistas WHERE estado = 'pendiente' AND programada = $1::date AND recurso_id IS NOT NULL`, [hoy]);
   for (const e of es) avisarPersona(e.recurso_id, { titulo: '🗣 Unas preguntas de RRHH', cuerpo: `${TIPO_ENT[e.tipo]}: unos minutos, por escrito`, url: '/mi-dia.html', tag: `ent-${e.id}` });
+  // 🩺 bajas: revisiones sin apuntar, 365 días y la ausencia del cuadrante al día
+  await require('./bajas-it').diario().catch((e) => console.warn('bajas: diario', e.message));
   // incidencias de personal nuevas: a RRHH
   const inc = await incidencias().catch(() => []);
   if (inc.length) {
@@ -990,4 +993,4 @@ function montar(app, asyncH) {
   app.post('/api/rrhh/mio/entrevistas/:id(\\d+)', P, asyncH(async (req, res) => res.json(await responderEntrevista({ id: Number(req.params.id), recursoId: mio(req), respuestas: req.body?.respuestas }))));
 }
 
-module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS, ajustes, evaluarCandidato };
+module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS, ajustes, evaluarCandidato, programarEntrevista };

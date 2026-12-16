@@ -49,13 +49,15 @@ function textoAusencia(a, fecha) {
   let t = TIPOS[a.tipo]?.estado || 'no disponible';
   if (a.tipo === 'falta' && a.justificante) t += ` (${JUSTIF[a.justificante]})`;
   if (a.hora_desde != null) return `${t} ${hhmm(a.hora_desde)}–${hhmm(a.hora_hasta)}`;
+  if (a.baja_revision) return `${t} · revisión el ${ddmm(a.baja_revision)}`;   // 🩺 baja con seguimiento: sigue hasta la revisión
   if (a.desde === a.hasta) return t;
   return fecha && a.hasta > fecha ? `${t} hasta el ${ddmm(a.hasta)}` : `${t} (${ddmm(a.desde)}–${ddmm(a.hasta)})`;
 }
 
 const SQL_AUSENCIAS = `
   SELECT a.id, a.recurso_id, a.tipo, a.desde, a.hasta, a.hora_desde::float AS hora_desde, a.hora_hasta::float AS hora_hasta,
-         a.notas, a.justificante, a.avisado_en, a.aviso_motivo, r.nombre AS recurso, r.tipo AS clase
+         a.notas, a.justificante, a.avisado_en, a.aviso_motivo, r.nombre AS recurso, r.tipo AS clase,
+         (SELECT b.proxima_revision::text FROM rrhh_bajas b WHERE b.ausencia_id = a.id AND b.alta IS NULL) AS baja_revision
     FROM ausencias a JOIN recursos r ON r.id = a.recurso_id`;
 
 async function ausenciasEnRango(c, desde, hasta) {

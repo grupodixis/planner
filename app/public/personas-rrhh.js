@@ -20,7 +20,7 @@
     c.replaceChildren(vacio('Cargando…'));
     let r; try { r = await datos(ctx, d, true); } catch (e) { c.replaceChildren(vacio(e.message)); return; }
     const recargar = () => pintar(tab, c, d, ctx);
-    ({ firmas, formacion, entrevistas, procesos })[tab](c, d, r, ctx, recargar);
+    ({ firmas, formacion, entrevistas, procesos, bajas })[tab](c, d, r, ctx, recargar);
   }
 
   /* ---------- firmas, EPIs y herramienta ---------- */
@@ -148,5 +148,75 @@
           el('p', { class: 'pe-vacio', style: 'margin:0' }, 'El envío lo pulsas tú; nunca sale solo. El correo de la gestoría se pone en Personas › ⚙ Ajustes.')))].filter(Boolean));
   }
 
-  window.peRrhh = { pintar, TABS: [['firmas', 'Firmas y EPIs'], ['formacion', 'Formación'], ['entrevistas', 'Entrevistas'], ['procesos', 'Alta y baja']] };
+  /* ---------- 🩺 bajas (incapacidad temporal): solo fechas y trámites, nada médico ---------- */
+  async function bajas(c, d, r, ctx, recargar) {
+    const { api, aviso } = ctx;
+    let x; try { x = await api('GET', `/api/rrhh/personas/${d.id}/bajas`); } catch (e) { c.replaceChildren(vacio(e.message)); return; }
+    const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+    const mas = (f, n) => new Date(Date.parse(`${f}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+    const sel = (obj, v, vacioTxt) => el('select', {}, vacioTxt ? el('option', { value: '' }, vacioTxt) : null, Object.entries(obj).map(([k, t]) => el('option', { value: k, selected: k === v }, t)));
+    const abierta = x.bajas.find((b) => !b.alta);
+    const RES = { baja: ['🩺', 'Parte de baja'], confirmacion: ['🔁', 'Confirmación: sigue de baja'], alta: ['✅', 'Alta'] };
+    const linea = (b, v, ultima) => item(RES[v.resultado][0], `${fecha(v.fecha)} · ${RES[v.resultado][1]}`,
+      [v.proxima ? `próxima revisión ${fecha(v.proxima)}` : null, v.notas, v.por_nombre ? `apuntado por ${v.por_nombre}` : null].filter(Boolean).join(' · '),
+      el('span', { class: 'pe-fila' }, ...(v.archivos || []).map((a) => el('a', { class: 'boton ghost mini', href: `/api/archivos/${a.id}`, target: '_blank' }, '📄 Parte')),
+        ultima && v.resultado !== 'baja' ? el('button', { type: 'button', class: 'ghost mini', title: 'Quitar esta revisión (si se apuntó por error)', onclick: async () => {
+          if (!confirm(v.resultado === 'alta' ? '¿Quitar el alta? La baja vuelve a quedar abierta.' : '¿Quitar esta revisión?')) return;
+          try { await api('DELETE', `/api/rrhh/bajas/revisiones/${v.id}`); aviso('Quitada'); recargar(); } catch (e) { aviso(e.message); } } }, '✕') : null));
+    const ficha = (b) => {
+      const caja = panel(`${b.alta ? '✅ Baja cerrada' : '🩺 De baja'} · ${b.dias} días${b.alta ? ` · alta el ${fecha(b.alta)}` : ''}`,
+        el('div', { class: 'pe-vacio' }, [`Desde el ${fecha(b.inicio)}`, b.contingencia_txt, b.duracion_txt ? `duración estimada ${b.duracion_txt.toLowerCase()}` : null, b.mutua ? `mutua ${b.mutua}` : null, `${b.confirmaciones} confirmación(es)`].filter(Boolean).join(' · ')),
+        !b.alta ? el('div', { class: b.revision_pasada ? 'pe-aviso' : 'pe-vacio' }, b.proxima_revision ? `${b.revision_pasada ? '⚠ La revisión era' : '📅 Próxima revisión:'} ${fecha(b.proxima_revision)}${b.revision_pasada ? ': apunta si sigue de baja o el alta' : ''}` : 'Sin fecha de próxima revisión',
+          ` · 365 días el ${fecha(b.dia_365)}`) : null,
+        b.notas ? el('p', { class: 'pe-vacio', style: 'margin:0' }, b.notas) : null,
+        ...b.revisiones.map((v, i) => linea(b, v, i === b.revisiones.length - 1)));
+      if (!b.alta) {
+        // apuntar revisión
+        const f = el('input', { type: 'date', value: b.proxima_revision && b.proxima_revision <= hoy ? b.proxima_revision : hoy });
+        const res = el('select', {}, el('option', { value: 'confirmacion' }, 'Sigue de baja (confirmación)'), el('option', { value: 'alta' }, 'Alta'));
+        const prox = el('input', { type: 'date' });
+        const sug = () => { prox.value = mas(f.value || hoy, x.cada[b.duracion] || 14); };
+        sug(); f.addEventListener('change', sug);
+        const etProx = el('label', {}, 'Próxima revisión', prox);
+        res.addEventListener('change', () => { etProx.style.display = res.value === 'alta' ? 'none' : ''; });
+        const notas = el('input', { placeholder: 'Nota (sin datos médicos)' });
+        const archivo = el('input', { type: 'file', accept: 'application/pdf,image/*' });
+        caja.append(el('details', { open: !!b.revision_pasada }, el('summary', {}, '➕ Apuntar revisión o alta'),
+          el('div', { class: 'pe-form' }, el('label', {}, 'Fecha del parte', f), el('label', {}, 'Resultado', res), etProx, el('label', { class: 'ancho' }, 'Nota', notas), el('label', { class: 'ancho' }, 'Parte (PDF o foto, opcional)', archivo)),
+          el('p', { class: 'pe-vacio', style: 'margin:0' }, 'Con el alta, la ausencia del cuadrante termina ese día (vuelve al siguiente), se avisa a quien planifica y le llega una entrevista de vuelta al móvil.'),
+          el('button', { type: 'button', onclick: async () => {
+            try {
+              let archivo_id = null; if (archivo.files[0]) archivo_id = await window.s360.subirArchivo(archivo.files[0]);
+              await api('POST', `/api/rrhh/bajas/${b.id}/revision`, { fecha: f.value, resultado: res.value, proxima: res.value === 'alta' ? null : prox.value || null, notas: notas.value, archivo_id });
+              aviso(res.value === 'alta' ? 'Alta apuntada' : 'Revisión apuntada'); recargar();
+            } catch (e) { aviso(e.message); }
+          } }, 'Guardar')));
+      }
+      // corregir datos
+      const ed = { inicio: el('input', { type: 'date', value: b.inicio }), cont: sel(x.contingencias, b.contingencia), dur: sel(x.duraciones, b.duracion, '— sin indicar —'), mutua: el('input', { value: b.mutua || '' }),
+        prox: el('input', { type: 'date', value: b.proxima_revision || '' }), notas: el('input', { value: b.notas || '' }) };
+      caja.append(el('details', {}, el('summary', {}, '✎ Corregir los datos'),
+        el('div', { class: 'pe-form' }, el('label', {}, 'Inicio', ed.inicio), el('label', {}, 'Tipo', ed.cont), el('label', {}, 'Duración estimada', ed.dur), el('label', {}, 'Mutua', ed.mutua),
+          b.alta ? null : el('label', {}, 'Próxima revisión', ed.prox), el('label', { class: 'ancho' }, 'Notas', ed.notas)),
+        el('div', { class: 'pe-fila' },
+          el('button', { type: 'button', onclick: async () => { try { await api('PUT', `/api/rrhh/bajas/${b.id}`, { inicio: ed.inicio.value, contingencia: ed.cont.value, duracion: ed.dur.value, mutua: ed.mutua.value, proxima_revision: ed.prox.value || null, notas: ed.notas.value }); aviso('Guardado'); recargar(); } catch (e) { aviso(e.message); } } }, 'Guardar'),
+          el('button', { type: 'button', class: 'ghost', onclick: async () => { if (!confirm('¿Borrar esta baja entera (con sus revisiones y su ausencia del cuadrante)? Solo si se apuntó por error.')) return; try { await api('DELETE', `/api/rrhh/bajas/${b.id}`); aviso('Borrada'); recargar(); } catch (e) { aviso(e.message); } } }, 'Borrar la baja'))));
+      return caja;
+    };
+    const nueva = () => {
+      const f = { inicio: el('input', { type: 'date', value: hoy }), cont: sel(x.contingencias, 'comun'), dur: sel(x.duraciones, '', '— lo que diga el parte —'), mutua: el('input', { placeholder: 'Mutua (si la lleva)' }),
+        prox: el('input', { type: 'date' }), notas: el('input', { placeholder: 'Nota (sin datos médicos)' }) };
+      return panel('🩺 Abrir una baja',
+        el('div', { class: 'pe-form' }, el('label', {}, 'Primer día de baja', f.inicio), el('label', {}, 'Tipo', f.cont), el('label', {}, 'Duración estimada', f.dur), el('label', {}, 'Mutua', f.mutua),
+          el('label', {}, 'Próxima revisión', f.prox), el('label', { class: 'ancho' }, 'Notas', f.notas)),
+        el('p', { class: 'pe-vacio', style: 'margin:0' }, 'Solo fechas y trámites: nada de diagnósticos. La ausencia «Baja» del cuadrante se lleva sola hasta la próxima revisión y, al llegar, te avisa para apuntar la confirmación o el alta.'),
+        el('div', {}, el('button', { type: 'button', onclick: async () => {
+          try { await api('POST', `/api/rrhh/personas/${d.id}/bajas`, { inicio: f.inicio.value, contingencia: f.cont.value, duracion: f.dur.value || null, mutua: f.mutua.value, proxima_revision: f.prox.value || null, notas: f.notas.value }); aviso('Baja abierta'); recargar(); } catch (e) { aviso(e.message); }
+        } }, 'Abrir la baja')));
+    };
+    c.replaceChildren(el('div', { class: 'pe-grid' }, abierta ? ficha(abierta) : nueva(), ...x.bajas.filter((b) => b.alta).map(ficha)),
+      el('p', { class: 'pe-vacio' }, 'Desde 2023 los partes no los trae el trabajador: el INSS los manda a la empresa (Sistema RED, normalmente a la gestoría). Confirmaciones como máximo cada 14 días (duración corta), 28 (media) o 35 (larga). A los 365 días el control pasa al INSS.'));
+  }
+
+  window.peRrhh = { pintar, TABS: [['firmas', 'Firmas y EPIs'], ['formacion', 'Formación'], ['entrevistas', 'Entrevistas'], ['procesos', 'Alta y baja'], ['bajas', '🩺 Bajas médicas']] };
 })();
