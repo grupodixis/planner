@@ -108,7 +108,11 @@
       planosSinVer.length && [2, '📐', `${planosSinVer.length === 1 ? 'Plano' : `${planosSinVer.length} planos`} ${planosSinVer.some((x) => x.p.cambio) ? 'cambia' : 'sin ver'}`,
         planosSinVer.map((x) => [x.p.codigo, x.p.titulo].filter(Boolean).join(' ') + ` (Rev. ${x.p.rev_txt})`).join(' · '), () => window.midiaPlanos?.abrir(planosSinVer[0].t, planosSinVer[0].p)],
       enviarDia && [3, '📤', 'Envía tu día', 'Lo tienes todo apuntado: mándalo al encargado', () => $('#enviar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })],
-      pendRes?.recordatorios && [2, '📌', `${pendRes.recordatorios === 1 ? 'Recordatorio' : 'Recordatorios'} de hoy · ${pendRes.recordatorios}`, pendRes.recordatorios_txt.join(' · '), () => mostrar('pendientes')],
+      // 📋 Mis pendientes (antes en Yo): lo de hoy, lo prioritario y los recordatorios, en una tarjeta
+      pendRes && [pendRes.prioridad || pendRes.frena ? 1 : pendRes.hoy || pendRes.recordatorios ? 2 : 6, '📋',
+        `Mis pendientes${pendRes.hoy + pendRes.prioridad ? ` · ${pendRes.hoy + pendRes.prioridad}` : ''}`,
+        [pendRes.prioridad ? `${pendRes.prioridad} prioritario${pendRes.prioridad > 1 ? 's' : ''}` : null, pendRes.hoy ? `${pendRes.hoy} para hoy` : null,
+          pendRes.recordatorios ? `📌 ${pendRes.recordatorios_txt.join(' · ')}` : null].filter(Boolean).join(' · ') || 'Al día: abre la lista para ver lo de la semana', () => mostrar('pendientes')],
       c.justif && [4, '📎', pl(c.justif, 'justificante pendiente', 'justificantes pendientes'), 'Haz la foto y envíalo', () => mostrar('avisar')],
       c.perfil && [5, '👤', 'Completa tu perfil', `Faltan ${pl(c.perfil, 'dato', 'datos')}`, () => mostrar('perfil')],
     ].filter(Boolean).sort((x, y) => x[0] - y[0]);
@@ -172,6 +176,7 @@
       [{ clave: '', nombre: 'Todo', n: todas.length }, ...conAlgo].map((r) => el('button', { type: 'button', role: 'tab', 'aria-selected': String((vr?.clave || '') === r.clave),
         class: (vr?.clave || '') === r.clave ? 'activo' : '', onclick: () => { try { localStorage.setItem('vista_rol', r.clave); } catch { /* sin almacenamiento */ } pintarHoy(); } }, r.nombre, el('small', {}, ` ${r.n}`)))) : null;
     const agenda = agendaHoy();
+    const trabajo = tabs.find((k) => !['dia', 'agenda'].includes(k));   // su pestaña de trabajo (Equipo, Obras…)
     if (ctx.oficina) {
       caja.replaceChildren(...[
         el('p', { class: 'md-resumen' }, `Hola, ${String(ctx.nombre || '').split(' ')[0]}.`),
@@ -180,7 +185,7 @@
         ps.length ? el('h2', { class: 'md-pend-tit' }, 'Te espera') : null,
         ...tarjetas,
         ps.length ? null : el('div', { class: 'md-todo-ok' }, el('b', {}, '✔ Todo al día'), el('small', {}, 'Nada espera por ti ahora mismo.')),
-        tabs[1] ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar(tabs[1]) }, `Ir a ${NOMBRE_TAB[tabs[1]][1]}`) : null].filter(Boolean));
+        trabajo ? el('button', { type: 'button', class: 'md-mas', onclick: () => mostrar(trabajo) }, `Ir a ${NOMBRE_TAB[trabajo][1]}`) : null].filter(Boolean));
     } else {
       caja.replaceChildren(...[agenda, chips, ...(ps.length ? [el('h2', { class: 'md-pend-tit' }, 'Te espera'), ...tarjetas] : [])].filter(Boolean));
     }
@@ -251,7 +256,8 @@
       sale: [
         ['🚚', 'Preparar la carga', c.cg ? (c.cg.total ? `${c.cg.cargados} de ${c.cg.total} cargado · ${pl(c.cg.obras, 'obra', 'obras')}` : 'Mañana no sale nada a obra') : 'Lo que sale mañana a cada obra', cg, () => mostrar('carga')],
         ['🧾', 'Entregas a obra', 'Albarán escaneando las piezas que cargas', 0, () => window.midiaInv?.entregas()],
-      ],
+        (window.midiaSuper?.ultimo?.() || {}).donde && ['📍', 'Dónde está cada cosa', c.fuera ? `${c.fuera} OT fuera${c.retrasos ? ` · ⚠ ${c.retrasos} retraso(s)` : ''}` : 'Nada fuera', c.retrasos || 0, () => mostrar('donde')],
+      ].filter(Boolean),
     };
     const b = (k, t, n) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(almSeg === k), class: almSeg === k ? 'activo' : '', onclick: () => { almSeg = k; pintarAlmacen(); } }, t, n ? el('span', { class: 'stk-n' }, String(n)) : null);
     caja.replaceChildren(
@@ -265,9 +271,33 @@
     if (!ambos) seg = hayRecibirPedidos() ? 'pedidos' : 'envios';
     if (seg === 'pedidos') window.midiaStock.ver('recibir', true); else mostrar('recibir');
   }
+  // grupos de pantallas que son lo mismo para la persona: una entrada y pestañas arriba
+  function hubs() {
+    const c = cuentas();
+    const docs = window.midiaRrhh?.ultimo?.();
+    return [
+      { titulo: '🛒 Compras', vistas: [
+        tabsTodas.includes('comprar') && ['comprar', '🛒 Pedidos', c.cm?.urgentes || 0],
+        ctx.compras && ['compras', '🧾 Compras locales', (c.porAutorizar || 0) + (c.ticket || 0)]].filter(Boolean) },
+      { titulo: '🌴 Ausencias', vistas: [['vac', '🌴 Vacaciones', 0], ['avisar', '🙋 Faltas y retrasos', c.justif || 0]] },
+      { titulo: '👤 Mis datos', vistas: [['perfil', '👤 Perfil', c.perfil || 0],
+        docs && ['docs', '📄 Documentos', docs.firmas?.length || 0, () => window.midiaRrhh.misDocs()], ['caps', '🧠 Capacidades', 0]].filter(Boolean) },
+    ];
+  }
+  function pintarHub(vista, nav) {
+    const h = hubs().find((x) => x.vistas.length > 1 && x.vistas.some((v) => v[0] === vista));
+    if (!h) return false;
+    nav.hidden = false;
+    nav.setAttribute('aria-label', h.titulo.replace(/^\S+ /, ''));
+    $('#titulo-vista').textContent = h.titulo;
+    nav.replaceChildren(...h.vistas.map(([k, txt, n, fn]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(vista === k), class: vista === k ? 'activo' : '',
+      onclick: fn || (() => mostrar(k)) }, txt, n ? el('span', { class: 'stk-n' }, String(n)) : null)));
+    return true;
+  }
   function pintarSeg(vista) {
     const nav = $('#md-seg');
     if (!nav) return;
+    if (pintarHub(vista, nav)) return;
     // Equipo: Planificado | Parte (si confirma partes)
     const s0 = window.midiaSuper?.ultimo?.() || {};
     if (['equipo', 'parte'].includes(vista) && tabs.includes('equipo') && s0.parte) {
@@ -292,31 +322,29 @@
 
   /* ---------- ＋ ---------- */
   function opcionesMas() {
-    const cap = (cat) => () => { cerrarMas(); mostrar('capturar'); if (cat) window.midiaMas.categoria(cat); };
+    const cap = () => { cerrarMas(); mostrar('capturar'); window.midiaMas.foto?.(); };
     return [
-      ['📷', 'Foto o nota', 'A la bandeja del encargado', cap(null)],
-      ['⚠', 'Incidencia', 'Avería, falta material, calidad…', cap('incidencia')],
-      ctx.obras ? ['📐', 'Medidas de obra', 'Fotos con cotas para una OT', cap('medidas')] : null,
+      ['📷', 'Capturar', 'Foto, nota o audio: luego dices qué es', cap],
+      !ctx.comun ? ['📅', 'Cita', 'En tu agenda (o la de otro)', () => { cerrarMas(); window.midiaAgendaNueva = true; mostrar('agenda'); }] : null,
       ['🔍', 'Leer etiqueta', 'QR de un lote o una ubicación', () => { cerrarMas(); window.midiaInv?.leer(); }],
       window.s360Escaner && !ctx.comun ? ['📄', 'Escanear documento', 'Albarán, factura o ticket', () => { cerrarMas(); window.midiaMas.escanear(); }] : null,
       ctx.compras ? ['🛒', 'Compra local', 'Pedir permiso para comprar', () => { cerrarMas(); mostrar('compras'); }] : null,
       ctx.oficina ? null : ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', () => { cerrarMas(); mostrar('avisar'); }],
-      ctx.leads ? ['🎯', 'Lead', 'Un cliente posible para Comercial', cap('lead')] : null,
     ].filter(Boolean);
   }
   function abrirMas() {
     // cuatro grandes (capturar) y lo demás en «Más»
     const ops = opcionesMas();
-    const GRANDES = ['Foto o nota', 'Incidencia', 'Medidas de obra', 'Leer etiqueta'];
+    const GRANDES = ['Capturar', 'Cita', 'Leer etiqueta', 'Escanear documento'];
     const grandes = ops.filter((o) => GRANDES.includes(o[1]));
     while (grandes.length < 4 && ops.some((o) => !grandes.includes(o))) grandes.push(ops.find((o) => !grandes.includes(o)));
     const resto = ops.filter((o) => !grandes.includes(o));
-    $('#md-menu-grid').replaceChildren(
+    $('#md-menu-grid').replaceChildren(...[
       ...grandes.map(([ico, txt, sub, fn]) => el('button', { type: 'button', class: 'md-menu-op grande', onclick: fn },
         el('span', { class: 'md-menu-ico', 'aria-hidden': 'true' }, ico), el('b', {}, txt), el('small', {}, sub))),
       resto.length ? el('div', { class: 'md-menu-mas' }, el('small', {}, 'MÁS'),
         ...resto.map(([ico, txt, sub, fn]) => el('button', { type: 'button', class: 'md-menu-fila', onclick: fn },
-          el('span', { 'aria-hidden': 'true' }, ico), el('span', {}, el('b', {}, txt), el('small', {}, ` · ${sub}`)), el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›')))) : null);
+          el('span', { 'aria-hidden': 'true' }, ico), el('span', {}, el('b', {}, txt), el('small', {}, ` · ${sub}`)), el('span', { class: 'md-pend-ir', 'aria-hidden': 'true' }, '›')))) : null].filter(Boolean));
     const d = $('#md-menu');
     if (!d.open) d.showModal();
   }
@@ -329,40 +357,49 @@
     const c = cuentas();
     const s = c.s;
     const op = !ctx.oficina;
-    // lo de taller (Mi mes, No vengo, PIN, capacidades) solo a quien apunta su día; la oficina no lo necesita
+    // lo de taller (PIN, capacidades) solo a quien apunta su día; la oficina no lo necesita
     const taller = op && !!ctx.miDia;
+    const docs = window.midiaRrhh?.ultimo();
+    const firmas = docs?.firmas?.length || 0;
+    const H = hubs();
+    const compras = H[0].vistas;
     const grupos = [
       ['Mi trabajo', [
-        !ctx.comun && ['📋', 'Mis pendientes', 'Lo que te toca, por orden de prioridad', 0, () => mostrar('pendientes')],
-        s.aprobar && !tabs.includes('equipo') && ['✔', 'Aprobar', c.aprobarN ? 'Horas extra, pedidos, vacaciones, compras locales' : 'Nada por aprobar', c.aprobarN, () => mostrar('aprobar')],
-        ctx.compras && ['🛒', 'Compras locales', 'Pedir, autorizar y subir tickets', c.ticket, () => mostrar('compras')],
+        compras.length && !(compras.length === 1 && tabs.includes(compras[0][0])) && ['🛒', 'Compras', compras.map((v) => v[1].replace(/^\S+ /, '')).join(' · '), compras.reduce((t, v) => t + (tabs.includes(v[0]) ? 0 : v[2]), 0), () => mostrar(compras.find((v) => !tabs.includes(v[0]))?.[0] || compras[0][0])],
         hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
-        ...tabsTodas.filter((k) => !tabs.includes(k)).map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
+        ...tabsTodas.filter((k) => !tabs.includes(k) && k !== 'comprar').map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
         ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
       ]],
-      ['Mi tiempo y mis datos', [
-        taller && ['🗓', 'Mi mes', 'Lo planificado y lo trabajado', 0, () => mostrar('mes')],
-        op && ['🌴', 'Vacaciones', g?.saldo ? `Te quedan ${num(g.saldo.quedan)} días` : 'Pedir días y ver tu saldo', 0, () => mostrar('vac')],
-        taller && ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', 0, () => mostrar('avisar')],
-        op && c.justif && ['📎', 'Justificantes', `${c.justif} pendiente(s)`, c.justif, () => mostrar('avisar')],
-        op && ['👤', 'Mi perfil', c.perfil ? `Faltan ${pl(c.perfil, 'dato', 'datos')}` : 'Tus datos', c.perfil, () => mostrar('perfil')],
-        window.midiaRrhh?.ultimo() && ['📄', 'Mis documentos y firmas', window.midiaRrhh.ultimo().firmas.length ? `${window.midiaRrhh.ultimo().firmas.length} por firmar` : 'Lo que has firmado, tus EPIs y tu formación', window.midiaRrhh.ultimo().firmas.length, () => window.midiaRrhh.misDocs()],
-        taller && ['🧠', 'Mis capacidades', 'Lo que sabes hacer', 0, () => mostrar('caps')],
+      ['Lo mío', [
+        op && ['🌴', 'Ausencias', [g?.saldo ? `Te quedan ${num(g.saldo.quedan)} días` : 'Vacaciones', 'faltas y retrasos', c.justif ? `${c.justif} justificante(s)` : null].filter(Boolean).join(' · '), c.justif, () => mostrar('vac')],
+        (op || docs) && ['👤', 'Mis datos', ['Perfil', docs ? 'documentos y firmas' : null, taller ? 'capacidades' : null].filter(Boolean).join(', '), (c.perfil || 0) + firmas,
+          () => (op ? mostrar('perfil') : window.midiaRrhh.misDocs())],
       ]],
-      ['Ajustes y ayuda', [
-        !ctx.comun && ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
-        taller && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
-        tabsTodas.length > 3 && ['⚙', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas],
-        ['💡', 'Mejora o error', 'Cuéntanos qué falla o qué mejorarías', 0, () => window.s360?.reportar.modoMovil()],
-        ['📨', 'Mis reportes', 'Las mejoras y errores que has enviado', 0, () => window.s360?.reportar.mios()],
-        ['❓', 'Ayuda', 'Cómo se usa', 0, () => window.s360ayuda?.abrirPanel()],
+      ['', [
+        !ctx.comun && ['⚙', 'Ajustes del móvil', [ 'Avisos', taller ? 'PIN' : null, tabsTodas.length > 3 ? 'pestañas de abajo' : null].filter(Boolean).join(', '), 0, () => hoja('⚙ Ajustes del móvil', [
+          ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
+          taller && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
+          tabsTodas.length > 3 && ['📌', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas]])],
+        ['❓', 'Ayuda y sugerencias', 'Cómo se usa, contar un fallo o una mejora', 0, () => hoja('❓ Ayuda y sugerencias', [
+          ['📖', 'Cómo se usa', 'La ayuda de cada pantalla', 0, () => window.s360ayuda?.abrirPanel()],
+          ['💡', 'Mejora o error', 'Cuéntanos qué falla o qué mejorarías, con la captura', 0, () => window.s360?.reportar.modoMovil()],
+          ['📨', 'Mis reportes', 'Lo que has enviado y en qué está', 0, () => window.s360?.reportar.mios()]])],
         ['🚪', 'Salir', null, 0, () => $('#salir').click()],
       ]],
     ].map(([t, l]) => [t, l.filter(Boolean)]).filter(([, l]) => l.length);
     caja.replaceChildren(el('p', { class: 'md-yo-nombre' }, ctx.nombre || ''),
-      ...grupos.map(([t, l]) => el('section', { class: 'md-yo-grupo' }, el('h2', { class: 'md-pend-tit' }, t), el('ul', { class: 'md-filas' }, l.map(fila)))));
+      ...grupos.map(([t, l]) => el('section', { class: 'md-yo-grupo' }, t ? el('h2', { class: 'md-pend-tit' }, t) : null, el('ul', { class: 'md-filas' }, l.map(fila)))));
   }
 
+  function hoja(titulo, filas) {
+    const d = el('dialog', { class: 'md-hoja', 'aria-label': titulo });
+    const cerrar = () => d.close();
+    d.append(el('div', { class: 'md-hoja-cab' }, el('b', {}, titulo), el('button', { type: 'button', class: 'ghost', 'aria-label': 'Cerrar', onclick: cerrar }, '✕')),
+      el('ul', { class: 'md-filas' }, filas.filter(Boolean).map(([i, t, de, n, fn]) => fila([i, t, de, n, () => { cerrar(); fn(); }]))));
+    d.addEventListener('click', (ev) => { if (ev.target === d) cerrar(); });
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
+  }
   function elegirPestanas() {
     const cbs = tabsTodas.map((k) => el('label', { class: 'md-tab-elegir' }, el('input', { type: 'checkbox', value: k, ...(tabs.includes(k) ? { checked: '' } : {}) }), ` ${NOMBRE_TAB[k][0]} ${NOMBRE_TAB[k][1]}`));
     const dlg = el('dialog', { class: 'md-hoja' },
@@ -442,7 +479,7 @@
       if (!vis.length) vis = tabsTodas.slice(0, 3);
       tabs = ['dia', ...vis];
     }
-    if (!ctx.oficina && tabs.length <= 2) tabs.push('mes');
+    if (ctx.comun && !ctx.oficina) tabs.push('mes');
     gestion = tabs.some((k) => ['equipo', 'obras', 'almacen'].includes(k));
     document.body.classList.toggle('md-gestiona', gestion);
     const barra = document.querySelector('.md-tabs');

@@ -68,7 +68,8 @@
       lista.length ? lista.map(tarjeta) : el('p', { class: 'md-vacio' }, 'Nada con este filtro.'),
       el('div', { class: 'ob-pie' },
         el('button', { type: 'button', class: 'ghost', onclick: () => window.midiaMas.mostrar('estado') }, '🚦 Fases de cada proyecto'),
-        el('button', { type: 'button', class: 'ghost', onclick: () => window.midiaMas.mostrar('donde') }, '📍 Todo lo que está fuera')));
+        // con pestaña Almacén, «Dónde está cada cosa» vive allí
+        document.querySelector('.md-tabs button[data-vista="almacen"]') ? null : el('button', { type: 'button', class: 'ghost', onclick: () => window.midiaMas.mostrar('donde') }, '📍 Todo lo que está fuera')));
   }
   function tarjeta(p) {
     const abierta = est.abiertas.has(p.id);

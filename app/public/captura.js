@@ -302,6 +302,7 @@
     return {
       recargar,
       // desde una OT (📐 Medidas de obra): el proyecto y la OT ya elegidos
+      foto: () => inFoto.click(),
       elegirOT: (pid, oid) => { est.otInicial = { pid, oid }; if (est.op) pintarOpciones(); },
       elegirTramo: (id) => { est.tramoInicial = id; if (est.op) { selDonde.value = `t${id}`; pintarOTs(); } texto.focus(); },
       // desde un plano («⚠ Esto no cuadra»): el texto empieza con qué plano es

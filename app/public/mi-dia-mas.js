@@ -53,10 +53,11 @@
     // la pestaña de abajo que se ilumina: la vista o la cosa de la que cuelga (si ese rol no la tiene, Hoy o Yo)
     const PADRE = { parte: 'equipo', whatsapp: 'equipo', 'equipo-cambios': 'equipo', ot: 'obras', estado: 'obras', donde: 'obras',
       stock: 'almacen', recibir: 'almacen', carga: 'almacen', aprobar: 'yo', compras: 'yo', gestionar: 'dia',
-      pendientes: 'yo', vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: 'yo' };
+      pendientes: 'dia', vac: 'yo', avisar: 'yo', perfil: 'yo', caps: 'yo', mes: 'agenda', donde: 'almacen' };
     const hay = (k) => !!document.querySelector(`.md-tabs button[data-vista="${k}"]`);
     if (vista === 'gestionar') { mostrar(window.midiaNav?.tabs?.()[1] || 'dia'); return; }
     if (['aprobar', 'compras'].includes(vista) && hay('comprar')) PADRE[vista] = 'comprar';
+    if (vista === 'donde' && !hay('almacen')) PADRE.donde = 'obras';
     const tab = hay(vista) ? vista : hay(PADRE[vista]) ? PADRE[vista] : ['parte', 'whatsapp', 'equipo-cambios', 'ot', 'estado', 'donde', 'stock', 'recibir', 'carga'].includes(vista) ? 'dia' : 'yo';
     document.querySelectorAll('.md-tabs button').forEach((b) => {
       if (b.dataset.vista && b.dataset.vista === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -78,8 +79,11 @@
     if (vista === 'agenda') {
       const caja = $('#v-agenda');
       const f = caja.querySelector('iframe');
-      if (!f) caja.append(Object.assign(document.createElement('iframe'), { src: '/agenda.html?embed=1', title: 'Agenda', className: 'md-agenda-frame' }));
-      else f.contentWindow?.location.reload();
+      // desde ＋ › Cita: abre la agenda con la ficha de una cita nueva
+      const src = `/agenda.html?embed=1${window.midiaAgendaNueva ? '&nueva=1' : ''}`;
+      window.midiaAgendaNueva = false;
+      if (!f) caja.append(Object.assign(document.createElement('iframe'), { src, title: 'Agenda', className: 'md-agenda-frame' }));
+      else f.src = src;
     }
     if (vista === 'mes') cargarMes().catch((e) => toast(e.message, true));
     if (vista === 'perfil' || vista === 'caps') window.midiaMenu?.cargar(vista).catch((e) => toast(e.message, true));
@@ -310,6 +314,8 @@
 
   // desde el ＋: capturar ya con un tipo, o escanear un documento
   function categoria(k) { est.captura?.elegirCategoria?.(k); }
+  // ＋ › Capturar: abre la cámara al momento (si se cancela, queda la nota)
+  function foto() { est.captura?.foto?.(); }
   function texto(t) { est.captura?.ponerTexto?.(t); }
   function ot(pid, oid) { est.captura?.elegirOT?.(pid, oid); }
   function escanear() {
@@ -321,6 +327,6 @@
     });
   }
 
-  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, texto, ot, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
+  window.midiaMas = { iniciar, mostrar, incidencia, cambiarPin, categoria, foto, texto, ot, escanear, gestiones: () => api('GET', '/api/mi-dia/gestiones'), vista: () => est.vista,
     recargar: () => (est.vista === 'mes' ? cargarMes() : ['gestionar', 'yo'].includes(est.vista) ? window.midiaNav?.refrescar() : ['dia', 'perfil', 'caps'].includes(est.vista) ? null : est.vista === 'stock' ? window.midiaStock?.cargar() : est.vista === 'compras' ? window.midiaCompras?.cargar() : ['recibir', 'parte', 'aprobar', 'donde'].includes(est.vista) ? window.midiaSuper?.cargar(est.vista) : est.vista === 'capturar' ? est.captura?.recargar() : cargarGestiones()) };
 })();

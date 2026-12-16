@@ -47,6 +47,18 @@
   const enDia = (i, f) => i.fecha <= f && (i.fecha_hasta || i.fecha) >= f;
   const conHora = (i) => i.hora_desde != null && (!i.fecha_hasta || i.fecha_hasta === i.fecha);
   const orden = (a, b) => (a.hora_desde ?? -1) - (b.hora_desde ?? -1);
+  const durTxt = (h) => { const m = Math.round((h || 0) * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; };
+  // lo apuntado ese día (horas trabajadas), lo que antes estaba en «Mi mes»
+  const horasDe = (f) => datos.horas?.find((x) => x.fecha === f);
+  const planDe = (f) => datos.items.filter((i) => i.tipo === 'tarea' && i.fecha === f).reduce((t, i) => t + (i.hora_hasta - i.hora_desde), 0);
+  function resumenHoras(dias) {
+    if (!datos.apunta) return null;
+    const plan = dias.reduce((t, f) => t + planDe(f), 0);
+    const real = dias.reduce((t, f) => t + (horasDe(f)?.real_h || 0), 0);
+    const np = dias.reduce((t, f) => t + (horasDe(f)?.no_prod_h || 0), 0);
+    if (!plan && !real && !np) return null;
+    return el('p', { class: 'agd-horas-res' }, `Planificado ${durTxt(plan)} · Trabajado ${durTxt(real)}${np ? ` · No productivo ${durTxt(np)}` : ''}`);
+  }
 
   async function cargar() {
     const [d1, d2] = rango();
@@ -90,8 +102,11 @@
   function lista(dias) {
     return el('div', { class: 'agd-lista' }, dias.map((f) => {
       const del = datos.items.filter((i) => enDia(i, f)).sort(orden);
+      const hs = horasDe(f);
       return el('section', { class: `agd-ldia${f === hoy() ? ' hoy' : ''}` },
-        dias.length > 1 ? el('h3', {}, el('button', { type: 'button', class: 'agd-ldia-tit', onclick: () => ponerModo('dia', f) }, nomDia(f, true))) : null,
+        dias.length > 1 ? el('h3', {}, el('button', { type: 'button', class: 'agd-ldia-tit', onclick: () => ponerModo('dia', f) }, nomDia(f, true)),
+          hs?.real_h ? el('small', { class: 'agd-real' }, ` ✔ ${durTxt(hs.real_h)}`) : null) : null,
+        dias.length === 1 && hs && (hs.real_h || hs.no_prod_h) ? el('p', { class: 'agd-real' }, `✔ Apuntado ${durTxt(hs.real_h)}${hs.no_prod_h ? ` · no productivo ${durTxt(hs.no_prod_h)}` : ''}`) : null,
         del.length ? del.map((i) => el('button', { type: 'button', class: clase(i), onclick: () => abrirItem(i) },
           el('span', { class: 'agd-lhora' }, conHora(i) ? hhmm(i.hora_desde) : 'Todo el día'), etiqueta(i)))
           : el('p', { class: 'agd-nada' }, dias.length > 1 ? 'Libre' : 'Nada este día.'),
@@ -109,7 +124,7 @@
       dias.map((f) => {
         const del = datos.items.filter((i) => enDia(i, f)).sort(orden);
         return el('button', { type: 'button', class: `agd-mes-dia${f.slice(0, 7) !== m ? ' fuera' : ''}${f === hoy() ? ' hoy' : ''}`, onclick: () => ponerModo('dia', f), 'aria-label': `${nomDia(f, true)}: ${del.length}` },
-          el('span', { class: 'agd-mes-n' }, String(Number(f.slice(8)))),
+          el('span', { class: 'agd-mes-n' }, String(Number(f.slice(8))), horasDe(f)?.real_h ? el('small', { class: 'agd-real' }, movil() ? ` ${Math.round(horasDe(f).real_h * 10) / 10}h` : ` ✔ ${durTxt(horasDe(f).real_h)}`) : null),
           movil()
             ? el('span', { class: 'agd-puntos' }, del.slice(0, 4).map((i) => el('i', { class: `agd-punto agd-${i.tipo}` })))
             : [del.slice(0, 3).map((i) => el('span', { class: `${clase(i)} agd-mini` }, conHora(i) ? `${hhmm(i.hora_desde)} ` : '', i.titulo)),
@@ -152,10 +167,10 @@
     const [d1] = rango();
     $('#agd-titulo').textContent = titulo();
     let cuerpo;
-    if (modo === 'mes') cuerpo = mes();
-    else if (modo === 'dia') cuerpo = movil() ? lista([fecha]) : rejilla([fecha]);
-    else { const dias = Array.from({ length: 7 }, (_, k) => sumar(d1, k)); cuerpo = movil() ? lista(dias) : rejilla(dias); }
-    $('#agd-cuerpo').replaceChildren(cuerpo,
+    if (modo === 'mes') { const [a, b] = rango(); const ds = []; for (let f = a; f <= b; f = sumar(f, 1)) if (f.slice(0, 7) === fecha.slice(0, 7)) ds.push(f); cuerpo = [resumenHoras(ds), mes()]; }
+    else if (modo === 'dia') cuerpo = movil() ? lista([fecha]) : [resumenHoras([fecha]), rejilla([fecha])];
+    else { const dias = Array.from({ length: 7 }, (_, k) => sumar(d1, k)); cuerpo = [resumenHoras(dias), movil() ? lista(dias) : rejilla(dias)]; }
+    $('#agd-cuerpo').replaceChildren(...[cuerpo].flat().filter(Boolean),
       el('div', { class: 'agd-leyenda ayuda' }, el('span', { class: 'agd-it agd-cita' }, 'Cita'), el('span', { class: 'agd-it agd-tarea' }, 'Tarea de OT'),
         el('span', { class: 'agd-it agd-ausencia' }, 'Ausencia'), el('span', { class: 'agd-it agd-pendiente' }, 'Pendiente'), el('span', { class: 'agd-it agd-festivo' }, 'Festivo')));
   }
@@ -368,6 +383,7 @@
     await cargar();
     if (q.get('cita')) editarCita({ id: Number(q.get('cita')) });
     // desde un lead, presupuesto o proyecto: «📅 Cita» ya con su expediente
+    else if (q.get('nueva')) editarCita(null, fecha);
     else if (q.get('exp')) editarCita(null, fecha, null, { tipo: 'expediente', id: Number(q.get('exp')), txt: `📁 ${q.get('txt') || 'Expediente'}` });
   }
   iniciar();

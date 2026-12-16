@@ -5842,3 +5842,14 @@ body.agd-embed .agd-main { padding: 8px 10px 30px; }
 .usr-dupl-g { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--linea); flex-wrap: wrap; }
 .dlg-fusion { width: min(560px, calc(100vw - 24px)); }
 .dlg-fusion .aviso-txt { color: var(--naranja); }
+
+.agd-real { color: var(--verde); font-weight: 500; font-size: 12px; }
+p.agd-real { margin: 0 0 8px; font-size: 13px; }
+.agd-horas-res { margin: 0 0 8px; font-size: 13px; color: var(--suave); }
+
+/* móvil: hoja corta (Ajustes, Ayuda) */
+.md-hoja { width: min(480px, calc(100vw - 20px)); padding: 12px; border-radius: 16px; margin: auto auto 12px; }
+.md-hoja-cab { display: flex; justify-content: space-between; align-items: center; margin: 0 4px 10px; font-size: 16px; }
+/* subapartados del móvil (Compras, Ausencias, Mis datos…): siempre en una fila */
+#md-seg:not([hidden]) { display: flex; flex-wrap: nowrap; gap: 6px; }
+#md-seg > button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; padding-left: 6px; padding-right: 6px; }

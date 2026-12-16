@@ -163,6 +163,13 @@ function montar(app, asyncH) {
           titulo: verMotivo ? (TIPO[a.tipo] || 'Ausencia') : 'Ausente', notas: verMotivo ? a.notas : null });
       }
     }
+    // lo apuntado cada día (lo que antes estaba en «Mi mes»): horas trabajadas y no productivas
+    let horas = [];
+    if (u.recurso_id) {
+      const { rows } = await query(`SELECT fecha, sum(horas) FILTER (WHERE tipo = 'productivo')::float AS real_h, sum(horas) FILTER (WHERE tipo = 'no_productivo')::float AS no_prod_h
+          FROM registros WHERE recurso_id = $1 AND fecha BETWEEN $2 AND $3 GROUP BY fecha`, [u.recurso_id, desde, hasta]);
+      horas = rows.map((r) => ({ fecha: r.fecha instanceof Date ? r.fecha.toLocaleDateString('sv-SE') : String(r.fecha).slice(0, 10), real_h: Math.round((r.real_h || 0) * 100) / 100, no_prod_h: Math.round((r.no_prod_h || 0) * 100) / 100 }));
+    }
     // pendientes con fecha (solo los suyos, si es su agenda o los ve quien administra)
     const { rows: pend } = await query(`SELECT m.id, m.titulo, m.fecha, m.aviso_en, p.id AS proyecto_id, COALESCE(p.alias, p.nombre) AS proyecto
         FROM pendientes_manual m LEFT JOIN proyectos p ON p.id = m.proyecto_id
@@ -173,7 +180,7 @@ function montar(app, asyncH) {
     // las fechas como texto AAAA-MM-DD
     for (const i of items) for (const k of ['fecha', 'fecha_hasta']) if (i[k] instanceof Date) i[k] = i[k].toLocaleDateString('sv-SE');
     for (const i of items) for (const k of ['hora_desde', 'hora_hasta']) if (i[k] != null) i[k] = Number(i[k]);
-    res.json({ persona: { id: u.id, nombre: u.nombre }, items });
+    res.json({ persona: { id: u.id, nombre: u.nombre }, items, horas, apunta: !!u.recurso_id });
   }));
 
   // «¿De qué es?»: expedientes (código, alias, cliente u obra) y centros de coste
