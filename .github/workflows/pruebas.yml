@@ -10,7 +10,8 @@ jobs:
     timeout-minutes: 25
     services:
       db:
-        image: postgres:16-alpine
+        # la imagen oficial, desde la copia pública de AWS (Docker Hub a veces rechaza la descarga en GitHub)
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_DB: s360
           POSTGRES_USER: s360
