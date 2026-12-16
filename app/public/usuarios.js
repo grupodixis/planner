@@ -402,6 +402,50 @@
     cargarPin();
   }
 
+  /* ---------- 👥 cuentas repetidas de una misma persona ---------- */
+  async function pintarDuplicados() {
+    const tabla = $('#lista-usuarios').closest('table') || $('#lista-usuarios');
+    let caja = $('#usr-dupl');
+    if (!caja) { caja = el('section', { id: 'usr-dupl', class: 'usr-dupl' }); tabla.before(caja); }
+    const grupos = await api('GET', '/api/usuarios/duplicados');
+    caja.hidden = !grupos.length;
+    if (!grupos.length) return caja.replaceChildren();
+    const desc = (c) => [c.email ? `email (${c.cuenta})` : 'sin email', c.pin ? 'PIN' : null, c.recurso ? `operario ${c.recurso}` : null, c.rol].filter(Boolean).join(' · ');
+    caja.replaceChildren(
+      el('h3', {}, `👥 Cuentas repetidas · ${grupos.length}`),
+      el('p', { class: 'ayuda' }, 'La misma persona con dos cuentas (normalmente una con email y otra que se creó al ponerle el PIN). Fusiónalas: todo pasa a la que se queda y la otra se desactiva.'),
+      ...grupos.map((g) => {
+        const queda = g.cuentas.find((c) => c.id === g.queda);
+        return el('div', { class: 'usr-dupl-g' },
+          el('div', {}, el('b', {}, queda.nombre), ...g.cuentas.map((c) => el('div', { class: 'ayuda' }, `${c.id === g.queda ? '✓ se queda' : '→ se une'}: ${c.nombre} · ${desc(c)}`))),
+          ...g.cuentas.filter((c) => c.id !== g.queda).map((c) => el('button', { type: 'button', class: 'ghost', onclick: () => previaFusion(c.id, g.queda) }, `Fusionar ${c.nombre}…`)));
+      }));
+  }
+  async function previaFusion(desde, en) {
+    let p; try { p = await api('GET', `/api/usuarios/${desde}/fusionar?en=${en}`); } catch (e) { window.s360.aviso(e.message, true); return; }
+    const dlg = el('dialog', { class: 'dlg-fusion', 'aria-labelledby': 'fu-tit' });
+    const ok = el('input', { type: 'checkbox' });
+    const btn = el('button', { type: 'button', class: 'primario peligro', disabled: true }, 'Fusionar');
+    ok.onchange = () => { btn.disabled = !ok.checked; };
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { await api('POST', `/api/usuarios/${desde}/fusionar`, { en, confirmar: true }); dlg.close(); window.s360.aviso('Cuentas fusionadas'); cargar(); } catch (e) { btn.disabled = false; window.s360.aviso(e.message, true); }
+    };
+    const linea = (c) => `${c.nombre} · ${c.email ? `email ${c.cuenta}` : 'sin email'}${c.pin ? ' · PIN' : ''}${c.recurso ? ` · operario ${c.recurso}` : ''} · rol ${[c.rol, ...c.roles_extra].join(', ')}`;
+    dlg.append(...[
+      el('h2', { id: 'fu-tit' }, '👥 Fusionar cuentas'),
+      el('p', {}, el('b', {}, 'Se queda: '), linea(p.en)),
+      el('p', {}, el('b', {}, 'Se une y se desactiva: '), linea(p.desde)),
+      el('p', {}, p.total ? `Pasan a la que se queda ${p.total} registros:` : 'La cuenta que se une no tiene nada guardado.'),
+      p.movimientos.length ? el('ul', { class: 'ayuda' }, p.movimientos.slice(0, 12).map((m) => el('li', {}, `${m.tabla} (${m.columna}): ${m.n}`)), p.movimientos.length > 12 ? el('li', {}, `… y ${p.movimientos.length - 12} tablas más`) : null) : null,
+      p.desde.pin ? el('p', {}, 'El PIN también pasa: en el móvil se seguirá entrando con el mismo PIN.') : null,
+      p.avisos.map((a) => el('p', { class: 'aviso-txt' }, `⚠ ${a}`)),
+      el('label', { class: 'check' }, ok, ' Entiendo que no se puede deshacer'),
+      el('div', { class: 'acciones' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'), btn)].flat().filter(Boolean));
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
+  }
+
   async function cargarPin() {
     const d = await api('GET', '/api/pin');
     rolesPin = d.roles || [];
@@ -429,6 +473,7 @@
       : 'Al dar de alta te damos un enlace para que se lo pases (por correo o mensaje): con él elige su contraseña. Para enviarlo automáticamente, configura el correo (SMTP) en el servidor.';
     pintarUsuarios();
     pintarRoles();
+    pintarDuplicados().catch(() => {});
     await cargarPin();
   }
 

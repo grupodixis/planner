@@ -60,6 +60,7 @@ app.get('/e/:codigo', (req, res) => {
 require('./api-v1').montar(app);   // API de integración /api/v1 (clave s360int_…, sin sesión)
 require('./dos-pasos').montarPublico(app, asyncH);   // 🔐 segundo paso de la entrada (código de la app)
 require('./usuarios')(app, asyncH);   // entrar, recuperar contraseña, Mi cuenta, usuarios y roles
+require('./fusionar-usuarios').montar(app, asyncH);   // 👥 cuentas repetidas de una persona
 require('./pin').gestion(app, asyncH);   // PIN de operarios y dispositivos autorizados
 require('./archivos').montar(app, asyncH);   // fotos y documentos (justificantes, incidencias)
 require('./mejoras').montar(app, asyncH);

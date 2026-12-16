@@ -170,6 +170,15 @@ function gestion(app, asyncH) {
       const { rows: re } = await c.query(`SELECT id, nombre FROM recursos WHERE id = $1 AND tipo = 'operario' AND activo`, [recursoId]);
       if (!re.length) throw fallo(404, 'Operario no encontrado');
       const { rows: ya } = await c.query('SELECT id FROM usuarios WHERE recurso_id = $1 AND pin_hash IS NOT NULL FOR UPDATE', [recursoId]);
+      // si esa persona ya tiene su cuenta (con email) unida al operario, el PIN va a esa cuenta: una persona, una cuenta
+      if (!ya.length) {
+        const { rows: [suya] } = await c.query(`SELECT u.id, ${auth.SQL_PERMISOS} AS permisos FROM usuarios u WHERE u.recurso_id = $1 AND u.activo ORDER BY (u.email IS NOT NULL) DESC, u.id LIMIT 1 FOR UPDATE OF u`, [recursoId]);
+        if (suya) {
+          if (!rolValidoPin(suya.permisos)) throw fallo(400, 'Esa persona administra usuarios: tiene que entrar con email y contraseña');
+          await c.query('UPDATE usuarios SET pin_hash = $2 WHERE id = $1', [suya.id, hashPin(pin)]);
+          return { usuario_id: suya.id, nuevo: false, misma_cuenta: true };
+        }
+      }
       if (ya.length) {
         await c.query('UPDATE usuarios SET pin_hash = $2, activo = TRUE, nombre = $3 WHERE id = $1', [ya[0].id, hashPin(pin), re[0].nombre]);
         await c.query('DELETE FROM sesiones WHERE usuario_id = $1', [ya[0].id]);
