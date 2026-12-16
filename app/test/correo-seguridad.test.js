@@ -79,3 +79,14 @@ test('recordatorios: la hora de aviso se entiende en hora de Madrid', () => {
   assert.equal(avisoEn('2026-07-16T09:00'), '2026-07-16T07:00:00.000Z');   // verano: +2
   assert.equal(avisoEn('mañana'), null);
 });
+
+test('parte automático: reparte los cuartos libres por peso y en orden', () => {
+  const { repartir } = require('../src/reparto-actividad');
+  const libres = []; for (let q = 7; q < 15; q += 0.25) if (q < 9 || q >= 10) libres.push(q);   // 9–10 ocupado
+  const a = { k: 'a', peso: 3 }; const b = { k: 'b', peso: 1 };
+  const t = repartir(libres, [a, b]);
+  const h = (g) => t.filter((x) => x.g === g).reduce((s, x) => s + x.hasta - x.desde, 0);
+  assert.equal(h(a) + h(b), 7);
+  assert.equal(h(a), 5.25); assert.equal(h(b), 1.75);
+  assert.ok(t.every((x) => x.hasta <= 9 || x.desde >= 10));   // no pisa lo ocupado
+});

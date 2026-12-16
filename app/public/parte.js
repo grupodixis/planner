@@ -403,13 +403,16 @@
     const ls = d.sueltos;
     if (!ls.length) { $('#fuera-plan').replaceChildren(); return; }
     const total = ls.reduce((a, g) => a + g.horas, 0);
-    $('#fuera-plan').replaceChildren(el('h3', { class: 'fp-tit' }, `⚡ Fuera del plan · ${hTxt(total)}`),
+    const hayAuto = ls.some((g) => g.auto === 'actividad');
+    $('#fuera-plan').replaceChildren(el('h3', { class: 'fp-tit' }, `⚡ Fuera del plan · ${hTxt(total)}`,
+      editar && hayAuto ? el('button', { type: 'button', class: 'ghost mini', style: 'margin-left:8px', title: 'Vuelve a repartir ahora la jornada de quien tiene parte automático (logística, oficina…) con lo que ha hecho hasta ahora',
+        onclick: () => accion(() => api('POST', '/api/parte/reparto', { fecha: d.fecha }), 'Reparto rehecho') }, '🔄 Rehacer el reparto') : null),
       ...ls.map((g) => {
         const zona = el('div');
         const prod = g.tipo === 'productivo';
         const caja = el('div', { class: `tarjeta-parte cerrada fuera-plan${prod ? '' : ' sin-obra'}` },
           el('div', { class: 'tp-cab' },
-            el('span', { class: 'marca' }, '⚡'),
+            el('span', { class: 'marca', title: g.auto === 'actividad' ? 'Reparto automático por actividad' : '' }, g.auto === 'actividad' ? '🔄' : '⚡'),
             prod ? [el('span', { class: 'tp-ot', style: g.color ? `color:${g.color}` : '' }, g.tarea_codigo || g.orden_codigo), ` ${g.tarea}`] : el('b', {}, `${NP[g.motivo] || g.motivo} · sin obra`),
             el('span', { class: 'tp-hora' }, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${hTxt(g.horas)}${prod && g.proyecto_alias ? ` · ${g.proyecto_alias}` : ''}`)),
           el('p', { class: 'tp-res' }, `Real: ${g.recurso} ${hhmm(g.desde)}–${hhmm(g.hasta)}${g.notas ? ` · ${g.notas}` : ''}`),
@@ -431,7 +434,7 @@
     const sel = el('select', { 'data-buscar': '', 'aria-label': 'A qué va' },
       el('optgroup', { label: 'Sin obra (no productivo)' }, Object.entries(NP).map(([k, t]) => el('option', { value: `m${k}`, selected: g.tipo !== 'productivo' && g.motivo === k }, t))),
       otsCache.map((o) => el('optgroup', { label: `${o.codigo} · ${o.titulo} — ${o.alias || o.proyecto}` },
-        o.tareas.some((t) => t.generica) ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos`),
+        o.tareas.some((t) => t.generica === 'imprevistos') ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos`),
         o.tareas.map((t) => el('option', { value: `t${t.id}`, selected: t.id === g.tarea_id }, `${t.generica ? '⚡ ' : ''}${t.codigo || o.codigo} · ${t.nombre}`)))));
     const notas = el('input', { value: g.notas || '', placeholder: 'Nota', maxlength: 500, 'aria-label': 'Nota' });
     zona.replaceChildren(el('div', { class: 'corregir fp-corregir' },
@@ -460,7 +463,7 @@
       const ots = [...otsCache].sort((a, b) => nombrado(b) - nombrado(a));
       const sel = el('select', { 'data-buscar': '', 'aria-label': 'OT y tarea' }, el('option', { value: '' }, '¿A qué OT y tarea?'),
         ots.map((o) => el('optgroup', { label: `${nombrado(o) ? '★ ' : ''}${o.codigo} · ${o.titulo} — ${o.alias || o.proyecto}` },
-          o.tareas.some((t) => t.generica) ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos (tarea genérica)`),
+          o.tareas.some((t) => t.generica === 'imprevistos') ? null : el('option', { value: `g${o.id}` }, `➕ ${o.codigo} · Contradictorios e imprevistos (tarea genérica)`),
           o.tareas.map((t) => el('option', { value: `t${t.id}` }, `${t.generica ? '⚡ ' : ''}${t.codigo || o.codigo} · ${t.nombre}`)))));
       const caja = el('div', { class: 'imputar' }, sel,
         el('button', { type: 'button', class: 'primario mini', onclick: () => {

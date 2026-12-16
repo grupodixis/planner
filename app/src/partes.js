@@ -31,6 +31,8 @@ const NO_PRODUCTIVO = {
   mantenimiento: 'Mantenimiento del taller',
   formacion: 'Formación',
   reunion: 'Reunión',
+  almacen: 'Almacén (sin obra)',
+  gestion: 'Gestión y oficina (sin obra)',
   urgencia: 'Urgencia / imprevisto',
   averia: 'Revisión o reparación por un fallo',
   otro: 'Otro',
@@ -217,7 +219,7 @@ function montar(app, asyncH) {
                LEFT JOIN lineas l ON l.id = c.linea_id LEFT JOIN usuarios u ON u.id = c.cerrado_por
               WHERE c.fecha = $1`, [fecha]),
       query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.creado_por, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
-                    g.tipo, g.motivo, g.notas, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo,
+                    g.tipo, g.motivo, g.notas, g.auto, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo,
                     t.codigo AS tarea_codigo, o.titulo AS orden_titulo, o.color, COALESCE(NULLIF(p.alias, ''), p.nombre) AS proyecto_alias, (t.extra->>'generica') IS NOT NULL AS generica
                FROM registros g JOIN recursos r ON r.id = g.recurso_id
                LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos p ON p.id = o.proyecto_id
@@ -446,7 +448,7 @@ function montar(app, asyncH) {
     await tx(async (c) => {
       const { rows: [g] } = await c.query('SELECT * FROM registros WHERE id = $1 FOR UPDATE', [Number(req.params.id)]);
       if (!g) throw fallo(404, 'Registro no encontrado');
-      if (!ops && g.creado_por !== req.usuario.id) throw fallo(403, 'Solo puedes cambiar lo que has apuntado tú');
+      if (!ops && g.creado_por !== req.usuario.id && !g.auto) throw fallo(403, 'Solo puedes cambiar lo que has apuntado tú');
       if (g.tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: corrígelas en el tramo («Corregir»)');
       await exigirAbierto(c, g.fecha);
       const desde = b.desde != null ? leerHora(b.desde, 'Hora de inicio') : Number(g.desde);
@@ -460,7 +462,8 @@ function montar(app, asyncH) {
         tipo = 'no_productivo'; tareaId = null; motivo = b.motivo;
       }
       const notas = 'notas' in b ? String(b.notas || '').trim().slice(0, 500) || null : g.notas;
-      await c.query('UPDATE registros SET desde = $2, hasta = $3, horas = $4, tipo = $5, tarea_id = $6, motivo = $7, notas = $8 WHERE id = $1',
+      // (una línea del reparto automático corregida a mano pasa a ser manual: el reparto ya no la toca)
+      await c.query('UPDATE registros SET desde = $2, hasta = $3, horas = $4, tipo = $5, tarea_id = $6, motivo = $7, notas = $8, auto = NULL WHERE id = $1',
         [g.id, desde, hasta, r2(hasta - desde), tipo, tareaId, motivo, notas]);
       if (tareaId && tareaId !== g.tarea_id) await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [tareaId]);
       if (tareaId) await historial(c, req.usuario.id, tareaId, 'sin_planificar', { fecha: g.fecha, recurso_id: g.recurso_id, horas: r2(hasta - desde), corregido: true });
@@ -473,12 +476,14 @@ function montar(app, asyncH) {
     const ops = auth.tiene(req.usuario, 'planificar');
     if (!ops && !auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
     await tx(async (c) => {
-      const { rows } = await c.query('SELECT fecha, tramo_id, creado_por FROM registros WHERE id = $1', [Number(req.params.id)]);
+      const { rows } = await c.query('SELECT fecha, tramo_id, creado_por, auto, recurso_id FROM registros WHERE id = $1', [Number(req.params.id)]);
       if (!rows.length) throw fallo(404, 'Registro no encontrado');
-      if (!ops && rows[0].creado_por !== req.usuario.id) throw fallo(403, 'Solo puedes quitar lo que has apuntado tú');
+      if (!ops && rows[0].creado_por !== req.usuario.id && !rows[0].auto) throw fallo(403, 'Solo puedes quitar lo que has apuntado tú');
       if (rows[0].tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: deshaz ese cierre');
       await exigirAbierto(c, rows[0].fecha);
       await c.query('DELETE FROM registros WHERE id = $1', [Number(req.params.id)]);
+      // 🔄 si era del reparto automático, ese día ya no se reparte solo (si no, volvería a salir)
+      if (rows[0].auto === 'actividad') await c.query(`INSERT INTO reparto_dias (recurso_id, fecha, bloqueado) VALUES ($1, $2, TRUE) ON CONFLICT (recurso_id, fecha) DO UPDATE SET bloqueado = TRUE`, [rows[0].recurso_id, rows[0].fecha]);
     });
     res.json({ ok: true });
   }));
@@ -489,7 +494,7 @@ function montar(app, asyncH) {
   app.get('/api/parte/ots', asyncH(async (req, res) => {
     imputa(req);
     const { rows } = await query(`SELECT o.id, o.codigo, o.titulo, p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
-        COALESCE((SELECT json_agg(json_build_object('id', t.id, 'nombre', t.nombre, 'codigo', t.codigo, 'estado', t.estado, 'generica', t.extra->>'generica' IS NOT NULL) ORDER BY t.orden_en_of, t.id)
+        COALESCE((SELECT json_agg(json_build_object('id', t.id, 'nombre', t.nombre, 'codigo', t.codigo, 'estado', t.estado, 'generica', t.extra->>'generica') ORDER BY t.orden_en_of, t.id)
                     FROM tareas t WHERE t.orden_id = o.id AND (t.estado <> 'hecha' OR t.extra->>'generica' IS NOT NULL) AND NOT t.baja_presupuesto), '[]') AS tareas
       FROM ordenes o JOIN proyectos p ON p.id = o.proyecto_id WHERE o.estado = 'abierta' ORDER BY p.codigo DESC, o.codigo`);
     res.json(rows);
@@ -522,10 +527,23 @@ function montar(app, asyncH) {
     res.json(out);
   }));
 
+  // 🔄 rehacer ahora el parte automático por actividad (también lo corregido a mano se vuelve a repartir si se fuerza)
+  app.post('/api/parte/reparto', puede, asyncH(async (req, res) => {
+    const fecha = leerFecha(req.body?.fecha);
+    await exigirAbierto({ query }, fecha);
+    const ra = require('./reparto-actividad');
+    const { rows } = await query(`SELECT id, nombre FROM recursos WHERE activo AND parte_auto IS NOT NULL${req.body?.recurso_id ? ' AND id = $1' : ''}`, req.body?.recurso_id ? [Number(req.body.recurso_id)] : []);
+    const out = [];
+    for (const r of rows) out.push({ nombre: r.nombre, ...(await ra.calcular(r.id, fecha, { forzar: !!req.body?.forzar })) });
+    res.json({ ok: true, personas: out });
+  }));
+
   /* ---------- Cerrar / reabrir el día ---------- */
   // { fecha, validar_resto: true } valida como «hecho» lo que quede sin cerrar
   app.post('/api/parte/cerrar', puede, asyncH(async (req, res) => {
     const fecha = leerFecha(req.body?.fecha);
+    // 🔄 antes de cerrar, el último reparto de quien tiene parte automático
+    await require('./reparto-actividad').calcularDia(fecha).catch((e) => console.warn('reparto al cerrar', e.message));
     const out = await tx(async (c) => {
       await exigirAbierto(c, fecha);
       const { rows: abiertos } = await c.query('SELECT id FROM tramos WHERE fecha = $1 AND cierre IS NULL ORDER BY hora_inicio, id', [fecha]);
@@ -587,17 +605,21 @@ function montar(app, asyncH) {
 /* La tarea genérica «Contradictorios e imprevistos» de una OT: donde van las horas de imprevistos que no son de una
    tarea concreta. Se crea la primera vez (ya «hecha», para que no salga por planificar) y se reutiliza. */
 const GENERICA = 'Contradictorios e imprevistos';
-async function tareaGenerica(c, ordenId, usuarioId) {
+// las tareas genéricas por clase (las de logística, oficina y compras las usa el parte automático por actividad)
+const GENERICAS = { imprevistos: GENERICA, logistica: 'Logística y control de material', tecnico: 'Oficina técnica', compras: 'Compras y gestión de material' };
+async function tareaGenerica(c, ordenId, usuarioId, clave = 'imprevistos') {
+  const nombre = GENERICAS[clave] || GENERICA;
   const { rows: [o] } = await c.query(`SELECT id, codigo, estado FROM ordenes WHERE id = $1`, [ordenId]);
   if (!o) throw fallo(404, 'OT no encontrada');
   if (o.estado !== 'abierta') throw fallo(409, `La OT ${o.codigo} está cerrada`);
   await c.query('SELECT pg_advisory_xact_lock(424242, $1)', [ordenId]);
-  const { rows: [ya] } = await c.query(`SELECT id, nombre FROM tareas WHERE orden_id = $1 AND (extra->>'generica' = 'imprevistos' OR lower(nombre) = lower($2)) ORDER BY id LIMIT 1`, [ordenId, GENERICA]);
+  const { rows: [ya] } = await c.query(`SELECT id, nombre FROM tareas WHERE orden_id = $1 AND (extra->>'generica' = $3 OR lower(nombre) = lower($2)) ORDER BY id LIMIT 1`, [ordenId, nombre, clave]);
   if (ya) return { ...ya, orden_codigo: o.codigo };
+  const nota = clave === 'imprevistos' ? 'Horas de imprevistos, reuniones y contradictorios de esta OT (se crea sola al imputarlas desde el parte)'
+    : `Horas de ${nombre.toLowerCase()} de esta OT: las reparte solas el parte automático por actividad`;
   const { rows: [t] } = await c.query(
     `INSERT INTO tareas (orden_id, nombre, duracion_h, operarios_req, estado, orden_en_of, extra, actualizado_por, notas)
-     VALUES ($1, $2, 0.5, 1, 'hecha', COALESCE((SELECT max(orden_en_of) FROM tareas WHERE orden_id = $1), 0) + 1, '{"generica":"imprevistos"}', $3,
-       'Horas de imprevistos, reuniones y contradictorios de esta OT (se crea sola al imputarlas desde el parte)') RETURNING id, nombre`, [ordenId, GENERICA, usuarioId]);
+     VALUES ($1, $2, 0.5, 1, 'hecha', COALESCE((SELECT max(orden_en_of) FROM tareas WHERE orden_id = $1), 0) + 1, jsonb_build_object('generica', $4::text), $3, $5) RETURNING id, nombre`, [ordenId, nombre, usuarioId, clave, nota]);
   await c.query('INSERT INTO historial (usuario_id, tarea_id, accion) VALUES ($1,$2,$3)', [usuarioId, t.id, 'crear']);
   return { ...t, orden_codigo: o.codigo };
 }
@@ -607,4 +629,4 @@ async function tareaAbierta(c, id) {
   return t;
 }
 
-module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, GENERICA };
+module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, GENERICA, GENERICAS };

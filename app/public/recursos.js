@@ -56,6 +56,8 @@
         { k: 'departamento_id', e: 'Departamento', ancho: 'c2', departamentos: true },
         { k: 'linea_id', e: 'Puesto / área habitual', ancho: 'c2', areas: true, ayuda: 'Al planificar en ese puesto se le propone primero' },
         { k: 'turno_id', e: 'Turno', ancho: 'c2', turnos: true, ayuda: 'Lo que se le planifique fuera de su turno son horas extra (las autoriza Dirección)' },
+        { k: 'parte_auto', e: 'Parte automático', ancho: 'c2', opciones: { '': 'No: apunta su parte', logistica: '🔄 Por actividad · logística', oficina: '🔄 Por actividad · oficina técnica y compras' },
+          ayuda: 'Para quien salta de OT en OT: su jornada se reparte sola entre las OTs según lo que hace en Planéalo (recepciones, cargas, pedidos, planos…)' },
         { k: 'dias_vacaciones', e: 'Vacaciones (días/año)', ancho: 'c1', tipo: 'number', placeholder: 'convenio', si: (r) => r.vinculo !== 'subcontratado', ayuda: 'Vacío = los de convenio' },
         { k: 'notas', e: 'Notas', ancho: 'c4', max: 2000, filas: 2 },
       ],

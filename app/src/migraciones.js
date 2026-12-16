@@ -1514,6 +1514,11 @@ const MIGRACIONES = [
      creado TIMESTAMPTZ NOT NULL DEFAULT now(),
      UNIQUE (buzon_id, message_id))`,
   `CREATE INDEX IF NOT EXISTS correos_estado ON correos (estado, creado DESC)`,
+  // 🔄 parte automático por actividad (src/reparto-actividad.js)
+  `ALTER TABLE recursos ADD COLUMN IF NOT EXISTS parte_auto TEXT`,
+  `ALTER TABLE registros ADD COLUMN IF NOT EXISTS auto TEXT`,
+  `CREATE TABLE IF NOT EXISTS reparto_dias (recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE, fecha DATE NOT NULL, calculado_en TIMESTAMPTZ,
+     bloqueado BOOLEAN NOT NULL DEFAULT FALSE, detalle JSONB, PRIMARY KEY (recurso_id, fecha))`,
   // 🩺 seguimiento de bajas (src/bajas-it.js; aquí también porque el cuadrante las lee en las ausencias)
   `CREATE TABLE IF NOT EXISTS rrhh_bajas (id SERIAL PRIMARY KEY, recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE,
       ausencia_id INT REFERENCES ausencias(id) ON DELETE SET NULL, inicio DATE NOT NULL, contingencia TEXT NOT NULL DEFAULT 'comun', duracion TEXT,
