@@ -894,9 +894,15 @@ function montar(app, asyncH) {
   }));
   // El archivo para importar (lo usa Proyectos › Importar con ?componer=ID)
   app.get('/api/composiciones/:id/archivo', ver, asyncH(async (req, res) => {
-    const { rows: [c] } = await query('SELECT datos, titulo FROM composiciones WHERE id = $1', [Number(req.params.id)]);
+    const { rows: [c] } = await query(`SELECT c.datos, c.titulo, c.proyecto_id, e.codigo AS exp_codigo, e.alias AS exp_alias FROM composiciones c
+        LEFT JOIN p2_presupuestos p2 ON p2.id = c.p2_presupuesto_id LEFT JOIN expedientes e ON e.id = p2.expediente_id WHERE c.id = $1`, [Number(req.params.id)]);
     if (!c?.datos) throw fallo(404, 'Aún no hay borrador');
     const d = paraImportar(c.datos);
+    // 📁 el proyecto nuevo nace con el código del expediente (26-049); los de antes, como siempre
+    if (!c.proyecto_id && c.exp_codigo && require('./expedientes').NUEVO.test(c.exp_codigo) && d.proyecto && !d.proyecto.codigo) {
+      const { rows: [u] } = await query('SELECT 1 FROM proyectos WHERE codigo = $1', [c.exp_codigo]);
+      if (!u) d.proyecto.codigo = c.exp_codigo;
+    }
     if (req.query.descargar) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${d.proyecto.ref_externa}.s360.json`)}`);
     res.json(d);
   }));

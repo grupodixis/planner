@@ -907,9 +907,10 @@ const MIGRACIONES = [
   // Automáticos (también al importar o al cambiar una OT de proyecto). El código anterior queda en codigo_antiguo.
   // Si otro proyecto más antiguo ya usa el mismo número (p. ej. P-2027-0061), se antepone el año: «27-61».
   `CREATE OR REPLACE FUNCTION planea_num_proyecto(pid INT) RETURNS TEXT LANGUAGE sql STABLE AS $f$
-     WITH p AS (SELECT id, COALESCE(substring(codigo FROM '(\\d+)\\D*$')::int, id) AS n, substring(codigo FROM '20(\\d\\d)') AS yy
+     WITH p AS (SELECT id, codigo, COALESCE(substring(codigo FROM '(\\d+)\\D*$')::int, id) AS n, substring(codigo FROM '20(\\d\\d)') AS yy
                   FROM proyectos WHERE id = pid)
-     SELECT CASE WHEN EXISTS (SELECT 1 FROM proyectos q WHERE q.id < p.id
+     SELECT CASE WHEN p.codigo ~ '^\\d\\d-\\d+$' THEN p.codigo   -- código de expediente (26-049): las OT son 26-049.01
+                 WHEN EXISTS (SELECT 1 FROM proyectos q WHERE q.id < p.id
                                 AND COALESCE(substring(q.codigo FROM '(\\d+)\\D*$')::int, q.id) = p.n)
                  THEN COALESCE(p.yy, p.id::text) || '-' || p.n ELSE p.n::text END
        FROM p $f$`,
@@ -1519,16 +1520,6 @@ const MIGRACIONES = [
   `ALTER TABLE registros ADD COLUMN IF NOT EXISTS auto TEXT`,
   `CREATE TABLE IF NOT EXISTS reparto_dias (recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE, fecha DATE NOT NULL, calculado_en TIMESTAMPTZ,
      bloqueado BOOLEAN NOT NULL DEFAULT FALSE, detalle JSONB, PRIMARY KEY (recurso_id, fecha))`,
-  // 📜 log de actividad (src/actividad-log.js): un gesto por línea (quién, qué, de qué proyecto/OT/presupuesto)
-  `CREATE TABLE IF NOT EXISTS actividad (id BIGSERIAL PRIMARY KEY, usuario_id INT REFERENCES usuarios(id) ON DELETE CASCADE,
-     en TIMESTAMPTZ NOT NULL DEFAULT now(), hasta TIMESTAMPTZ NOT NULL DEFAULT now(), n INT NOT NULL DEFAULT 1,
-     metodo TEXT, ruta TEXT, modulo TEXT, area TEXT, objeto_id INT, proyecto_id INT, orden_id INT, p2_id INT, presupuesto_id INT, via TEXT)`,
-  `CREATE INDEX IF NOT EXISTS actividad_usuario ON actividad (usuario_id, en)`,
-  `CREATE INDEX IF NOT EXISTS actividad_proyecto ON actividad (proyecto_id, en DESC) WHERE proyecto_id IS NOT NULL`,
-  // parte de oficina: lo que no es de una obra va a su centro de Estructura, y la preventa a su presupuesto o lead
-  `ALTER TABLE registros ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL,
-     ADD COLUMN IF NOT EXISTS p2_id INT REFERENCES p2_presupuestos(id) ON DELETE SET NULL,
-     ADD COLUMN IF NOT EXISTS presupuesto_id INT REFERENCES presupuestos(id) ON DELETE SET NULL`,
   // 🩺 seguimiento de bajas (src/bajas-it.js; aquí también porque el cuadrante las lee en las ausencias)
   `CREATE TABLE IF NOT EXISTS rrhh_bajas (id SERIAL PRIMARY KEY, recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE,
       ausencia_id INT REFERENCES ausencias(id) ON DELETE SET NULL, inicio DATE NOT NULL, contingencia TEXT NOT NULL DEFAULT 'comun', duracion TEXT,
@@ -2488,6 +2479,86 @@ const MIGRACIONES = [
        INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_rrhh', 'true');
      END IF;
    END $$`,
+  /* 📁 Expediente (16/12/2026): el mismo código del lead al presupuesto y al proyecto. Lo pone Planéalo y nadie lo toca.
+     Un expediente: un alias, varios presupuestos (versiones, opciones, ampliaciones) y como mucho un proyecto.
+     Los de antes conservan su código (el del proyecto o el del presupuesto). */
+  `CREATE TABLE IF NOT EXISTS expedientes (id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, alias TEXT, creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS expediente_id INT REFERENCES expedientes(id) ON DELETE SET NULL`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS expediente_id INT REFERENCES expedientes(id) ON DELETE SET NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS proyectos_expediente ON proyectos (expediente_id) WHERE expediente_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS p2_expediente ON p2_presupuestos (expediente_id)`,
+  // un proyecto nuevo entra en el expediente de su código (si está libre) o en uno nuevo con su código
+  `CREATE OR REPLACE FUNCTION expediente_proyecto() RETURNS trigger LANGUAGE plpgsql AS $f$
+   BEGIN
+     IF NEW.expediente_id IS NULL THEN
+       SELECT e.id INTO NEW.expediente_id FROM expedientes e WHERE e.codigo = NEW.codigo
+          AND NOT EXISTS (SELECT 1 FROM proyectos q WHERE q.expediente_id = e.id AND q.id <> NEW.id);
+       IF NEW.expediente_id IS NULL THEN
+         INSERT INTO expedientes (codigo, alias) VALUES (NEW.codigo, NEW.alias) ON CONFLICT (codigo) DO NOTHING RETURNING id INTO NEW.expediente_id;
+       END IF;
+       IF NEW.expediente_id IS NULL THEN
+         INSERT INTO expedientes (codigo, alias) VALUES (NEW.codigo || '#' || NEW.id, NEW.alias) RETURNING id INTO NEW.expediente_id;
+       END IF;
+     END IF;
+     IF NEW.alias IS NULL THEN SELECT alias INTO NEW.alias FROM expedientes WHERE id = NEW.expediente_id; END IF;
+     RETURN NEW;
+   END $f$`,
+  `DROP TRIGGER IF EXISTS expediente_proyecto ON proyectos`,
+  `CREATE TRIGGER expediente_proyecto BEFORE INSERT ON proyectos FOR EACH ROW EXECUTE FUNCTION expediente_proyecto()`,
+  // el alias del proyecto es el del expediente
+  `CREATE OR REPLACE FUNCTION expediente_alias() RETURNS trigger LANGUAGE plpgsql AS $f$
+   BEGIN UPDATE expedientes SET alias = NEW.alias WHERE id = NEW.expediente_id AND alias IS DISTINCT FROM NEW.alias; RETURN NEW; END $f$`,
+  `DROP TRIGGER IF EXISTS expediente_alias ON proyectos`,
+  `CREATE TRIGGER expediente_alias AFTER UPDATE OF alias ON proyectos FOR EACH ROW WHEN (NEW.expediente_id IS NOT NULL) EXECUTE FUNCTION expediente_alias()`,
+  // un presupuesto nuevo: el expediente de su proyecto, o el de su código (26-049 o 26-049-2), o uno nuevo
+  `CREATE OR REPLACE FUNCTION expediente_p2() RETURNS trigger LANGUAGE plpgsql AS $f$
+   DECLARE pe INT;
+   BEGIN
+     IF TG_OP = 'INSERT' THEN
+       IF NEW.expediente_id IS NULL AND NEW.proyecto_id IS NOT NULL THEN SELECT expediente_id INTO NEW.expediente_id FROM proyectos WHERE id = NEW.proyecto_id; END IF;
+       IF NEW.expediente_id IS NULL THEN
+         SELECT id INTO NEW.expediente_id FROM expedientes WHERE NEW.codigo = codigo OR NEW.codigo LIKE codigo || '-%' ORDER BY length(codigo) DESC LIMIT 1;
+       END IF;
+       IF NEW.expediente_id IS NULL THEN
+         INSERT INTO expedientes (codigo) VALUES (NEW.codigo) ON CONFLICT (codigo) DO UPDATE SET codigo = EXCLUDED.codigo RETURNING id INTO NEW.expediente_id;
+       END IF;
+     ELSIF NEW.proyecto_id IS NOT NULL AND NEW.proyecto_id IS DISTINCT FROM OLD.proyecto_id THEN
+       -- se enlaza con un proyecto: los dos acaban en el mismo expediente
+       SELECT expediente_id INTO pe FROM proyectos WHERE id = NEW.proyecto_id;
+       IF pe IS DISTINCT FROM NEW.expediente_id THEN
+         IF NEW.expediente_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM proyectos WHERE expediente_id = NEW.expediente_id) THEN
+           UPDATE proyectos SET expediente_id = NEW.expediente_id WHERE id = NEW.proyecto_id;
+           IF pe IS NOT NULL THEN UPDATE p2_presupuestos SET expediente_id = NEW.expediente_id WHERE expediente_id = pe AND id <> NEW.id; END IF;
+         ELSIF pe IS NOT NULL THEN
+           NEW.expediente_id := pe;
+         END IF;
+       END IF;
+     END IF;
+     RETURN NEW;
+   END $f$`,
+  `DROP TRIGGER IF EXISTS expediente_p2 ON p2_presupuestos`,
+  `CREATE TRIGGER expediente_p2 BEFORE INSERT OR UPDATE OF proyecto_id ON p2_presupuestos FOR EACH ROW EXECUTE FUNCTION expediente_p2()`,
+  // una vez: los de antes (cada proyecto con sus presupuestos; cada presupuesto o lead suelto, el suyo), con sus códigos de siempre
+  `DO $m$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_expedientes_v1') THEN
+       INSERT INTO expedientes (codigo, alias, creado) SELECT codigo, alias, COALESCE(creado, now()) FROM proyectos WHERE expediente_id IS NULL ON CONFLICT (codigo) DO NOTHING;
+       UPDATE proyectos p SET expediente_id = e.id FROM expedientes e WHERE e.codigo = p.codigo AND p.expediente_id IS NULL;
+       UPDATE p2_presupuestos x SET expediente_id = p.expediente_id FROM proyectos p WHERE p.id = x.proyecto_id AND x.expediente_id IS NULL;
+       INSERT INTO expedientes (codigo, creado) SELECT codigo, creado FROM p2_presupuestos WHERE expediente_id IS NULL ON CONFLICT (codigo) DO NOTHING;
+       UPDATE p2_presupuestos x SET expediente_id = e.id FROM expedientes e WHERE e.codigo = x.codigo AND x.expediente_id IS NULL;
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_expedientes_v1', 'true'::jsonb);
+     END IF;
+   END $m$`,
+  // 📜 log de actividad (src/actividad-log.js): un gesto por línea (quién, qué, de qué proyecto/OT/presupuesto)
+  `CREATE TABLE IF NOT EXISTS actividad (id BIGSERIAL PRIMARY KEY, usuario_id INT REFERENCES usuarios(id) ON DELETE CASCADE,
+     en TIMESTAMPTZ NOT NULL DEFAULT now(), hasta TIMESTAMPTZ NOT NULL DEFAULT now(), n INT NOT NULL DEFAULT 1,
+     metodo TEXT, ruta TEXT, modulo TEXT, area TEXT, objeto_id INT, proyecto_id INT, orden_id INT, p2_id INT, presupuesto_id INT, via TEXT)`,
+  `CREATE INDEX IF NOT EXISTS actividad_usuario ON actividad (usuario_id, en)`,
+  `CREATE INDEX IF NOT EXISTS actividad_proyecto ON actividad (proyecto_id, en DESC) WHERE proyecto_id IS NOT NULL`,
+  // parte de oficina: lo que no es de una obra va a su centro de Estructura, y la preventa a su presupuesto o lead
+  `ALTER TABLE registros ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS p2_id INT REFERENCES p2_presupuestos(id) ON DELETE SET NULL,
+     ADD COLUMN IF NOT EXISTS presupuesto_id INT REFERENCES presupuestos(id) ON DELETE SET NULL`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

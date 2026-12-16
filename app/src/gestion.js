@@ -121,7 +121,7 @@ module.exports = function montar(app, asyncH) {
 
   app.post('/api/proyectos', auth.permiso('proyectos'), asyncH(async (req, res) => {
     const p = leerProyecto(req.body || {}, false);
-    p.codigo = p.codigo || await siguienteCodigo('PR');
+    p.codigo = p.codigo || await require('./expedientes').codigoProyecto();
     const { rows } = await query(
       `INSERT INTO proyectos (codigo, nombre, cliente, obra, notas) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [p.codigo, p.nombre, p.cliente, p.obra, p.notas]);

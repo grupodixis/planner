@@ -200,7 +200,7 @@ async function presupuestar(proyectoId, usuario) {
     plan.push({ pa, lineas });
   }
   const presId = await tx(async (c) => {
-    const codigo = await require('./leads-p2').nuevoCodigo(c);
+    const codigo = await require('./leads-p2').nuevoCodigo(c, { proyectoId: p.id });
     const { rows: [r] } = await c.query(`INSERT INTO p2_presupuestos (codigo, titulo, cliente_id, obra_id, creado_por, proyecto_id, encargo)
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [codigo, p.nombre, p.cliente_id, p.obra_id, usuario.id, p.id, `Hecho desde el proyecto ${p.codigo}: su escandallo como material, las horas de las tareas como mano de obra y los trabajos de fuera como subcontratas.`]);
     const { rows: [cap] } = await c.query(`INSERT INTO p2_capitulos (presupuesto_id, codigo, nombre, orden) VALUES ($1, '01', $2, 0) RETURNING id`, [r.id, p.nombre.slice(0, 200)]);

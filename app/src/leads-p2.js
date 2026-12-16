@@ -15,12 +15,8 @@ const hist = (pid, usuarioId, accion, detalle) => query('INSERT INTO p2_historia
 const url = (pid) => `/presupuestos2.html?p=${pid}`;
 const ORIGENES = { correo: '📧 Correo', captura: '📱 Móvil', telefono: '📞 Teléfono', visita: '🚗 Visita', web: '🌐 Web', manual: '✎ A mano', v1: '↪ Presupuestos antiguos' };
 
-// código P2-AAAA-NNNN (el mismo para leads y presupuestos: un lead que sigue adelante conserva su código)
-async function nuevoCodigo(c = { query }) {
-  const anio = new Date().getFullYear();
-  const { rows: [{ n }] } = await c.query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${anio}-%`]);
-  return `P2-${anio}-${String(n).padStart(4, '0')}`;
-}
+// código de expediente AA-NNN (src/expedientes.js): el mismo para el lead, su presupuesto y su proyecto
+async function nuevoCodigo(c = { query }, op = {}) { return require('./expedientes').nuevoCodigo(c, op); }
 async function comerciales() {
   const { rows } = await query(`SELECT id FROM usuarios WHERE activo AND (rol = 'comercial' OR 'comercial' = ANY(COALESCE(roles_extra, '{}')))`).catch(() => ({ rows: [] }));
   return rows.length ? rows.map((r) => r.id) : notif.conPermiso('presupuestos');
@@ -129,9 +125,9 @@ function montar(app, asyncH) {
   // La bandeja: abiertos (todos o míos), descartados y los que ya son presupuesto
   app.get('/api/p2/leads', puede, asyncH(async (req, res) => {
     const v = String(req.query.vista || 'abiertos');
-    const where = v === 'descartados' ? `p.estado = 'descartado'` : v === 'convertidos' ? `p.estado <> 'lead' AND p.estado <> 'descartado' AND p.lead_origen IS NOT NULL`
-      : v === 'mios' ? `p.estado = 'lead' AND p.responsable_id = ${Number(req.usuario.id)}` : `p.estado = 'lead'`;
-    const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, p.lead_origen, p.lead_datos, p.encargo, p.responsable_id, u.nombre AS responsable,
+    const where = v === 'descartados' ? `p.estado = 'descartado'` : v === 'convertidos' ? `((p.estado <> 'lead' AND p.estado <> 'descartado' AND p.lead_origen IS NOT NULL) OR (p.estado = 'lead' AND p.proyecto_id IS NOT NULL))`
+      : v === 'mios' ? `p.estado = 'lead' AND p.proyecto_id IS NULL AND p.responsable_id = ${Number(req.usuario.id)}` : `p.estado = 'lead' AND p.proyecto_id IS NULL`;
+    const { rows } = await query(`SELECT p.id, p.codigo, p.titulo, p.estado, (SELECT alias FROM expedientes WHERE id = p.expediente_id) AS alias, p.proyecto_id, p.lead_origen, p.lead_datos, p.encargo, p.responsable_id, u.nombre AS responsable,
         p.proximo_paso, p.proximo_en, COALESCE(p.lead_en, p.creado) AS lead_en, p.lead_estim, p.lead_prioridad, p.lead_grupo,
         (SELECT json_agg(json_build_object('id', a.id, 'nombre', a.nombre, 'tipo', a.tipo) ORDER BY a.id) FROM (SELECT id, nombre, tipo FROM presupuesto_adjuntos
            WHERE p2_presupuesto_id = p.id ORDER BY id LIMIT 12) a) AS archivos, p.cliente_estado, p.cliente_estado_en, p.decision_nota, p.actualizado,
@@ -143,7 +139,7 @@ function montar(app, asyncH) {
       LEFT JOIN usuarios u ON u.id = p.responsable_id LEFT JOIN usuarios cr ON cr.id = p.creado_por
       WHERE (${where}) AND p.oculto_en IS NULL ORDER BY (p.proximo_en IS NOT NULL AND p.proximo_en <= current_date) DESC, p.cliente_estado = 'contestado' DESC NULLS LAST,
         COALESCE(p.lead_en, p.creado) DESC LIMIT 300`);
-    const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado = 'lead')::int AS abiertos, count(*) FILTER (WHERE estado = 'lead' AND responsable_id = $1)::int AS mios,
+    const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado = 'lead' AND proyecto_id IS NULL)::int AS abiertos, count(*) FILTER (WHERE estado = 'lead' AND proyecto_id IS NULL AND responsable_id = $1)::int AS mios,
         count(*) FILTER (WHERE estado = 'descartado')::int AS descartados FROM p2_presupuestos WHERE oculto_en IS NULL`, [req.usuario.id]);
     const est = require('./leads-estimar');
     // el importe estimado solo lo ve Comercial (permiso «presupuestos»)

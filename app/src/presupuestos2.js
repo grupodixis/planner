@@ -291,6 +291,7 @@ async function cargar(id) {
   const { rows: [p] } = await query(`SELECT pp.*, pp.gg_pct::float AS gg_pct, pp.bi_pct::float AS bi_pct, pp.iva_pct::float AS iva_pct,
                                             c.nombre AS cliente, c.cif AS cliente_cif, c.email AS cliente_email,
                                             (SELECT codigo FROM proyectos x WHERE x.id = pp.proyecto_id) AS proyecto_codigo,
+                                            (SELECT alias FROM expedientes x WHERE x.id = pp.expediente_id) AS alias, (SELECT codigo FROM expedientes x WHERE x.id = pp.expediente_id) AS expediente_codigo,
                                             (SELECT max(id) FROM composiciones x WHERE x.p2_presupuesto_id = pp.id AND x.estado <> 'descartada') AS composicion_id,
                                             c.telefono AS cliente_telefono, c.direccion_fiscal AS cliente_direccion,
                                             c.localidad AS cliente_localidad, c.forma_pago AS cliente_forma_pago,
@@ -729,8 +730,7 @@ function montar(app, asyncH) {
   app.post('/api/p2/presupuestos', ver, asyncH(async (req, res) => {
     const b = req.body || {};
     const titulo = texto(b.titulo, 200); if (!titulo) throw fallo(400, 'Ponle un título');
-    const { rows: [{ n }] } = await query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${new Date().getFullYear()}-%`]);
-    const codigo = `P2-${new Date().getFullYear()}-${String(n).padStart(4, '0')}`;
+    const codigo = await require('./expedientes').nuevoCodigo();
     const { rows: [p] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, obra, cliente_id, obra_id, contacto_id)
                                       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
       [codigo, titulo, texto(b.obra, 200), num(b.cliente_id), num(b.obra_id), num(b.contacto_id)]);
@@ -741,8 +741,7 @@ function montar(app, asyncH) {
   app.post('/api/p2/presupuestos/importar-pdf', ver, require('express').raw({ type: () => true, limit: 30 * 1024 * 1024 }), asyncH(async (req, res) => {
     if (!Buffer.isBuffer(req.body) || req.body.slice(0, 5).toString('latin1') !== '%PDF-') throw fallo(415, 'Sube el presupuesto en PDF');
     const nombre = req.headers['x-nombre'] ? decodeURIComponent(String(req.headers['x-nombre'])).slice(0, 200) : 'presupuesto.pdf';
-    const { rows: [{ n }] } = await query(`SELECT COALESCE(max(substring(codigo from '[0-9]+$')::int), 0) + 1 AS n FROM p2_presupuestos WHERE codigo LIKE $1`, [`P2-${new Date().getFullYear()}-%`]);
-    const codigo = `P2-${new Date().getFullYear()}-${String(n).padStart(4, '0')}`;
+    const codigo = await require('./expedientes').nuevoCodigo();
     const { rows: [p] } = await query(`INSERT INTO p2_presupuestos (codigo, titulo, creado_por) VALUES ($1,$2,$3) RETURNING id`, [codigo, `Presupuesto importado · ${nombre.replace(/\.pdf$/i, '')}`.slice(0, 200), req.usuario.id]);
     const adj = await require('./presupuestos-ia').guardarAdjunto({ datos: req.body, nombre, tipo: 'application/pdf', origen: 'importado', usuarioId: req.usuario.id, p2PresupuestoId: p.id });
     await query('UPDATE presupuesto_adjuntos SET p2_presupuesto_id = $2 WHERE id = $1', [adj, p.id]).catch(() => {});
@@ -1115,6 +1114,7 @@ function montar(app, asyncH) {
     const b = req.body || {}; const sets = []; const vals = [Number(req.params.id)];
     const poner = (c, v) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
     if ('titulo' in b) poner('titulo', texto(b.titulo, 200) || 'Sin título');
+    if ('alias' in b) { const { rows: [x] } = await query('SELECT expediente_id FROM p2_presupuestos WHERE id = $1', [Number(req.params.id)]); if (x?.expediente_id) await require('./expedientes').ponerAlias(x.expediente_id, b.alias); }
     if ('obra' in b) poner('obra', texto(b.obra, 200));
     if ('cliente_id' in b) { poner('cliente_id', num(b.cliente_id)); if (!('contacto_id' in b)) poner('contacto_id', null); }
     if ('obra_id' in b) poner('obra_id', num(b.obra_id));

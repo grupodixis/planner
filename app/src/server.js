@@ -79,7 +79,8 @@ eventos.montar(app);   // GET /api/eventos (con sesión)
 /* ---------- Cuadrante y tramos ---------- */
 
 require('./partes').montar(app, asyncH);
-require('./oficina').montar(app, asyncH);   // 🗂 parte de oficina, coste de vender y movimientos del proyecto
+require('./oficina').montar(app, asyncH);
+require('./expedientes').montar(app, asyncH);   // 📁 expediente: el mismo código del lead al proyecto   // 🗂 parte de oficina, coste de vender y movimientos del proyecto
 require('./midia').montar(app, asyncH);   // «Mi día» de cada operario y lo que declara para el parte   // parte del día (va antes: protege lo ya cerrado)
 require('./tramos')(app, asyncH);
 // sin permiso «costes», los informes salen sin euros (coste, coste/hora, importe, margen)

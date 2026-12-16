@@ -137,6 +137,8 @@
   const esLead = () => est.p?.estado === 'lead' || est.p?.estado === 'descartado';
 
   /* campo editable que guarda al salir o con Enter */
+  // append sin colar «null» ni «false» como texto
+  const anadir = (n, ...h) => n.append(...h.flat().filter((x) => x != null && x !== false));
   function campo(valor, guardar, opc = {}) {
     const n = el(opc.multilinea ? 'textarea' : 'input', { value: valor ?? '', class: opc.class || '', placeholder: opc.placeholder || '', inputmode: opc.inputmode || null, rows: opc.rows || null, 'aria-label': opc['aria-label'] || null, disabled: opc.disabled || false });
     let ant = String(valor ?? '');
@@ -545,6 +547,7 @@
           '💬 Agentes', window.p2chat.pendientes(p.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.pendientes(p.id))) : null) : null,
         !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el presupuesto (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p) }, '🗑 Borrar') : null),
       bandaOculto(p),
+      bandaExpediente(p, put, false),
       el('nav', { class: 'p2-pasos', 'aria-label': 'Pasos del presupuesto' }, pasos.map(([estado, nota], i) => el('button', {
         class: `p2-paso p2-paso-${COLOR[estado]}${i === est.paso ? ' actual' : ''}`, 'aria-current': i === est.paso ? 'step' : false, onclick: () => irA(i) },
       el('span', { class: 'p2-paso-n' }, estado === 'hecho' && i !== est.paso ? '✓' : String(i + 1)),
@@ -562,7 +565,7 @@
      Lo que pide el cliente (texto) y sus archivos (planos, mediciones, fotos, zips). El Aparejador los lee y propone la
      lista de partidas con sus preguntas; se revisa aquí y, al aprobarla, Despiece compone cada partida. */
   /* ---------- 🎯 Leads: la bandeja y la ficha de un lead ---------- */
-  const FILTROS_L = [['abiertos', 'Abiertos'], ['mios', 'Míos'], ['convertidos', 'Ya son presupuesto'], ['descartados', 'Descartados']];
+  const FILTROS_L = [['abiertos', 'Abiertos'], ['mios', 'Míos'], ['convertidos', 'Ya son presupuesto o proyecto'], ['descartados', 'Descartados']];
   const hace = (f) => { const d = Math.floor((Date.now() - new Date(f)) / 86400000); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
   const hoyISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   function gestionLead(l, usuarios, tras) {
@@ -655,7 +658,7 @@
     const ld = l.lead_datos || {};
     const texto = ld.resumen || String(l.encargo || '').replace(/\s+/g, ' ').slice(0, 700);
     return el('div', {},
-      el('div', { class: 'p2-lprev-tit' }, l.titulo),
+      el('div', { class: 'p2-lprev-tit' }, l.alias ? `${l.alias} · ${l.titulo}` : l.titulo),
       vis.length ? el('img', { class: 'p2-lprev-img', src: vis[0].src, alt: vis[0].nombre, title: 'Pulsa para verla grande', onclick: () => lightbox(vis, 0) }) : null,
       vis.length > 1 ? el('div', { class: 'p2-lprev-mini' }, vis.slice(1, 8).map((v, k) => el('img', { src: v.src, alt: v.nombre, title: v.nombre, onclick: () => lightbox(vis, k + 1) }))) : null,
       texto ? el('p', { class: 'p2-lprev-txt' }, texto) : null,
@@ -729,7 +732,7 @@
         estrella(l),
         el('div', { class: 'p2-lrow-imp' }, chipImporte(l, imp)),
         conVistaPrevia(el('div', { class: 'p2-lrow-main' },
-          el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.titulo),
+          el('a', { class: 'p2-lead-tit', href: `/presupuestos2.html?p=${l.id}`, onclick: (ev) => { ev.preventDefault(); abrir(l.id); } }, l.alias ? `${l.alias} · ${l.titulo}` : l.titulo),
           el('div', { class: 'p2-lrow-sub' }, el('span', { class: 'p2-chip' }, l.origen_txt || 'lead'), ' ', quien(l),
             tel ? el('a', { href: `tel:${tel.replace(/\s/g, '')}`, class: 'p2-lead-tel' }, ` · 📞 ${tel}`) : null,
             nArch ? ` · ${(l.archivos || []).some(esImg) ? '🖼' : '📎'} ${l.adjuntos}` : '', l.correos ? ` · ✉ ${l.correos}` : '',
@@ -776,7 +779,7 @@
       const cols = [{ id: null, nombre: 'Sin asignar' }, ...d.usuarios].map((u) => ({ ...u, ls: bloques.flatMap((b) => b.leads).filter((l) => (l.responsable_id || null) === u.id) })).filter((c) => c.id == null || c.ls.length);
       cuerpo = el('div', { class: 'p2-lresp-cols' }, cols.map((c) => el('div', { class: 'p2-lresp-col' }, el('h3', {}, `${c.nombre} `, el('small', { class: 'ayuda' }, String(c.ls.length))),
         c.ls.length ? c.ls.map((l) => conVistaPrevia(el('div', { class: `p2-lmini ${imp && tramo(l) ? `t-${tramo(l)}` : 'sin'}`, onclick: () => abrir(l.id) },
-          el('div', {}, estrella(l), chipImporte(l, imp), ' ', plazo(l)), el('b', {}, l.titulo), el('small', { class: 'ayuda' }, quien(l)),
+          el('div', {}, estrella(l), chipImporte(l, imp), ' ', plazo(l)), el('b', {}, l.alias ? `${l.alias} · ${l.titulo}` : l.titulo), el('small', { class: 'ayuda' }, quien(l)),
           l.proximo_paso ? el('small', {}, `➜ ${l.proximo_paso}`) : null), l)) : el('p', { class: 'ayuda' }, 'Nada'))));
     } else cuerpo = el('div', { class: 'p2-lrows' }, bloques.map((b) => (b.grupo ? el('div', { class: 'p2-lgrupo' }, cabGrupo(b), b.leads.map(fila)) : fila(b.leads[0]))));
     const titulos = new Map(d.leads.map((l) => [l.id, l]));
@@ -818,6 +821,26 @@
         } }, 'Crear')));
     document.body.append(dlg); dlg.showModal(); dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), 0));
   }
+  /* 📁 Expediente: el código (lo pone Planéalo, no se toca) y el alias, el nombre corto con el que todos lo reconocen.
+     El alias es del expediente: lo comparten el lead, sus presupuestos y el proyecto. */
+  function bandaExpediente(p, put, conProyecto = true) {
+    if (!p.expediente_codigo) return null;
+    const alias = el('input', { class: 'p2-busca p2-alias', value: p.alias || '', maxlength: 60, placeholder: 'Alias: «Casa Pons», «Hotel Binibeca»…', 'aria-label': 'Alias del expediente',
+      title: 'Nombre corto del expediente: se ve en el lead, los presupuestos, el proyecto, la agenda y las citas' });
+    alias.addEventListener('change', () => put({ alias: alias.value }, alias.value.trim() ? `Alias: ${alias.value.trim()}` : 'Alias quitado'));
+    return el('div', { class: 'p2-expd' },
+      el('span', { class: 'p2-exp-cod', title: 'Código del expediente: el mismo del lead al presupuesto y al proyecto. Lo pone Planéalo.' }, `📁 ${p.expediente_codigo}`),
+      alias,
+      conProyecto && p.proyecto_id ? el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null);
+  }
+  async function crearProyectoYa(p, tras) {
+    if (!confirm(`¿Crear ya el proyecto de «${p.alias || p.titulo}»?\n\nNace con el código del expediente y los datos del lead. El lead sigue abierto para presupuestarlo cuando toque.`)) return;
+    try {
+      const r = await api('POST', `/api/p2/presupuestos/${p.id}/proyecto`, {});
+      aviso(`🏗 Proyecto ${r.codigo} creado`);
+      await tras();
+    } catch (e) { aviso(e.message, true); }
+  }
   async function verLead() {
     const p = est.p; est.vista = 'presupuesto'; marcar({ v: 'p', p: p.id });
     const usuarios = await api('GET', '/api/p2/leads/usuarios').catch(() => []);
@@ -832,6 +855,7 @@
         el('h2', {}, `🎯 ${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: p.estado !== 'lead' || !!p.oculto_en })),
         !p.oculto_en ? el('button', { class: 'ghost peligro', title: 'Borrar el lead (si tiene algo asociado, se oculta)', onclick: () => borrarPresupuesto(p, () => verLeads()) }, '🗑 Borrar') : null),
       bandaOculto(p),
+      bandaExpediente(p, put),
       el('section', { class: 'p2-bloque p2-lead-ficha' },
         el('div', { class: 'p2-lead-cab' }, el('span', { class: 'p2-chip' }, ({ correo: '📧 Correo', captura: '📱 Móvil', telefono: '📞 Teléfono', visita: '🚗 Visita', web: '🌐 Web', v1: '↪ Antiguo' })[p.lead_origen] || '✎ A mano'),
           el('small', { class: 'ayuda' }, ` desde ${new Date(p.lead_en || p.creado).toLocaleDateString('es-ES')}`),
@@ -849,6 +873,7 @@
         p.estado === 'lead' ? gestionLead(p, usuarios, tras) : null,
         el('div', { class: 'p2-acc' },
           p.estado === 'lead' ? el('button', { class: 'primario', onclick: () => prepararLead(p) }, '➜ Presupuestar') : null,
+          p.estado === 'lead' && !p.proyecto_id ? el('button', { class: 'ghost', title: 'Abre el proyecto ahora, con el mismo código, sin esperar a un presupuesto aceptado (urgencias, administración, garantías)', onclick: () => crearProyectoYa(p, tras) }, '🏗 Crear el proyecto ya') : null,
           p.estado === 'lead' ? el('button', { class: 'ghost', onclick: () => descartarLead(p, tras) }, '✕ Descartar') : null,
           p.estado === 'descartado' ? el('button', { class: 'ghost', onclick: async () => { await api('POST', `/api/p2/leads/${p.id}/reabrir`, {}); tras(); } }, '↺ Reabrir') : null,
           p.estado === 'lead' ? el('button', { class: 'ghost', title: 'La IA vuelve a leer la nota y los archivos del expediente', onclick: async () => { await api('POST', `/api/p2/leads/${p.id}/leer`, {}); aviso('Leyendo…'); setTimeout(tras, 6000); } }, '🤖 Volver a leer') : null)),
@@ -1156,7 +1181,7 @@
     const enc = campo(p.encargo || '', (v) => guardar('PUT', `/api/p2/presupuestos/${p.id}`, { encargo: v }, 'Encargo guardado').then((r) => { est.p = r; }),
       { multilinea: true, rows: 3, disabled: !abierto(), placeholder: 'Lo que pide el cliente: pega su correo o escribe el encargo (qué, dónde, medidas, material, plazos)…' });
     const revision = el('div');
-    caja.append(
+    anadir(caja,
       el('h3', {}, '📁 Expediente', el('small', {}, ' · lo que pide el cliente y sus archivos')),
       el('label', { class: 'p2-texto' }, el('span', {}, 'Encargo'), enc),
       el('div', { class: 'p2-adj' },
