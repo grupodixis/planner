@@ -5659,3 +5659,28 @@ body.mi-dia, .md-vista, main[id^="v-"] { max-width: 100vw; overflow-x: clip; }
 .p2-obs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .4rem; }
 .p2-obs li { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; background: #141414; border: 1px solid var(--linea); border-radius: 8px; padding: .5rem .7rem; }
 @media (max-width: 900px) { .p2-pasos { grid-template-columns: repeat(3, minmax(0, 1fr)); } .p2-lado { position: static; max-width: none; } }
+
+/* Compositor: la IA en un panel fijo a la derecha (compositor.js · pintarIA) */
+.cmp-main.con-ia { grid-template-columns: 240px minmax(0, 1fr) minmax(320px, 400px); }
+.cmp-main.con-ia.ia-plegada { grid-template-columns: 240px minmax(0, 1fr) 52px; }
+.cmp-main.con-ia .cmp-lista { max-width: none; }
+.cmp-iap { position: sticky; top: 64px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; background: #171c24; border: 1px solid #26303d; border-radius: 10px; overflow: hidden; }
+.cmp-iap-cab { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #26303d; } .cmp-iap-cab b { flex: 1; }
+.cmp-iap-sec { padding: 10px 12px; border-bottom: 1px solid #26303d; display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 34vh; flex: none; }
+.cmp-iap-tit { font-size: 11px; color: #8fa6bf; text-transform: uppercase; letter-spacing: .05em; }
+.cmp-iap-dudas { color: #f5c27a; }
+.cmp-iap-res summary { cursor: pointer; list-style: none; font-size: 13px; line-height: 1.5; color: #d6e2ee; }
+.cmp-iap-res summary span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cmp-iap-res summary::after { content: 'Ver todo ▸'; color: #9cccff; font-size: 12px; }
+.cmp-iap-res[open] summary { display: none; } .cmp-iap-res p { margin: 0; font-size: 13px; line-height: 1.5; color: #d6e2ee; }
+.cmp-iap-duda { background: #141a22; border: 1px solid #26303d; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.45; }
+.cmp-iap-acc { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.cmp-iap-chat { flex: 1; min-height: 220px; display: flex; flex-direction: column; padding: 10px 0 0; }
+.cmp-iap-chat > .cmp-iap-tit { padding: 0 12px; }
+.cmp-iap-chat .cmp-chat-log { flex: 1; }
+.cmp-iap-chat > .ayuda { padding: 0 12px 10px; }
+.cmp-iap-abrir { writing-mode: horizontal-tb; height: 100%; min-height: 120px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; border: none; font-size: 20px; }
+.cmp-mas { position: relative; } .cmp-mas summary { list-style: none; cursor: pointer; }
+.cmp-mas-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; min-width: 190px; }
+@media (max-width: 1100px) { .cmp-main.con-ia, .cmp-main.con-ia.ia-plegada { grid-template-columns: 220px minmax(0, 1fr); } .cmp-iap { grid-column: 1 / -1; position: static; max-height: none; } }
+@media (max-width: 900px) { .cmp-main.con-ia, .cmp-main.con-ia.ia-plegada { grid-template-columns: 1fr; } }
