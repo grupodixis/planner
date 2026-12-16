@@ -22,6 +22,7 @@
     const secret = el('input', { type: 'password', placeholder: d.secreta ? `guardada (${d.secreta}) · escribe otra para cambiarla` : 'Clave secreta', autocomplete: 'new-password' });
     const modelo = el('input', { value: d.modelo_url, placeholder: 'https://cad.onshape.com/documents/…/w/…' });
     const carpeta = el('input', { value: d.carpeta_url, placeholder: 'https://cad.onshape.com/documents?nodeId=…&resourceType=folder' });
+    const actividad = el('input', { type: 'checkbox', checked: d.actividad !== false });
     const p = d.prueba;
     const estado = !p ? el('p', { class: 'ayuda' }, 'Sin probar todavía.')
       : p.ok ? el('p', { class: 'os-ok' }, `✔ Conectado como ${p.usuario}`, d.modelo ? ` · modelo: «${d.modelo}»` : '', ` · ${cuando(p.en)}`, p.aviso ? el('div', { class: 'os-mal' }, `⚠ ${p.aviso}`) : null)
@@ -55,7 +56,7 @@
         el('p', { class: 'ayuda' }, 'Para crear desde un proyecto su documento de Onshape (copiando el modelo, en la carpeta cliente / obra / proyecto) y traer sus planos a las OT.')),
       el('form', { class: 'os-form', onsubmit: async (ev) => {
         ev.preventDefault(); guardarBtn.disabled = true;
-        const b = { access: access.value, modelo_url: modelo.value, carpeta_url: carpeta.value,
+        const b = { access: access.value, modelo_url: modelo.value, carpeta_url: carpeta.value, actividad: actividad.checked,
           rotulo: [...filas.querySelectorAll('.os-r-fila')].map((f) => ({ prop: f.querySelector('.os-r-prop').value, campo: f.querySelector('.os-r-campo').value, fijo: f.querySelector('.os-r-fijo').value })) };
         if (secret.value.trim()) b.secret = secret.value;
         try { pintar(await api('PUT', '/api/onshape', b)); aviso('Guardado'); } catch (e) { aviso(e.message); guardarBtn.disabled = false; }
@@ -68,6 +69,9 @@
           el('p', { class: 'ayuda' }, 'El documento que se copia para cada proyecto nuevo. Ábrelo en Onshape y pega aquí la dirección.'), modelo),
         el('fieldset', {}, el('legend', {}, '📁 Carpeta de los clientes'),
           el('p', { class: 'ayuda' }, 'De la que cuelgan las carpetas de cada cliente. Ábrela en Onshape y pega la dirección. Vacío = en «Mis documentos».'), carpeta),
+        el('fieldset', {}, el('legend', {}, '🔄 Parte automático'),
+          el('label', { class: 'os-check' }, actividad, ' Leer cada día qué documentos de proyecto ha modificado cada persona'),
+          el('p', { class: 'ayuda' }, 'Para el parte automático de oficina técnica: el modelado en Onshape cuenta como trabajo de ese proyecto. Gasta una llamada a la API de Onshape al día (Onshape limita las llamadas al año).')),
         el('fieldset', {}, el('legend', {}, '🏷 Rótulos de los planos'),
           el('p', { class: 'ayuda' }, 'Al crear el documento de un proyecto, Planéalo escribe estos datos en las propiedades de sus planos, ensamblajes y estudios de piezas, y el rótulo los enseña solo. ',
             'Para eso, en el rótulo del modelo cada casilla tiene que ser una ', el('b', {}, 'propiedad'), ' (en Onshape: editar el rótulo › insertar propiedad), no texto escrito. Las piezas sueltas no se tocan.'),

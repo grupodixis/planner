@@ -19,7 +19,7 @@ async function guardar(v) {
 // lo que se enseña (sin la secreta)
 function publico(v) {
   return { access: v.access || '', secreta: v.secret ? v.secret_final : null, modelo_url: v.modelo_url || '', modelo: v.modelo || null,
-    carpeta_url: v.carpeta_url || '', por: v.por || null, en: v.en || null, prueba: v.prueba || null,
+    carpeta_url: v.carpeta_url || '', actividad: v.actividad !== false, por: v.por || null, en: v.en || null, prueba: v.prueba || null,
     rotulo: v.rotulo || [], campos: CAMPOS };
 }
 // /documents/<did>/w/<wid>  ·  ?nodeId=<fid>&resourceType=folder  ·  /documents?...folder...
@@ -70,6 +70,7 @@ function montar(app, asyncH) {
     if (b.borrar_secreta) { delete v.secret; delete v.secret_final; }
     if (b.modelo_url !== undefined) v.modelo_url = String(b.modelo_url).trim().slice(0, 400) || null;
     if (b.carpeta_url !== undefined) v.carpeta_url = String(b.carpeta_url).trim().slice(0, 400) || null;
+    if ('actividad' in b) v.actividad = !!b.actividad;   // 🔄 leer una vez al día qué documentos se han tocado (parte automático)
     if (Array.isArray(b.rotulo)) {
       v.rotulo = b.rotulo.map((r) => ({ prop: String(r.prop || '').trim().slice(0, 80), campo: CAMPOS.some((c) => c.k === r.campo) ? r.campo : 'fijo',
         fijo: String(r.fijo || '').slice(0, 200) })).filter((r) => r.prop).slice(0, 30);

@@ -48,7 +48,8 @@ async function preparar(usuario, b) {
     // de una OT pero sin tarea concreta → su tarea «Contradictorios e imprevistos» (se crea al apuntarlo)
     const { rows: [o] } = await query(`SELECT id, codigo FROM ordenes WHERE id = $1 AND estado = 'abierta'`, [Number(b.orden_id)]);
     if (!o) throw fallo(400, 'Esa OT no existe o está cerrada');
-    tarea = { id: null, orden_id: o.id, nombre: require('./partes').GENERICA, codigo: o.codigo };
+    const clase = b.motivo === 'medicion' ? 'tecnico' : 'imprevistos';   // una toma de medidas es trabajo de oficina técnica de esa obra
+    tarea = { id: null, orden_id: o.id, nombre: require('./partes').GENERICAS[clase], codigo: o.codigo, clase };
   }
   const motivo = tarea ? null : (NO_PRODUCTIVO[b.motivo] ? b.motivo : 'urgencia');
   // para quién: uno mismo, o (encargado) su gente
@@ -74,7 +75,7 @@ const resumen = (p) => `${p.tarea ? `${p.tarea.codigo} ${p.tarea.nombre}` : NO_P
 
 async function apuntar(usuario, b) {
   const p = await preparar(usuario, b);
-  if (p.tarea && !p.tarea.id) p.tarea.id = (await require('./db').tx((c) => require('./partes').tareaGenerica(c, p.tarea.orden_id, usuario.id))).id;
+  if (p.tarea && !p.tarea.id) p.tarea.id = (await require('./db').tx((c) => require('./partes').tareaGenerica(c, p.tarea.orden_id, usuario.id, p.tarea.clase))).id;
   const hechos = [];
   for (const r of p.personas) {
     const { rows: [d] } = await query(

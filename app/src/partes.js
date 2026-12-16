@@ -31,6 +31,7 @@ const NO_PRODUCTIVO = {
   mantenimiento: 'Mantenimiento del taller',
   formacion: 'Formación',
   reunion: 'Reunión',
+  medicion: 'Toma de medidas en obra',
   almacen: 'Almacén (sin obra)',
   gestion: 'Gestión y oficina (sin obra)',
   urgencia: 'Urgencia / imprevisto',

@@ -24,7 +24,7 @@ const SIN_OBRA = { logistica: 'almacen', tecnico: 'gestion', compras: 'gestion' 
 const PESOS = {
   recibir_pedido: 1, recibir_linea: 0.1, sacar_stock: 0.3, cargar_obra: 0.5, entrega_obra: 2, movimiento_stock: 0.2, pieza_movida: 0.2, envio: 1, envio_recibido: 0.5,
   pedido_creado: 1, pedido_linea: 0.1, pedido_enviado: 0.5, pedido_seguimiento: 0.3, peticion_precio: 1, marcar_pedido: 0.2,
-  plano_revision: 2, plano_nuevo: 0.5, escandallo_partida: 0.5, escandallo_linea: 0.1, despiece_ot: 0.5, despiece_pieza: 0.05, incidencia_material: 0.3, tarea_editada: 0.1, material_tarea: 0.05,
+  plano_revision: 2, plano_nuevo: 0.5, onshape_documento: 3, escandallo_partida: 0.5, escandallo_linea: 0.1, despiece_ot: 0.5, despiece_pieza: 0.05, incidencia_material: 0.3, tarea_editada: 0.1, material_tarea: 0.05,
 };
 
 /* ---------- lo que ha hecho una persona un día: [{ en, orden_id|null, proyecto_id|null, clase, peso, que }] ---------- */
@@ -78,15 +78,50 @@ async function actividad(usuarioId, fecha) {
       for (const v of rows) if (v.en) out.push({ en: v.en, orden_id: v.orden_id || null, proyecto_id: v.proyecto_id || null, clase: v.clase, peso: Number(v.peso) || 0, que: v.que });
     } catch (e) { console.warn('reparto: fuente', e.message.slice(0, 120)); }   // una fuente que falle no para el reparto
   }
-  // de proyecto a OT: la primera OT abierta del proyecto
+  // 📐 modelado en Onshape: los documentos de proyecto que ha tocado hoy (una llamada al día a Onshape, ver onshapeDelDia)
+  for (const d of await onshapeDelDia(usuarioId, fecha).catch((e) => { console.warn('reparto: onshape', e.message); return []; })) {
+    out.push({ en: d.en, orden_id: null, proyecto_id: d.proyecto_id, clase: 'tecnico', peso: PESOS.onshape_documento, que: 'modelado en Onshape' });
+  }
+  // de proyecto a OT: la primera OT abierta del proyecto (lo técnico, mejor a la de ingeniería u oficina técnica si la hay)
   const sinOt = [...new Set(out.filter((x) => !x.orden_id && x.proyecto_id).map((x) => x.proyecto_id))];
   if (sinOt.length) {
-    const { rows } = await query(`SELECT DISTINCT ON (proyecto_id) proyecto_id, id FROM ordenes WHERE proyecto_id = ANY($1) AND estado = 'abierta' ORDER BY proyecto_id, codigo`, [sinOt]);
-    const m = new Map(rows.map((r) => [r.proyecto_id, r.id]));
-    for (const x of out) if (!x.orden_id && x.proyecto_id) x.orden_id = m.get(x.proyecto_id) || null;
+    const { rows } = await query(`SELECT proyecto_id, id, titulo FROM ordenes WHERE proyecto_id = ANY($1) AND estado = 'abierta' ORDER BY proyecto_id, codigo`, [sinOt]);
+    const prim = new Map(); const ing = new Map();
+    for (const r of rows) {
+      if (!prim.has(r.proyecto_id)) prim.set(r.proyecto_id, r.id);
+      if (!ing.has(r.proyecto_id) && /ingenier|oficina t[eé]cnica|t[eé]cnic|planos|dise[ñn]o/i.test(r.titulo || '')) ing.set(r.proyecto_id, r.id);
+    }
+    for (const x of out) if (!x.orden_id && x.proyecto_id) x.orden_id = (x.clase === 'tecnico' && ing.get(x.proyecto_id)) || prim.get(x.proyecto_id) || null;
   }
   // OTs cerradas: también valen (el trabajo se hizo), pero su tarea genérica solo se crea en abiertas
   return out.sort((a, b) => new Date(a.en) - new Date(b.en));
+}
+
+/* ---------- 📐 Onshape: qué documentos de proyecto ha modificado hoy ----------
+   Onshape limita las llamadas a su API al año (2.500 por usuario en Standard, 5.000 en Professional), así que se hace UNA
+   llamada al día (la lista de documentos por fecha de modificación) y se guarda; con eso se sabe qué documentos ligados
+   a un proyecto ha tocado cada persona (por su nombre en Onshape). Se desactiva en ⚙ Ajustes › Onshape (actividad: no). */
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+async function onshapeDelDia(usuarioId, fecha) {
+  const os = require('./onshape');
+  const v = await os.cargar();
+  if (!v.access || v.actividad === false) return [];
+  const clave = `onshape_actividad:${fecha}`;
+  let { rows: [c] } = await query('SELECT valor FROM ajustes WHERE clave = $1', [clave]);
+  if (!c && fecha === hoyMadrid()) {
+    const r = await os.llamar(v, 'GET', '/documents?filter=0&sortColumn=modifiedAt&sortOrder=desc&offset=0&limit=50');
+    const items = (r?.items || []).filter((d) => String(d.modifiedAt || '').slice(0, 10) === fecha || new Date(d.modifiedAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }) === fecha)
+      .map((d) => ({ did: d.id, nombre: d.name, en: d.modifiedAt, por: d.modifiedBy?.name || null }));
+    await query(`INSERT INTO ajustes (clave, valor) VALUES ($1, $2) ON CONFLICT (clave) DO NOTHING`, [clave, JSON.stringify({ leido: new Date().toISOString(), items })]);
+    c = { valor: { items } };
+  }
+  if (!c) return [];
+  const { rows: [u] } = await query('SELECT nombre FROM usuarios WHERE id = $1', [usuarioId]);
+  const suyos = (c.valor.items || []).filter((d) => d.por && u && (norm(d.por) === norm(u.nombre) || norm(d.por).startsWith(norm(u.nombre)) || norm(u.nombre).startsWith(norm(d.por))));
+  if (!suyos.length) return [];
+  const { rows: ps } = await query('SELECT id, onshape_did FROM proyectos WHERE onshape_did = ANY($1)', [suyos.map((d) => d.did)]);
+  const m = new Map(ps.map((p) => [p.onshape_did, p.id]));
+  return suyos.filter((d) => m.has(d.did)).map((d) => ({ en: d.en, proyecto_id: m.get(d.did) }));
 }
 
 /* ---------- los huecos libres de su jornada (en cuartos de hora) ---------- */
@@ -96,6 +131,9 @@ async function huecos(c, recursoId, fecha) {
   const { rows: rg } = await c.query(`SELECT desde::float AS d, hasta::float AS h FROM registros WHERE recurso_id = $1 AND fecha = $2 AND COALESCE(auto, '') <> 'actividad'`, [recursoId, fecha]);
   const { rows: au } = await c.query(`SELECT hora_desde::float AS d, hora_hasta::float AS h FROM ausencias WHERE recurso_id = $1 AND desde <= $2 AND hasta >= $2`, [recursoId, fecha]);
   if (au.some((a) => a.d == null)) return [];   // ausente todo el día
+  // lo que ha apuntado y aún no ha aceptado el encargado (imprevistos, reuniones, medidas en obra…) también
+  const { rows: dc } = await c.query(`SELECT desde::float AS d, hasta::float AS h FROM declaraciones WHERE recurso_id = $1 AND fecha = $2 AND resuelto IS NULL AND tipo <> 'tramo'`, [recursoId, fecha]);
+  ocupado.push(...dc);
   // lo planificado que aún no se ha cerrado cuenta como ocupado (al cerrarlo, sus horas irán a su tarea)
   const { rows: pl } = await c.query(`SELECT COALESCE(a.desde, x.hora_inicio)::float AS d, COALESCE(a.hasta, x.hora_inicio + x.duracion_h)::float AS h
     FROM tramo_asignaciones a JOIN tramos x ON x.id = a.tramo_id WHERE a.recurso_id = $1 AND x.fecha = $2 AND x.cierre IS NULL`, [recursoId, fecha]);

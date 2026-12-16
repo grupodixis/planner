@@ -398,7 +398,7 @@ cambio({
   nombre: 'apuntar_imprevisto', permiso: 'mi_dia',
   descripcion: 'PREPARA apuntar un IMPREVISTO o micro-tarea que no estaba planificada (reunión espontánea, revisión urgente en el taller por un fallo, una espera, ayudar en otra cosa…) como horas del parte; la persona lo confirma en una tarjeta. Por defecto es para quien habla y termina ahora («una reunión de 30 minutos» → minutos=30). Si fue de una obra o proyecto (p. ej. «reunión sobre el proyecto 16»), imputa a la obra: a una tarea concreta (tarea_id, de ot_detalle) o, si no es de ninguna tarea, a la OT (ot) y va a su tarea «Contradictorios e imprevistos»; si no hay obra, elige el motivo. El encargado puede apuntarlo a varias personas (personas) o a todos los operarios (todos_operarios).',
   entrada: {
-    motivo: { type: 'string', enum: ['reunion', 'urgencia', 'averia', 'espera', 'desplazamiento', 'limpieza', 'mantenimiento', 'formacion', 'otro'], description: 'reunion = reunión; urgencia = imprevisto urgente; averia = revisión o reparación por un fallo; los demás, lo que dicen' },
+    motivo: { type: 'string', enum: ['reunion', 'medicion', 'urgencia', 'averia', 'espera', 'desplazamiento', 'limpieza', 'mantenimiento', 'formacion', 'otro'], description: 'reunion = reunión; medicion = toma de medidas en obra (con la OT va a su «Oficina técnica»); urgencia = imprevisto urgente; averia = revisión o reparación por un fallo; los demás, lo que dicen' },
     minutos: { type: 'number', description: 'Cuánto duró, en minutos (si no se dan horas)' },
     desde: { type: 'string', description: 'Hora de inicio HH:MM (opcional)' }, hasta: { type: 'string', description: 'Hora de fin HH:MM (opcional)' },
     fecha: { type: 'string', description: 'AAAA-MM-DD, hoy o ayer (por defecto hoy)' },
