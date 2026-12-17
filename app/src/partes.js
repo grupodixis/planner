@@ -168,7 +168,7 @@ function montar(app, asyncH) {
 
   // Guarda: un tramo cerrado o de un día cerrado no se replanifica
   app.use('/api/tramos/:id', asyncH(async (req, res, next) => {
-    if (req.method === 'GET' || req.path.startsWith('/cierre')) return next();
+    if (req.method === 'GET' || req.path.startsWith('/cierre') || req.path === '/no-se-hizo') return next();
     const { rows } = await query('SELECT fecha, cierre FROM tramos WHERE id = $1', [Number(req.params.id)]);
     if (!rows.length) return next();
     if (rows[0].cierre) throw fallo(409, 'Este tramo ya está cerrado en el parte: deshaz el cierre para cambiarlo');
@@ -347,51 +347,81 @@ function montar(app, asyncH) {
     res.json(out);
   }));
 
+  // Deshacer un cierre (dentro de una transacción): el tramo y la tarea vuelven a como estaban
+  async function deshacerCierre(c, ci, usuarioId) {
+    const id = ci.id;
+    const req = { usuario: { id: usuarioId } };
+    await exigirAbierto(c, ci.fecha);
+    // se deshace en orden: primero el cierre más reciente de esa tarea
+    const { rows: luego } = await c.query(
+      `SELECT fecha FROM tramo_cierres WHERE tarea_id = $1 AND id > $2 ORDER BY id DESC LIMIT 1`, [ci.tarea_id, id]);
+    if (luego.length) {
+      throw fallo(409, `Esta tarea tiene un cierre posterior (parte del ${luego[0].fecha.split('-').reverse().join('/')}): deshaz ese primero`);
+    }
+    if (ci.cierre === 'no_hecho') {
+      // vuelve a ponerse el tramo como estaba planificado
+      const plan = ci.plan || {};
+      const { rows: nt } = await c.query(
+        `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [ci.tarea_id, ci.fecha, ci.hora_inicio, ci.duracion_h, ci.linea_id, req.usuario.id]);
+      for (const a of plan.asignados || []) {
+        const propia = a.desde !== Number(ci.hora_inicio) || a.hasta !== Number(ci.hora_inicio) + Number(ci.duracion_h);
+        await c.query(`INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+          [nt[0].id, a.id, req.usuario.id, propia ? a.desde : null, propia ? a.hasta : null]).catch(() => {});
+      }
+    } else {
+      await c.query('DELETE FROM registros WHERE tramo_id = $1', [ci.tramo_id]);
+      await c.query('UPDATE tramos SET cierre = NULL WHERE id = $1', [ci.tramo_id]);
+      // lo que habían apuntado los operarios vuelve a quedar pendiente de revisar
+      await c.query('UPDATE declaraciones SET resuelto = NULL, resuelto_en = NULL, resuelto_por = NULL WHERE tramo_id = $1', [ci.tramo_id]);
+    }
+    // la tarea vuelve a como estaba antes de este cierre (estado, estimación) y se reponen sus tramos quitados
+    const a = ci.tarea_antes;
+    if (a) {
+      await c.query(
+        `UPDATE tareas SET estado = $2, duracion_h = $3, duracion_inicial_h = $4, hecha_en = $5, hecha_por = $6,
+                actualizado = now(), actualizado_por = $7 WHERE id = $1`,
+        [ci.tarea_id, a.estado, a.duracion_h, a.duracion_inicial_h, a.hecha_en, a.hecha_por, req.usuario.id]);
+    }
+    const repuestos = await reponerTramos(c, ci.tarea_id, ci.quitados, req.usuario.id);
+    await c.query('DELETE FROM tramo_cierres WHERE id = $1', [id]);
+    await historial(c, req.usuario.id, ci.tarea_id, 'deshacer_parte', { fecha: ci.fecha, cierre: ci.cierre, tramos_repuestos: repuestos });
+    return repuestos;
+  }
+
   // Deshacer el cierre de un tramo (o recuperar un «no se hizo»)
   app.delete('/api/cierres/:id', puede, asyncH(async (req, res) => {
     const id = Number(req.params.id);
-    await tx(async (c) => {
+    const repuestos = await tx(async (c) => {
       const { rows } = await c.query('SELECT * FROM tramo_cierres WHERE id = $1 FOR UPDATE', [id]);
       if (!rows.length) throw fallo(404, 'Cierre no encontrado');
-      const ci = rows[0];
-      await exigirAbierto(c, ci.fecha);
-      // se deshace en orden: primero el cierre más reciente de esa tarea
-      const { rows: luego } = await c.query(
-        `SELECT fecha FROM tramo_cierres WHERE tarea_id = $1 AND id > $2 ORDER BY id DESC LIMIT 1`, [ci.tarea_id, id]);
-      if (luego.length) {
-        throw fallo(409, `Esta tarea tiene un cierre posterior (parte del ${luego[0].fecha.split('-').reverse().join('/')}): deshaz ese primero`);
-      }
-      if (ci.cierre === 'no_hecho') {
-        // vuelve a ponerse el tramo como estaba planificado
-        const plan = ci.plan || {};
-        const { rows: nt } = await c.query(
-          `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-          [ci.tarea_id, ci.fecha, ci.hora_inicio, ci.duracion_h, ci.linea_id, req.usuario.id]);
-        for (const a of plan.asignados || []) {
-          const propia = a.desde !== Number(ci.hora_inicio) || a.hasta !== Number(ci.hora_inicio) + Number(ci.duracion_h);
-          await c.query(`INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-            [nt[0].id, a.id, req.usuario.id, propia ? a.desde : null, propia ? a.hasta : null]).catch(() => {});
-        }
+      return deshacerCierre(c, rows[0], req.usuario.id);
+    });
+    res.json({ ok: true, tramos_repuestos: repuestos });
+  }));
+
+  // «No se hizo: pasarlo a otro día»: un tramo cerrado en el parte que al final no se hizo (el operario estuvo en otra
+  // obra). Se deshace su cierre (se borran las horas apuntadas a ese tramo) y el tramo pasa al día elegido, a la misma hora.
+  app.post('/api/tramos/:id/no-se-hizo', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const fecha = leerFecha(req.body?.fecha);
+    const out = await tx(async (c) => {
+      const { rows: [tr] } = await c.query('SELECT id, tarea_id, fecha::text AS fecha, cierre FROM tramos WHERE id = $1 FOR UPDATE', [id]);
+      if (!tr) throw fallo(404, 'Tramo no encontrado');
+      await exigirAbierto(c, fecha);
+      let repuestos = 0;
+      if (tr.cierre) {
+        const { rows: [ci] } = await c.query('SELECT * FROM tramo_cierres WHERE tramo_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE', [id]);
+        if (ci) repuestos = await deshacerCierre(c, ci, req.usuario.id);
+        else await c.query('UPDATE tramos SET cierre = NULL WHERE id = $1', [id]);
       } else {
-        await c.query('DELETE FROM registros WHERE tramo_id = $1', [ci.tramo_id]);
-        await c.query('UPDATE tramos SET cierre = NULL WHERE id = $1', [ci.tramo_id]);
-        // lo que habían apuntado los operarios vuelve a quedar pendiente de revisar
-        await c.query('UPDATE declaraciones SET resuelto = NULL, resuelto_en = NULL, resuelto_por = NULL WHERE tramo_id = $1', [ci.tramo_id]);
+        await exigirAbierto(c, tr.fecha);
       }
-      // la tarea vuelve a como estaba antes de este cierre (estado, estimación) y se reponen sus tramos quitados
-      const a = ci.tarea_antes;
-      if (a) {
-        await c.query(
-          `UPDATE tareas SET estado = $2, duracion_h = $3, duracion_inicial_h = $4, hecha_en = $5, hecha_por = $6,
-                  actualizado = now(), actualizado_por = $7 WHERE id = $1`,
-          [ci.tarea_id, a.estado, a.duracion_h, a.duracion_inicial_h, a.hecha_en, a.hecha_por, req.usuario.id]);
-      }
-      const repuestos = await reponerTramos(c, ci.tarea_id, ci.quitados, req.usuario.id);
-      await c.query('DELETE FROM tramo_cierres WHERE id = $1', [id]);
-      await historial(c, req.usuario.id, ci.tarea_id, 'deshacer_parte', { fecha: ci.fecha, cierre: ci.cierre, tramos_repuestos: repuestos });
-      return repuestos;
-    }).then((repuestos) => res.json({ ok: true, tramos_repuestos: repuestos }));
-    return;
+      await c.query('UPDATE tramos SET fecha = $2, actualizado_por = $3 WHERE id = $1', [id, fecha, req.usuario.id]);
+      await historial(c, req.usuario.id, tr.tarea_id, 'no_se_hizo', { tramo_id: id, de: tr.fecha, a: fecha });
+      return { ok: true, tramos_repuestos: repuestos };
+    });
+    res.json(out);
   }));
 
   /* ---------- Horas sin planificar y no productivas ---------- */

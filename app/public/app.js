@@ -272,6 +272,12 @@
     class: `marca-cierre c-${tr.cierre}`,
     title: `${tr.cierre === 'hecho' ? 'Hecho como estaba' : 'Hecho con cambios'} (supervisión de partes) · ${durTxt(+tr.real_h.toFixed(2))} reales`,
   }, CIERRE_TXT[tr.cierre]) : null);
+  // por qué no se puede mover un tramo (null si se puede)
+  const motivoBloqueo = (tr) => (tr.cierre
+    ? `Esta tarea ya está cerrada en la supervisión de partes del ${ddmm(tr.fecha)}: por eso no se mueve. Si al final no se hizo, ábrela y pulsa «↩ No se hizo: pasarlo a otro día».`
+    : diaCerrado(tr.fecha) ? `El parte del ${ddmm(tr.fecha)} está cerrado: ese día ya no se replanifica. Reabre el parte en la supervisión para cambiarlo.` : null);
+  // al intentar arrastrar algo cerrado: se explica en vez de no hacer nada
+  const avisarBloqueo = (ev, tr) => { const m = motivoBloqueo(tr); if (!m) return false; ev.preventDefault(); toast(m, true); return true; };
   const ausTexto = (a) => (a.hora_desde != null ? `${AUS_TXT[a.tipo]} ${hhmm(a.hora_desde)}–${hhmm(a.hora_hasta)}` : AUS_TXT[a.tipo]);
 
   function pintar() {
@@ -623,6 +629,9 @@
     marcar('#vista-sel', 'vista', estado.vista);
     marcar('#periodo-sel', 'periodo', estado.periodo);
     $('#vista-sel').hidden = estado.periodo === 'mes';
+    $('#agrupar-sel').hidden = estado.periodo !== 'mes';
+    $('#plegar-sel').hidden = !(estado.periodo === 'semana' && estado.vista === 'operarios');
+    marcar('#agrupar-sel', 'agrupar', agruparMes());
     $('#cal-titulo').textContent = `Calendario central · vista ${{ dia: 'día', semana: 'semana', mes: 'mes' }[estado.periodo]}`;
     $('#cal').className = `cal cal-${estado.periodo}`;
     if (estado.periodo === 'semana') return pintarSemana();
@@ -796,7 +805,7 @@
 
     const b = el('div', {
       class: `bloque${confs.length ? ' conflicto' : ''}${sel ? ' sel' : ''}${hermano ? ' hermano' : ''}${t.estado === 'hecha' ? ' hecha' : ''}`,
-      draggable: editar ? 'true' : 'false', tabindex: '0', role: 'button',
+      draggable: puedeEditar() ? 'true' : 'false', tabindex: '0', role: 'button',
       'data-tramo': tr.id, 'data-ot': t.orden_id,
       'data-buscar': `${t.codigo || ''} ${t.orden_codigo} ${t.orden_codigo_antiguo || ''} ${t.orden_titulo} ${t.nombre} ${tr.asignados.map((r) => r.nombre).join(' ')} ${t.proyecto || ''} ${t.cliente || ''}`.toLowerCase(),
       'aria-label': `${t.codigo || t.orden_codigo} ${t.nombre}${parte}, ${hhmm(tr.hora_inicio)} a ${hhmm(tr.hora_inicio + tr.duracion_h)}`,
@@ -814,6 +823,7 @@
         }
       },
       ondragstart: (ev) => {
+        if (avisarBloqueo(ev, tr)) return;
         const rect = b.getBoundingClientRect();
         const ancho = b.parentElement.getBoundingClientRect().width;
         const agarre = ((ev.clientX - rect.left) / ancho) * SPAN();
@@ -1113,7 +1123,7 @@
     const editar = puedeEditar() && !bloqueado(tr);
     const b = el('div', {
       class: `bloque op${solapada ? ' conflicto' : ''}${sel ? ' sel' : ''}${r ? '' : ' sin-op'}`,
-      draggable: editar ? 'true' : 'false', tabindex: '0', role: 'button',
+      draggable: puedeEditar() ? 'true' : 'false', tabindex: '0', role: 'button',
       'data-tramo': tr.id, 'data-ot': t.orden_id,
       'data-buscar': `${t.orden_codigo} ${t.orden_titulo} ${t.nombre} ${r?.nombre || ''} ${area}`.toLowerCase(),
       title: `${t.orden_codigo} · ${t.nombre}\n${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)} · ${area}`
@@ -1121,6 +1131,7 @@
       onclick: () => seleccionar({ tipo: 'tramo', id: tr.id }),
       onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); seleccionar({ tipo: 'tramo', id: tr.id }); } },
       ondragstart: (ev) => {
+        if (avisarBloqueo(ev, tr)) return;
         // dónde se ha cogido la barra: al soltar, ese punto queda bajo el ratón (para moverla en el tiempo)
         const rect = b.getBoundingClientRect();
         const ancho = b.parentElement.getBoundingClientRect().width;
@@ -1297,14 +1308,15 @@
     const editar = puedeEditar() && !bloqueado(tr);
     const c = el('div', {
       class: `chip-tr${confs.length ? ' conflicto' : ''}${sel ? ' sel' : ''}${hermano ? ' hermano' : ''}${t.estado === 'hecha' ? ' hecha' : ''}${r === undefined ? ' sin-op' : ''}`,
-      draggable: editar ? 'true' : 'false', tabindex: '0', role: 'button', 'data-tramo': tr.id, 'data-ot': t.orden_id,
+      draggable: puedeEditar() ? 'true' : 'false', tabindex: '0', role: 'button', 'data-tramo': tr.id, 'data-ot': t.orden_id,
       'data-buscar': `${t.codigo || ''} ${t.orden_codigo} ${t.orden_codigo_antiguo || ''} ${t.orden_titulo} ${t.nombre} ${tr.asignados.map((x) => x.nombre).join(' ')} ${t.proyecto || ''} ${t.cliente || ''} ${area}`.toLowerCase(),
       title: `${t.codigo || ''} ${t.nombre} · ${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)}\n${contextoTxt(t)}\n${area}${gente ? ` · ${gente}` : t.proveedor_id ? ` · lo hace ${t.proveedor}` : ' · sin operarios'}`
         + (confs.length ? `\n⚠ ${confs.map((x) => x.mensaje).join('\n⚠ ')}` : '')
-        + (editar ? '\nArrástralo a otro día (conserva la hora)' : ''),
+        + (editar ? '\nArrástralo a otro día (conserva la hora)' : bloqueado(tr) ? `\n🔒 ${tr.cierre ? 'Cerrado en el parte' : 'Parte del día cerrado'}: no se mueve` : ''),
       onclick: () => seleccionar({ tipo: 'tramo', id: tr.id }),
       onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); seleccionar({ tipo: 'tramo', id: tr.id }); } },
       ondragstart: (ev) => {
+        if (avisarBloqueo(ev, tr)) return;
         estado.arrastre = { tipo: 'tramo', id: tr.id, recurso: r ? r.id : null };
         ev.dataTransfer.setData(MIME_TRAMO, String(tr.id));
         ev.dataTransfer.effectAllowed = 'move';
@@ -1339,7 +1351,7 @@
   function prepararDropCelda(celda, { fecha, modo, lineaId = null, recurso = null }) {
     const valido = () => {
       const a = estado.arrastre;
-      if (!a || (a.tipo !== 'tarea' && a.tipo !== 'tramo')) return false;
+      if (!a || (a.tipo !== 'tarea' && a.tipo !== 'tramo' && a.tipo !== 'grupo')) return false;
       if (modo === 'operario' && !recurso) return false;
       return true;
     };
@@ -1373,6 +1385,24 @@
         return;
       }
 
+      // mover una línea entera (un proyecto ese día): todos sus tramos al día soltado (y a la otra persona, si se cambia)
+      if (a.tipo === 'grupo') {
+        const trs = a.ids.map(tramo).filter(Boolean);
+        const otra = modo === 'operario' && a.recurso && a.recurso !== recurso.id;
+        if (!trs.length || (!otra && trs.every((tr) => tr.fecha === fecha))) return;
+        await accion(async () => {
+          for (const tr of trs) {
+            if (otra && !tr.asignados.some((x) => x.id === recurso.id)) await api('PATCH', `/api/tramos/${tr.id}/asignaciones/${a.recurso}`, { recurso_id: recurso.id });
+            if (tr.fecha !== fecha) await api('PATCH', `/api/tramos/${tr.id}`, { fecha });
+          }
+          return [`${trs.length} tarea${trs.length > 1 ? 's' : ''} movida${trs.length > 1 ? 's' : ''} al ${fechaCorta(fecha)}`,
+            otra ? `pasadas a ${recurso.nombre}` : null,
+            a.bloqueados ? `${a.bloqueados} cerrada${a.bloqueados > 1 ? 's' : ''} en el parte se queda${a.bloqueados > 1 ? 'n' : ''} donde estaba${a.bloqueados > 1 ? 'n' : ''}` : null].filter(Boolean).join(' · ');
+        });
+        for (const id of new Set(trs.map((tr) => tr.tarea_id))) await revisarCadena(id);
+        return;
+      }
+
       // mover un tramo: a otro día (y otra área / otro operario en la vista semana)
       const tr = tramo(a.id);
       if (!tr) return;
@@ -1398,6 +1428,90 @@
       if (otraPersona) await revisarChoque(tr.id, recurso.id);
       if (cambios.fecha) await revisarCadena(tr.tarea_id);
     });
+  }
+
+  /* ---------- Agrupar por proyecto (semana plegada y mes) ---------- */
+  // Un operario plegado muestra en cada día una línea por proyecto (cuántas tareas, horas, franja y cómo fue cada una);
+  // en el mes, cada día va por proyecto (con las iniciales de quién va) o por operario. La línea se arrastra entera.
+  const claveProy = (t) => (t.proyecto_id ? `p${t.proyecto_id}` : `o${t.orden_id}`);
+  const tituloProy = (t) => (t.proyecto ? `${t.proyecto}${nombreProy(t) ? ` ${nombreProy(t)}` : ''}` : `OT ${t.orden_codigo} ${t.orden_titulo}`);
+  function gruposProyecto(items) {   // items: [{ tr, r? }]
+    const m = new Map();
+    for (const it of items) {
+      const t = tarea(it.tr.tarea_id); if (!t) continue;
+      const k = claveProy(t);
+      const g = m.get(k) || { clave: k, t, items: [] };
+      g.items.push(it); m.set(k, g);
+    }
+    return [...m.values()];
+  }
+  // cómo fue un tramo: hecho, no se hizo (cerrado sin horas) o planificado
+  const estadoTramo = (tr) => (tr.cierre ? (tr.real_h > 0 ? 'hecho' : 'no') : tarea(tr.tarea_id)?.estado === 'hecha' ? 'hecho' : 'plan');
+  function resumenEstados(trs) {
+    const n = { hecho: 0, no: 0, plan: 0 };
+    trs.forEach((tr) => { n[estadoTramo(tr)] += 1; });
+    const partes = [n.hecho ? `${n.hecho} hecha${n.hecho > 1 ? 's' : ''}` : null, n.no ? `${n.no} no se ${n.no > 1 ? 'hicieron' : 'hizo'}` : null,
+      n.plan ? `${n.plan} planificada${n.plan > 1 ? 's' : ''}` : null].filter(Boolean);
+    return { n, txt: partes.join(' · '), clase: n.no ? 'mal' : n.plan ? '' : 'bien' };
+  }
+  const iniciales = (nombre) => String(nombre || '?').trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+  const tonoDe = (id) => (Number(id) * 137) % 360;
+  const chipPersona = (r) => el('span', { class: 'ini-op', title: r.nombre, style: `--h:${tonoDe(r.id)}` }, iniciales(r.nombre));
+  // arrastrar una línea = mover todos sus tramos (los cerrados en el parte se quedan donde están)
+  function arrastreGrupo(ev, trs, recursoId) {
+    const movibles = trs.filter((tr) => !bloqueado(tr));
+    if (!movibles.length) { avisarBloqueo(ev, trs[0]); return; }
+    estado.arrastre = { tipo: 'grupo', ids: movibles.map((tr) => tr.id), recurso: recursoId ?? null, bloqueados: trs.length - movibles.length };
+    ev.dataTransfer.setData(MIME_TRAMO, String(movibles[0].id));
+    ev.dataTransfer.effectAllowed = 'move';
+  }
+  const abiertos = new Set();   // líneas desplegadas dentro de un operario plegado (operario|día|proyecto)
+  function lineaProyecto(g, { recurso = null, fecha, abierto = false, alAbrir }) {
+    const trs = g.items.map((x) => x.tr);
+    const ini = Math.min(...g.items.map((x) => (x.r ? x.r.desde : x.tr.hora_inicio)));
+    const fin = Math.max(...g.items.map((x) => (x.r ? x.r.hasta : x.tr.hora_inicio + x.tr.duracion_h)));
+    const h = g.items.reduce((s, x) => s + (x.r ? x.r.hasta - x.r.desde : x.tr.duracion_h), 0);
+    const nombres = [...new Set(trs.map((tr) => recorta(tarea(tr.tarea_id)?.nombre || '', 28)))];
+    const est = resumenEstados(trs);
+    const confs = trs.some((tr) => conflictosDe(tr.id).some((c) => !c.leve));
+    const sel = estado.sel?.tipo === 'tramo' && trs.some((tr) => tr.id === estado.sel.id);
+    const n = el('div', {
+      class: `res-proy${abierto ? ' abierto' : ''}${confs ? ' conflicto' : ''}${sel ? ' sel' : ''}`, tabindex: '0', role: 'button',
+      draggable: puedeEditar() ? 'true' : 'false', 'aria-expanded': abierto ? 'true' : 'false',
+      'data-buscar': trs.map((tr) => { const t = tarea(tr.tarea_id); return `${t.codigo || ''} ${t.orden_codigo} ${t.nombre} ${t.proyecto || ''} ${t.proyecto_alias || ''} ${t.proyecto_nombre || ''} ${t.cliente || ''}`; }).join(' ').toLowerCase(),
+      title: `${tituloProy(g.t)} · ${fechaCorta(fecha)}\n${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: '✕', plan: '·' }[estadoTramo(tr)]} ${hhmm(tr.hora_inicio)} ${t.codigo || ''} ${t.nombre}`; }).join('\n')}`
+        + `\nClic: ${abierto ? 'plegar' : 'ver sus tareas'}${puedeEditar() ? ' · Arrástrala: mueve todas sus tareas de este día' : ''}`,
+      onclick: alAbrir,
+      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alAbrir(); } },
+      ondragstart: (ev) => arrastreGrupo(ev, trs, recurso?.id),
+      ondragend: finArrastre,
+    },
+      el('div', { class: 'rp-cab' }, el('b', {}, tituloProy(g.t)), el('span', { class: 'rp-h' }, durTxt(+h.toFixed(1)))),
+      el('div', { class: 'rp-sub' }, `${trs.length} tarea${trs.length > 1 ? 's' : ''} · ${hhmm(ini)}–${hhmm(fin)}`),
+      el('div', { class: 'rp-nom' }, nombres.join(', ')),
+      el('div', { class: 'rp-barra', 'aria-hidden': 'true' }, trs.map((tr) => el('span', { class: `s-${estadoTramo(tr)}` }))),
+      el('div', { class: `rp-est ${est.clase}` }, est.txt));
+    n.style.setProperty('--c', g.t.orden_color);
+    return n;
+  }
+
+  // Operarios plegados en la semana: lo elegido a mano manda; si no, «auto» pliega a quien tenga un día con más de 3 tareas
+  const AUTO_PLEGAR = 3;
+  const opPlegados = () => { try { return JSON.parse(leerPref('op_plegado', '{}')) || {}; } catch { return {}; } };
+  const autoPlegar = () => leerPref('op_auto', '1') === '1';
+  function plegarOperario(id, plegar) {
+    const m = opPlegados();
+    if (plegar === null) delete m[id]; else m[id] = plegar ? 'p' : 'd';
+    guardarPref('op_plegado', JSON.stringify(m));
+    pintar();
+  }
+  function barraPlegar(operarios) {
+    const todos = (v) => { const m = {}; operarios.forEach((o) => { m[o.id] = v; }); guardarPref('op_plegado', JSON.stringify(m)); pintar(); };
+    const auto = el('input', { type: 'checkbox', checked: autoPlegar(), onchange: (ev) => { guardarPref('op_auto', ev.target.checked ? '1' : '0'); guardarPref('op_plegado', '{}'); pintar(); } });
+    return [
+      el('button', { type: 'button', class: 'ghost', title: 'Plegar a todos los operarios: una línea por proyecto y día', onclick: () => todos('p') }, '▸ Plegar'),
+      el('button', { type: 'button', class: 'ghost', title: 'Desplegar a todos: cada tarea por separado', onclick: () => todos('d') }, '▾ Desplegar'),
+      el('label', { class: 'plg-auto', title: `Pliega solo a quien tenga algún día con más de ${AUTO_PLEGAR} tareas. Al marcarlo se olvida lo plegado a mano.` }, auto, ' Auto')];
   }
 
   function pintarSemana() {
@@ -1427,20 +1541,38 @@
     }
     if (estado.vista === 'operarios') {
       const operarios = estado.datos.recursos.filter((r) => r.tipo === 'operario');
+      const elegidos = opPlegados();
       filas = operarios.map((o) => {
         let total = 0;
-        const celdas = dias.map((f) => {
-          const usos = tramosDe(f, (tr) => tr.asignados.some((r) => r.id === o.id))
-            .map((tr) => ({ tr, r: tr.asignados.find((x) => x.id === o.id) }))
-            .sort((a, b) => a.r.desde - b.r.desde);
+        const porDia = dias.map((f) => tramosDe(f, (tr) => tr.asignados.some((r) => r.id === o.id))
+          .map((tr) => ({ tr, r: tr.asignados.find((x) => x.id === o.id) }))
+          .sort((a, b) => a.r.desde - b.r.desde));
+        const auto = autoPlegar() && porDia.some((u) => u.length > AUTO_PLEGAR);
+        const plegado = elegidos[o.id] ? elegidos[o.id] === 'p' : auto;
+        const nTareas = porDia.reduce((s, u) => s + u.length, 0);
+        const celdas = dias.map((f, i) => {
+          const usos = porDia[i];
           const h = usos.reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
           total += h;
-          return celda(f, usos.map((u) => chipTramo(u.tr, u.r)),
+          const hijos = !plegado ? usos.map((u) => chipTramo(u.tr, u.r)) : gruposProyecto(usos).flatMap((g) => {
+            const k = `${o.id}|${f}|${g.clave}`;
+            const abierto = abiertos.has(k);
+            const cab = lineaProyecto(g, { recurso: o, fecha: f, abierto, alAbrir: () => { if (abiertos.has(k)) abiertos.delete(k); else abiertos.add(k); pintar(); } });
+            return abierto ? [cab, ...g.items.map((u) => chipTramo(u.tr, u.r))] : [cab];
+          });
+          return celda(f, hijos,
             h ? { txt: `${durTxt(+h.toFixed(1))}/${J().horas}h`, clase: h > J().horas ? 'sobrecarga' : '' } : null,
             { modo: 'operario', recurso: o, ausencia: ausenciasDe(o.id, f)[0] });
         });
-        return filaSemana([nombreOperario(o)], total ? `${durTxt(+total.toFixed(1))} en la semana` : 'libre', '', celdas);
+        const flecha = el('button', {
+          type: 'button', class: 'ghost plg-op', 'aria-expanded': plegado ? 'false' : 'true',
+          'aria-label': `${plegado ? 'Desplegar' : 'Plegar'} a ${o.nombre}`, title: plegado ? 'Desplegar: ver cada tarea' : 'Plegar: una línea por proyecto y día',
+          onclick: () => plegarOperario(o.id, !plegado),
+        }, plegado ? '▸' : '▾');
+        const sub = `${total ? `${durTxt(+total.toFixed(1))} en la semana` : 'libre'}${plegado && nTareas ? ` · plegado · ${nTareas} tarea${nTareas > 1 ? 's' : ''}${!elegidos[o.id] ? ' (auto)' : ''}` : ''}`;
+        return filaSemana([flecha, nombreOperario(o)], sub, plegado ? 'plegada' : '', celdas);
       });
+      if (operarios.length) $('#plegar-sel').replaceChildren(...barraPlegar(operarios));
       const sinOp = estado.datos.tramos.filter((tr) => !operariosDe(tr).length);
       if (sinOp.length) {
         filas.push(filaSemana(['Sin operario'], 'arrastra a una persona', 'sin-operario',
@@ -1533,6 +1665,7 @@
     return [resumen, ...filas];
   }
 
+  const agruparMes = () => { const v = leerPref('mes_agrupar', 'proyecto'); return ['proyecto', 'operario', 'tarea'].includes(v) ? v : 'proyecto'; };
   function pintarMes() {
     const [desde, hasta] = rangoCarga();
     const mes = estado.fecha.slice(0, 7);
@@ -1542,6 +1675,60 @@
 
     const nOps = estado.datos.recursos.filter((r) => r.tipo === 'operario' && r.activo !== false).length;
     const MAX_FICHAS = 4;
+    const agrupar = agruparMes();
+    const mas = (n, f) => el('button', { type: 'button', class: 'ghost mas', onclick: () => irAPeriodo('dia', f) }, `+${n} más`);
+    const recortar = (nodos, f) => (nodos.length > MAX_FICHAS ? [...nodos.slice(0, MAX_FICHAS - 1), mas(nodos.length - MAX_FICHAS + 1, f)] : nodos);
+    const fichasTarea = (lista, f) => recortar(lista.map((tr) => chipTramo(tr, null, { compacto: true })), f);
+    // una línea por proyecto (con quién va) o por operario (con sus proyectos)
+    function lineasMes(lista, f, modo) {
+      if (modo === 'proyecto') {
+        return recortar(gruposProyecto(lista.map((tr) => ({ tr }))).map((g) => {
+          const trs = g.items.map((x) => x.tr);
+          const gente = [...new Map(trs.flatMap((tr) => operariosDe(tr)).map((r) => [r.id, r])).values()];
+          const est = resumenEstados(trs);
+          const marca = est.n.no ? `✕ ${est.n.no}` : !est.n.plan ? '✓' : '';
+          const n = el('div', {
+            class: `mes-proy${trs.some((tr) => conflictosDe(tr.id).some((c) => !c.leve)) ? ' conflicto' : ''}`, tabindex: '0', role: 'button',
+            draggable: puedeEditar() ? 'true' : 'false',
+            'data-buscar': `${g.t.proyecto || ''} ${g.t.proyecto_alias || ''} ${g.t.proyecto_nombre || ''} ${gente.map((r) => r.nombre).join(' ')} ${trs.map((tr) => tarea(tr.tarea_id)?.nombre).join(' ')}`.toLowerCase(),
+            title: `${tituloProy(g.t)} · ${fechaCorta(f)}
+${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: '✕', plan: '·' }[estadoTramo(tr)]} ${hhmm(tr.hora_inicio)} ${t.nombre} · ${operariosDe(tr).map((r) => r.nombre).join(', ') || 'sin operarios'}`; }).join('\n')}`
+              + `\nClic: abrir el día${puedeEditar() ? ' · Arrástrala: mueve todas sus tareas de este día' : ''}`,
+            onclick: () => irAPeriodo('dia', f),
+            onkeydown: (ev) => { if (ev.key === 'Enter') irAPeriodo('dia', f); },
+            ondragstart: (ev) => arrastreGrupo(ev, trs, null),
+            ondragend: finArrastre,
+          },
+            el('span', { class: 'mp-tit' }, el('b', {}, tituloProy(g.t)), marca ? el('span', { class: `mp-est ${est.clase}` }, marca) : null),
+            gente.length ? el('span', { class: 'mp-gente' }, gente.map(chipPersona)) : el('span', { class: 'mp-gente ayuda' }, g.t.proveedor_id ? `lo hace ${g.t.proveedor}` : 'sin operarios'));
+          n.style.setProperty('--c', g.t.orden_color);
+          return n;
+        }), f);
+      }
+      // por operario
+      const m = new Map();
+      for (const tr of lista) {
+        const ops = operariosDe(tr);
+        for (const r of ops.length ? ops : [{ id: 0, nombre: 'Sin operario' }]) {
+          const x = m.get(r.id) || { r, trs: [] };
+          x.trs.push(tr); m.set(r.id, x);
+        }
+      }
+      return recortar([...m.values()].sort((a, b) => (a.r.id === 0) - (b.r.id === 0) || a.r.nombre.localeCompare(b.r.nombre)).map(({ r, trs }) => {
+        const proys = gruposProyecto(trs.map((tr) => ({ tr })));
+        const est = resumenEstados(trs);
+        const marca = est.n.no ? `✕ ${est.n.no}` : !est.n.plan ? '✓' : '';
+        const n = el('button', {
+          type: 'button', class: `mes-proy por-op${r.id ? '' : ' sin-op'}`, style: `--c:hsl(${tonoDe(r.id)} 55% 60%)`,
+          'data-buscar': `${r.nombre} ${proys.map((g) => `${g.t.proyecto || ''} ${g.t.proyecto_alias || ''}`).join(' ')}`.toLowerCase(),
+          title: `${r.nombre} · ${fechaCorta(f)}\n${proys.map((g) => `${tituloProy(g.t)} · ${g.items.length} tarea(s)`).join('\n')}\nClic: abrir el día`,
+          onclick: () => irAPeriodo('dia', f),
+        },
+          el('span', { class: 'mp-tit' }, el('b', {}, r.nombre), marca ? el('span', { class: `mp-est ${est.clase}` }, marca) : null),
+          el('span', { class: 'mp-gente' }, proys.map((g) => el('span', { class: 'cod-proy', style: `--c:${g.t.orden_color}`, title: tituloProy(g.t) }, g.t.proyecto_alias || g.t.proyecto || `OT ${g.t.orden_codigo}`))));
+        return n;
+      }), f);
+    }
     const semanas = [];
     for (let l = desde; l <= hasta; l = sumarDias(l, 7)) {
       const { semana } = semanaISO(l);
@@ -1554,7 +1741,6 @@
         const carga = nDisp > 0 ? horasOp / (nDisp * J().horas) : (horasOp ? 2 : 0);
         const fest = festivoDe(f);
         const conf = estado.datos.conflictos.some((c) => c.fecha === f && !c.leve);
-        const resto = lista.length - MAX_FICHAS;
         const c = el('div', { class: `celda mes-dia${f.slice(0, 7) !== mes ? ' fuera' : ''}${hoyEs(f) ? ' hoy' : ''}${esFinde(f) ? ' finde' : ''}${fest ? ' festivo' : ''}` },
           el('div', { class: 'mes-cab' },
             el('button', { type: 'button', class: 'ghost num-dia', title: 'Abrir este día en la vista día', onclick: () => irAPeriodo('dia', f) },
@@ -1568,8 +1754,7 @@
             class: `carga${carga > 1 ? ' sobre' : carga > 0.85 ? ' alta' : ''}`, 'aria-hidden': 'true',
             title: `Ocupación de operarios: ${Math.round(carga * 100)}%${fuera.length ? ` (${nDisp} disponibles de ${nOps})` : ''}`,
           }, el('span', { style: `width:${Math.min(100, carga * 100)}%` })) : null,
-          ...lista.slice(0, resto > 0 ? MAX_FICHAS - 1 : MAX_FICHAS).map((tr) => chipTramo(tr, null, { compacto: true })),
-          resto > 0 ? el('button', { type: 'button', class: 'ghost mas', onclick: () => irAPeriodo('dia', f) }, `+${resto + 1} más`) : null);
+          ...(agrupar === 'tarea' ? fichasTarea(lista, f) : lineasMes(lista, f, agrupar)));
         prepararDropCelda(c, { fecha: f, modo: 'mes' });
         return c;
       });
@@ -1863,6 +2048,9 @@
           ? `Cerrado en la supervisión de partes (${tr.cierre === 'hecho' ? 'como estaba' : 'con cambios'}) · ${durTxt(+tr.real_h.toFixed(2))} reales. `
           : 'El parte de este día está cerrado. ',
         el('a', { href: `/parte.html?fecha=${tr.fecha}` }, 'Ver la supervisión')));
+        if (tr.cierre && puedeEditar() && !diaCerrado(tr.fecha)) {
+          partes.push(el('button', { type: 'button', class: 'ghost no-se-hizo', title: 'El operario no estuvo en esta tarea: se deshace el cierre y el tramo pasa a otro día', onclick: () => noSeHizo(tr) }, '↩ No se hizo: pasarlo a otro día'));
+        }
       }
       partes.push(seccionTramo(t, tr, pend, editar && !bloqueado(tr)));
     }
@@ -2468,6 +2656,34 @@
     document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal();
   }
 
+  // ↩ Un tramo cerrado en el parte que al final no se hizo: se deshace el cierre y pasa a otro día (misma hora)
+  function noSeHizo(tr) {
+    const t = tarea(tr.tarea_id);
+    let f = hoyISO() > tr.fecha ? hoyISO() : sumarDias(tr.fecha, 1);
+    while (!laborable(f)) f = sumarDias(f, 1);
+    const inp = el('input', { type: 'date', value: f, min: hoyISO() < tr.fecha ? hoyISO() : tr.fecha });
+    const d = el('dialog', { class: 'dlg-cadena' },
+      el('h3', {}, '↩ No se hizo: pasarlo a otro día'),
+      el('p', {}, el('b', {}, `${t.codigo || ''} ${t.nombre}`), ` · ${fechaCorta(tr.fecha)} ${hhmm(tr.hora_inicio)}–${hhmm(tr.hora_inicio + tr.duracion_h)}`),
+      el('p', { class: 'ayuda' }, `Se deshace el cierre del parte${tr.real_h ? ` y se borran las ${durTxt(+tr.real_h.toFixed(2))} apuntadas a este tramo` : ''}. El tramo pasa al día que elijas, a la misma hora y con las mismas personas.`),
+      el('p', { class: 'ayuda' }, 'Si el operario estuvo en otra obra, apunta esas horas en el parte de ese día.'),
+      el('label', {}, 'Pasarlo al ', inp),
+      el('div', { class: 'dlg-capsula-pie' },
+        el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Cancelar'),
+        el('button', { type: 'button', class: 'primario', onclick: async () => {
+          const nf = inp.value; if (!nf) return;
+          d.close();
+          estado.sel = { tipo: 'tramo', id: tr.id };
+          await accion(async () => {
+            await api('POST', `/api/tramos/${tr.id}/no-se-hizo`, { fecha: nf });
+            return `Pasado al ${fechaCorta(nf)} (${hhmm(tr.hora_inicio)})`;
+          });
+          await revisarCadena(tr.tarea_id);
+        } }, 'Pasarlo')));
+    document.body.append(d); d.showModal(); inp.focus();
+    d.addEventListener('close', () => d.remove());
+  }
+
   async function accion(fn, okMsg) {
     try { const r = await fn(); toast(typeof r === 'string' ? r : okMsg); soloCambio = true; } catch (e) { toast(e.message, true); }
     await cargar();
@@ -2635,6 +2851,9 @@
     prepararDropOrdenes();
     prepararAreas();
     prepararDivisores();
+    document.querySelectorAll('#agrupar-sel button').forEach((b) => {
+      b.onclick = () => { guardarPref('mes_agrupar', b.dataset.agrupar); pintar(); };
+    });
     document.querySelectorAll('#vista-sel button').forEach((b) => {
       b.onclick = () => {
         estado.vista = b.dataset.vista; guardarPref('vista', estado.vista);

@@ -478,6 +478,47 @@ button.dia-cab:hover { background: #262626; }
 .chip-tr.hecha { opacity: .6; text-decoration: line-through; }
 .chip-tr.atenuado { opacity: .25; }
 
+/* operarios plegados (semana) y mes agrupado: una línea por proyecto */
+.plg-auto { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 12.5px; color: var(--suave); cursor: pointer; }
+.plg-op { padding: 0 4px; margin-right: 2px; border-color: transparent; color: var(--suave); font-size: 12px; }
+.fila-sem.plegada .fila-nombre .ubic { white-space: normal; }
+.res-proy {
+  --c: var(--azul); position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  border: 1px solid #ffffff1f; border-left: 4px solid var(--c); border-radius: 6px; padding: 4px 7px;
+  background: #ffffff0a; font-size: 11.5px; line-height: 1.3; cursor: grab; user-select: none;
+}
+.res-proy:hover { background: #ffffff12; }
+.res-proy.abierto { border-style: dashed; border-left-style: solid; }
+.res-proy.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.res-proy.conflicto { box-shadow: 0 0 0 1.5px var(--rojo); }
+.res-proy.atenuado, .mes-proy.atenuado { opacity: .25; }
+.rp-cab { display: flex; gap: 6px; align-items: baseline; }
+.rp-cab b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-h { font: 11px var(--mono); color: var(--suave); white-space: nowrap; }
+.rp-sub { color: #c4c4c4; font-size: 11px; }
+.rp-nom { color: var(--suave); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-barra { display: flex; gap: 2px; height: 5px; }
+.rp-barra span { flex: 1; border-radius: 2px; background: #5a5a5a; }
+.rp-barra .s-hecho { background: var(--verde); }
+.rp-barra .s-no { background: var(--rojo); }
+.rp-est { font-size: 11px; color: var(--suave); }
+.rp-est.mal, .mp-est.mal { color: var(--rojo); }
+.rp-est.bien, .mp-est.bien { color: var(--verde); }
+.mes-proy {
+  --c: var(--azul); display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left;
+  border: 1px solid #ffffff1f; border-left: 4px solid var(--c); border-radius: 6px; padding: 2px 6px;
+  background: #ffffff0a; color: inherit; font: inherit; font-size: 11.5px; line-height: 1.3; cursor: grab;
+}
+.mes-proy.por-op { cursor: pointer; }
+.mes-proy.conflicto { box-shadow: 0 0 0 1.5px var(--rojo); }
+.mes-proy.sin-op b { color: var(--naranja); }
+.mp-tit { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.mp-tit b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-est { font-size: 11px; white-space: nowrap; color: var(--suave); }
+.mp-gente { display: flex; flex-wrap: wrap; gap: 3px; }
+.ini-op { border-radius: 4px; padding: 0 4px; font-size: 10.5px; font-weight: 700; background: hsl(var(--h) 35% 24%); color: hsl(var(--h) 80% 85%); }
+.cod-proy { border-radius: 4px; padding: 0 4px; font-size: 10.5px; font-weight: 600; background: #ffffff10; color: color-mix(in srgb, var(--c) 60%, #fff); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.no-se-hizo { margin: 4px 0 8px; }
 .fila-mes { border-top: 1px solid var(--linea); }
 .mes-dia { min-height: 108px; }
 .mes-dia.fuera { opacity: .45; }

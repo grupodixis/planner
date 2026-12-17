@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Cuadrante de planificación</title>
-  <link rel="stylesheet" href="styles.css?v=202612170836">
+  <link rel="stylesheet" href="styles.css?v=202612170925">
 </head>
 <body>
   <header class="top">
@@ -62,6 +62,12 @@
             <button type="button" data-vista="areas" title="Una fila por área de trabajo">Áreas</button>
             <button type="button" data-vista="operarios" title="Una fila por operario: su franja en cada OT">Operarios</button>
             <button type="button" data-vista="pizarra" title="Pizarra de la semana: cada persona con el alias de sus obras, lo que bloquea (⛔) y la ruta crítica (⚡)">Pizarra</button>
+          </div>
+          <div id="plegar-sel" class="grupo-botones" role="group" aria-label="Plegar operarios" hidden></div>
+          <div id="agrupar-sel" class="grupo-botones" role="group" aria-label="Agrupar el mes por" hidden>
+            <button type="button" data-agrupar="proyecto" title="Una línea por proyecto cada día, con las iniciales de quién va">Proyecto</button>
+            <button type="button" data-agrupar="operario" title="Una línea por persona cada día, con sus proyectos">Operario</button>
+            <button type="button" data-agrupar="tarea" title="Cada tarea por separado">Tarea</button>
           </div>
           <button id="btn-capsula" class="ghost" title="Qué se ve en cada tarea: proyecto, partida, OT, obra, cliente…">👁 Ver</button>
           <button id="btn-areas" class="ghost">Áreas de trabajo</button>
@@ -132,12 +138,12 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612170836"></script>
-  <script src="comun.js?v=202612170836"></script>
-  <script src="ayuda-textos.js?v=202612170836"></script>
-  <script src="ayuda.js?v=202612170836"></script>
-  <script src="ordenar.js?v=202612170836"></script>
-  <script src="areas-ui.js?v=202612170836"></script>
-  <script src="app.js?v=202612170836"></script>
+  <script src="pwa.js?v=202612170925"></script>
+  <script src="comun.js?v=202612170925"></script>
+  <script src="ayuda-textos.js?v=202612170925"></script>
+  <script src="ayuda.js?v=202612170925"></script>
+  <script src="ordenar.js?v=202612170925"></script>
+  <script src="areas-ui.js?v=202612170925"></script>
+  <script src="app.js?v=202612170925"></script>
 </body>
 </html>
