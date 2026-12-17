@@ -5855,3 +5855,13 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 #md-seg > button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; padding-left: 6px; padding-right: 6px; }
 
 .pin-rol-todas { border-bottom: 1px solid var(--linea); padding-bottom: 6px; margin-bottom: 4px; }
+
+/* 📥 bandeja dentro de Mi bandeja y pendientes */
+.pd-bandeja { max-width: 1144px; margin: 14px auto 0; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--panel); }
+.pd-bandeja > summary { cursor: pointer; padding: 10px 14px; list-style: none; }
+.pd-bandeja > summary::-webkit-details-marker { display: none; }
+.pd-bandeja > summary::before { content: '▸ '; color: var(--suave); }
+.pd-bandeja[open] > summary::before { content: '▾ '; }
+.pd-bandeja .pestanas { padding: 0 10px; }
+.pd-bandeja .bandeja-main { padding: 6px 14px 14px; max-width: none; }
+.sobre-num.agenda { background: var(--azul); }

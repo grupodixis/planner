@@ -1,6 +1,8 @@
 /* Bandeja: quien planifica clasifica lo capturado → tarea en una OT, asunto con responsable, información o descartar */
 (() => {
   'use strict';
+  // dentro de «Mi bandeja y pendientes» (pendientes.html) o sola (bandeja.html, que ahora lleva allí)
+  const embebida = !!document.getElementById('pd-bandeja');
   const $ = (s) => document.querySelector(s);
   const { api } = window.s360;
   const el = (tag, attrs = {}, ...hijos) => {
@@ -42,6 +44,7 @@
     const d = est.datos;
     document.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.vista === est.vista ? 'true' : 'false'));
     $('#tab-bandeja').textContent = `Por clasificar (${d.cuenta.bandeja})`;
+    if (embebida) $('#pd-bandeja-tit').textContent = `📥 Bandeja${d.cuenta.bandeja ? ` · ${d.cuenta.bandeja} por clasificar` : ': todo clasificado'}`;
     $('#tab-asuntos').textContent = `Asuntos abiertos (${d.cuenta.asuntos})`;
     $('#ayuda-vista').textContent = AYUDA[est.vista];
     $('#lista').replaceChildren(...(d.capturas.length ? d.capturas.map(tarjeta)
@@ -148,19 +151,21 @@
   async function init() {
     let yo;
     try { yo = await api('GET', '/api/me'); } catch { location.href = '/login.html'; return; }
-    window.s360.iniciar(yo);
-    if (!window.s360.tiene('planificar')) {
+    if (embebida) { if (!(yo.permisos || []).includes('planificar')) return; } else window.s360.iniciar(yo);
+    if (!embebida && !window.s360.tiene('planificar')) {
       $('.bandeja-main').replaceChildren(el('p', {}, 'La bandeja la clasifica quien planifica. Para apuntar algo, usa ', el('a', { href: '/capturar.html' }, '＋ Capturar'), '.'));
       return;
     }
     const q = new URLSearchParams(location.search);
-    $('#tab-descartadas').hidden = !window.s360.tiene('usuarios');
+    $('#tab-descartadas').hidden = !(yo.permisos || []).includes('usuarios');
     if (['bandeja', 'asuntos', 'todas'].includes(q.get('vista')) || (q.get('vista') === 'descartadas' && window.s360.tiene('usuarios'))) est.vista = q.get('vista');
     [est.op, est.cl] = await Promise.all([api('GET', '/api/capturas/opciones'), api('GET', '/api/capturas/opciones-clasificar')]);
     $('#filtro-proyecto').replaceChildren(el('option', { value: '' }, 'Todos los proyectos'), ...est.op.proyectos.map((p) => el('option', { value: p.id }, `${p.codigo} · ${p.nombre || ''}`)));
     $('#filtro-proyecto').onchange = () => cargar().catch((e) => toast(e.message, true));
-    document.querySelectorAll('[role=tab]').forEach((b) => { b.onclick = () => { est.vista = b.dataset.vista; est.abierta = null; history.replaceState(null, '', `?vista=${est.vista}`); cargar(); }; });
+    const caja = embebida ? $('#pd-bandeja') : document;
+    caja.querySelectorAll('[role=tab]').forEach((b) => { b.onclick = () => { est.vista = b.dataset.vista; est.abierta = null; if (!embebida) history.replaceState(null, '', `?vista=${est.vista}`); cargar(); }; });
     await cargar();
+    if (embebida) { const b = $('#pd-bandeja'); b.hidden = false; b.open = est.datos.cuenta.bandeja > 0 || location.hash === '#bandeja'; }
     window.s360.alCambiar(() => cargar(), { esperar: () => est.abierta != null });
   }
   init().catch((e) => toast(e.message, true));

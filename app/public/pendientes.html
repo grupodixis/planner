@@ -10,12 +10,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
-  <title>Planéalo · Pendientes</title>
-  <link rel="stylesheet" href="styles.css?v=202612170735">
+  <title>Planéalo · Mi bandeja y pendientes</title>
+  <link rel="stylesheet" href="styles.css?v=202612170745">
 </head>
 <body>
   <header class="top">
-    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· pendientes</span></h1>
+    <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· bandeja y pendientes</span></h1>
     <nav class="menu" aria-label="Pantallas">
       <a href="/">Cuadrante</a>
       <a href="/proyectos.html">Proyectos</a>
@@ -24,14 +24,30 @@
     <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
   </header>
 
+  <!-- 📥 la bandeja (lo capturado por clasificar): para quien planifica, encima de sus pendientes -->
+  <details class="pd-bandeja" id="pd-bandeja" hidden>
+    <summary><b id="pd-bandeja-tit">📥 Bandeja</b> <span class="ayuda">lo capturado por todos, por clasificar</span></summary>
+    <div class="pestanas" role="tablist" aria-label="Qué ver de la bandeja">
+      <button role="tab" data-vista="bandeja" id="tab-bandeja">Por clasificar</button>
+      <button role="tab" data-vista="asuntos" id="tab-asuntos">Asuntos abiertos</button>
+      <button role="tab" data-vista="todas" id="tab-todas">Todo (120 días)</button>
+      <button role="tab" data-vista="descartadas" id="tab-descartadas" hidden title="Solo quien administra">🗑 Descartadas</button>
+      <span class="inf-rango"><select id="filtro-proyecto" aria-label="Filtrar por proyecto"></select></span>
+    </div>
+    <div class="bandeja-main">
+      <p class="ayuda" id="ayuda-vista"></p>
+      <ul class="lista-bandeja" id="lista"></ul>
+    </div>
+  </details>
   <main class="pd-pant" id="panel-pd" aria-live="polite"></main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612170735"></script>
-  <script src="comun.js?v=202612170735"></script>
-  <script src="ayuda-textos.js?v=202612170735"></script>
-  <script src="ayuda.js?v=202612170735"></script>
-  <script src="pendientes-ui.js?v=202612170735"></script>
+  <script src="pwa.js?v=202612170745"></script>
+  <script src="comun.js?v=202612170745"></script>
+  <script src="ayuda-textos.js?v=202612170745"></script>
+  <script src="ayuda.js?v=202612170745"></script>
+  <script src="bandeja.js?v=202612170745"></script>
+  <script src="pendientes-ui.js?v=202612170745"></script>
   <script>
     (async () => {
       let yo; try { yo = await window.s360.api('GET', '/api/me'); } catch { return; }

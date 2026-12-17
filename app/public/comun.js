@@ -236,7 +236,7 @@
     ['Planificación', [['/', 'Cuadrante', null, 'Planificar tareas en áreas y operarios'],
       ['/gantt.html', 'Gantt', ['planificar', 'proyectos'], 'Plan por semanas: entregas, riesgo y carga'],
       ['/parte.html', 'Supervisión de partes', 'planificar', 'Revisar y cerrar el día'],
-      ['/bandeja.html', 'Bandeja', 'planificar', 'Capturas por clasificar'],
+      ['/pendientes.html#bandeja', '📥 Bandeja', 'planificar', 'Capturas por clasificar: están en «Mi bandeja y pendientes»'],
       ['/incidencias.html', 'Incidencias', ['planificar', 'compras', 'logistica', 'proyectos', 'escandallo', 'aprobar_compras'], 'Material, transporte, calidad, averías: quién se encarga y cuándo se cierra']]],
     // Qué material usamos y qué cuesta (lo lleva Logística y Oficina técnica)
     ['Materiales', [['/logistica.html', 'Material de las partidas', ['logistica', 'compras', 'escandallo'], 'Stock, por pedir, pedido y recepción'],
@@ -270,7 +270,7 @@
   function apps() {
     const extra = [['/mejoras.html', '💡 Mejoras y errores', ['mejoras', 'usuarios'], 'Lo que reporta la gente con su captura y los fallos que la app apunta sola'],
       ['/ajustes.html', '⚙ Ajustes', PERMISOS_AJUSTES, 'Configuración de Planéalo'], ['/capturar.html', '＋ Capturar', null, 'Apuntar algo rápido: incidencia, idea, encargo…'],
-      ['/pendientes.html', '📋 Mis pendientes', null, 'Lo que te toca, por orden de prioridad'],
+      ['/pendientes.html', '📋 Mi bandeja y pendientes', null, 'Lo que te toca, por orden de prioridad, y lo capturado por clasificar'],
       ['/agenda.html', '📅 Agenda', null, 'Tus citas, tus tareas de OT, ausencias y pendientes con fecha, por semana o por día; y la de quien tu rol te deja ver']];
     const ok = (perm) => !perm || (Array.isArray(perm) ? perm.some((k) => tiene(k)) : tiene(perm));
     return [...GRUPOS.flatMap(([g, l]) => l.map((x) => [...x, g])), ...extra.map((x) => [...x, 'Otras'])]
@@ -537,9 +537,24 @@
     const ancla = document.getElementById('sobre-correo') || document.querySelector('header.top h1.marca');
     if (!ancla || document.getElementById('icono-pend')) return;
     const n = el('span', { class: 'sobre-num', hidden: true });
-    const a = el('a', { id: 'icono-pend', href: '/pendientes.html', class: 'sobre-correo', title: 'Mis pendientes', 'aria-label': 'Mis pendientes' }, '📋', n);
+    const a = el('a', { id: 'icono-pend', href: '/pendientes.html', class: 'sobre-correo', title: 'Mi bandeja y pendientes', 'aria-label': 'Mi bandeja y pendientes' }, '📋', n);
     if (location.pathname === '/pendientes.html') a.setAttribute('aria-current', 'page');
     ancla.after(a);
+    // 📅 Agenda, al lado: con las citas que quedan hoy
+    const nAg = el('span', { class: 'sobre-num agenda', hidden: true });
+    const ag = el('a', { id: 'icono-agenda', href: '/agenda.html', class: 'sobre-correo', title: 'Agenda', 'aria-label': 'Agenda' }, '📅', nAg);
+    if (location.pathname === '/agenda.html') ag.setAttribute('aria-current', 'page');
+    a.after(ag);
+    const pintarAg = async () => {
+      if (document.hidden) return;
+      const f = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+      let d; try { d = await api('GET', `/api/agenda?desde=${f}&hasta=${f}`); } catch { return; }
+      const ahora = new Date().getHours() + new Date().getMinutes() / 60;
+      const quedan = d.items.filter((i) => i.tipo === 'cita' && i.estado === 'prevista' && (i.hora_hasta == null || i.hora_hasta > ahora));
+      nAg.hidden = !quedan.length; nAg.textContent = String(quedan.length);
+      ag.title = quedan.length ? `Agenda · hoy: ${quedan.map((i) => `${i.hora_desde != null ? `${Math.floor(i.hora_desde)}:${String(Math.round((i.hora_desde % 1) * 60)).padStart(2, '0')} ` : ''}${i.titulo}`).join(' · ')}` : 'Agenda';
+    };
+    pintarAg(); setInterval(pintarAg, 300000);
     const pintar = async () => {
       if (document.hidden) return;
       let r; try { r = await api('GET', '/api/lista-pendientes/resumen'); } catch { return; }
