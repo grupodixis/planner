@@ -236,7 +236,7 @@
     ['Planificación', [['/', 'Cuadrante', null, 'Planificar tareas en áreas y operarios'],
       ['/gantt.html', 'Gantt', ['planificar', 'proyectos'], 'Plan por semanas: entregas, riesgo y carga'],
       ['/parte.html', 'Supervisión de partes', 'planificar', 'Revisar y cerrar el día'],
-      ['/pendientes.html#bandeja', '📥 Bandeja', 'planificar', 'Capturas por clasificar: están en «Mi bandeja y pendientes»'],
+      ['/pendientes.html#inbox', '📥 Inbox', null, 'Lo capturado sin decidir: lo tuyo y, si planificas, lo del taller'],
       ['/incidencias.html', 'Incidencias', ['planificar', 'compras', 'logistica', 'proyectos', 'escandallo', 'aprobar_compras'], 'Material, transporte, calidad, averías: quién se encarga y cuándo se cierra']]],
     // Qué material usamos y qué cuesta (lo lleva Logística y Oficina técnica)
     ['Materiales', [['/logistica.html', 'Material de las partidas', ['logistica', 'compras', 'escandallo'], 'Stock, por pedir, pedido y recepción'],

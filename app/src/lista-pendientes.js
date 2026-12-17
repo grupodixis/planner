@@ -181,14 +181,26 @@ async function deAsuntos(us) {
   const ids = us.map((u) => u.id);
   const out = [];
   const { rows: cap } = await query(`
-    SELECT c.id, c.texto, c.fecha_limite::text AS fecha, c.responsable_id, c.prioridad, COALESCE(p.alias, p.nombre) AS alias, c.proyecto_id
-      FROM capturas c LEFT JOIN proyectos p ON p.id = c.proyecto_id
+    SELECT c.id, c.texto, c.fecha_limite::text AS fecha, c.responsable_id, c.prioridad, COALESCE(p.alias, p.nombre, e.alias) AS alias, c.proyecto_id, c.expediente_id
+      FROM capturas c LEFT JOIN proyectos p ON p.id = c.proyecto_id LEFT JOIN expedientes e ON e.id = c.expediente_id
      WHERE c.estado = 'asunto' AND c.responsable_id = ANY($1)`, [ids]);
   for (const c of cap) {
     out.push(nuevo({
-      clave: `c:${c.id}`, tipo: 'asunto', icono: '📝', titulo: `Resolver: ${String(c.texto || 'asunto').replace(/\s+/g, ' ').slice(0, 90)}`,
+      clave: `c:${c.id}`, tipo: 'asunto', icono: '📝', titulo: String(c.texto || 'asunto').replace(/\s+/g, ' ').slice(0, 90), expediente_id: c.expediente_id,
       alias: c.alias, fecha: c.fecha, duenos: [c.responsable_id], proyecto_id: c.proyecto_id, frena: c.prioridad === 'alta',
-      porque: c.prioridad === 'alta' ? 'Prioridad alta' : 'Asunto de la bandeja', url: '/bandeja.html?vista=asuntos', accion: 'Resolver',
+      porque: c.prioridad === 'alta' ? 'Prioridad alta' : 'Del inbox', url: null, cerrable: true, captura_id: c.id,
+    }));
+  }
+  // lo que pasé a otro desde el inbox: me queda en «Esperando a otros» hasta que lo resuelva
+  const { rows: pasados } = await query(`
+    SELECT c.id, c.texto, c.fecha_limite::text AS fecha, c.clasificada_por, u.nombre AS responsable, COALESCE(p.alias, p.nombre) AS alias, c.proyecto_id
+      FROM capturas c LEFT JOIN proyectos p ON p.id = c.proyecto_id JOIN usuarios u ON u.id = c.responsable_id
+     WHERE c.estado = 'asunto' AND c.clasificada_por = ANY($1) AND c.responsable_id <> c.clasificada_por`, [ids]);
+  for (const c of pasados) {
+    out.push(nuevo({
+      clave: `cd:${c.id}`, tipo: 'asunto', icono: '👉', titulo: String(c.texto || 'asunto').replace(/\s+/g, ' ').slice(0, 90),
+      alias: c.alias, fecha: c.fecha, duenos: [c.clasificada_por], proyecto_id: c.proyecto_id, espera: true,
+      porque: `Se lo pasaste a ${c.responsable}`, url: null,
     }));
   }
   const { rows: inc } = await query(`
@@ -412,6 +424,15 @@ async function cerrar(u, clave) {
     await query('UPDATE pendientes_manual SET hecho_en = now(), hecho_por = $2 WHERE id = $1 AND hecho_en IS NULL', [id, u.id]);
     if (m.creado_por && m.creado_por !== u.id) {
       notif.avisarLuego([m.creado_por], 'pendientes', { titulo: `✔ Hecho: ${m.titulo}`, cuerpo: `Lo ha marcado ${u.nombre}`, url: '/pendientes.html', tag: `pend-m${id}` });
+    }
+  } else if (tipo === 'c') {
+    // un asunto del inbox: lo cierra su responsable o quien planifica
+    const { rows: [c] } = await query('SELECT * FROM capturas WHERE id = $1', [id]);
+    if (!c) throw fallo(404, 'Asunto no encontrado');
+    if (c.responsable_id !== u.id && !auth.tiene(u, 'planificar')) throw fallo(403, 'Ese asunto no es tuyo');
+    await query(`UPDATE capturas SET estado = 'resuelta', resuelta_por = $2, resuelta_en = now() WHERE id = $1 AND estado IN ('asunto', 'bandeja')`, [id, u.id]);
+    if (c.clasificada_por && c.clasificada_por !== u.id) {
+      notif.avisarLuego([c.clasificada_por], 'capturas', { titulo: `✔ Hecho: ${String(c.texto || '').slice(0, 80)}`, cuerpo: `Lo ha resuelto ${u.nombre}`, url: '/pendientes.html', tag: `captura-${id}` });
     }
   } else throw fallo(400, 'Esto se cierra en su sitio');
   await query('DELETE FROM pendientes_prioridad WHERE clave = $1', [clave]);

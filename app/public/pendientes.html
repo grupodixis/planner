@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Mi bandeja y pendientes</title>
-  <link rel="stylesheet" href="styles.css?v=202612170745">
+  <link rel="stylesheet" href="styles.css?v=202612170836">
 </head>
 <body>
   <header class="top">
@@ -24,36 +24,31 @@
     <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
   </header>
 
-  <!-- 📥 la bandeja (lo capturado por clasificar): para quien planifica, encima de sus pendientes -->
-  <details class="pd-bandeja" id="pd-bandeja" hidden>
-    <summary><b id="pd-bandeja-tit">📥 Bandeja</b> <span class="ayuda">lo capturado por todos, por clasificar</span></summary>
-    <div class="pestanas" role="tablist" aria-label="Qué ver de la bandeja">
-      <button role="tab" data-vista="bandeja" id="tab-bandeja">Por clasificar</button>
-      <button role="tab" data-vista="asuntos" id="tab-asuntos">Asuntos abiertos</button>
-      <button role="tab" data-vista="todas" id="tab-todas">Todo (120 días)</button>
-      <button role="tab" data-vista="descartadas" id="tab-descartadas" hidden title="Solo quien administra">🗑 Descartadas</button>
-      <span class="inf-rango"><select id="filtro-proyecto" aria-label="Filtrar por proyecto"></select></span>
+  <main class="gtd">
+    <div class="gtd-barra">
+      <nav class="gtd-tabs" id="gtd-tabs" role="tablist" aria-label="Listas"></nav>
+      <form class="gtd-cap" id="gtd-cap">
+        <input id="gtd-cap-txt" maxlength="2000" autocomplete="off" placeholder="Capturar: «llamar a Joan por la barandilla de Binibeca»" aria-label="Capturar algo al inbox">
+        <button type="button" id="gtd-sara" class="ghost" hidden aria-label="Hablar con Sara" title="Hablar con Sara">🎙</button>
+        <button type="submit" class="primario">＋ Al inbox</button>
+      </form>
     </div>
-    <div class="bandeja-main">
-      <p class="ayuda" id="ayuda-vista"></p>
-      <ul class="lista-bandeja" id="lista"></ul>
+    <div class="gtd-cols">
+      <section class="gtd-col gtd-col-lista" aria-label="Lista">
+        <div id="gtd-inbox" aria-live="polite"></div>
+        <div id="gtd-pend" hidden aria-live="polite"></div>
+      </section>
+      <section class="gtd-col gtd-col-centro" id="gtd-centro" aria-label="Lo seleccionado"></section>
+      <section class="gtd-col gtd-col-cal" id="gtd-cal" aria-label="Calendario"></section>
     </div>
-  </details>
-  <main class="pd-pant" id="panel-pd" aria-live="polite"></main>
+  </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612170745"></script>
-  <script src="comun.js?v=202612170745"></script>
-  <script src="ayuda-textos.js?v=202612170745"></script>
-  <script src="ayuda.js?v=202612170745"></script>
-  <script src="bandeja.js?v=202612170745"></script>
-  <script src="pendientes-ui.js?v=202612170745"></script>
-  <script>
-    (async () => {
-      let yo; try { yo = await window.s360.api('GET', '/api/me'); } catch { return; }
-      window.s360.iniciar(yo);
-      window.Pendientes.montar(document.getElementById('panel-pd'));
-    })();
-  </script>
+  <script src="pwa.js?v=202612170836"></script>
+  <script src="comun.js?v=202612170836"></script>
+  <script src="ayuda-textos.js?v=202612170836"></script>
+  <script src="ayuda.js?v=202612170836"></script>
+  <script src="pendientes-ui.js?v=202612170836"></script>
+  <script src="gtd-pantalla.js?v=202612170836"></script>
 </body>
 </html>

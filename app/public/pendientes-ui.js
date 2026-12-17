@@ -1,5 +1,7 @@
 /* 📋 Lista de pendientes (la pinta igual el ordenador, pendientes.html, y el móvil, Mi día › Mis pendientes).
-   window.Pendientes.montar(caja, { movil, toast }) → { recargar } */
+   window.Pendientes.montar(caja, { movil, toast }) → { recargar }
+   En el centro GTD (gtd.js) va «incrustado»: sin su cabecera (las listas las elige la botonera de arriba), con
+   filtros pequeños, filas que se seleccionan (alElegir) y se arrastran al calendario, y ver = mios | espera. */
 (() => {
   'use strict';
   const el = (tag, attrs = {}, ...hijos) => {
@@ -36,10 +38,10 @@
     return d < 7 ? `${DIAS[w.getUTCDay()]} ${w.getUTCDate()}` : `${f.slice(8, 10)}/${f.slice(5, 7)}`;
   }
 
-  function montar(caja, { movil = false, toast = (m) => window.s360.aviso(m) } = {}) {
-    const est = { modo: 'persona', usuario: null, departamento: null, d: null, yo: window.s360.usuario?.() };
+  function montar(caja, { movil = false, toast = (m) => window.s360.aviso(m), incrustado = false, alElegir = null, alDatos = null } = {}) {
+    const est = { modo: 'persona', usuario: null, departamento: null, d: null, yo: window.s360.usuario?.(), ver: 'mios', filtro: '', sel: null };
     const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`s360.pend.${k}`); localStorage.setItem(`s360.pend.${k}`, v); } catch { return null; } return null; };
-    if (!movil) { const dep = Number(pref('dep')); if (dep) { est.modo = 'departamento'; est.departamento = dep; } }
+    if (!movil && !incrustado) { const dep = Number(pref('dep')); if (dep) { est.modo = 'departamento'; est.departamento = dep; } }
 
     async function recargar() {
       const q = est.modo === 'departamento' ? `?departamento=${est.departamento}` : est.usuario ? `?usuario=${est.usuario}` : '';
@@ -48,6 +50,7 @@
         if (est.modo !== 'persona') { est.modo = 'persona'; est.departamento = null; pref('dep', ''); return recargar(); }
         caja.replaceChildren(el('p', { class: 'aviso' }, e.message)); return;
       }
+      alDatos?.(est.d);
       pintar();
     }
     const hacer = (fn, ok) => async (ev) => {
@@ -81,6 +84,24 @@
           kpi('Esta semana', n('semana')),
           d.peticiones.length ? kpi('Peticiones por decidir', d.peticiones.length, 'azul') : n('libre') ? kpi('Sin dueño', n('libre'), 'azul') : kpi('Esperando a otros', n('espera'))),
       ];
+    }
+
+    // incrustado: título, filtros pequeños (en vez de las tarjetas grandes de números) y ＋ Pendiente
+    function cabeceraCorta() {
+      const d = est.d;
+      const n = (gs) => d.items.filter((x) => x.url !== '/bandeja.html' && gs.includes(x.grupo)).length;
+      const todos = d.items.filter((x) => x.url !== '/bandeja.html' && x.grupo !== 'espera').length;
+      const f = (k, txt, num, rojo) => el('button', { type: 'button', class: `pd-f${est.filtro === k ? ' on' : ''}${rojo && num ? ' rojo' : ''}`, 'aria-pressed': String(est.filtro === k),
+        onclick: () => { est.filtro = k; pintar(); } }, txt, num != null ? el('span', {}, ` ${num}`) : null);
+      const tit = est.ver === 'espera' ? '⏳ Esperando a otros' : est.modo === 'departamento' ? `🏢 ${(d.departamentos.find((x) => x.id === est.departamento)?.nombre || 'Departamento').replace(/^Departamento (de |)/i, 'Dpto. ')}` : '📋 Mis pendientes';
+      return el('div', { class: 'pd-inc-cab' },
+        el('h2', {}, tit),
+        est.ver === 'espera' ? null : [f('', 'Todo', todos), f('prioridad', '★ Prioritario', n(['prioridad', 'frena']), true), f('hoy', 'Hoy', n(['hoy'])), f('semana', 'Semana', n(['semana']))],
+        el('span', { style: 'flex:1' }),
+        d.modo === 'departamento' && d.personas?.length ? el('select', { 'aria-label': 'Ver la lista de', onchange: (ev) => { if (!ev.target.value) return; est.modo = 'persona'; est.usuario = Number(ev.target.value); recargar(); } },
+          el('option', { value: '' }, 'De…'), d.personas.map((p) => el('option', { value: p.id }, p.nombre))) : null,
+        el('button', { type: 'button', class: 'ghost', onclick: () => editar(null) }, '＋ Pendiente'),
+        (est.yo?.permisos || []).some((k) => k === 'recursos' || k === 'usuarios') ? el('button', { type: 'button', class: 'ghost', title: 'Responsable de cada departamento y en qué departamento está cada persona', 'aria-label': 'Equipo', onclick: equipo }, '⚙') : null);
     }
 
     /* ---------- peticiones «la quiero yo» que decide el responsable ---------- */
@@ -124,7 +145,7 @@
       if (x.editable && (d.puede_repartir || propia())) menos.push(el('button', { type: 'button', class: 'ghost', title: 'Cambiar', 'aria-label': 'Cambiar', onclick: () => editar(x) }, '✎'));
       const quien = d.modo === 'departamento' && x.quien.length ? x.quien.join(', ') : null;
       const fecha = cuando(x.fecha, d.hoy);
-      return el('li', { class: `pd-fila g-${grupo}${x.vencida ? ' vencida' : ''}${grande ? ' grande' : ''}` },
+      const li = el('li', { class: `pd-fila g-${grupo}${x.vencida ? ' vencida' : ''}${grande ? ' grande' : ''}${est.sel === x.clave ? ' sel' : ''}` },
         el('span', { class: 'pd-ico', 'aria-hidden': 'true' }, x.icono),
         el('div', { class: 'pd-txt' },
           el('b', {}, x.prioridad ? el('span', { class: 'pd-star', title: `Prioritario (lo marcó ${x.prioridad})` }, '★ ') : null, x.titulo,
@@ -132,12 +153,25 @@
           x.porque ? el('small', {}, x.porque) : null),
         el('span', { class: `pd-fecha${x.vencida ? ' tarde' : ''}`, title: x.fecha || '' }, fecha),
         el('div', { class: 'pd-bts' }, bts, menos.length ? el('span', { class: 'pd-menos' }, menos) : null));
+      if (incrustado) {
+        li.tabIndex = 0;
+        li.draggable = true;
+        const elegir = () => { est.sel = x.clave; caja.querySelectorAll('.pd-fila.sel').forEach((n) => n.classList.remove('sel')); li.classList.add('sel'); alElegir?.(x); };
+        li.addEventListener('click', (ev) => { if (!ev.target.closest('button, a, select')) elegir(); });
+        li.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target === li) elegir(); });
+        li.addEventListener('dragstart', (ev) => ev.dataTransfer.setData('application/x-gtd', JSON.stringify({ tipo: 'pendiente', titulo: x.titulo, proyecto_id: x.proyecto_id || null, expediente_id: x.expediente_id || null, clave: x.clave })));
+      }
+      return li;
     }
 
     function pintar() {
       const d = est.d;
       const porGrupo = new Map();
-      for (const x of d.items) { if (!porGrupo.has(x.grupo)) porGrupo.set(x.grupo, []); porGrupo.get(x.grupo).push(x); }
+      const FILTRO = { prioridad: ['prioridad', 'frena'], hoy: ['hoy'], semana: ['semana'] };
+      const vale = (x) => !incrustado || (x.url !== '/bandeja.html'
+        && (est.ver === 'espera' ? x.grupo === 'espera' : x.grupo !== 'espera')
+        && (!est.filtro || FILTRO[est.filtro].includes(x.grupo)));
+      for (const x of d.items.filter(vale)) { if (!porGrupo.has(x.grupo)) porGrupo.set(x.grupo, []); porGrupo.get(x.grupo).push(x); }
       const secciones = [];
       let primera = true;
       for (const [g, [ico, tit, ayuda]] of Object.entries(GRUPOS)) {
@@ -153,7 +187,7 @@
           : el('section', { class: `pd-grupo g-${g}` }, el('h3', {}, cab), el('ul', { class: 'pd-lista' }, filas)));
       }
       if (!secciones.length) secciones.push(el('p', { class: 'pd-vacio' }, est.modo === 'departamento' ? '✔ Nada pendiente en este departamento.' : '✔ No tienes nada pendiente. ¡Buen trabajo!'));
-      caja.replaceChildren(el('div', { class: `pd${movil ? ' pd-movil' : ''}` }, cabecera(), peticiones(), secciones,
+      caja.replaceChildren(el('div', { class: `pd${movil ? ' pd-movil' : ''}${incrustado ? ' pd-inc' : ''}` }, incrustado ? cabeceraCorta() : cabecera(), peticiones(), secciones,
         movil ? el('button', { type: 'button', class: 'pd-nuevo-m', onclick: () => editar(null) }, '＋ Apuntar un pendiente') : null));
     }
 
@@ -222,8 +256,14 @@
       document.body.append(dlg); dlg.showModal();
     }
 
+    // la botonera del centro GTD elige qué lista se ve
+    function poner({ modo = 'persona', departamento = null, ver = 'mios' } = {}) {
+      const cambia = modo !== est.modo || departamento !== est.departamento || est.usuario;
+      est.modo = modo; est.departamento = departamento; est.usuario = null; est.ver = ver; est.filtro = ''; est.sel = null;
+      if (cambia || !est.d) recargar(); else pintar();
+    }
     recargar();
-    return { recargar };
+    return { recargar, poner, datos: () => est.d };
   }
 
   window.Pendientes = { montar };
