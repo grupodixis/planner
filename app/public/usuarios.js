@@ -301,11 +301,19 @@
     // solo las áreas que se ofrecen (sin obras: van con el responsable del proyecto)
     const act = ((o.areas || []).length ? o.areas : o.linea_id ? [o.linea_id] : []).filter((id) => lineasPin.some((l) => l.id === id));
     const nombre = (id) => lineasPin.find((l) => l.id === id)?.nombre || '?';
-    const resumen = el('summary', { 'aria-label': `Áreas de ${o.nombre}`, title: act.map(nombre).join(', ') }, `👷 ${act.map(nombre).join(', ') || 'elige su área'}`);
+    // con todas marcadas, el resumen dice «Todas las áreas» en vez de la lista entera
+    const texto = (ids) => (ids.length && ids.length === lineasPin.length ? 'Todas las áreas' : ids.map(nombre).join(', ') || 'elige su área');
+    const resumen = el('summary', { 'aria-label': `Áreas de ${o.nombre}`, title: act.map(nombre).join(', ') }, `👷 ${texto(act)}`);
     const casillas = lineasPin.map((l) => el('label', { class: 'pin-rol-op' }, el('input', { type: 'checkbox', value: l.id, checked: act.includes(l.id) }), ` ${l.nombre}`));
     const elegidas = () => casillas.map((x) => x.firstChild).filter((c) => c.checked).map((c) => Number(c.value));
-    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' }, el('small', { class: 'ayuda' }, 'Áreas de taller que reparte en el móvil. Las obras no se marcan aquí: tiene las de los proyectos de los que es responsable.'), ...casillas));
-    det.addEventListener('change', () => { resumen.textContent = `👷 ${elegidas().map(nombre).join(', ') || 'elige su área'}`; });
+    // ✓ Todas las áreas: marca o desmarca todas de una vez
+    const todas = el('input', { type: 'checkbox', checked: lineasPin.length > 0 && act.length === lineasPin.length });
+    const ponerTodas = () => { const n = elegidas().length; todas.checked = n === lineasPin.length; todas.indeterminate = n > 0 && n < lineasPin.length; };
+    todas.addEventListener('change', () => { for (const x of casillas) x.firstChild.checked = todas.checked; todas.indeterminate = false; });
+    const det = el('details', { class: 'pin-rol' }, resumen, el('div', { class: 'pin-rol-menu' }, el('small', { class: 'ayuda' }, 'Áreas de taller que reparte en el móvil. Las obras no se marcan aquí: tiene las de los proyectos de los que es responsable.'),
+      el('label', { class: 'pin-rol-op pin-rol-todas' }, todas, el('b', {}, ' Todas las áreas')), ...casillas));
+    ponerTodas();
+    det.addEventListener('change', () => { ponerTodas(); resumen.textContent = `👷 ${texto(elegidas())}`; });
     det.addEventListener('toggle', async () => {
       if (det.open) return;
       const ks = elegidas();

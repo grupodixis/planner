@@ -5853,3 +5853,5 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 /* subapartados del móvil (Compras, Ausencias, Mis datos…): siempre en una fila */
 #md-seg:not([hidden]) { display: flex; flex-wrap: nowrap; gap: 6px; }
 #md-seg > button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; padding-left: 6px; padding-right: 6px; }
+
+.pin-rol-todas { border-bottom: 1px solid var(--linea); padding-bottom: 6px; margin-bottom: 4px; }
