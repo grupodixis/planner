@@ -762,6 +762,12 @@
     const sc = document.createElement('script'); sc.src = `/divisores.js${v}`; sc.defer = true;
     document.head.append(sc);
   }
+  // 💬 @nombre en cualquier caja de texto (menciones.js, misma versión)
+  if (!window.__menciones && !/\/(login|pin|restablecer|empleo|aceptar|oferta)\.html/.test(location.pathname)) {
+    const v = (document.currentScript?.src.match(/\?v=\d+/) || [''])[0];
+    const sm = document.createElement('script'); sm.src = `/menciones.js${v}`; sm.defer = true;
+    document.head.append(sm);
+  }
 
   // foto de un artículo del catálogo: miniatura que se amplía al pulsarla (null si no tiene)
   function fotoArt(catalogoId, fotoId, { clase = '' } = {}) {
