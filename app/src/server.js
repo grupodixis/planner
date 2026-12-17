@@ -69,6 +69,7 @@ require('./inicio').montar(app, asyncH);
 require('./personal').montar(app, asyncH);   // 👥 Personas (RRHH): expediente, ciclo de vida y vencimientos
 require('./rrhh-voz').montar(app, asyncH);   // 🎙 diagnóstico de la entrevista por voz
 require('./rrhh').montar(app, asyncH);
+require('./rrhh-correo').montar(app, asyncH);   // 📥 rrhh@: candidaturas, justificantes, bajas, formación y gestoría
 require('./bajas-it').montar(app, asyncH);
 require('./reparto-actividad').arrancar();   // 🔄 parte automático por actividad (logística, oficina técnica, compras)   // 🩺 seguimiento de bajas (revisiones, alta, avisos)   // 👥 RRHH: firmas, EPIs, formación, comunicados, incorporación y salida, selección, entrevistas, gestoría
 require('./informes-gestor').montar(app, asyncH);   // 📈 gestor de informes: en pantalla, Excel y PDF   // ⌂ Inicio en el ordenador: Launchpad por rol y dashboard   // 💡 mejoras y errores reportados (con captura) y fallos que la app apunta sola

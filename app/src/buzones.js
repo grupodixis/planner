@@ -371,7 +371,7 @@ function montar(app, asyncH, auth) {
       smtp_seguridad: ['starttls', 'ssl', 'ninguna'].includes(b.smtp_seguridad) ? b.smtp_seguridad : actual?.smtp_seguridad ?? 'starttls',
       smtp_usuario: 'smtp_usuario' in b ? texto(b.smtp_usuario, 200) : actual?.smtp_usuario ?? null,
       remitente: 'remitente' in b ? texto(b.remitente, 300) : actual?.remitente ?? null,
-      uso: ['compras', 'presupuestos', 'costes', 'documentacion'].includes(b.uso) ? b.uso : actual?.uso ?? 'compras',
+      uso: ['compras', 'presupuestos', 'costes', 'documentacion', 'rrhh'].includes(b.uso) ? b.uso : actual?.uso ?? 'compras',
     };
     if (d.smtp_host && (!Number.isInteger(d.smtp_puerto) || d.smtp_puerto < 1 || d.smtp_puerto > 65535)) throw fallo(400, 'Puerto de salida no válido');
     if (!d.nombre || !d.direccion || !d.host || !d.usuario) throw fallo(400, 'Faltan datos: nombre, dirección, servidor y usuario');

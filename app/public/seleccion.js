@@ -100,4 +100,5 @@
       el('button', { type: 'button', class: 'ghost peligro', onclick: async () => { if (!confirm('¿Borrar este candidato y sus datos? No se puede deshacer.')) return; await api('DELETE', `/api/rrhh/candidatos/${c.id}`); cerrar(); cargar(); } }, 'Borrar')]);
   }
   try { await cargar(); } catch (e) { caja.replaceChildren(vacio(e.message)); }
+  { const k = Number(new URLSearchParams(location.search).get('candidato')); if (k) verCand(k); }   // desde Personas › Correo de RRHH
 })();

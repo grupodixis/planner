@@ -326,6 +326,12 @@ async function analizar(id) {
     catch (e) { console.error('presupuestos@', id, e.message); await query(`UPDATE correos SET estado = 'error', error = $2, analizado_en = now(), modelo = $3 WHERE id = $1`, [id, e.message, cfg.modelo]); }
     return;
   }
+  // rrhh@ (uso «rrhh»): candidaturas, justificantes, bajas, formación y gestoría → Personas (solo lo ve RRHH)
+  if (c.buzon_uso === 'rrhh' && c.origen !== 'portal') {
+    try { await require('./rrhh-correo').analizar(c, cfg); }
+    catch (e) { console.error('rrhh@', id, e.message); await query(`UPDATE correos SET estado = 'error', error = $2, analizado_en = now() WHERE id = $1`, [id, e.message]); }
+    return;
+  }
   // documentacion@ (uso «documentacion»): peticiones de documentación → agente Documentación
   if (c.buzon_uso === 'documentacion' && c.origen !== 'portal') {
     try {
@@ -710,7 +716,7 @@ const SQL_LISTA = `SELECT c.id, c.buzon_id, COALESCE(b.nombre, 'Portal del prove
   LEFT JOIN pedidos_compra pc ON pc.id = c.pedido_id`;
 
 async function detalle(id) {
-  const { rows: [c] } = await query(`${SQL_LISTA.replace('c.resumen,', 'c.resumen, c.texto, c.para, c.alertas, c.extraccion, c.modelo, c.analizado_en, c.sp_id, c.pedido_id, c.revisado_en, c.message_id,')} WHERE c.id = $1`, [id]);
+  const { rows: [c] } = await query(`${SQL_LISTA.replace('c.resumen,', 'c.resumen, c.texto, c.para, c.alertas, c.extraccion, c.modelo, c.analizado_en, c.sp_id, c.pedido_id, c.revisado_en, c.message_id,')} WHERE c.id = $1 AND ${require('./rrhh-correo').SQL_OCULTO}`, [id]);
   if (!c) throw fallo(404, 'Correo no encontrado');
   const { rows: adjuntos } = await query('SELECT id, nombre, tipo, bytes, bloqueado, aviso, virus FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [id]);
   const out = { ...c, adjuntos, lineas: [], candidatos: { sps: [], pedidos: [] } };
@@ -745,17 +751,18 @@ function montar(app, asyncH, auth) {
     else if (v === 'clasificados') w.push(`c.estado = 'clasificado'`);
     else if (v === 'hechos') w.push(`c.estado IN ('hecho','descartado')`);
     if (req.query.buzon) w.push(`c.buzon_id = ${p(Number(req.query.buzon))}`);
+    w.push(require('./rrhh-correo').SQL_OCULTO);   // lo de rrhh@ solo en Personas
     if (TIPOS.includes(req.query.tipo)) w.push(`c.tipo = ${p(req.query.tipo)}`);
     if (req.query.q) w.push(`(c.asunto ILIKE ${p(`%${req.query.q}%`)} OR c.de_email ILIKE $${vals.length} OR c.de_nombre ILIKE $${vals.length} OR pr.nombre ILIKE $${vals.length})`);
     const { rows } = await query(`${SQL_LISTA} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY c.fecha DESC NULLS LAST, c.id DESC LIMIT 200`, vals);
     const { rows: [n] } = await query(`SELECT count(*) FILTER (WHERE estado IN ('revisar','sin_asignar','error','nuevo'))::int AS revisar,
-      count(*) FILTER (WHERE estado = 'clasificado')::int AS clasificados, count(*) FILTER (WHERE estado = 'cuarentena')::int AS cuarentena FROM correos`);
+      count(*) FILTER (WHERE estado = 'clasificado')::int AS clasificados, count(*) FILTER (WHERE estado = 'cuarentena')::int AS cuarentena FROM correos c WHERE ${require('./rrhh-correo').SQL_OCULTO}`);
     res.json({ correos: rows, cuentas: n, tipos: NOMBRE_TIPO });
   }));
   app.get('/api/correo/:id(\\d+)', ver, asyncH(async (req, res) => res.json(await detalle(Number(req.params.id)))));
 
   app.get('/api/correo/adjuntos/:id(\\d+)', ver, asyncH(async (req, res) => {
-    const { rows: [a] } = await query('SELECT * FROM correo_adjuntos WHERE id = $1', [req.params.id]);
+    const { rows: [a] } = await query(`SELECT a.* FROM correo_adjuntos a JOIN correos c ON c.id = a.correo_id WHERE a.id = $1 AND ${require('./rrhh-correo').SQL_OCULTO}`, [req.params.id]);
     if (!a) throw fallo(404, 'Adjunto no encontrado');
     // 🛡 lo que ha encontrado el antivirus no sale nunca; lo bloqueado, solo para quien administra y pidiéndolo expresamente
     if (a.virus) throw fallo(403, `Bloqueado: el antivirus ha encontrado «${a.virus}». No se puede descargar.`);
@@ -769,7 +776,7 @@ function montar(app, asyncH, auth) {
     fs.createReadStream(buz.absoluta(a.ruta)).on('error', () => res.status(404).end()).pipe(res);
   }));
   app.get('/api/correo/:id(\\d+)/eml', ver, asyncH(async (req, res) => {
-    const { rows: [c] } = await query('SELECT ruta, riesgo, liberado_en FROM correos WHERE id = $1', [req.params.id]);
+    const { rows: [c] } = await query(`SELECT ruta, riesgo, liberado_en FROM correos c WHERE id = $1 AND ${require('./rrhh-correo').SQL_OCULTO}`, [req.params.id]);
     if (!c?.ruta) throw fallo(404, 'No está guardado');
     if (c.riesgo === 'peligroso' && !c.liberado_en && !require('./auth').tiene(req.usuario, 'usuarios')) throw fallo(403, 'Está en cuarentena: el original solo lo descarga quien administra');
     res.setHeader('Content-Type', 'message/rfc822');

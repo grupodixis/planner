@@ -142,6 +142,14 @@ function montar(app, asyncH) {
   const bz = (req) => Number(req.params.b);
   const carpetaDe = (req) => String(req.query.carpeta || req.body?.carpeta || 'INBOX').slice(0, 300);
   const uidsDe = (req) => (req.body?.uids || []).map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 500);
+  // 👥 el buzón de RRHH (uso «rrhh») solo lo abre quien tiene el permiso «rrhh»
+  const rrhhC = require('./rrhh-correo');
+  app.use('/api/webmail/:b(\\d+)', ver, asyncH(async (req, res, next) => {
+    const { rows: [b] } = await query('SELECT uso FROM buzones WHERE id = $1', [bz(req)]);
+    if (b?.uso === 'rrhh' && !rrhhC.puedeVer(req.usuario)) { res.status(403).json({ error: 'Este buzón es de RRHH: solo lo abre quien tiene ese permiso' }); return; }
+    next();
+  }));
+  const ocultoRrhh = (req) => (rrhhC.puedeVer(req.usuario) ? 'TRUE' : rrhhC.SQL_OCULTO);
 
   // ✉ el sobre de la cabecera: correos nuevos desde la última vez que este usuario abrió el Correo, y los que dieron error
   app.get('/api/webmail/resumen', ver, asyncH(async (req, res) => {
@@ -149,7 +157,7 @@ function montar(app, asyncH) {
         count(*) FILTER (WHERE c.creado > COALESCE((SELECT visto FROM webmail_visto WHERE usuario_id = $1), now() - interval '24 hours'))::int AS nuevos,
         count(*) FILTER (WHERE c.estado = 'error')::int AS errores, count(*) FILTER (WHERE c.estado IN ('nuevo', 'analizando'))::int AS en_cola,
         max(c.creado) AS ultimo
-      FROM correos c JOIN buzones b ON b.id = c.buzon_id AND b.tipo = 'empresa'`, [req.usuario.id]);
+      FROM correos c JOIN buzones b ON b.id = c.buzon_id AND b.tipo = 'empresa' WHERE ${ocultoRrhh(req)}`, [req.usuario.id]);
     const { rows: [cx] } = await query(`SELECT count(*) FILTER (WHERE activo AND entrada AND estado = 'error')::int AS cuentas_error FROM buzones WHERE tipo = 'empresa'`);
     res.json({ ...r, cuentas_error: cx.cuentas_error });
   }));
@@ -165,9 +173,9 @@ function montar(app, asyncH) {
         count(c.*) FILTER (WHERE c.creado > now() - interval '24 hours' AND c.estado IN ('clasificado', 'hecho', 'descartado', 'revisar', 'sin_asignar'))::int AS hoy_procesados,
         count(c.*) FILTER (WHERE c.estado = 'nuevo')::int AS pendientes, count(c.*) FILTER (WHERE c.estado = 'error')::int AS errores,
         max(c.creado) AS ultimo_entrado
-      FROM buzones b LEFT JOIN correos c ON c.buzon_id = b.id WHERE b.tipo = 'empresa' GROUP BY b.id ORDER BY b.id`);
+      FROM buzones b LEFT JOIN correos c ON c.buzon_id = b.id WHERE b.tipo = 'empresa' AND (b.uso <> 'rrhh' OR $1) GROUP BY b.id ORDER BY b.id`, [rrhhC.puedeVer(req.usuario)]);
     for (const c of cuentas) c.estado = conex.get(c.id)?.b.estado || c.estado;
-    const w = []; const vals = [];
+    const w = [ocultoRrhh(req)]; const vals = [];
     if (req.query.buzon) { vals.push(Number(req.query.buzon)); w.push(`c.buzon_id = $${vals.length}`); }
     if (req.query.estado === 'error') w.push(`c.estado = 'error'`); else if (req.query.estado === 'pendiente') w.push(`c.estado = 'nuevo'`);
     const { rows: correos } = await query(`SELECT c.id, c.buzon_id, c.fecha, c.creado, c.analizado_en, c.de_email, c.de_nombre, c.asunto, c.estado, c.tipo, c.resumen, c.error, c.carpeta, c.uid
@@ -193,7 +201,7 @@ function montar(app, asyncH) {
   }));
 
   app.get('/api/webmail/cuentas', ver, asyncH(async (req, res) => {
-    const { rows } = await query(`SELECT id, nombre, direccion, uso, (smtp_host IS NOT NULL) AS salida, (clave IS NOT NULL) AS con_clave FROM buzones WHERE tipo = 'empresa' ORDER BY id`);
+    const { rows } = await query(`SELECT id, nombre, direccion, uso, (smtp_host IS NOT NULL) AS salida, (clave IS NOT NULL) AS con_clave FROM buzones WHERE tipo = 'empresa' AND (uso <> 'rrhh' OR $1) ORDER BY id`, [rrhhC.puedeVer(req.usuario)]);
     res.json(rows);
   }));
   app.get('/api/webmail/:b(\\d+)/carpetas', ver, asyncH(async (req, res) => {

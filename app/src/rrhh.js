@@ -993,4 +993,4 @@ function montar(app, asyncH) {
   app.post('/api/rrhh/mio/entrevistas/:id(\\d+)', P, asyncH(async (req, res) => res.json(await responderEntrevista({ id: Number(req.params.id), recursoId: mio(req), respuestas: req.body?.respuestas }))));
 }
 
-module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS, ajustes, evaluarCandidato, programarEntrevista };
+module.exports = { montar, montarPublico, preparar, abrirProceso, incidencias, PLANTILLAS, ajustes, evaluarCandidato, programarEntrevista, preguntasCandidato };

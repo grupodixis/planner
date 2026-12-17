@@ -34,6 +34,7 @@
       el('div', { class: 'pe-filtros' }, FILTROS.map(([k, t, fn]) => el('button', { type: 'button', class: 'pe-chip', 'aria-pressed': String(est.filtro === k), onclick: () => { est.filtro = k; pintarLista(); } }, `${t} ${cuenta(fn)}`))),
       buscar,
       el('div', { class: 'pe-accesos' }, el('a', { class: 'pe-chip', href: '/comunicados.html' }, '📣 Comunicados'), el('a', { class: 'pe-chip', href: '/seleccion.html' }, '🧑‍💼 Selección'), el('a', { class: 'pe-chip', href: '/comunicados.html#plantillas' }, '✍ Plantillas'), el('a', { class: 'pe-chip', href: '/comunicados.html#ajustes' }, '⚙ Ajustes')),
+      window.peCorreo && (yo.permisos || []).includes('rrhh') ? el('button', { type: 'button', class: 'pe-it', 'aria-current': String(est.sel === 'correo'), onclick: () => verCorreo() }, `📥 Correo de RRHH${est.nCorreo ? ` · ${est.nCorreo} por revisar` : ''}`, el('span', { class: 'sub' }, 'Candidaturas, justificantes, bajas y papeles que llegan a rrhh@')) : null,
       el('button', { type: 'button', class: 'pe-it', 'aria-current': String(est.sel === 'venc'), onclick: () => { est.sel = 'venc'; history.replaceState(null, '', '?vencimientos=1'); pintarLista(); pintarVencimientos(); } }, '⏰ Vencimientos de personal', el('span', { class: 'sub' }, 'Contratos, periodos de prueba, documentos y aniversarios')),
       ...(xs.length ? xs.map((p) => el('button', { type: 'button', class: `pe-it${p.estado === 'baja' ? ' baja' : ''}`, 'aria-current': String(est.sel === p.id), onclick: () => abrir(p.id) },
         el('b', {}, p.nombre), el('span', { class: 'sub' }, [p.puesto, p.area, p.vinculo === 'subcontratado' ? `SUB · ${p.empresa || ''}` : null, p.estado !== 'activo' ? est.estados[p.estado] : null].filter(Boolean).join(' · ')),
@@ -162,6 +163,11 @@
     try { est.d = await api('POST', `/api/personal/${est.d.id}/nota`, { texto: t }); aviso('Apuntado'); est.tab = 'resumen'; pintar(); } catch (e) { aviso(e.message); }
   }
 
+  function verCorreo() {
+    est.sel = 'correo'; if (!location.search.includes('correo')) history.replaceState(null, '', '?correo=1'); pintarLista();
+    window.peCorreo.pintar(det, { personas: () => est.lista, abrir: (id, tab) => abrir(id, tab), alCambiar: (n) => { if (n !== est.nCorreo) { est.nCorreo = n; pintarLista(); } } });
+  }
+
   async function pintarVencimientos() {
     det.replaceChildren(el('p', { class: 'pe-vacio' }, 'Cargando…'));
     let v; let incid = []; try { v = (await api('GET', '/api/personal/vencimientos?dias=60')).vencimientos; incid = await api('GET', '/api/rrhh/incidencias').catch(() => []); } catch (e) { det.replaceChildren(el('p', { class: 'pe-vacio' }, e.message)); return; }
@@ -171,7 +177,9 @@
   }
 
   try { await cargarLista(); } catch (e) { det.replaceChildren(el('p', { class: 'pe-vacio' }, e.message)); return; }
-  if (q.get('vencimientos')) { est.sel = 'venc'; pintarLista(); pintarVencimientos(); }
+  if (window.peCorreo && (yo.permisos || []).includes('rrhh')) window.peCorreo.contar().then((n) => { est.nCorreo = n; pintarLista(); });
+  if (q.get('correo') && window.peCorreo) verCorreo();
+  else if (q.get('vencimientos')) { est.sel = 'venc'; pintarLista(); pintarVencimientos(); }
   else if (est.sel) abrir(est.sel);
   else { const p = est.lista.find((x) => x.estado === 'activo') || est.lista[0]; if (p) abrir(p.id); else det.replaceChildren(el('p', { class: 'pe-vacio' }, 'Aún no hay operarios.')); }
 })();
