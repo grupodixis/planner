@@ -167,7 +167,16 @@
       }],
       est.inbox.puede_tarea && ['tarea', '🛠 Tarea de OT', 'a «Por planificar»', () => {
         const s = el('select', { 'aria-label': 'OT' }, el('option', { value: '' }, 'OT…'));
-        api('GET', '/api/capturas/opciones').then((o) => s.append(...o.ordenes.filter((x) => !exp?.proyecto_id || x.proyecto_id === exp.proyecto_id).map((x) => el('option', { value: x.id, selected: x.id === c.orden_id }, `${x.codigo} · ${x.titulo || ''}`)))).catch(() => {});
+        // agrupadas por proyecto: «PR · nombre» y debajo todas sus OT abiertas (las sueltas al final)
+        api('GET', '/api/capturas/opciones').then((o) => {
+          const ots = o.ordenes.filter((x) => !exp?.proyecto_id || x.proyecto_id === exp.proyecto_id);
+          const opcion = (x) => el('option', { value: x.id, selected: x.id === c.orden_id }, `${x.codigo} · ${x.titulo || ''}`);
+          const grupos = o.proyectos.map((p) => [p, ots.filter((x) => x.proyecto_id === p.id)]).filter(([, l]) => l.length)
+            .map(([p, l]) => el('optgroup', { label: `${p.codigo} · ${p.nombre || ''}` }, l.map(opcion)));
+          const sueltas = ots.filter((x) => !x.proyecto_id || !o.proyectos.some((p) => p.id === x.proyecto_id));
+          s.append(...grupos); if (sueltas.length) s.append(el('optgroup', { label: grupos.length ? 'Sin proyecto activo' : 'OT abiertas' }, sueltas.map(opcion)));
+          if (ots.length === 1 && !c.orden_id) s.value = String(ots[0].id);
+        }).catch(() => {});
         const nom = el('input', { value: (c.texto || '').slice(0, 80), 'aria-label': 'Nombre de la tarea' });
         const hs = el('input', { type: 'number', min: 0.5, step: 0.5, value: 1, 'aria-label': 'Horas', style: 'width:70px' });
         return [s, nom, el('label', {}, hs, ' h'), boton('Crear la tarea', async () => {
