@@ -833,7 +833,42 @@
       alias,
       conProyecto && p.proyecto_id ? el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
       el('a', { class: 'boton ghost mini', title: 'Poner una cita de este expediente (visita, reunión, llamada…)',
-        href: `/agenda.html?${new URLSearchParams({ exp: p.expediente_id, txt: `${p.expediente_codigo}${p.alias ? ` · ${p.alias}` : ''}` })}` }, '📅 Cita'));
+        href: `/agenda.html?${new URLSearchParams({ exp: p.expediente_id, txt: `${p.expediente_codigo}${p.alias ? ` · ${p.alias}` : ''}` })}` }, '📅 Cita'),
+      (p.capitulos || []).length ? el('button', { class: 'ghost mini', title: 'Hacer una copia entera para otro cliente (la misma obra la piden varias constructoras)', onclick: () => clonar(p) }, '⧉ Clonar') : null);
+  }
+  /* ⧉ Clonar para otra constructora: copia entera (partidas, mediciones, precios, márgenes y archivos) con su propio
+     código, en preparación y para el cliente elegido */
+  function clonar(p) {
+    let cli = null;
+    const titulo = el('input', { class: 'p2-busca', value: p.titulo, maxlength: 200, 'aria-label': 'Título de la copia' });
+    const hueco = el('div');
+    const pintarCli = () => hueco.replaceChildren(fichaCampo({
+      etiqueta: 'Para el cliente', abierto: true, id: cli?.id, nombre: cli?.nombre, sub: cli ? [cli.cif, cli.localidad].filter(Boolean).join(' · ') : '',
+      url: '/api/p2/clientes', placeholder: 'Buscar la constructora por nombre o CIF…',
+      fila: (c) => [c.nombre, [c.cif, c.localidad].filter(Boolean).join(' · ')],
+      poner: (c) => { cli = c; if (titulo.value === p.titulo) titulo.value = `${p.titulo} · ${c.nombre}`.slice(0, 200); pintarCli(); },
+      quitar: (ev) => { ev?.preventDefault?.(); cli = null; pintarCli(); },
+      crear: async (q) => {
+        const nombre = prompt('Nombre o razón social del cliente', q || ''); if (!nombre) return;
+        try { cli = await guardar('POST', '/api/p2/clientes', { nombre, cif: prompt('CIF / NIF (puedes dejarlo vacío)', '') || null }, `Cliente «${c0(nombre)}» creado`); pintarCli(); } catch (e) { aviso(e.message, true); }
+      },
+    }));
+    pintarCli();
+    const d = el('dialog', { class: 'p2-dlg-clonar' },
+      el('h3', {}, `⧉ Clonar ${p.codigo}`),
+      el('p', { class: 'ayuda' }, 'Se copia entero: capítulos, partidas, mediciones, descomposición, márgenes, preguntas, redacción y los archivos del expediente. Queda como un presupuesto nuevo, con su propio código y en preparación. No se copian el contacto, el envío, la aceptación ni las observaciones del Interventor.'),
+      hueco,
+      el('label', { class: 'p2-ficha' }, el('span', {}, 'Título'), titulo),
+      el('div', { class: 'p2-barra' },
+        el('button', { class: 'ghost', type: 'button', onclick: () => d.close() }, 'Cancelar'),
+        el('button', { class: 'primario', type: 'button', onclick: async () => {
+          try {
+            const n = await guardar('POST', `/api/p2/presupuestos/${p.id}/clonar`, { cliente_id: cli?.id || null, titulo: titulo.value }, 'Copia creada');
+            d.close(); est.p = n; est.partida = null; verPresupuesto();
+          } catch (e) { aviso(e.message, true); }
+        } }, 'Clonar')));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
   }
   async function crearProyectoYa(p, tras) {
     if (!confirm(`¿Crear ya el proyecto de «${p.alias || p.titulo}»?\n\nNace con el código del expediente y los datos del lead. El lead sigue abierto para presupuestarlo cuando toque.`)) return;

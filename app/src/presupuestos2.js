@@ -736,6 +736,72 @@ function montar(app, asyncH) {
       [codigo, titulo, texto(b.obra, 200), num(b.cliente_id), num(b.obra_id), num(b.contacto_id)]);
     res.status(201).json(await cargar(p.id));
   }));
+  /* ⧉ Clonar un presupuesto: la misma obra la piden varias constructoras. Se copia entero (capítulos, partidas,
+     mediciones, descomposición, márgenes, preguntas, redacción y los archivos del expediente, que se comparten) en un
+     presupuesto nuevo con su propio código, en preparación y para el cliente que se elija. No se copia lo que es de
+     ese cliente: contacto, envío, aceptación, seguimiento ni las observaciones del Interventor. */
+  const NO_CLONAR = {
+    p2_presupuestos: ['id', 'codigo', 'cliente_id', 'contacto_id', 'titulo', 'estado', 'creado', 'actualizado', 'acept_nonce', 'acept_pdf', 'acept_sha', 'acept_datos', 'acept_en', 'acept_visto_en',
+      'enviado_en', 'decidido_en', 'decision_nota', 'cliente_estado', 'cliente_estado_en', 'datos_pedidos', 'proximo_paso', 'proximo_en', 'captura_id', 'correo_id', 'creado_por',
+      'lead_en', 'v1_id', 'proyecto_id', 'recordatorios', 'oculto_en', 'oculto_por', 'oculto_motivo', 'expediente_id', 'lead_origen', 'lead_datos', 'lead_estim', 'lead_prioridad', 'lead_grupo'],
+    p2_capitulos: ['id', 'presupuesto_id'], p2_partidas: ['id', 'capitulo_id'], p2_mediciones: ['id', 'partida_id'], p2_lineas: ['id', 'partida_id', 'padre_id', 'compuesto_id'],
+    presupuesto_adjuntos: ['id', 'p2_presupuesto_id', 'presupuesto_id', 'creado', 'creado_por'],
+  };
+  const columnas = async (c, t) => (await c.query(`SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND table_schema = current_schema() ORDER BY ordinal_position`, [t]))
+    .rows.map((r) => r.column_name).filter((k) => !NO_CLONAR[t].includes(k));
+  // copia las filas (sin id) poniendo los campos de «fijo»; devuelve el mapa id viejo → id nuevo
+  async function copiarFilas(c, t, filas, fijo) {
+    const cols = await columnas(c, t); const mapa = new Map();
+    for (const f of filas) {
+      const extra = fijo(f); const ks = [...cols, ...Object.keys(extra)];
+      const { rows: [n] } = await c.query(`INSERT INTO ${t} (${ks.map((k) => `"${k}"`).join(', ')}) VALUES (${ks.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+        [...cols.map((k) => f[k]), ...Object.values(extra)]);
+      mapa.set(f.id, n.id);
+    }
+    return mapa;
+  }
+  app.post('/api/p2/presupuestos/:id/clonar', ver, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const b = req.body || {};
+    const { rows: [o] } = await query('SELECT * FROM p2_presupuestos WHERE id = $1', [id]);
+    if (!o) throw fallo(404, 'No encontrado');
+    const clienteId = num(b.cliente_id);
+    const { rows: [cli] } = clienteId ? await query('SELECT nombre FROM clientes WHERE id = $1', [clienteId]) : { rows: [] };
+    const titulo = texto(b.titulo, 200) || `${o.titulo}${cli ? ` · ${cli.nombre}` : ' (copia)'}`.slice(0, 200);
+    const codigo = await require('./expedientes').nuevoCodigo();
+    const { pool } = require('./db');
+    const c = await pool.connect();
+    let nuevo;
+    try {
+      await c.query('BEGIN');
+      [nuevo] = (await c.query(`INSERT INTO p2_presupuestos (codigo, titulo, cliente_id, creado_por) VALUES ($1,$2,$3,$4) RETURNING id`, [codigo, titulo, clienteId, req.usuario.id])).rows.map((r) => r.id);
+      const cols = await columnas(c, 'p2_presupuestos');
+      await c.query(`UPDATE p2_presupuestos n SET ${cols.map((k) => `"${k}" = o."${k}"`).join(', ')} FROM p2_presupuestos o WHERE n.id = $1 AND o.id = $2`, [nuevo, id]);
+      const caps = (await c.query('SELECT * FROM p2_capitulos WHERE presupuesto_id = $1 ORDER BY orden, id', [id])).rows;
+      const mCap = await copiarFilas(c, 'p2_capitulos', caps, () => ({ presupuesto_id: nuevo }));
+      const pars = (await c.query('SELECT p.* FROM p2_partidas p JOIN p2_capitulos k ON k.id = p.capitulo_id WHERE k.presupuesto_id = $1 ORDER BY p.orden, p.id', [id])).rows;
+      const mPar = await copiarFilas(c, 'p2_partidas', pars, (f) => ({ capitulo_id: mCap.get(f.capitulo_id) }));
+      const ids = [...mPar.keys()];
+      const meds = (await c.query('SELECT * FROM p2_mediciones WHERE partida_id = ANY($1) ORDER BY orden, id', [ids])).rows;
+      await copiarFilas(c, 'p2_mediciones', meds, (f) => ({ partida_id: mPar.get(f.partida_id) }));
+      // descomposición: las de primer nivel y luego los hijos de los compuestos abiertos (el padre ya tiene id nuevo)
+      const lins = (await c.query('SELECT * FROM p2_lineas WHERE partida_id = ANY($1) ORDER BY id', [ids])).rows;
+      const mLin = new Map(); let quedan = lins;
+      for (let vuelta = 0; quedan.length && vuelta < 20; vuelta += 1) {
+        const listas = quedan.filter((l) => !l.padre_id || mLin.has(l.padre_id));
+        const m = await copiarFilas(c, 'p2_lineas', listas, (f) => ({ partida_id: mPar.get(f.partida_id), padre_id: f.padre_id ? mLin.get(f.padre_id) : null }));
+        m.forEach((v, k) => mLin.set(k, v));
+        quedan = quedan.filter((l) => !mLin.has(l.id));
+      }
+      // los archivos del expediente (planos, mediciones del cliente…): se comparten, no se duplican en disco
+      const adj = (await c.query('SELECT * FROM presupuesto_adjuntos WHERE p2_presupuesto_id = $1 ORDER BY id', [id])).rows;
+      await copiarFilas(c, 'presupuesto_adjuntos', adj, () => ({ p2_presupuesto_id: nuevo, creado_por: req.usuario.id }));
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    await anotar(req, nuevo, null, 'clonado', `Copia de ${o.codigo} «${o.titulo}»${cli ? ` para ${cli.nombre}` : ''}`);
+    await anotar(req, id, null, 'clonado', `Se ha copiado en ${codigo}${cli ? ` para ${cli.nombre}` : ''}`);
+    res.status(201).json(await cargar(nuevo));
+  }));
+
   /* 🧾 Importar un presupuesto ya emitido en PDF: se crea uno nuevo con el PDF en el expediente y el Aparejador lo pasa
      tal cual (capítulos, partidas, mediciones y precios del PDF). El cuerpo es el PDF. */
   app.post('/api/p2/presupuestos/importar-pdf', ver, require('express').raw({ type: () => true, limit: 30 * 1024 * 1024 }), asyncH(async (req, res) => {

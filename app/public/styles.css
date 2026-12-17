@@ -6003,3 +6003,7 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
   .gtd-col { max-height: none; }
   .gtd-dec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.p2-dlg-clonar { width: min(560px, 94vw); }
+.p2-dlg-clonar .p2-ficha { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.p2-dlg-clonar .p2-sug { max-height: 280px; overflow: auto; }
