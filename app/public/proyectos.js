@@ -350,6 +350,15 @@
     if ([...sel.options].some((o) => o.value === previo)) sel.value = previo;
   }
 
+  // ▸/▾ partidas plegables: se recuerda por proyecto (la OT abierta despliega siempre su partida)
+  const clavePleg = () => `s360.proy-plegadas-${estado.proyectoId}`;
+  const plegadas = () => { try { return new Set(JSON.parse(localStorage.getItem(clavePleg()) || '[]')); } catch { return new Set(); } };
+  function plegar(k, si) {
+    const p = plegadas(); if (si) p.add(k); else p.delete(k);
+    try { localStorage.setItem(clavePleg(), JSON.stringify([...p])); } catch { /* sin almacenamiento */ }
+    pintarOTs();
+  }
+
   function pintarOTs() {
     const ul = $('#lista-ots');
     if (!estado.ots.length && !estado.partidas.length) {
@@ -360,9 +369,19 @@
     const grupos = estado.partidas.map((pa) => ({ pa, ots: estado.ots.filter((o) => o.partida_id === pa.id) }));
     const sueltas = estado.ots.filter((o) => !o.partida_id);
     if (sueltas.length) grupos.push({ pa: null, ots: sueltas });
-    ul.replaceChildren(...grupos.flatMap(({ pa, ots }) => [
-      el('li', { class: 'grupo-partida' },
-        el('span', { class: 'gp-nom' }, nombrePartida(pa), pa?.baja_presupuesto ? el('span', { class: 'baja-txt' }, ' · ya no está en el presupuesto') : null),
+    const pleg = plegadas();
+    const todas = grupos.map(({ pa }) => (pa ? String(pa.id) : 'sueltas'));
+    const barra = grupos.length > 1 ? el('li', { class: 'gp-barra' },
+      el('button', { type: 'button', class: 'ghost mini', onclick: () => { try { localStorage.setItem(clavePleg(), JSON.stringify(todas)); } catch { /* */ } pintarOTs(); } }, '▸ Plegar todas'),
+      el('button', { type: 'button', class: 'ghost mini', onclick: () => { try { localStorage.removeItem(clavePleg()); } catch { /* */ } pintarOTs(); } }, '▾ Desplegar todas')) : null;
+    ul.replaceChildren(...[barra].filter(Boolean), ...grupos.flatMap(({ pa, ots }) => {
+      const k = pa ? String(pa.id) : 'sueltas';
+      const plegada = pleg.has(k) && !ots.some((o) => o.id === estado.otId);
+      const flecha = el('button', { type: 'button', class: 'ghost gp-flecha', 'aria-expanded': String(!plegada),
+        'aria-label': `${plegada ? 'Desplegar' : 'Plegar'} ${nombrePartida(pa)}`, onclick: () => plegar(k, !plegada) }, plegada ? '▸' : '▾');
+      return [
+      el('li', { class: `grupo-partida${plegada ? ' plegada' : ''}` },
+        el('span', { class: 'gp-nom' }, flecha, el('span', { class: 'gp-titulo', onclick: () => plegar(k, !plegada) }, nombrePartida(pa)), pa?.baja_presupuesto ? el('span', { class: 'baja-txt' }, ' · ya no está en el presupuesto') : null),
         pa ? el('span', { class: 'gp-mat' },
           el('button', { type: 'button', class: 'ghost mini', title: 'Escandallo: materiales de la partida (técnico)',
             onclick: () => window.s360mat.escandallo({ partida: pa, alCerrar: cargarOTs }) }, '📋 Escandallo', pa.n_escandallo ? el('span', { class: 'llv-n' }, String(pa.n_escandallo)) : null),
@@ -377,8 +396,8 @@
           `${ots.length} OT`,
           pa?.horas ? `${durTxt(pa.horas_planificadas)}/${durTxt(pa.horas)}` : null,
         ].filter(Boolean).join(' · '), pa ? window.s360.chipAvance(pa.avance, { compacto: true }) : null)),
-      ...(ots.length ? ots.map(itemOT) : [el('li', { class: 'ayuda vacia' }, 'Sin OTs todavía')]),
-    ]));
+      ...(plegada ? [] : ots.length ? ots.map(itemOT) : [el('li', { class: 'ayuda vacia' }, 'Sin OTs todavía')]),
+    ]; }));
   }
 
   /* ---------- 🧱 Piezas de una partida: tramos, ventanas, paños… lo que se monta por trozos y se certifica según lo puesto ---------- */

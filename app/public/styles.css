@@ -6038,3 +6038,9 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .chip-tr.plan-fantasma { border: 1px dashed var(--azul); background: #16263a; opacity: 1; cursor: pointer; }
 .chip-tr.plan-fantasma.plan-aviso { border-color: var(--naranja); }
 .chip-tr.plan-sale { opacity: .45; text-decoration: line-through; }
+
+/* ▸/▾ partidas plegables en Proyectos */
+.gp-barra { display: flex; gap: 6px; justify-content: flex-end; list-style: none; margin-bottom: 4px; }
+.gp-flecha { padding: 0 4px; margin-right: 4px; border-color: transparent; color: var(--suave); font-size: 12px; }
+.gp-titulo { cursor: pointer; }
+.lista-sel .grupo-partida.plegada { opacity: .9; }
