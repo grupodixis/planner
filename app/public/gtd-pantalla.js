@@ -27,6 +27,21 @@
   const lunes = (f) => { const d = new Date(`${f}T12:00:00Z`); return sumar(f, -((d.getUTCDay() + 6) % 7)); };
   const hhmm = (x) => `${Math.floor(x)}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
   const aNum = (t) => { const [a, b] = String(t || '').split(':').map(Number); return a + (b || 0) / 60; };
+  const hm = (x) => `${String(Math.floor(x)).padStart(2, '0')}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
+  const fmtH = (x) => `${String(Math.round(x * 100) / 100).replace('.', ',')} h`;
+  // «de 9 a 13», «desde las 9:30 hasta las 13», «entre 8 y 10» → { desde, hasta } (null si el texto no dice horas)
+  function horasDe(t) {
+    const m = String(t || '').toLowerCase().match(/\b(?:de|desde|entre)\s+(?:las\s+)?(\d{1,2})(?:[:.h](\d{2}))?\s*h?\s*(?:a|hasta|y|-|–)\s*(?:las\s+)?(\d{1,2})(?:[:.h](\d{2}))?\b/);
+    if (!m) return null;
+    const d = Number(m[1]) + (Number(m[2]) || 0) / 60; const h = Number(m[3]) + (Number(m[4]) || 0) / 60;
+    return d >= 6 && h > d && h <= 22 ? { desde: d, hasta: h } : null;
+  }
+  // el día del que habla: el de la captura (o el anterior si dice «ayer»)
+  function fechaDe(c) {
+    const d = c.creado ? new Date(c.creado) : new Date();
+    if (/\bayer\b/i.test(c.texto || '')) d.setDate(d.getDate() - 1);
+    return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+  }
   const nomDia = (f, o) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-ES', { timeZone: 'UTC', ...(o || { weekday: 'long', day: 'numeric', month: 'long' }) });
   const hace = (t) => {
     const m = Math.round((Date.now() - new Date(t)) / 60000);
@@ -135,6 +150,8 @@
     const ponerExp = async (x) => {
       exp = x ? { id: x.id, codigo: x.codigo, alias: x.alias, proyecto_id: x.proyecto_id } : null;
       poner(panelExp, );
+      // la decisión abierta (p. ej. «Hecho · apuntar horas») vuelve a pintarse con las OT del expediente elegido
+      setTimeout(() => document.querySelector('#gtd-centro .gtd-decb.on')?.click(), 0);
       if (!exp) return;
       const r = await api('GET', `/api/expedientes/resumen?${exp.id ? `expediente_id=${exp.id}` : `proyecto_id=${exp.proyecto_id}`}`).catch(() => null);
       if (r) { exp.id = r.expediente.id; poner(panelExp, expediente(r, true)); }
@@ -152,8 +169,26 @@
       } catch (e) { aviso(e.message, true); }
     };
     const fecha = (v) => el('input', { type: 'date', value: v || '', 'aria-label': 'Fecha' });
+    const hh = horasDe(c.texto);
     const DEC = [
-      ['hecho', '✓ Hecho', 'menos de 2 minutos', () => { const n = el('input', { placeholder: 'Qué se hizo (opcional)', 'aria-label': 'Qué se hizo' }); return [n, boton('Hecho', () => hecho({ decision: 'hecho', nota: n.value }, '✓ Hecho'))]; }],
+      ['hecho', hh ? `✓ Hecho · apuntar ${fmtH(hh.hasta - hh.desde)}` : '✓ Hecho', hh ? 'a tu parte' : 'menos de 2 minutos', () => {
+        const n = el('input', { placeholder: 'Qué se hizo (opcional)', 'aria-label': 'Qué se hizo' });
+        // ⏱ apuntar el tiempo ya trabajado a mi parte: OT del proyecto o su «Gestión del proyecto» (se crea sola)
+        const chk = el('input', { type: 'checkbox', checked: !!hh });
+        const f = fecha(fechaDe(c));
+        const d1 = el('input', { type: 'time', step: 900, value: hh ? hm(hh.desde) : '09:00', 'aria-label': 'Desde' });
+        const d2 = el('input', { type: 'time', step: 900, value: hh ? hm(hh.hasta) : '10:00', 'aria-label': 'Hasta' });
+        const ot = el('select', { 'aria-label': 'A qué OT' }, exp?.proyecto_id ? el('option', { value: 'g' }, 'Gestión del proyecto (se crea si no existe)') : el('option', { value: '' }, 'Oficina, sin obra (elige arriba «¿De qué es?» para un proyecto)'));
+        if (exp?.proyecto_id) api('GET', '/api/capturas/opciones').then((o) => ot.append(...o.ordenes.filter((x) => x.proyecto_id === exp.proyecto_id && !/^gesti[oó]n del proyecto$/i.test(x.titulo || '')).map((x) => el('option', { value: x.id }, `${x.codigo} · ${x.titulo || ''}`)))).catch(() => {});
+        const fila = el('div', { class: 'gtd-horas' }, el('label', { class: 'chk' }, chk, ' ⏱ Apuntar horas'), f, d1, el('span', {}, 'a'), d2, ot);
+        const pintarFila = () => fila.classList.toggle('off', !chk.checked);
+        chk.addEventListener('change', pintarFila); pintarFila();
+        return [n, fila, boton(hh ? 'Apuntar y cerrar' : 'Hecho', () => {
+          const horas = chk.checked ? { fecha: f.value, desde: aNum(d1.value), hasta: aNum(d2.value), orden_id: Number(ot.value) || null, proyecto_id: ot.value === 'g' ? exp?.proyecto_id : null } : null;
+          if (horas && (!horas.fecha || horas.hasta <= horas.desde)) return aviso('Revisa la fecha y las horas', true);
+          hecho({ decision: 'hecho', nota: n.value, horas }, horas ? `✓ Hecho · ${fmtH(horas.hasta - horas.desde)} apuntadas a tu parte del ${horas.fecha.split('-').reverse().slice(0, 2).join('/')}` : '✓ Hecho');
+        })];
+      }],
       ['cita', '📅 Cita', 'en el calendario', () => {
         const f = fecha(est.calFecha); const h1 = el('input', { type: 'time', value: '09:00', step: 900, 'aria-label': 'Desde' }); const h2 = el('input', { type: 'time', value: '10:00', step: 900, 'aria-label': 'Hasta' });
         return [f, h1, h2, boton('Poner la cita', () => hecho({ decision: 'hecho', nota: `📅 Cita el ${f.value} a las ${h1.value}` }, '📅 Cita puesta',

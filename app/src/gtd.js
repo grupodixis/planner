@@ -104,6 +104,15 @@ function montar(app, asyncH) {
     let destinatario = null;
     switch (b.decision) {
       case 'hecho':
+        // «✓ Hecho · apuntar horas»: el tiempo ya trabajado va a mi parte (OT elegida, o la de gestión del proyecto)
+        if (b.horas && typeof b.horas === 'object') {
+          const h = b.horas;
+          await require('./oficina').apuntar(req, {
+            fecha: h.fecha, desde: h.desde, hasta: h.hasta, orden_id: h.orden_id || null,
+            proyecto_id: h.orden_id ? null : (h.proyecto_id || s.proyId || null), motivo: h.orden_id || h.proyecto_id || s.proyId ? null : 'gestion',
+            notas: `Inbox: ${String(cap.texto || '').slice(0, 300)}`,
+          });
+        }
         await query(`UPDATE capturas SET ${comun}, estado = 'resuelta', resuelta_por = $5, resuelta_en = now(), resolucion = $4 WHERE id = $1`, v); break;
       case 'pendiente':
         await query(`UPDATE capturas SET ${comun}, estado = 'asunto', responsable_id = $5, fecha_limite = $6, prioridad = $7 WHERE id = $1`, [...v, fecha, prioridad]); break;

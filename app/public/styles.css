@@ -6007,3 +6007,8 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .p2-dlg-clonar { width: min(560px, 94vw); }
 .p2-dlg-clonar .p2-ficha { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
 .p2-dlg-clonar .p2-sug { max-height: 280px; overflow: auto; }
+
+.gtd-horas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid var(--azul); border-radius: 8px; background: #16263a; }
+.gtd-horas.off { border-color: var(--borde); background: transparent; }
+.gtd-horas.off > :not(label) { opacity: .45; pointer-events: none; }
+.gtd-horas select { flex: 1; min-width: 220px; }

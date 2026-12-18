@@ -19,6 +19,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Mad
 const veTodo = (u) => auth.tiene(u, 'informes') || auth.tiene(u, 'planificar') || auth.tiene(u, 'usuarios');
 const DEP = { comercial: 'Comercial', administracion: 'Administración', rrhh: 'RRHH', operaciones: 'Operaciones', tecnico: 'Oficina técnica y compras', compras: 'Oficina técnica y compras', logistica: 'Logística' };
 
+let apuntarLinea = null;   // lo deja montar(): ＋ línea de horas en un parte (ver apuntar)
 function montar(app, asyncH) {
   app.get('/api/oficina/dia', asyncH(async (req, res) => {
     const fecha = fechaOk(req.query.fecha, hoy());
@@ -65,6 +66,14 @@ function montar(app, asyncH) {
   async function destino(c, r, usuarioId, b) {
     const dep = OFICINA[r.parte_auto] || OFICINA.administracion;
     const MOT = ['reunion', 'medicion', 'desplazamiento', 'formacion', 'gestion', 'preventa'];
+    // una OT concreta del proyecto (desde el Inbox: «✓ Hecho · apuntar horas»)
+    if (num(b.orden_id)) {
+      const { rows: [o] } = await c.query(`SELECT o.id, o.codigo, o.estado, p.estado AS p_estado FROM ordenes o LEFT JOIN proyectos p ON p.id = o.proyecto_id WHERE o.id = $1`, [num(b.orden_id)]);
+      if (!o) throw fallo(404, 'OT no encontrada');
+      if (o.estado !== 'abierta' || (o.p_estado && o.p_estado !== 'activo')) throw fallo(409, `La OT ${o.codigo} está cerrada`);
+      const t = await partes.tareaGenerica(c, o.id, usuarioId, r.parte_auto === 'logistica' ? 'logistica' : r.parte_auto === 'oficina' ? 'tecnico' : dep.tarea);
+      return { tarea_id: t.id, tipo: 'productivo', motivo: null, centro_id: null, p2_id: null };
+    }
     if (num(b.proyecto_id)) {
       const o = await partes.ot00(c, num(b.proyecto_id));
       if (!o) throw fallo(400, 'Ese proyecto no está activo');
@@ -84,8 +93,8 @@ function montar(app, asyncH) {
     if (!r) throw fallo(404, 'Recurso no encontrado');
     return r;
   }
-  app.post('/api/oficina/linea', asyncH(async (req, res) => {
-    const b = req.body || {};
+  // ＋ una línea de horas en el parte de alguien (la mía si no se dice): la usan el parte de oficina y el Inbox
+  async function apuntar(req, b) {
     const fecha = fechaOk(b.fecha, null); if (!fecha) throw fallo(400, 'Fecha no válida');
     const r = await recursoDe(req, b.recurso_id);
     const desde = partes.leerHora(b.desde, 'Hora de inicio'); const hasta = partes.leerHora(b.hasta, 'Hora de fin');
@@ -99,8 +108,13 @@ function montar(app, asyncH) {
       return g;
     });
     if (r.parte_auto) await require('./reparto-actividad').calcular(r.id, fecha).catch(() => {});
+    return out;
+  }
+  app.post('/api/oficina/linea', asyncH(async (req, res) => {
+    const out = await apuntar(req, req.body || {});
     res.status(201).json({ ok: true, id: out.id });
   }));
+  apuntarLinea = apuntar;
   app.put('/api/oficina/linea/:id', asyncH(async (req, res) => {
     const b = req.body || {};
     const { rows: [g] } = await query('SELECT * FROM registros WHERE id = $1', [Number(req.params.id)]);
@@ -201,4 +215,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar };
+module.exports = { montar, apuntar: (req, b) => apuntarLinea(req, b) };
