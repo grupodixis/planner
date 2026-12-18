@@ -183,7 +183,21 @@
     const fluida = base.indexOf(Math.max(...base));
     if (getComputedStyle(c).position === 'static') c.style.position = 'relative';
     let ultimo = null;
-    const poner = (anchos) => {
+    // lo guardado son px de cuando la ventana era otra: si ya no cabe, los paneles fijos encogen en proporción para que
+    // el que se queda con lo que sobra no desaparezca (y nada se salga por la derecha)
+    const caben = (anchos) => {
+      if (!anchos) return anchos;
+      const st = getComputedStyle(c);
+      const gap = parseFloat(st.columnGap) || 0;
+      const disp = c.clientWidth - (parseFloat(st.paddingLeft) || 0) - (parseFloat(st.paddingRight) || 0) - gap * (anchos.length - 1);
+      const fijas = anchos.reduce((x, w, j) => x + (j === fluida ? 0 : w), 0);
+      const MIN_FLUIDA = Math.min(360, Math.max(200, disp * 0.3));
+      if (!fijas || disp - fijas >= MIN_FLUIDA) return anchos;
+      const f = Math.max(0, disp - MIN_FLUIDA) / fijas;
+      return anchos.map((w, j) => (j === fluida ? w : Math.max(140, w * f)));
+    };
+    const poner = (anchos0) => {
+      const anchos = caben(anchos0);
       const on = innerWidth >= ANCHO_MIN && anchos;
       if (flex) {
         panelesDe(c).forEach((n, j) => {
@@ -267,7 +281,8 @@
       colocar();
     } };
     if (guardado && guardado.length === base.length) aplicar(guardado);
-    new ResizeObserver(() => colocar()).observe(c);
+    let ancho = c.clientWidth;
+    new ResizeObserver(() => { if (ultimo && c.clientWidth !== ancho && !document.body.classList.contains('redimensionando')) { ancho = c.clientWidth; poner(ultimo); } colocar(); }).observe(c);
     vivos.add(vista);
     colocar();
   }
