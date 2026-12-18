@@ -2023,6 +2023,7 @@ const MIGRACIONES = [
   `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS cuenta_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
   `ALTER TABLE documento_coste_lineas ADD COLUMN IF NOT EXISTS cuenta_por TEXT`,
   `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS matricula TEXT`,
+  `ALTER TABLE documentos_coste ADD COLUMN IF NOT EXISTS separado_de INT REFERENCES documentos_coste(id) ON DELETE SET NULL`,
   `ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cuenta_gasto_id INT REFERENCES cuentas_contables(id) ON DELETE SET NULL`,
 
   // 2026-12 · Ficha rellenada desde internet: razón social y domicilio del proveedor, y de dónde sale cada dato

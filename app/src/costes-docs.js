@@ -227,10 +227,12 @@ Esquema (todas las claves; null si no aparece; NO inventes nada):
                 "importe": € de la línea SIN IVA, con el descuento DE LA LÍNEA aplicado (no el del pie), "albaran": "nº de albarán de esa línea" | null,
                 "es_portes": bool, "pedido_linea_id": número | null, "envio": "ENV-…" | null, "autorizado": bool | null,
                 "a_medida": { "proceso": "corte" | "plegado" | "otro", "material": "inox 304" | "inox 316" | "inox" | "acero" | "aluminio" | null, "espesor_mm": número | null } | null } ],
-  "alertas": [ "frases cortas sobre lo dudoso" ]
+  "alertas": [ "frases cortas sobre lo dudoso" ],
+  "otros_documentos": [ { "paginas": [ números de página, desde 1 ], "tipo": "factura" | "albaran" | "ticket" | "abono" | "otro", "proveedor": texto, "numero": texto | null, "total": € | null } ]
 }
 
 Reglas:
+- Varios documentos en un mismo PDF (varias fotos de tiques distintos, una factura y otra de otro proveedor…): lee SOLO el de la PÁGINA 1 (si ocupa varias páginas seguidas, todas las suyas) y pon cada uno de los OTROS en "otros_documentos" con sus páginas. Una factura de varias páginas, o una factura con sus albaranes del mismo proveedor detrás, es UN documento: ahí "otros_documentos" va vacío. Sin otros documentos, [].
 - Factura simplificada o tique de caja = "ticket". Rectificativa o abono = "abono", con importes NEGATIVOS.
 - "pedido" = confirmación u orden de pedido que nos manda el proveedor (lo que nos va a servir y a qué precio), sin ser albarán ni factura.
 - Si te paso «compra_local_autorizada» (lo que se autorizó comprar en una tienda), pon en cada línea "autorizado": true si es eso (o parte de eso, o lo necesario para ello: tornillería, consumibles de lo mismo) y false si es otra cosa que no se autorizó. Sin compra local, null.
@@ -285,8 +287,41 @@ async function leer(id) {
   query(`INSERT INTO ia_registro (usuario_id, canal, herramienta, riesgo, args, ok, error, ms, resumen) VALUES (NULL, 'correo', 'leer_coste', 'borrador', $1, $2, $3, $4, $5)`,
     [JSON.stringify({ documento: doc.codigo }), !error, error, Date.now() - t0, datos ? `${TIPOS[datos.tipo] || datos.tipo} ${datos.numero || ''} · ${datos.proveedor?.nombre || ''}`.slice(0, 200) : null]).catch(() => {});
   if (error) { await query(`UPDATE documentos_coste SET estado = 'error', ia_error = $2, ia_modelo = $3 WHERE id = $1`, [id, error, modelo]); return; }
+  // ✂ varios documentos en un PDF (p. ej. 5 fotos de tiques subidas de una vez): cada uno pasa a ser su documento
+  if (!doc.separado_de && doc.archivo_tipo === 'application/pdf' && Array.isArray(datos.otros_documentos) && datos.otros_documentos.length) {
+    const nuevos = await separar(doc, datos.otros_documentos).catch((e) => { console.warn('separar', doc.codigo, e.message); return null; });
+    if (nuevos?.length) datos.alertas = [...(datos.alertas || []).filter((x) => !/otros documentos|otro documento/i.test(x)), `✂ Venían más documentos en el PDF: separados en ${nuevos.join(', ')}`];
+  }
   await query(`UPDATE documentos_coste SET ia_datos = $2, ia_modelo = $3, ia_error = NULL, leido_en = now() WHERE id = $1`, [id, JSON.stringify(datos), modelo]);
   await procesar(id, { provPrevio: provId });
+}
+
+// Saca las páginas de los otros documentos a documentos nuevos (que se leen solos) y deja en este solo las suyas
+async function separar(doc, otros) {
+  const m = await import('mupdf');
+  const buf = fs.readFileSync(path.join(DIR, doc.archivo_ruta));
+  const abierto = m.Document.openDocument(buf, 'application/pdf');
+  const pdf = abierto.asPDF ? abierto.asPDF() : abierto;
+  const n = pdf.countPages();
+  const usadas = new Set();
+  const grupos = otros.map((o) => [...new Set((o.paginas || []).map(Number))].filter((p) => Number.isInteger(p) && p >= 2 && p <= n && !usadas.has(p)).sort((a, b) => a - b))
+    .map((g) => { g.forEach((p) => usadas.add(p)); return g; }).filter((g) => g.length);
+  const propias = Array.from({ length: n }, (_, i) => i + 1).filter((p) => !usadas.has(p));
+  if (!grupos.length || !propias.includes(1)) return null;
+  const hacer = (pags) => { const out = new m.PDFDocument(); pags.forEach((p) => out.graftPage(-1, pdf, p - 1)); return Buffer.from(out.saveToBuffer('compress').asUint8Array()); };
+  const base = String(doc.archivo_nombre || 'documento.pdf').replace(/\.pdf$/i, '');
+  const codigos = [];
+  for (const g of grupos) {
+    try {
+      const nid = await crear({ origen: doc.origen, datos: hacer(g), nombre: `${base}-pag${g.join('-')}.pdf`, tipo: 'application/pdf', usuario_id: doc.creado_por,
+        paginas: g.length, nota: `Separado de ${doc.codigo} (pág. ${g.join(', ')})` });
+      const { rows: [x] } = await query('UPDATE documentos_coste SET separado_de = $2 WHERE id = $1 RETURNING codigo', [nid, doc.id]);
+      codigos.push(x.codigo);
+    } catch (e) { if (e.status === 409) codigos.push(`ya cargado (${String(e.message).match(/DC-\d{4}-\d+/)?.[0] || 'otro'})`); else throw e; }
+  }
+  const ruta = await guardarArchivo(hacer(propias), `${base}-pag${propias.join('-')}.pdf`);
+  await query('UPDATE documentos_coste SET archivo_ruta = $2, paginas = $3 WHERE id = $1', [doc.id, ruta, propias.length]);
+  return codigos;
 }
 
 /* ---------- de lo leído a cabecera, líneas, emparejado e imputación ---------- */
@@ -1096,7 +1131,8 @@ function montar(app, asyncH) {
     res.json({ total: d.archivo_tipo === 'application/pdf' ? await require('./pdf-leer').paginas(d.buf) : 1, tipo: d.archivo_tipo });
   }));
   app.get('/api/costes-docs/:id/pagina/:n', ver, asyncH(async (req, res) => {
-    const k = `${req.params.id}:${Number(req.params.n) || 1}`;
+    const { rows: [r0] } = await query('SELECT archivo_ruta FROM documentos_coste WHERE id = $1', [Number(req.params.id)]);
+    const k = `${req.params.id}:${r0?.archivo_ruta || ''}:${Number(req.params.n) || 1}`;   // con la ruta: al separar un PDF cambia
     let png = cachePag.get(k);
     if (!png) {
       const d = await leerArch(Number(req.params.id));
@@ -1104,7 +1140,7 @@ function montar(app, asyncH) {
       ({ png } = await require('./pdf-leer').pagina(d.buf, Number(req.params.n) || 1));
       cachePag.set(k, png); if (cachePag.size > 40) cachePag.delete(cachePag.keys().next().value);
     }
-    res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, no-cache');
     res.end(png);
   }));
   const abierto = async (id) => {
@@ -1307,4 +1343,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, desdeArchivos, desdeCorreo, encolar, reanudar, costesDe, materialPendiente, SQL_FACTURADA, TIPOS, TIPOS_COSTE };
+module.exports = { montar, desdeArchivos, desdeCorreo, encolar, separar, reanudar, costesDe, materialPendiente, SQL_FACTURADA, TIPOS, TIPOS_COSTE };
