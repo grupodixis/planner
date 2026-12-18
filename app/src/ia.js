@@ -429,8 +429,27 @@ cambio({
   },
 });
 cambio({
+  nombre: 'apuntar_inbox',
+  descripcion: 'APUNTA algo en el 📥 INBOX de quien habla, para decidir después qué es (hecho y apuntar horas, cita, pendiente, pasarlo a otro, tarea de OT, guardar en el expediente). Es lo que toca por defecto con «apunta», «anota», «captura», «toma nota», «al inbox», con lo que ya ha hecho («hoy de 9 a 13 estuve en PK07…») y con cualquier idea o información suelta. Copia el texto tal cual lo dice la persona (con horas, fechas y nombres), sin resumirlo.',
+  entrada: {
+    texto: { type: 'string', description: 'Lo que hay que apuntar, con sus palabras (horas, fechas, obra, personas)' },
+    proyecto: { type: 'string', description: 'Código, alias o nombre del proyecto u obra, si lo dice (opcional)' },
+  },
+  requeridos: ['texto'],
+  async run(ctx, a) {
+    const cuerpo = { texto: String(a.texto).trim().slice(0, 2000) };
+    const campos = [['Qué', cuerpo.texto]];
+    if (a.proyecto) {
+      const p = await proyectoPor(a.proyecto).catch(() => null);
+      if (p) { cuerpo.proyecto_id = p.id; campos.push(['De', `${p.codigo} · ${p.nombre}`]); } else campos.push(['De', `«${a.proyecto}»: no lo encuentro; lo eliges en el Inbox`]);
+    }
+    campos.push(['Dónde queda', '📥 Tu Inbox, para decidir qué hacer con ello']);
+    return { propuesta: { titulo: `📥 Al inbox: ${cuerpo.texto.slice(0, 70)}`, campos, avisos: [], metodo: 'POST', ruta: '/api/inbox', cuerpo, abrir: '/pendientes.html#inbox' } };
+  },
+});
+cambio({
   nombre: 'crear_recordatorio',
-  descripcion: 'PREPARA un RECORDATORIO o pendiente («recuérdame programar una compra para el proyecto X», «hay que pedir presupuesto de…», «mañana a las 9 llamar a…»); la persona lo confirma. Queda en su Lista de pendientes y, si se da aviso, le llega un aviso al móvil a esa hora. Por defecto es para quien habla; se puede pasar a una persona o a un departamento (lo reparte su responsable).',
+  descripcion: 'PREPARA un RECORDATORIO o pendiente SOLO cuando pide que se le recuerde algo que hay que hacer («recuérdame programar una compra para el proyecto X», «mañana a las 9 llamar a…», «ponme un pendiente de…»); la persona lo confirma. Para «apunta», «anota» o lo que ya ha hecho, usa apuntar_inbox. Queda en su Lista de pendientes y, si se da aviso, le llega un aviso al móvil a esa hora. Por defecto es para quien habla; se puede pasar a una persona o a un departamento (lo reparte su responsable).',
   entrada: {
     titulo: { type: 'string', description: 'Qué hay que hacer, corto y con verbo («Programar la compra de chapa para el proyecto 58»)' },
     nota: { type: 'string', description: 'Detalles (opcional)' },
