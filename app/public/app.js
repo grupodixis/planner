@@ -1307,7 +1307,7 @@
     const gente = operariosDe(tr).map((x) => x.nombre).join(', ');
     const editar = puedeEditar() && !bloqueado(tr);
     const c = el('div', {
-      class: `chip-tr${confs.length ? ' conflicto' : ''}${sel ? ' sel' : ''}${hermano ? ' hermano' : ''}${t.estado === 'hecha' ? ' hecha' : ''}${r === undefined ? ' sin-op' : ''}`,
+      class: `chip-tr${confs.length ? ' conflicto' : ''}${sel ? ' sel' : ''}${hermano ? ' hermano' : ''}${t.estado === 'hecha' ? ' hecha' : ''}${r === undefined ? ' sin-op' : ''}${window.s360Plan?.sale(tr.id, r?.id) ? ' plan-sale' : ''}`,
       draggable: puedeEditar() ? 'true' : 'false', tabindex: '0', role: 'button', 'data-tramo': tr.id, 'data-ot': t.orden_id,
       'data-buscar': `${t.codigo || ''} ${t.orden_codigo} ${t.orden_codigo_antiguo || ''} ${t.orden_titulo} ${t.nombre} ${tr.asignados.map((x) => x.nombre).join(' ')} ${t.proyecto || ''} ${t.cliente || ''} ${area}`.toLowerCase(),
       title: `${t.codigo || ''} ${t.nombre} · ${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)}\n${contextoTxt(t)}\n${area}${gente ? ` · ${gente}` : t.proveedor_id ? ` · lo hace ${t.proveedor}` : ' · sin operarios'}`
@@ -1554,12 +1554,13 @@
           const usos = porDia[i];
           const h = usos.reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
           total += h;
-          const hijos = !plegado ? usos.map((u) => chipTramo(u.tr, u.r)) : gruposProyecto(usos).flatMap((g) => {
+          const fantasmas = window.s360Plan?.fantasmas(o.id, f) || [];   // ✨ lo que propone el Planificador
+          const hijos = !plegado ? [...usos.map((u) => chipTramo(u.tr, u.r)), ...fantasmas] : [...fantasmas, ...gruposProyecto(usos).flatMap((g) => {
             const k = `${o.id}|${f}|${g.clave}`;
             const abierto = abiertos.has(k);
             const cab = lineaProyecto(g, { recurso: o, fecha: f, abierto, alAbrir: () => { if (abiertos.has(k)) abiertos.delete(k); else abiertos.add(k); pintar(); } });
             return abierto ? [cab, ...g.items.map((u) => chipTramo(u.tr, u.r))] : [cab];
-          });
+          })];
           return celda(f, hijos,
             h ? { txt: `${durTxt(+h.toFixed(1))}/${J().horas}h`, clase: h > J().horas ? 'sobrecarga' : '' } : null,
             { modo: 'operario', recurso: o, ausencia: ausenciasDe(o.id, f)[0] });
@@ -2863,6 +2864,8 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
       };
     });
 
+    // ✨ el Planificador (planificador-ui.js) pinta sus propuestas encima y aplica con las mismas llamadas
+    window.s360Cal = { estado, cargar, pintar, api, toast, puedeEditar, tarea, tramo, hhmm, durTxt, ddmm, irAPeriodo };
     await cargar();
     if (tareaURL) await abrirTareaURL();
     // Multiusuario: lo que guardan otros llega al momento (no durante un arrastre)…

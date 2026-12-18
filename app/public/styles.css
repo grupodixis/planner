@@ -6012,3 +6012,29 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .gtd-horas.off { border-color: var(--borde); background: transparent; }
 .gtd-horas.off > :not(label) { opacity: .45; pointer-events: none; }
 .gtd-horas select { flex: 1; min-width: 220px; }
+
+/* ✨ Planificador */
+#btn-plan.plan-hay { border-color: var(--azul); color: #cfe6ff; background: #1f3550; }
+.plan-panel { position: fixed; top: 64px; right: 12px; bottom: 12px; width: min(440px, 94vw); z-index: 60; display: flex; flex-direction: column;
+  background: #1b1b1b; border: 1px solid #2c2c2c; border-radius: 10px; box-shadow: 0 12px 32px #0008; }
+.plan-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2c2c2c; }
+.plan-cab b { font-size: 15px; } .plan-cab .sub { flex: 1; }
+.plan-cuerpo { overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.plan-resumen { margin: 0; font-size: 13.5px; }
+.plan-lista { display: flex; flex-direction: column; gap: 6px; }
+.plan-item { display: flex; gap: 8px; align-items: flex-start; border: 1px solid #2c2c2c; border-radius: 8px; padding: 8px; background: #202024; cursor: pointer; }
+.plan-item input { margin-top: 3px; }
+.plan-txt { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; min-width: 0; }
+.plan-item.plan-aviso { border-color: #6b4a1f; }
+.plan-av { color: var(--naranja); font-size: 12px; }
+.plan-preg { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; border: 1px solid #6b4a1f; background: #2a2014; border-radius: 8px; padding: 8px; color: #f5c98a; }
+.plan-quit summary, .plan-ajustes summary { cursor: pointer; font-size: 12.5px; color: var(--suave); }
+.plan-ajustes { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; border-top: 1px solid #2c2c2c; padding-top: 8px; }
+.plan-ajustes label { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.plan-ajustes label.col { flex-direction: column; align-items: stretch; }
+.plan-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.plan-pensando { color: #9cccff; }
+.plan-error { color: var(--rojo); }
+.chip-tr.plan-fantasma { border: 1px dashed var(--azul); background: #16263a; opacity: 1; cursor: pointer; }
+.chip-tr.plan-fantasma.plan-aviso { border-color: var(--naranja); }
+.chip-tr.plan-sale { opacity: .45; text-decoration: line-through; }

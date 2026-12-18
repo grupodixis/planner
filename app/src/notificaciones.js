@@ -36,6 +36,7 @@ const TIPOS = {
   coste_doc: { txt: 'Facturas y albaranes leídos por la IA, por revisar o con diferencias', para: (u) => auth.tiene(u, 'compras') },
   ext_seguimiento: { txt: 'Un taller externo dice cómo va (retrasos, entregas, fotos) o no da noticias', para: (u) => auth.tiene(u, 'planificar') },
   citas: { txt: 'Agenda: me ponen, me cambian o me anulan una cita', para: () => true },
+  planificador: { txt: 'El Planificador tiene una propuesta de cuadrante', para: (u) => auth.tiene(u, 'planificar') },
   menciones: { txt: 'Alguien me menciona con @mi nombre en un texto', para: () => true },
   pendientes: { txt: 'Pendientes: me pasan algo, la respuesta a lo que pedí y lo que tengo que autorizar', para: () => true },
   incidencia: { txt: 'Incidencias: nuevas en mi área, respuestas del proveedor, fechas y cierres', para: () => true },
