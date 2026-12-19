@@ -142,8 +142,15 @@ function montar(app, asyncH) {
     const min = rows.reduce((m, a) => (a.desde < m ? a.desde : m), rows[0].desde);
     const max = rows.reduce((m, a) => (a.hasta > m ? a.hasta : m), rows[0].hasta);
     const fest = new Set((await festivosEnRango({ query }, min, max)).map((f) => f.fecha));
-    const adj = await require('./archivos').de('ausencia', rows.map((a) => a.id));
-    res.json(rows.map((a) => ({ ...a, dias_laborables: Math.round(laborables(a, fest) * 100) / 100, texto: textoAusencia(a), archivos: adj.get(a.id) || [] })));
+    // El motivo, las notas, el justificante y las bajas son datos personales: los ve quien gestiona personas o planifica.
+    // El resto de la oficina solo ve que esa persona no está (auditoría 19/12/2026, H-06).
+    const completo = ['rrhh', 'recursos', 'planificar', 'usuarios'].some((k) => auth.tiene(req.usuario, k));
+    const adj = completo ? await require('./archivos').de('ausencia', rows.map((a) => a.id)) : new Map();
+    res.json(rows.map((a) => {
+      const x = completo || a.recurso_id === req.usuario.recurso_id ? a
+        : { ...a, tipo: a.tipo === 'vacaciones' ? 'vacaciones' : 'ausencia', notas: null, justificante: null, aviso_motivo: null, baja_revision: null, avisado_en: null };
+      return { ...x, dias_laborables: Math.round(laborables(a, fest) * 100) / 100, texto: textoAusencia(x), archivos: completo ? adj.get(a.id) || [] : [] };
+    }));
   }));
 
   // Las apunta quien gestiona recursos y también quien planifica (una falta se registra desde el cuadrante)

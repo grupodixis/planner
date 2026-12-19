@@ -519,11 +519,15 @@ function montarPublico(app, asyncH) {
     if (!b.consentimiento) throw fallo(400, 'Tienes que aceptar el tratamiento de tus datos para seguir');
     const { rows: [n] } = await query(`SELECT count(*)::int AS n FROM rrhh_candidatos WHERE creado > now() - interval '1 hour' AND puesto_id = $1`, [p.id]);
     if (n.n > 60) throw fallo(429, 'Demasiadas candidaturas ahora mismo; prueba más tarde');
+    // como mucho 5 candidaturas seguidas desde la misma IP: cada una puede abrir entrevistas de voz, que cuestan (auditoría 19/12/2026, H-09)
+    const claveIp = `empleo:${req.ip}`;
+    if (auth.bloqueado(claveIp)) throw fallo(429, 'Ya se han enviado varias candidaturas desde aquí; prueba dentro de un rato');
     const aj = await ajustes();
     const t = token();
     const { rows: [c] } = await query(`INSERT INTO rrhh_candidatos (puesto_id, nombre, telefono, email, localidad, consentimiento_en, bolsa, origen, token, borrar_en) VALUES ($1,$2,$3,$4,$5,now(),$6,'enlace',$7,$8) RETURNING id`,
       [p.id, nombre, tel, email, txt(b.localidad, 80), !!b.bolsa, t, masMeses(hoyMadrid(), aj.retencion_meses)]);
     await query(`INSERT INTO rrhh_entrevistas (candidato_id, tipo, preguntas) VALUES ($1, 'candidato', $2)`, [c.id, JSON.stringify(preguntasCandidato(p))]);
+    auth.anotarFallo(claveIp);
     res.json({ token: t });
   }));
   // su CV (opcional), antes o después de la entrevista

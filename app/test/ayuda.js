@@ -49,6 +49,9 @@ async function crearUsuario(email, rol, password = 'Pruebas-Usuario-123', recurs
   return entrar(email, password);
 }
 
+// prefijos de las rutas montadas con `${base}` (si se añade otro archivo así, hay que ponerlo aquí o falla la prueba)
+const PREFIJOS = { 'planos.js': ['/api/planos', '/api/mi-dia/planos'] };
+
 // todas las rutas que monta la aplicación (leídas del código), con los parámetros puestos a 1
 function rutas() {
   const out = new Map();
@@ -56,9 +59,13 @@ function rutas() {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     const s = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of s.matchAll(/app\.(get|post|put|patch|delete)\(\s*['`]([^'`]+)['`]/g)) {
-      if (m[2].includes('${')) continue;   // rutas montadas con un prefijo variable
-      const u = m[2].replace(/:(\w+)\([^)]*\)/g, '1').replace(/:(\w+)\??/g, '1').replace(/\*/g, 'x');
-      out.set(`${m[1].toUpperCase()} ${u}`, { metodo: m[1].toUpperCase(), ruta: u, original: m[2], archivo: f });
+      // rutas montadas con un prefijo variable: se prueban con cada prefijo conocido (auditoría 19/12/2026, H-15)
+      const variantes = !m[2].includes('${') ? [m[2]] : m[2].includes('${base}') ? PREFIJOS[f] || [] : [];
+      if (m[2].includes('${') && !variantes.length) throw new Error(`Ruta con prefijo variable sin prefijos conocidos en ${f}: ${m[2]}`);
+      for (const original of variantes.map((pre) => m[2].replace('${base}', pre))) {
+      const u = original.replace(/:(\w+)\([^)]*\)/g, '1').replace(/:(\w+)\??/g, '1').replace(/\*/g, 'x');
+      out.set(`${m[1].toUpperCase()} ${u}`, { metodo: m[1].toUpperCase(), ruta: u, original, archivo: f });
+      }
     }
   }
   return [...out.values()];

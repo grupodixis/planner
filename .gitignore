@@ -18,3 +18,7 @@ Thumbs.db
 # Versión desplegada (la genera desplegar-vps.sh)
 app/public/version.txt
 .semillero-aplicado
+
+# Archivos locales de la aplicación (claves de cifrado, adjuntos…): nunca al repositorio, que es público (auditoría 19/12/2026, H-02)
+app/datos-archivos/
+.clave-correo
