@@ -120,7 +120,8 @@ async function evento(pid, txt, v2 = false) {
   else await query(`INSERT INTO presupuesto_eventos (presupuesto_id, clase, texto) VALUES ($1, 'aceptacion', $2)`, [pid, txt]);
 }
 const avisar = (p, titulo, cuerpo) => notif.avisarLuego(notif.conPermiso('presupuestos', 'componer'), 'presupuesto_aceptado', { titulo, cuerpo, url: T(p).url, tag: `pz-acept-${p.v2 ? 'v2-' : ''}${p.id}` });
-const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 60);
+// la IP real la da Express (trust proxy): la cabecera X-Forwarded-For la puede escribir cualquiera (auditoría 19/12/2026, H-13)
+const ip = (req) => String(req.ip || req.socket?.remoteAddress || '').slice(0, 60);
 
 /* ---------- certificado de aceptación (PDF) ---------- */
 async function certificado(aid) {

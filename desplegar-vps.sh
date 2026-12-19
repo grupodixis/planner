@@ -90,22 +90,23 @@ if [ "$SOLO_CAMBIOS" = 1 ]; then
     fi
   else
     # Freno: solo se publica si las pruebas de GitHub (job «pruebas») han salido bien.
-    # Mientras corren, se espera; si fallan, no se publica; si GitHub no responde o no hay pruebas tras 20 min, se publica.
+    # Mientras corren, se espera; si fallan, no se publica. Si GitHub no responde o no hay resultado, tampoco: se vuelve a
+    # mirar en la siguiente vuelta (auditoría 19/12/2026, H-07). Para una urgencia: S360_SIN_FRENO=si.
     if [ "${S360_SIN_FRENO:-no}" != si ]; then
       SHA="$(git -C "$DIR" rev-parse origin/main)"
       RUTA="$(git -C "$DIR" remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
       EDAD=$(( $(date +%s) - $(git -C "$DIR" log -1 --format=%ct origin/main) ))
       CR="$(curl -fsS --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${RUTA}/commits/${SHA}/check-runs?check_name=pruebas" 2>/dev/null || true)"
-      if [ -n "$CR" ]; then
-        if echo "$CR" | grep -q '"conclusion": *"\(failure\|timed_out\|cancelled\)"'; then
-          echo "$(date '+%F %T') Las pruebas de ${SHA:0:7} han fallado: no se publica"; exit 0
-        elif echo "$CR" | grep -q '"conclusion": *"success"'; then
-          echo "$(date '+%F %T') Pruebas de ${SHA:0:7} correctas"
-        elif [ "$EDAD" -lt 1200 ]; then
-          echo "$(date '+%F %T') Esperando a las pruebas de ${SHA:0:7}"; exit 0
-        else
-          echo "$(date '+%F %T') Sin resultado de pruebas para ${SHA:0:7} tras 20 min: se publica"
-        fi
+      if [ -z "$CR" ]; then
+        echo "$(date '+%F %T') GitHub no responde: no se publica ${SHA:0:7} hasta saber el resultado de las pruebas"; exit 0
+      elif echo "$CR" | grep -q '"conclusion": *"\(failure\|timed_out\|cancelled\)"'; then
+        echo "$(date '+%F %T') Las pruebas de ${SHA:0:7} han fallado: no se publica"; exit 0
+      elif echo "$CR" | grep -q '"conclusion": *"success"'; then
+        echo "$(date '+%F %T') Pruebas de ${SHA:0:7} correctas"
+      elif [ "$EDAD" -lt 1200 ]; then
+        echo "$(date '+%F %T') Esperando a las pruebas de ${SHA:0:7}"; exit 0
+      else
+        echo "$(date '+%F %T') ¡Sin resultado de pruebas para ${SHA:0:7} tras 20 min! No se publica: revisa GitHub Actions"; exit 0
       fi
     fi
     echo "$(date '+%F %T') Hay cambios en GitHub: actualizando"
@@ -192,7 +193,7 @@ poner_app_url || true
 
 if [ "$NUEVO" = 0 ] && docker compose ps --status running db 2>/dev/null | grep -q db; then
   paso "Copia de seguridad de la base de datos"
-  mkdir -p backups
+  mkdir -p backups && chmod 700 backups   # copias con datos personales: solo root (auditoría 19/12/2026, H-21)
   docker compose exec -T db pg_dump -U s360 s360 > "backups/s360-$(date +%Y%m%d-%H%M).sql"
   ls -1t backups/*.sql | tail -n +21 | xargs -r rm --   # se guardan las 20 últimas
   # audios y vídeos de las capturas (no van en la base de datos): copia de lo nuevo
@@ -355,7 +356,7 @@ fi
 # Cargar el semillero si toca (copia de seguridad antes)
 if semillero_pendiente && docker compose ps --status running web 2>/dev/null | grep -q web; then
   paso "Cargando el semillero (${S360_SEMILLERO})"
-  mkdir -p backups
+  mkdir -p backups && chmod 700 backups   # copias con datos personales: solo root (auditoría 19/12/2026, H-21)
   docker compose exec -T db pg_dump -U s360 s360 > "backups/s360-antes-semillero-$(date +%Y%m%d-%H%M).sql"
   OPC=""; [ "$S360_SEMILLERO" = sin-personas ] && OPC="--sin-personas"
   [ "${S360_LIMPIAR_DEMO:-no}" = si ] && OPC="$OPC --limpiar-demo"

@@ -490,6 +490,10 @@ app.use((err, req, res, next) => {
   if (err.status) return res.status(err.status).json({ error: err.message, ...(err.datos || {}) });
   if (err.code === '23505') return res.status(409).json({ error: 'Ya existe un registro con ese nombre' });
   if (err.code === '23503') return res.status(400).json({ error: 'Referencia no válida' });
+  // datos de entrada mal escritos (fecha imposible, número con letras…): es un 400, no un fallo del servidor (auditoría 19/12/2026, H-12)
+  if (['22007', '22008', '22P02', '22003'].includes(err.code) || (err instanceof RangeError && /Invalid (time|date)/i.test(err.message))) {
+    return res.status(400).json({ error: 'Algún dato no tiene el formato esperado (fecha, número…)' });
+  }
   console.error(err);
   require('./mejoras').errorServidor(err, req);   // queda en Mejoras y errores (agrupado: no se repite)
   res.status(500).json({ error: 'Error interno' });
