@@ -6044,3 +6044,14 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .gp-flecha { padding: 0 4px; margin-right: 4px; border-color: transparent; color: var(--suave); font-size: 12px; }
 .gp-titulo { cursor: pointer; }
 .lista-sel .grupo-partida.plegada { opacity: .9; }
+
+/* Capturar: «¿De dónde es?» con buscador */
+.cap-donde { position: relative; }
+.cap-donde-in { width: 100%; padding-right: 36px; }
+.cap-donde-x { position: absolute; right: 4px; top: 4px; border: 0; background: none; padding: 6px 8px; }
+.cap-donde-lista { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 50vh; overflow: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--panel, #fff); border: 1px solid var(--borde, #ccc); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.cap-donde-g { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; padding: 8px 8px 2px; }
+.cap-donde-op { display: flex; flex-direction: column; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.cap-donde-op small { opacity: .7; }
+.cap-donde-op:hover, .cap-donde-op.activo { background: var(--azul-bg, rgba(80,140,255,.15)); }

@@ -44,6 +44,53 @@
     return d.id;
   }
 
+  /* Buscador «¿De dónde es?»: se escribe y filtra entre OTs, proyectos, presupuestos, máquinas y áreas.
+     Se usa como un select: .value ('t12', 'o5', 'p3', 'b7', 'm2', 'c4' o ''), .hidden, .onchange, .caja */
+  function buscador() {
+    const sin = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let ops = [], valor = '', abierto = false;
+    const entrada = el('input', { type: 'search', class: 'cap-donde-in', placeholder: '¿De dónde es? Escribe OT, proyecto, presupuesto, máquina…', 'aria-label': 'De qué OT, proyecto, presupuesto, máquina o área es', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
+    const lista = el('ul', { class: 'cap-donde-lista', role: 'listbox', hidden: true });
+    const quitar = el('button', { type: 'button', class: 'cap-donde-x', 'aria-label': 'Sin indicar', hidden: true }, '✕');
+    const caja = el('div', { class: 'cap-donde' }, entrada, quitar, lista);
+    const yo = { caja, onchange: null };
+    const texto = (o) => (o ? `${o.g.split(' ')[0]} ${o.t}` : '');
+    function elegir(v) {
+      valor = v || ''; const o = ops.find((x) => x.v === valor);
+      if (!o) valor = '';
+      entrada.value = texto(o); quitar.hidden = !valor; cerrar();
+      yo.onchange?.();
+    }
+    function cerrar() { abierto = false; lista.hidden = true; entrada.setAttribute('aria-expanded', 'false'); }
+    function pintar() {
+      const q = sin(entrada.value).split(/\s+/).filter(Boolean);
+      const sel = ops.find((x) => x.v === valor);
+      const usar = sel && entrada.value === texto(sel) ? [] : q;
+      const hay = ops.filter((o) => { const h = sin(`${o.g} ${o.t} ${o.d || ''}`); return usar.every((w) => h.includes(w)); }).slice(0, 60);
+      let g = null;
+      lista.replaceChildren(...[el('li', { class: 'cap-donde-op', role: 'option', onmousedown: (e) => { e.preventDefault(); elegir(''); } }, 'Sin indicar'),
+        ...hay.flatMap((o) => {
+          const cab = o.g !== g ? el('li', { class: 'cap-donde-g', role: 'presentation' }, o.g) : null; g = o.g;
+          return [cab, el('li', { class: `cap-donde-op${o.v === valor ? ' activo' : ''}`, role: 'option', 'aria-selected': o.v === valor ? 'true' : 'false', onmousedown: (e) => { e.preventDefault(); elegir(o.v); } },
+            el('span', {}, o.t), o.d ? el('small', {}, o.d) : null)];
+        }),
+        hay.length ? null : el('li', { class: 'ayuda' }, 'No hay nada con eso')].filter(Boolean));
+      lista.hidden = false; abierto = true; entrada.setAttribute('aria-expanded', 'true');
+    }
+    entrada.addEventListener('focus', () => { entrada.select(); pintar(); });
+    entrada.addEventListener('input', pintar);
+    entrada.addEventListener('blur', () => { cerrar(); const o = ops.find((x) => x.v === valor); entrada.value = texto(o); });
+    entrada.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { entrada.blur(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); const p = lista.querySelector('.cap-donde-op + .cap-donde-op, .cap-donde-g + .cap-donde-op'); if (p) p.dispatchEvent(new MouseEvent('mousedown')); }
+    });
+    quitar.onclick = () => elegir('');
+    Object.defineProperty(yo, 'value', { get: () => valor, set: (v) => { valor = ops.some((x) => x.v === v) ? v : ''; const o = ops.find((x) => x.v === valor); entrada.value = texto(o); quitar.hidden = !valor; } });
+    Object.defineProperty(yo, 'hidden', { get: () => caja.hidden, set: (h) => { caja.hidden = !!h; } });
+    yo.opciones = (o) => { ops = o; if (abierto) pintar(); };
+    return yo;
+  }
+
   function montar(caja, { toast, tramoId = null } = {}) {
     const est = { op: null, adjuntos: [], categoria: null, grabando: null, tramoInicial: tramoId, otInicial: null };
 
@@ -58,7 +105,7 @@
     const btnFoto = el('button', { type: 'button', class: 'cap-btn', onclick: () => inFoto.click() }, el('span', { 'aria-hidden': 'true' }, '📷'), 'Foto');
     const btnGal = el('button', { type: 'button', class: 'cap-btn', onclick: () => inGaleria.click() }, el('span', { 'aria-hidden': 'true' }, '🖼️'), 'Galería o archivo');
     const chips = el('div', { class: 'md-chips cap-cats', role: 'radiogroup', 'aria-label': 'Qué tipo de asunto es (opcional)' });
-    const selDonde = el('select', { 'aria-label': 'De qué trabajo, proyecto u OT es' });
+    const selDonde = buscador();
     const selOT = el('select', { 'aria-label': 'OT', hidden: true });
     const selMaq = el('select', { 'aria-label': 'Qué máquina', hidden: true });
     const enviar = el('button', { type: 'submit', class: 'primario md-grande' }, 'Enviar a la bandeja');
@@ -75,7 +122,7 @@
       el('div', { class: 'cap-botones' }, btnAudio, btnVideo, btnFoto, btnGal),
       grab, minis, inFoto, inGaleria,
       el('details', { class: 'cap-mas', open: '' }, el('summary', {}, '¿De qué es? (opcional)'),
-        el('div', { class: 'cap-mas-cuerpo' }, chips, selDonde, selOT, selMaq)),
+        el('div', { class: 'cap-mas-cuerpo' }, chips, selDonde.caja, selOT, selMaq)),
       enviar);
     const lista = el('ul', { class: 'md-lista cap-lista' });
     caja.replaceChildren(form, el('h2', { class: 'cap-tit' }, 'Lo que he capturado'), lista);
@@ -229,11 +276,15 @@
       selMaq.replaceChildren(el('option', { value: '' }, '¿Qué máquina?'), ...o.maquinas.map((m) => el('option', { value: m.id }, m.nombre)));
       selMaq.value = maqSel;
       const dondeSel = est.otInicial ? `p${est.otInicial.pid}` : selDonde.value || (est.tramoInicial ? `t${est.tramoInicial}` : o.tramos_hoy.length ? `t${o.tramos_hoy[0].id}` : '');
-      selDonde.replaceChildren(
-        el('option', { value: '' }, 'Sin indicar'),
-        o.tramos_hoy.length ? el('optgroup', { label: 'Lo que estoy haciendo hoy' },
-          o.tramos_hoy.map((t) => el('option', { value: `t${t.id}` }, `${t.orden_codigo} · ${t.tarea}`))) : null,
-        el('optgroup', { label: 'Otro proyecto' }, o.proyectos.map((p) => el('option', { value: `p${p.id}` }, `${p.codigo} · ${p.nombre || ''}`))));
+      const proy = new Map(o.proyectos.map((p) => [p.id, p]));
+      selDonde.opciones([
+        ...o.tramos_hoy.map((t) => ({ v: `t${t.id}`, g: '🔧 Lo que estoy haciendo hoy', t: `${t.orden_codigo} · ${t.tarea}` })),
+        ...o.ordenes.map((x) => ({ v: `o${x.id}`, g: '📋 OT', t: `${x.codigo} · ${x.titulo || ''}`, d: proy.get(x.proyecto_id)?.nombre || '' })),
+        ...o.proyectos.map((p) => ({ v: `p${p.id}`, g: '🏗️ Proyecto', t: `${p.codigo} · ${p.nombre || ''}` })),
+        ...(o.presupuestos || []).map((b) => ({ v: `b${b.id}`, g: '💶 Presupuesto', t: `${b.codigo} · ${b.titulo || b.obra || ''}`, d: [b.cliente, b.estado === 'lead' ? 'lead' : ''].filter(Boolean).join(' · ') })),
+        ...o.maquinas.map((m) => ({ v: `m${m.id}`, g: '⚙️ Máquina o vehículo', t: m.nombre })),
+        ...(o.areas || []).map((a) => ({ v: `c${a.id}`, g: '🏢 Área', t: `${a.codigo} · ${a.nombre}`, d: a.categoria })),
+      ]);
       selDonde.value = dondeSel;
       pintarOTs();
       if (est.otInicial) { selOT.value = String(est.otInicial.oid); est.otInicial = null; }
@@ -247,7 +298,7 @@
       selOT.replaceChildren(el('option', { value: '' }, ots.length ? 'Todo el proyecto (o elige la OT)' : 'Este proyecto no tiene OTs abiertas'),
         ...ots.map((x) => el('option', { value: x.id }, `${x.codigo} · ${x.titulo || ''}`)));
     }
-    selDonde.onchange = pintarOTs;
+    selDonde.onchange = () => { const v = selDonde.value; if (v.startsWith('m')) selMaq.value = v.slice(1); pintarOTs(); };
 
     /* ---------- enviar ---------- */
     form.onsubmit = async (ev) => {
@@ -261,9 +312,11 @@
       const cuerpo = {
         texto: texto.value, categoria: est.categoria, archivos: ids,
         tramo_id: tramo?.id || null,
-        orden_id: tramo ? tramo.orden_id : Number(selOT.value) || null,
+        orden_id: tramo ? tramo.orden_id : v.startsWith('o') ? Number(v.slice(1)) : Number(selOT.value) || null,
         proyecto_id: tramo ? tramo.proyecto_id : v.startsWith('p') ? Number(v.slice(1)) : null,
-        maquina_id: est.categoria === 'averia' ? Number(selMaq.value) || null : null,
+        p2_presupuesto_id: v.startsWith('b') ? Number(v.slice(1)) : null,
+        centro_id: v.startsWith('c') ? Number(v.slice(1)) : null,
+        maquina_id: est.categoria === 'averia' ? Number(selMaq.value) || null : v.startsWith('m') ? Number(v.slice(1)) : null,
       };
       enviar.disabled = true;
       try {
@@ -284,7 +337,7 @@
           el('span', { class: `cap-estado e-${c.estado}` }, d.estados[c.estado] || c.estado)),
         c.texto ? el('div', {}, c.texto) : null,
         window.s360.adjuntos(c.archivos),
-        c.orden_codigo || c.proyecto_codigo ? el('div', { class: 'ayuda' }, [c.proyecto_codigo, c.orden_codigo].filter(Boolean).join(' · ')) : null,
+        c.orden_codigo || c.proyecto_codigo || c.maquina || c.centro_nombre ? el('div', { class: 'ayuda' }, [c.proyecto_codigo, c.orden_codigo, c.maquina, c.centro_nombre].filter(Boolean).join(' · ')) : null,
         c.estado === 'tarea' && c.tarea_creada ? el('div', { class: 'ayuda' }, `→ Tarea: ${c.tarea_creada}`) : null,
         c.presupuesto_codigo ? el('div', { class: 'ayuda' }, `→ ${c.presupuesto_estado === 'lead' ? 'Lead' : 'Presupuesto'} ${c.presupuesto_codigo}`) : null,
         c.estado === 'asunto' && c.responsable ? el('div', { class: 'ayuda' }, `→ Lo lleva ${c.responsable}${c.fecha_limite ? ` (para el ${new Date(`${c.fecha_limite}T12:00:00`).toLocaleDateString('es-ES')})` : ''}`) : null,

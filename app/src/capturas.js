@@ -39,8 +39,9 @@ const SQL = `
          o.codigo AS orden_codigo, o.titulo AS orden_titulo, t.nombre AS tarea, m.nombre AS maquina,
          ur.nombre AS responsable, uc.nombre AS clasificada_por_nombre, us.nombre AS resuelta_por_nombre,
          tc.nombre AS tarea_creada, tc.estado AS tarea_creada_estado, COALESCE(p2z.codigo, pz.codigo) AS presupuesto_codigo, COALESCE(p2z.estado, pz.estado) AS presupuesto_estado,
-         EXISTS (SELECT 1 FROM ausencias a WHERE a.recurso_id = c.maquina_id AND a.tipo = 'averia' AND a.hasta >= CURRENT_DATE) AS maquina_parada
-    FROM capturas c
+         EXISTS (SELECT 1 FROM ausencias a WHERE a.recurso_id = c.maquina_id AND a.tipo = 'averia' AND a.hasta >= CURRENT_DATE) AS maquina_parada,
+         cz.nombre AS centro_nombre
+    FROM capturas c LEFT JOIN centros_coste cz ON cz.id = c.centro_id
     LEFT JOIN usuarios u ON u.id = c.usuario_id LEFT JOIN recursos r ON r.id = c.recurso_id
     LEFT JOIN proyectos p ON p.id = c.proyecto_id LEFT JOIN ordenes o ON o.id = c.orden_id
     LEFT JOIN tareas t ON t.id = c.tarea_id LEFT JOIN recursos m ON m.id = c.maquina_id
@@ -95,10 +96,17 @@ function montar(app, asyncH) {
           WHERE x.fecha = $2 ORDER BY x.hora_inicio`, [recursoId, hoyMadrid()]) : { rows: [] },
       query(`SELECT id, nombre FROM recursos WHERE tipo = 'maquina' AND activo ORDER BY nombre`),
     ]);
-    res.json({ proyectos, ordenes, tramos_hoy: tramos, maquinas, categorias: CATEGORIAS });
+    // presupuestos vivos y áreas de Estructura (oficina, taller…): lo que no es de una obra también se puede capturar
+    const [{ rows: presupuestos }, { rows: areas }] = await Promise.all([
+      query(`SELECT b.id, b.codigo, b.titulo, b.obra, b.estado, cl.nombre AS cliente FROM p2_presupuestos b LEFT JOIN clientes cl ON cl.id = b.cliente_id
+              WHERE b.oculto_en IS NULL AND b.estado NOT IN ('rechazado', 'archivado', 'anulado') ORDER BY b.actualizado DESC NULLS LAST, b.id DESC LIMIT 300`).catch(() => ({ rows: [] })),
+      query(`SELECT c.id, c.codigo, c.nombre, k.nombre AS categoria FROM centros_coste c JOIN cc_categorias k ON k.id = c.categoria_id
+              WHERE c.activo AND c.proyecto_id IS NULL AND c.recurso_id IS NULL ORDER BY k.orden NULLS LAST, c.codigo`).catch(() => ({ rows: [] })),
+    ]);
+    res.json({ proyectos, ordenes, tramos_hoy: tramos, maquinas, presupuestos, areas, categorias: CATEGORIAS });
   }));
 
-  // { texto?, categoria?, proyecto_id?, orden_id?, tramo_id?, maquina_id?, archivos?: [ids] }
+  // { texto?, categoria?, proyecto_id?, orden_id?, tramo_id?, maquina_id?, p2_presupuesto_id?, centro_id?, archivos?: [ids] }
   app.post('/api/capturas', asyncH(async (req, res) => {
     const b = req.body || {};
     const t = texto(b.texto, 2000);
@@ -112,10 +120,21 @@ function montar(app, asyncH) {
         const { rows } = await c.query(`SELECT id FROM recursos WHERE id = $1 AND tipo = 'maquina'`, [Number(b.maquina_id)]);
         maquinaId = rows[0]?.id || null;
       }
+      // un presupuesto: su obra (expediente) y, si ya es proyecto, el proyecto; un área de Estructura
+      let p2Id = null, expedienteId = null, centroId = null;
+      if (b.p2_presupuesto_id && !s.proyectoId) {
+        const { rows } = await c.query('SELECT id, expediente_id, proyecto_id FROM p2_presupuestos WHERE id = $1', [Number(b.p2_presupuesto_id)]);
+        if (!rows.length) throw fallo(400, 'Presupuesto no encontrado');
+        p2Id = rows[0].id; expedienteId = rows[0].expediente_id; s.proyectoId = rows[0].proyecto_id || null;
+      }
+      if (b.centro_id) {
+        const { rows } = await c.query('SELECT id FROM centros_coste WHERE id = $1 AND activo', [Number(b.centro_id)]);
+        centroId = rows[0]?.id || null;
+      }
       const { rows } = await c.query(
-        `INSERT INTO capturas (usuario_id, recurso_id, texto, categoria, proyecto_id, orden_id, tramo_id, tarea_id, maquina_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-        [req.usuario.id, req.usuario.recurso_id || null, t, b.categoria || null, s.proyectoId, s.ordenId, s.tramoId, s.tareaId, maquinaId]);
+        `INSERT INTO capturas (usuario_id, recurso_id, texto, categoria, proyecto_id, orden_id, tramo_id, tarea_id, maquina_id, p2_presupuesto_id, expediente_id, centro_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [req.usuario.id, req.usuario.recurso_id || null, t, b.categoria || null, s.proyectoId, s.ordenId, s.tramoId, s.tareaId, maquinaId, p2Id, expedienteId, centroId]);
       const n = await archivos.enlazar(c, ids, 'captura', rows[0].id, req.usuario.id);
       if (!t && !n) throw fallo(400, 'No se ha podido adjuntar lo grabado: vuelve a intentarlo');
       return rows[0].id;

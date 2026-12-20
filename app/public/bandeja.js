@@ -66,6 +66,8 @@
         c.orden_codigo && `${c.orden_codigo} ${c.orden_titulo || ''}`.trim(),
         c.tarea && `trabajando en: ${c.tarea}`,
         c.maquina && `máquina: ${c.maquina}${c.maquina_parada ? ' (parada)' : ''}`,
+        c.presupuesto_codigo && c.estado !== 'lead' && `presupuesto ${c.presupuesto_codigo}`,
+        c.centro_nombre && `área: ${c.centro_nombre}`,
       ].filter(Boolean).join(' · ')),
       c.estado === 'asunto' ? el('div', { class: 'cap-asunto' },
         `Lo lleva ${c.responsable || '—'}`, c.fecha_limite ? ` · para el ${fecha(c.fecha_limite)}` : '',

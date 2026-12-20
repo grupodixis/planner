@@ -2565,6 +2565,9 @@ const MIGRACIONES = [
   `UPDATE usuarios u SET activo = TRUE, pin_hash = NULL
     WHERE NOT u.activo AND u.email IS NOT NULL AND u.pin_hash IS NOT NULL
       AND EXISTS (SELECT 1 FROM roles rr WHERE (rr.clave = u.rol OR rr.clave = ANY(u.roles_extra)) AND 'usuarios' = ANY(rr.permisos))`,
+  // Capturar: también de un presupuesto (y su obra) o de un área de Estructura (oficina, taller…)
+  `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS expediente_id INT REFERENCES expedientes(id) ON DELETE SET NULL`,
+  `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan
