@@ -2560,6 +2560,11 @@ const MIGRACIONES = [
   `ALTER TABLE registros ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL,
      ADD COLUMN IF NOT EXISTS p2_id INT REFERENCES p2_presupuestos(id) ON DELETE SET NULL,
      ADD COLUMN IF NOT EXISTS presupuesto_id INT REFERENCES presupuestos(id) ON DELETE SET NULL`,
+  // «Quitar PIN» desactivaba la cuenta entera aunque tuviera email: quien administra usuarios y quedó fuera así vuelve
+  // a entrar con su email (sin PIN). Solo toca cuentas con email, desactivadas y con PIN, que administran usuarios.
+  `UPDATE usuarios u SET activo = TRUE, pin_hash = NULL
+    WHERE NOT u.activo AND u.email IS NOT NULL AND u.pin_hash IS NOT NULL
+      AND EXISTS (SELECT 1 FROM roles rr WHERE (rr.clave = u.rol OR rr.clave = ANY(u.roles_extra)) AND 'usuarios' = ANY(rr.permisos))`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

@@ -213,12 +213,19 @@ function gestion(app, asyncH) {
   app.delete('/api/pin/:recursoId', admin, asyncH(async (req, res) => {
     const recursoId = Number(req.params.recursoId);
     await tx(async (c) => {
-      const { rows } = await c.query('SELECT id FROM usuarios WHERE recurso_id = $1 AND pin_hash IS NOT NULL', [recursoId]);
+      const { rows } = await c.query('SELECT id, email FROM usuarios WHERE recurso_id = $1 AND pin_hash IS NOT NULL', [recursoId]);
       if (!rows.length) return;
-      await c.query('UPDATE usuarios SET activo = FALSE WHERE id = $1', [rows[0].id]);
-      await c.query('DELETE FROM sesiones WHERE usuario_id = $1', [rows[0].id]);
-      await c.query('UPDATE dispositivos SET activo = FALSE WHERE usuario_id = $1', [rows[0].id]);
-      await c.query('UPDATE altas_movil SET usado = now() WHERE usuario_id = $1 AND usado IS NULL', [rows[0].id]);
+      const u = rows[0];
+      if (u.email) {
+        // una cuenta con email solo pierde el PIN: sigue entrando con su email y contraseña
+        await c.query('UPDATE usuarios SET pin_hash = NULL WHERE id = $1', [u.id]);
+        await c.query(`DELETE FROM sesiones WHERE usuario_id = $1 AND via LIKE 'pin%'`, [u.id]);
+      } else {
+        await c.query('UPDATE usuarios SET activo = FALSE WHERE id = $1', [u.id]);
+        await c.query('DELETE FROM sesiones WHERE usuario_id = $1', [u.id]);
+      }
+      await c.query('UPDATE dispositivos SET activo = FALSE WHERE usuario_id = $1', [u.id]);
+      await c.query('UPDATE altas_movil SET usado = now() WHERE usuario_id = $1 AND usado IS NULL', [u.id]);
     });
     res.json({ ok: true });
   }));
