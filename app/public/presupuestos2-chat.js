@@ -172,7 +172,7 @@
             el('p', { class: 'ayuda' }, 'Nada cambia en el presupuesto ni en el banco hasta que pulses «Aplicar».')));
     const texto = el('textarea', { id: 'p2c-texto', rows: 3, placeholder: est.ctx.length ? 'Qué quieres cambiar en lo marcado…' : 'Qué quieres cambiar… (marca una partida con 💬 para darle contexto)', disabled: !!d?.trabajando,
       onkeydown: (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); } } });
-    const ctx = el('div', { class: 'p2c-ctx' }, est.ctx.map((c) => el('span', { class: 'p2c-chipctx' }, `📌 ${c.txt}`,
+    const ctx = el('div', { class: 'p2c-ctx' }, est.ctx.map((c) => el('span', { class: 'p2c-chipctx', title: c.txt }, el('span', { class: 'p2c-chiptxt' }, `📌 ${c.txt}`),
       el('button', { type: 'button', 'aria-label': `Quitar ${c.txt}`, onclick: () => { est.ctx = est.ctx.filter((x) => x !== c); pintar(); } }, '✕'))),
     est.ctx.length ? null : el('small', { class: 'ayuda' }, 'Sin partida marcada: vale para todo el presupuesto.'));
     a.replaceChildren(
