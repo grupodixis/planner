@@ -2413,6 +2413,8 @@ const MIGRACIONES = [
   `ALTER TABLE p2_presupuestos ADD COLUMN IF NOT EXISTS oculto_en TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS oculto_por INT, ADD COLUMN IF NOT EXISTS oculto_motivo TEXT`,
   // 💬 Conversación con la IA dentro de una composición (mensajes, cambios aplicados, reglas propuestas)
   `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS chat JSONB NOT NULL DEFAULT '[]'`,
+  // 💬 la conversación trabaja en segundo plano (dividir un proyecto tarda) y su último cambio se puede deshacer
+  `ALTER TABLE composiciones ADD COLUMN IF NOT EXISTS chat_pendiente JSONB, ADD COLUMN IF NOT EXISTS chat_error TEXT, ADD COLUMN IF NOT EXISTS chat_antes JSONB`,
   // 📌 tarea fijada: nada la corre en cadena (fecha pactada con el cliente, taller externo confirmado…)
   `ALTER TABLE tareas ADD COLUMN IF NOT EXISTS fijada BOOLEAN NOT NULL DEFAULT false`,
   /* «Equivale a»: otro nombre con el que se busca un artículo de la lista (lo que propone un agente y se sustituye por uno

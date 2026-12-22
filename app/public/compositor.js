@@ -621,48 +621,115 @@
     estadoGuardado = C.cambiado ? `Guardado ${fecha(C.cambiado)}` : '';
     pintarFicha(); pintarLista();
     if (C.ia_estado === 'creando') sondeo = setTimeout(() => abrir(id), 2500);
+    esperarChat();
   }
   /* 💬 Conversar con la IA sobre este borrador: cambia solo lo necesario (un paso de ↶ Deshacer) y puede aprender reglas */
-  let chatNodo = null;
+  let chatNodo = null; let sondeoChat = null; let borradorChat = { id: null, texto: '', adj: [] };   // lo que se está escribiendo no se pierde al repintar
   function abrirChat(prefijo = '') {
     if (!C) return;
     if (leerLocal('iaPlegada')) { ponerLocal('iaPlegada', false); pintarIA(); }
     pintarChat(prefijo);
   }
+  const enlacesAdj = (l) => (l?.length ? el('div', { class: 'cmp-msg-adj' }, l.map((a) => el('a', { href: `/api/presupuestos-adjuntos/${a.id}`, target: '_blank', rel: 'noopener' }, `📎 ${a.nombre}`))) : null);
   function pintarChat(prefijo = '') {
     const c = C; if (!chatNodo || !c) return;
-    const log = el('div', { class: 'cmp-chat-log' }, (c.chat || []).length ? c.chat.map((m, i) => el('div', { class: `cmp-msg ${m.rol}` },
-      el('div', {}, m.texto),
+    if (borradorChat.id !== c.id) borradorChat = { id: c.id, texto: '', adj: [] };
+    const B = borradorChat; if (prefijo) B.texto = prefijo;
+    const pend = c.chat_pendiente;
+    const log = el('div', { class: 'cmp-chat-log' }, (c.chat || []).length || pend ? (c.chat || []).map((m, i) => el('div', { class: `cmp-msg ${m.rol}${m.deshecho ? ' deshecho' : ''}` },
+      m.rol === 'yo' && m.por ? el('small', { class: 'ayuda' }, m.por) : null,
+      el('div', {}, m.texto), enlacesAdj(m.adjuntos),
       m.cambios?.length ? el('ul', { class: 'cmp-msg-camb' }, m.cambios.map((x) => el('li', {}, x))) : null,
+      m.avisos?.length ? el('ul', { class: 'cmp-msg-camb warns' }, m.avisos.map((x) => el('li', {}, x))) : null,
+      m.deshecho ? el('small', { class: 'ayuda' }, '↶ Cambios deshechos') : m.deshacible && c.estado !== 'creada' && !pend ? el('button', { type: 'button', class: 'ghost mini', title: 'Vuelve al borrador de antes de este mensaje', onclick: deshacerIA }, '↶ Deshacer estos cambios') : null,
       m.regla ? el('div', { class: 'cmp-msg-regla' }, `📌 ¿Lo recuerdo para próximas composiciones? «${m.regla.regla}»`,
         m.regla_guardada ? el('small', {}, ' ✔ guardado en las Skills') : el('button', { type: 'button', class: 'mini', onclick: async (ev) => {
           ev.target.disabled = true;
           try { const r = await api('POST', `/api/composiciones/${c.id}/recordar`, { mensaje: i, nombre: m.regla.nombre, regla: m.regla.regla }); C.chat = r.chat; aviso('Guardado en las Skills del compositor'); pintarChat(); } catch (e) { aviso(e.message); ev.target.disabled = false; }
         } }, 'Sí, recuérdalo')) : null,
       m.rol === 'ia' && m.ms ? el('small', { class: 'ayuda' }, `${Math.round(m.ms / 1000)} s${m.modelo ? ` · ${m.modelo}` : ''}`) : null))
-      : el('p', { class: 'ayuda' }, 'Dale datos o correcciones: «la 04 y la 05 se fabrican en nuestro taller de aluminio», «los tres portes van en un solo viaje», «la entrega es el 15 de enero». La IA cambia solo lo necesario y te dice qué ha hecho; con ↶ Deshacer (o Ctrl+Z) lo vuelves atrás.'));
-    const ta = el('textarea', { rows: 3, placeholder: 'Escribe a la IA… (Ctrl+Enter para enviar)' }); ta.value = prefijo;
+      : el('p', { class: 'ayuda' }, 'Pídele cambios o dale datos: «sepáralo en 4 partidas, una por pilar», «añade una OT de transporte», «la 04 se fabrica en nuestro taller», «la entrega es el 15 de enero». También puedes adjuntar planos, fotos o un Excel. Hace el cambio y te dice qué ha tocado; si no te convence, ↶ Deshacer.'));
+    if (pend) log.append(el('div', { class: 'cmp-msg yo' }, pend.por ? el('small', { class: 'ayuda' }, pend.por) : null, el('div', {}, pend.texto), enlacesAdj(pend.adjuntos)),
+      el('div', { class: 'cmp-msg ia pensando', role: 'status' }, 'Pensando… Si cambia muchas partidas puede tardar un par de minutos.'));
+    if (!pend && c.chat_error) log.append(el('div', { class: 'cmp-msg ia mal', role: 'alert' }, `⚠ No ha podido: ${c.chat_error}`));
+    const ta = el('textarea', { rows: 3, placeholder: 'Escribe a la IA… (Ctrl+Enter para enviar)', 'aria-label': 'Mensaje para la IA', oninput: () => { B.texto = ta.value; } }); ta.value = B.texto;
     const btn = el('button', { type: 'button', class: 'primario' }, 'Enviar');
+    const chips = el('div', { class: 'cmp-chat-adj' });
+    const pintarAdj = () => {
+      const sube = B.adj.some((a) => a.subiendo); btn.disabled = sube; btn.textContent = sube ? 'Subiendo…' : 'Enviar'; chips.hidden = !B.adj.length;
+      chips.replaceChildren(...B.adj.map((a) => el('span', { class: 'chip' }, `${a.subiendo ? '⏳' : '📎'} ${a.nombre}`, el('button', { type: 'button', class: 'ghost', 'aria-label': `Quitar ${a.nombre}`, title: 'Quitar', onclick: () => {
+        B.adj = B.adj.filter((x) => x !== a); if (a.id) fetch(`/api/presupuestos-adjuntos/${a.id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); refrescar();
+      } }, '✕'))));
+    };
+    B.pintar = pintarAdj; const refrescar = () => B.pintar?.();   // si el panel se ha repintado mientras subía, se pinta el nuevo
+    const subir = async (files) => {
+      for (const f of [...files]) {
+        if (B.adj.length >= 8) { aviso('Como mucho 8 archivos por mensaje'); break; }
+        if (f.size > 25 * 1024 * 1024) { aviso(`${f.name} pasa de 25 MB`); continue; }
+        const a = { nombre: f.name || 'imagen.png', subiendo: true }; B.adj.push(a); refrescar();
+        try {
+          const r = await fetch('/api/presupuestos-adjuntos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Nombre': encodeURIComponent(a.nombre) }, body: f });
+          const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No se pudo subir');
+          a.id = j.id; a.subiendo = false;
+        } catch (e) { B.adj = B.adj.filter((x) => x !== a); aviso(`${a.nombre}: ${e.message}`); }
+        refrescar();
+      }
+    };
+    const fich = el('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,.txt', onchange: () => { subir(fich.files); fich.value = ''; } });
+    const clip = el('button', { type: 'button', class: 'ghost', title: 'Adjuntar PDF, fotos o Excel (también puedes arrastrarlos o pegarlos)', 'aria-label': 'Adjuntar archivos', onclick: () => fich.click() }, '📎');
     const enviar = async () => {
-      const t = ta.value.trim(); if (!t) return;
-      btn.disabled = true; ta.disabled = true; btn.textContent = 'Pensando…';
-      log.append(el('div', { class: 'cmp-msg yo' }, t), el('div', { class: 'cmp-msg ia pensando' }, '…'));
-      log.scrollTop = log.scrollHeight;
+      const t = B.texto.trim(); if ((!t && !B.adj.length) || btn.disabled) return;
+      btn.disabled = true; ta.disabled = true;
       try {
         if (guardarT) await guardar();
-        const r = await api('POST', `/api/composiciones/${c.id}/conversar`, { texto: t });
-        C.chat = r.chat; C.ia_dudas = r.ia_dudas;
-        if (r.datos) aplicarIA(r.datos, r.tocadas || []);
-        pintarFicha(); pintarChat();
-      } catch (e) { aviso(e.message); btn.disabled = false; ta.disabled = false; btn.textContent = 'Enviar'; log.lastChild?.remove(); }
+        const r = await api('POST', `/api/composiciones/${c.id}/conversar`, { texto: t, adjunto_ids: B.adj.map((a) => a.id).filter(Boolean) });
+        B.enviado = t; B.texto = ''; B.adj = [];
+        if (C?.id !== c.id) return;
+        C.chat_pendiente = r.pendiente; C.chat_error = null; pintarIA(); esperarChat();
+      } catch (e) { aviso(e.message); btn.disabled = false; ta.disabled = false; }
     };
     btn.onclick = enviar;
     ta.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); } });
+    ta.addEventListener('paste', (ev) => { const fs = [...(ev.clipboardData?.files || [])]; if (fs.length) { ev.preventDefault(); subir(fs); } });
     const puede = c.estado !== 'creada' && c.datos && c.ia_estado !== 'creando';
-    chatNodo.replaceChildren(el('small', { class: 'cmp-iap-tit' }, 'Conversación'), log,
-      puede ? el('div', { class: 'cmp-chat-pie' }, ta, btn) : el('p', { class: 'ayuda' }, c.estado === 'creada' ? 'El proyecto ya está creado: los cambios, en el proyecto.' : 'Espera a que la IA termine.'));
+    chatNodo.ondragover = chatNodo.ondrop = chatNodo.ondragleave = null; chatNodo.classList.remove('soltar');
+    if (puede && !pend) {
+      chatNodo.ondragover = (ev) => { if ([...(ev.dataTransfer?.types || [])].includes('Files')) { ev.preventDefault(); chatNodo.classList.add('soltar'); } };
+      chatNodo.ondragleave = (ev) => { if (!chatNodo.contains(ev.relatedTarget)) chatNodo.classList.remove('soltar'); };
+      chatNodo.ondrop = (ev) => { if (ev.dataTransfer?.files?.length) { ev.preventDefault(); chatNodo.classList.remove('soltar'); subir(ev.dataTransfer.files); } };
+    }
+    chatNodo.replaceChildren(...[el('small', { class: 'cmp-iap-tit' }, 'Conversación'), log,
+      !puede ? el('p', { class: 'ayuda' }, c.estado === 'creada' ? 'El proyecto ya está creado: los cambios, en el proyecto.' : c.ia_estado === 'creando' ? 'Espera a que la IA termine de componer.' : 'Primero hay que componer el borrador.')
+        : pend ? null : el('div', { class: 'cmp-chat-abajo' }, chips, el('div', { class: 'cmp-chat-pie' }, clip, fich, ta, btn))].filter(Boolean));
+    pintarAdj();
+    const ed = $('#cmp-editor'); if (ed) { ed.inert = !!pend; ed.classList.toggle('cmp-quieto', !!pend); }   // mientras la IA cambia el borrador, no se toca a mano
     log.scrollTop = log.scrollHeight;
     if (prefijo) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+  // la IA trabaja en el servidor: se mira cada 2 s y, al acabar, entra lo que haya cambiado
+  function esperarChat() {
+    clearTimeout(sondeoChat); const id = C?.id; if (!C?.chat_pendiente) return;
+    sondeoChat = setTimeout(async () => {
+      if (C?.id !== id) return;
+      let r; try { r = await api('GET', `/api/composiciones/${id}/conversar`); } catch { esperarChat(); return; }
+      if (C?.id !== id) return;
+      if (r.pendiente) { esperarChat(); return; }
+      let n; try { n = await api('GET', `/api/composiciones/${id}`); } catch { esperarChat(); return; }
+      if (C?.id !== id) return;
+      C = n; C.chat_error = r.error;
+      if (r.error && borradorChat.id === id && !borradorChat.texto) borradorChat.texto = borradorChat.enviado || '';
+      const m = (C.chat || []).at(-1); const cambia = !r.error && m?.rol === 'ia' && m.deshacible;
+      pintarFicha(); if (cambia) aplicarIA(C.datos, m.partidas || []);
+      pintarLista();
+    }, 2000);
+  }
+  async function deshacerIA() {
+    if (!window.confirm('El borrador vuelve a como estaba antes de este mensaje. Lo que hayas cambiado a mano después también se deshace. ¿Seguir?')) return;
+    try {
+      if (guardarT) await guardar();
+      C = await api('POST', `/api/composiciones/${C.id}/conversar/deshacer`);
+      window.s360.deshacer.cerrar(); aplicarIA(C.datos, []); pintarFicha(); aviso('↶ Deshecho');
+    } catch (e) { aviso(e.message); }
   }
   // lo que devuelve la IA entra como UN paso del historial (↶ Deshacer / Ctrl+Z) y se marca lo tocado
   function aplicarIA(datos, tocadas) {
@@ -680,7 +747,7 @@
     const creando = c.ia_estado === 'creando';
     const pasa = (c.cuadre || []).some((q) => q.h_presupuesto && q.h_persona > q.h_presupuesto + 0.25);
     const bot = (t, f, cls = 'ghost', attrs = {}) => el('button', { type: 'button', class: cls, onclick: f, ...attrs }, t);
-    det.replaceChildren(el('div', { class: 'panel cmp-ficha' },
+    det.replaceChildren(...[el('div', { class: 'panel cmp-ficha' },
       el('div', { class: 'cmp-cab' },
         el('input', { class: 'cmp-titulo', value: c.titulo, maxlength: 200, 'aria-label': 'Título', onchange: async (ev) => { try { await api('PUT', `/api/composiciones/${c.id}`, { titulo: ev.target.value }); C.titulo = ev.target.value; pintarLista(); } catch (e2) { aviso(e2.message); } } }),
         el('span', { class: `cmp-estado ${c.estado}` }, c.estado === 'creada' ? `✔ Proyecto ${c.proyecto_codigo || ''}` : c.estado === 'descartada' ? 'descartada' : 'borrador')),
@@ -688,8 +755,8 @@
         c.proyecto_id ? [' · ', el('a', { href: `/proyectos.html?p=${c.proyecto_id}` }, 'Abrir el proyecto →')] : null),
       c.proyecto_id && DATA && tasks().some(({ t }) => t.taller_externo || t.subcontrata_obra) ? el('p', { class: 'pz-nuevos' }, '🏭 Tiene trabajo fuera: pide precio o haz el pedido al taller desde la OT del proyecto con «🏭 Subcontratar…» (al enviar el pedido arranca su seguimiento). ', el('a', { class: 'boton ghost mini', href: `/proyectos.html?p=${c.proyecto_id}` }, 'Ir al proyecto')) : null,
       el('div', { class: 'cmp-acc' },
-        bot(c.proyecto_id ? '⟳ Actualizar el proyecto…' : '🏗 Crear el proyecto…', crear, 'primario', { disabled: creando || !DATA, title: 'Abre la vista previa de la importación (Proyectos › Importar): nombres que faltan, avisos y confirmar' }),
-        bot('✔ Comprobar', comprobar, 'ghost', { disabled: creando || !DATA, title: 'Vista previa de la importación sin crear nada' }),
+        bot(c.proyecto_id ? '⟳ Actualizar el proyecto…' : '🏗 Crear el proyecto…', crear, 'primario', { disabled: creando || !DATA || !!c.chat_pendiente, title: 'Abre la vista previa de la importación (Proyectos › Importar): nombres que faltan, avisos y confirmar' }),
+        bot('✔ Comprobar', comprobar, 'ghost', { disabled: creando || !DATA || !!c.chat_pendiente, title: 'Vista previa de la importación sin crear nada' }),
         pasa && c.estado === 'borrador' ? bot('⚖ Ajustar a lo vendido', async () => {
           try { const r = await api('POST', `/api/composiciones/${c.id}/ajustar`); aviso(r.ajustadas ? 'Ajustada a lo vendido' : 'Ya cuadraba'); abrir(c.id); } catch (e) { aviso(e.message); }
         }, 'ghost', { title: 'Alguna partida pasa de las horas vendidas: recorta en proporción sus tareas propias' }) : null,
@@ -698,6 +765,7 @@
           el('div', { class: 'cmp-mas-menu' },
             el('a', { class: 'boton ghost', href: `/api/composiciones/${c.id}/archivo?descargar=1` }, '⬇ Descargar JSON'),
             c.estado !== 'creada' ? bot(c.estado === 'descartada' ? '↺ Recuperar' : '✕ Descartar', async () => { await api('PUT', `/api/composiciones/${c.id}`, { estado: c.estado === 'descartada' ? 'borrador' : 'descartada' }); abrir(c.id); cargarLista(); }) : null)))),
+    creando ? el('div', { class: 'panel cmp-espera', role: 'status' }, `🤖 La IA está componiendo el proyecto (${c.ia_fase || 'empezando'})… Puedes salir de esta pantalla: sigue sola.`) : null,
     creando || !DATA ? null : el('div', { class: 'panel cmp-ed', id: 'cmp' },
       el('div', { class: 'bar' }, el('input', { type: 'search', id: 'cmp-q', placeholder: 'Filtrar tareas, recursos o herramientas…', oninput: render }),
         el('span', { class: 'cmp-vistas', role: 'group', 'aria-label': 'Cómo verlo' },
@@ -709,7 +777,7 @@
         bot('▾ Desplegar', () => { DATA.proyecto.partidas.forEach((p) => open.delete(`pc:${p.ref_externa}`)); guardarOpen(); render(); }),
         el('label', { class: 'hint' }, el('input', { type: 'checkbox', id: 'cmp-onlyw', onchange: render }), ' Solo con avisos'),
         el('span', { class: 'legend' }, el('span', { class: 'chip cat' }, 'en catálogo'), el('span', { class: 'chip nw' }, 'nueva (se creará)'), el('span', { class: 'chip w' }, 'revisar'))),
-      el('div', { class: 'sum', id: 'cmp-sum' }), el('div', { id: 'cmp-editor' })));
+      el('div', { class: 'sum', id: 'cmp-sum' }), el('div', { id: 'cmp-editor' }))].filter(Boolean));
     if (!creando && DATA) { eventos($('#cmp-editor')); render(); }
     pintarIA();
   }
@@ -733,7 +801,7 @@
     chatNodo = el('div', { class: 'cmp-iap-chat' });
     nodo.replaceChildren(...[
       el('div', { class: 'cmp-iap-cab' }, el('b', {}, '🤖 IA del compositor'),
-        el('button', { type: 'button', class: 'ghost mini', disabled: creando, onclick: rehacer, title: 'Volver a componer desde el presupuesto' }, 'Rehacer con IA…'),
+        el('button', { type: 'button', class: 'ghost mini', disabled: creando || !!c.chat_pendiente, onclick: rehacer, title: 'Volver a componer desde el presupuesto' }, 'Rehacer con IA…'),
         el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Plegar el panel de la IA', title: 'Plegar (todo el ancho para el borrador)', onclick: () => plegar(true) }, '⇥')),
       el('section', { class: 'cmp-iap-sec' },
         el('small', { class: 'cmp-iap-tit' }, creando ? `La IA está componiendo… (${c.ia_fase || 'empezando'})` : c.ia_estado === 'error' ? '⚠ La IA no ha podido' : c.ia_borrador ? `Qué ha hecho${c.ia_modelo ? ` · ${c.ia_modelo}` : ''}${c.ia_ms ? ` · ${Math.round(c.ia_ms / 1000)} s` : ''}` : '✎ Hecho a mano'),

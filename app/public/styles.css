@@ -6184,3 +6184,8 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .df-pie { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; } .df-pie a { margin-right: auto; }
 .chip-real { display: block; width: 100%; text-align: left; background: transparent; cursor: pointer; font-size: 11px; padding: 2px 6px; margin: 2px 0; border-radius: 6px; border: 1px dashed #4fc3a1; color: #8fe0c8; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip-real:hover { background: rgba(80,200,170,.18); }
+.cmp-msg.deshecho { opacity: .55; } .cmp-msg.deshecho .cmp-msg-camb { text-decoration: line-through; } .cmp-msg.mal { background: rgba(220,80,80,.18); }
+.cmp-msg-adj { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; } .cmp-msg-adj a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-msg > button { margin-top: 6px; } .cmp-chat-abajo { border-top: 1px solid var(--borde); } .cmp-chat-abajo .cmp-chat-pie { border-top: 0; }
+.cmp-chat-adj { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; } .cmp-chat-adj[hidden] { display: none; } .cmp-chat-adj .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .cmp-chat-adj .chip button { padding: 0 4px; border: 0; }
+.cmp-iap-chat.soltar { outline: 2px dashed #9cccff; outline-offset: -4px; } .cmp-quieto { opacity: .5; pointer-events: none; } .cmp-espera { padding: 18px; }
