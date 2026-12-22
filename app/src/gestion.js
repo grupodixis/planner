@@ -420,7 +420,7 @@ module.exports = function montar(app, asyncH) {
     const b = req.body || {};
     const nombre = texto(b.nombre, 120, true, 'El nombre de la tarea');
     const dur = Number(b.duracion_h ?? 1);
-    if (!(dur > 0 && dur <= 999 && (dur * 2) % 1 === 0)) throw fallo(400, 'Horas no válidas (en medias horas)');
+    if (!(dur > 0 && dur <= 999 && (dur * 4) % 1 === 0)) throw fallo(400, 'Horas no válidas (de 15 en 15 minutos)');
     const ops = Number(b.operarios_req ?? 1);
     if (!Number.isInteger(ops) || ops < 0 || ops > 50) throw fallo(400, 'Operarios no válidos');
     const req_ = Array.isArray(b.requisitos) ? b.requisitos.map(Number) : [];
@@ -496,7 +496,7 @@ module.exports = function montar(app, asyncH) {
       const pid = Number(d.id);
       const espera = Number(d.espera_h || 0);
       if (!Number.isInteger(pid) || pid === id) throw fallo(400, 'Tarea previa no válida');
-      if (!Number.isFinite(espera) || espera < 0 || espera > 720 || (espera * 2) % 1 !== 0) throw fallo(400, 'Espera no válida (0–720 h, en medias horas)');
+      if (!Number.isFinite(espera) || espera < 0 || espera > 720 || (espera * 4) % 1 !== 0) throw fallo(400, 'Espera no válida (0–720 h, de 15 en 15 minutos)');
       deps.set(pid, espera);
     }
     await tx(async (c) => {
@@ -533,7 +533,7 @@ module.exports = function montar(app, asyncH) {
   app.post('/api/dependencias', auth.permiso('proyectos', 'planificar'), asyncH(async (req, res) => {
     const { tid, pid } = leerDep(req.body);
     const espera = Number(req.body?.espera_h || 0);
-    if (!Number.isFinite(espera) || espera < 0 || espera > 720 || (espera * 2) % 1 !== 0) throw fallo(400, 'Espera no válida (0–720 h, en medias horas)');
+    if (!Number.isFinite(espera) || espera < 0 || espera > 720 || (espera * 4) % 1 !== 0) throw fallo(400, 'Espera no válida (0–720 h, de 15 en 15 minutos)');
     const nota = String(req.body?.nota ?? '').trim().slice(0, 120) || null;
     const out = await tx(async (c) => {
       const { rows } = await c.query(

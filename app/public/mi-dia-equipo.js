@@ -243,7 +243,7 @@
           el('label', { class: 'eq-dia otro' }, 'Otro día ', el('input', { type: 'date', value: st.fecha, onchange: (ev) => { if (ev.target.value) { st.fecha = ev.target.value; pintar(); } } }))),
         el('div', { class: 'eq-h-dos' },
           el('div', {}, el('b', { class: 'eq-h-sub' }, 'Duración'),
-            el('div', { class: 'eq-paso' }, el('button', { type: 'button', 'aria-label': 'Menos', onclick: () => { st.dur = Math.max(0.5, st.dur - 0.5); pintar(); } }, '−'), el('b', {}, htxt(st.dur)), el('button', { type: 'button', 'aria-label': 'Más', onclick: () => { st.dur = Math.min(16, st.dur + 0.5); pintar(); } }, '+'))),
+            el('div', { class: 'eq-paso' }, el('button', { type: 'button', 'aria-label': 'Menos', onclick: () => { st.dur = Math.max(0.25, st.dur - 0.25); pintar(); } }, '−'), el('b', {}, htxt(st.dur)), el('button', { type: 'button', 'aria-label': 'Más', onclick: () => { st.dur = Math.min(16, st.dur + 0.25); pintar(); } }, '+'))),
           tramo && tramo.personas.length ? el('div', {}, el('b', { class: 'eq-h-sub' }, 'Orden en el día'),
             el('div', { class: 'eq-paso' }, el('button', { type: 'button', 'aria-label': 'Antes', onclick: () => ordenar('antes') }, '↑'), el('small', {}, hhmm(tramo.hora_inicio)), el('button', { type: 'button', 'aria-label': 'Después', onclick: () => ordenar('despues') }, '↓'))) : null),
         tarde ? el('p', { class: 'eq-aviso ro' }, `⚠ Queda después de la entrega de la OT (${corto(t.entrega)}).`) : null,

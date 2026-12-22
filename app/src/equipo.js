@@ -25,7 +25,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const DIAS_C = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const fechaLarga = (f) => { const d = new Date(`${f}T12:00:00Z`); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${d.toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '')}`; };
 const leerFecha = (v) => { const f = String(v || ''); if (!FECHA_RE.test(f)) throw fallo(400, 'Fecha no válida'); return f; };
-const leerDur = (v) => { const h = Number(v); if (!Number.isFinite(h) || h <= 0 || h > 16 || (h * 2) % 1 !== 0) throw fallo(400, 'Duración no válida (de media en media hora)'); return h; };
+const leerDur = (v) => { const h = Number(v); if (!Number.isFinite(h) || h <= 0 || h > 16 || (h * 4) % 1 !== 0) throw fallo(400, 'Duración no válida (de 15 en 15 minutos)'); return h; };
 
 let preparado = null;
 function preparar() {
@@ -288,7 +288,7 @@ async function planificar(u, b) {
     const { rows: cerr } = await c.query('SELECT 1 FROM dias_cerrados WHERE fecha = $1', [fecha]);
     if (cerr.length) throw fallo(409, 'Ese día ya está cerrado');
     const ini = await horaLibre(c, personas[0], fecha);
-    let dur = b.duracion_h != null ? leerDur(b.duracion_h) : Math.min(t.pend, Math.max(0.5, Math.floor((jornada.fin - ini) * 2) / 2) || t.pend);
+    let dur = b.duracion_h != null ? leerDur(b.duracion_h) : Math.min(t.pend, Math.max(0.25, Math.floor((jornada.fin - ini) * 4) / 4) || t.pend);
     if (dur <= 0) dur = Math.min(t.pend, 0.5);
     if (ini + dur > 24) throw fallo(400, 'No cabe en el día');
     const { rows: [tr] } = await c.query(

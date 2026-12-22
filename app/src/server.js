@@ -304,7 +304,7 @@ app.patch('/api/tareas/:id', auth.permiso('planificar', 'proyectos'), asyncH(asy
   }
   if ('duracion_h' in b) {
     const d = Number(b.duracion_h);
-    if (!(d > 0 && d <= 999 && (d * 2) % 1 === 0)) return mal('Horas no válidas (en medias horas)');
+    if (!(d > 0 && d <= 999 && (d * 4) % 1 === 0)) return mal('Horas no válidas (de 15 en 15 minutos)');
     cambios.duracion_h = d;
   }
   if ('operarios_req' in b) {

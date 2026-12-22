@@ -507,7 +507,7 @@
           o.fecha_entrega && `entrega ${fechaCorta(o.fecha_entrega)}`,
           `${o.tareas} tareas`,
           o.horas ? `${durTxt(o.horas_planificadas)}/${durTxt(o.horas)} planificadas` : null,
-          o.horas_planificadas > o.horas ? `+${durTxt(+(o.horas_planificadas - o.horas).toFixed(1))} sobre lo estimado` : null,
+          o.horas_planificadas > o.horas ? `+${durTxt(+(o.horas_planificadas - o.horas).toFixed(2))} sobre lo estimado` : null,
           o.estado === 'cerrada' ? 'cerrada' : null,
         ].filter(Boolean).join(' · ')),
         o.avance?.tareas ? el('span', { class: 'item-sub' }, window.s360.chipAvance(o.avance)) : null,
@@ -592,7 +592,7 @@
     $('#ot-resumen').replaceChildren(o.lista_tareas.length
       ? `${o.lista_tareas.length} tareas · ${durTxt(o.horas_planificadas)} de ${durTxt(horas)} planificadas`
         + (o.horas_planificadas > horas ? ` (+${Math.round(((o.horas_planificadas - horas) / horas) * 100)}%)` : '')
-        + (o.hp_estimadas ? ` · ${durTxt(+o.hp_planificadas.toFixed(1))} de ${durTxt(o.hp_estimadas)} horas-persona` : '')
+        + (o.hp_estimadas ? ` · ${durTxt(+o.hp_planificadas.toFixed(2))} de ${durTxt(o.hp_estimadas)} horas-persona` : '')
         + ` · ${o.hechas} hechas · ` : '', window.s360.chipAvance(o.avance) || '');
     let caja = $('#ot-situacion');
     if (!caja) { caja = el('div', { id: 'ot-situacion' }); $('#ot-resumen').parentElement.after(caja); }
@@ -825,7 +825,7 @@
           el('span', { class: 'deps-nom' }, el('b', {}, p?.orden_codigo || ''), ` ${p?.nombre || 'tarea'}`),
           el('label', { class: 'deps-espera', title: 'Horas de calendario que hay que esperar al terminar la previa (secado, curado, transporte…)' },
             'espera ', el('input', {
-              type: 'number', min: 0, max: 720, step: 0.5, value: espera, 'aria-label': `Espera tras ${p?.nombre || 'la previa'}`,
+              type: 'number', min: 0, max: 720, step: 0.25, value: espera, 'aria-label': `Espera tras ${p?.nombre || 'la previa'}`,
               oninput: (ev) => elegidas.set(id, Number(ev.target.value) || 0),
             }), ' h'),
           el('button', { type: 'button', class: 'ghost mini borrar', 'aria-label': `Quitar ${p?.nombre || ''}`, onclick: () => { elegidas.delete(id); pintar(); } }, '✕'));
@@ -912,10 +912,10 @@
         t.proveedor_id && !t.ext_en_obra ? el('td', { class: 'num' }, el('input', {
           type: 'number', min: 0.5, step: 0.5, value: +(t.duracion_h / JH()).toFixed(1), 'aria-label': 'Días', disabled: !editar,
           title: `Días de trabajo en el taller (1 día = ${JH()} h de jornada)`,
-          onchange: (ev) => patch(t, { duracion_h: Math.max(0.5, Math.round(Number(ev.target.value) * JH() * 2) / 2) }),
+          onchange: (ev) => patch(t, { duracion_h: Math.max(0.25, Math.round(Number(ev.target.value) * JH() * 4) / 4) }),
         }), el('span', { class: 'ud-dias' }, 'días'))
           : el('td', { class: 'num' }, el('input', {
-            type: 'number', min: 0.5, step: 0.5, value: t.duracion_h, 'aria-label': 'Horas de cada operario', disabled: !editar,
+            type: 'number', min: 0.25, step: 0.25, value: t.duracion_h, 'aria-label': 'Horas de cada operario', disabled: !editar,
             title: ayudaHoras(t.duracion_h, t.operarios_req),
             onchange: (ev) => patch(t, { duracion_h: Number(ev.target.value) }),
           })),
@@ -1199,7 +1199,7 @@
   function realTarea(t) {
     const a = t.avance;
     if (!a || !a.real_h) return null;
-    const txt = (x) => durTxt(+x.toFixed(1));
+    const txt = (x) => durTxt(+x.toFixed(2));
     if (a.hecha) {
       return el('span', { class: 'real-tarea', title: `Prevista en ${txt(a.prev_h)} (horas-persona) · costó ${txt(a.real_h)}` },
         el('br'), `real ${txt(a.real_h)} `,
@@ -1215,7 +1215,7 @@
   const ESTADO_RES = { recordado: ['recordado', 'Asociación recordada de una importación anterior'], parecido: ['parecido', 'Se parece a uno que ya existe: compruébalo'], falta: ['nuevo', 'No existe en el planificador'], varias: ['varias', 'Hay varias áreas de ese tipo: elige una'], elegido: ['elegido', 'Lo has elegido en esta vista previa'] };
   // tooltip de Horas / Oper.: las horas son de cada operario (lo que dura con todos a la vez)
   function ayudaHoras(h, ops) {
-    const n = Math.max(Number(ops) || 1, 1); const hh = Number(h) || 0; const f = (x) => String(+x.toFixed(1)).replace('.', ',');
+    const n = Math.max(Number(ops) || 1, 1); const hh = Number(h) || 0; const f = (x) => String(+x.toFixed(2)).replace('.', ',');
     return n > 1
       ? `${f(hh)} h de cada operario × ${n} operarios = ${f(hh * n)} h-persona. Dura ${f(hh)} h en el cuadrante con los ${n} a la vez. Si son ${f(hh)} h entre todos, pon ${f(hh / n)} h.`
       : `${f(hh)} h de trabajo. Con más operarios, las horas son de cada uno: total = horas × operarios.`;

@@ -219,7 +219,7 @@ function montar(app, asyncH) {
         const nombre = texto(t.nombre, 120);
         if (!nombre) throw fallo(400, 'Pon nombre a la tarea');
         const dur = Number(t.duracion_h ?? 1);
-        if (!(dur > 0 && dur <= 999 && (dur * 2) % 1 === 0)) throw fallo(400, 'Horas no válidas (en medias horas)');
+        if (!(dur > 0 && dur <= 999 && (dur * 4) % 1 === 0)) throw fallo(400, 'Horas no válidas (de 15 en 15 minutos)');
         const ops = Number(t.operarios_req ?? 1);
         if (!Number.isInteger(ops) || ops < 0 || ops > 50) throw fallo(400, 'Operarios no válidos');
         const notas = [cap.texto, `(De la bandeja #${id}${cap.usuario_id ? '' : ''})`].filter(Boolean).join('\n');

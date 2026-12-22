@@ -19,7 +19,7 @@ const masDias = (f, n) => { const d = new Date(`${f}T12:00:00Z`); d.setUTCDate(d
 const dow = (f) => new Date(`${f}T12:00:00Z`).getUTCDay();
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const r2 = (x) => Math.round(Number(x || 0) * 100) / 100;
-const media = (x) => Math.round(Number(x) * 2) / 2;
+const media = (x) => Math.round(Number(x) * 4) / 4;   // rejilla de 15 minutos
 const DEF = { activo: true, hora: '14:00', dias: 5, instrucciones: '' };
 
 let listo = null;
@@ -113,7 +113,7 @@ Responde SOLO con JSON:
  ],
  "preguntas": [ { "texto": "…", "opciones": ["…", "…"] } ]
 }
-Horas en decimal (7.5 = 7:30), en múltiplos de media hora. Una tarea de varios días: un "colocar" por día. Máximo 40 cambios. Usa solo ids que te he dado. Todo en español, sin tecnicismos.`;
+Horas en decimal (7.5 = 7:30), en múltiplos de 15 minutos (0.25). Una tarea de varios días: un "colocar" por día. Máximo 40 cambios. Usa solo ids que te he dado. Todo en español, sin tecnicismos.`;
 
 /* ---------- comprobar lo que propone la IA ---------- */
 function validar(cambios, t, r) {

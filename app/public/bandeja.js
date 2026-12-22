@@ -107,7 +107,7 @@
     const nota = el('input', { maxlength: 1000, placeholder: 'Nota (la ve quien lo capturó)', 'aria-label': 'Nota' });
     // tarea
     const tNombre = el('input', { maxlength: 120, value: (c.texto || '').split('\n')[0].slice(0, 120), placeholder: 'Nombre de la tarea', 'aria-label': 'Nombre de la tarea' });
-    const tHoras = el('input', { type: 'number', min: 0.5, step: 0.5, value: 1, 'aria-label': 'Horas' });
+    const tHoras = el('input', { type: 'number', min: 0.25, step: 0.25, value: 1, 'aria-label': 'Horas' });
     const tOps = el('input', { type: 'number', min: 0, step: 1, value: 1, 'aria-label': 'Operarios' });
     const tOficio = sel([['', 'Sabe hacer (opcional)'], ...cl.oficios.map((o) => [o.id, o.nombre])], '', 'Qué tiene que saber hacer');
     const tArea = sel([['', 'Área (opcional)'], ...cl.areas.map((a) => [a.id, a.nombre])], '', 'Área');

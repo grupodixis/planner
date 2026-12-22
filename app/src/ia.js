@@ -514,7 +514,7 @@ cambio({
   entrada: {
     ot: { type: 'string', description: 'Código de la OT (p. ej. 58.03)' },
     nombre: { type: 'string', description: 'Qué hay que hacer («Soldar refuerzos de la barandilla»)' },
-    horas: { type: 'number', description: 'Horas estimadas en total (en medias horas; por defecto 1)' },
+    horas: { type: 'number', description: 'Horas estimadas en total (en cuartos de hora; por defecto 1)' },
     operarios: { type: 'number', description: 'Personas a la vez (por defecto 1)' },
     area: { type: 'string', description: 'Área de trabajo (Taller armado, Corte, Obra…), opcional' },
   },
@@ -524,7 +524,7 @@ cambio({
     const o = ots.find((x) => norm(x.codigo) === norm(a.ot)) || ots.find((x) => norm(x.codigo_antiguo) === norm(a.ot));
     if (!o) throw fallo(404, `No encuentro la OT ${a.ot}. Busca el proyecto con proyectos_buscar para ver sus OTs.`);
     if (o.estado === 'cerrada') throw fallo(409, `La OT ${o.codigo} está cerrada`);
-    const horas = Math.round((Number(a.horas) || 1) * 2) / 2;
+    const horas = Math.round((Number(a.horas) || 1) * 4) / 4;
     if (!(horas > 0 && horas <= 999)) throw fallo(400, 'Horas no válidas');
     const operarios = Math.max(1, Math.min(50, Math.round(Number(a.operarios) || 1)));
     const cuerpo = { nombre: String(a.nombre).trim().slice(0, 120), duracion_h: horas, operarios_req: operarios };

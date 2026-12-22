@@ -213,7 +213,7 @@
           if (ots.length === 1 && !c.orden_id) s.value = String(ots[0].id);
         }).catch(() => {});
         const nom = el('input', { value: (c.texto || '').slice(0, 80), 'aria-label': 'Nombre de la tarea' });
-        const hs = el('input', { type: 'number', min: 0.5, step: 0.5, value: 1, 'aria-label': 'Horas', style: 'width:70px' });
+        const hs = el('input', { type: 'number', min: 0.25, step: 0.25, value: 1, 'aria-label': 'Horas', style: 'width:70px' });
         return [s, nom, el('label', {}, hs, ' h'), boton('Crear la tarea', async () => {
           try {
             await api('POST', `/api/capturas/${c.id}/clasificar`, { destino: 'tarea', proyecto_id: exp?.proyecto_id || null, orden_id: Number(s.value) || null, tarea: { nombre: nom.value, duracion_h: Number(hs.value), operarios_req: 1 } });

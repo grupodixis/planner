@@ -2609,6 +2609,17 @@ const MIGRACIONES = [
        ALTER TABLE tramos ALTER COLUMN duracion_h TYPE NUMERIC(5,2);
      END IF;
    END $$`,
+  // rejilla única de 15 minutos: también lo estimado de la tarea y las esperas (antes, décimas: 1,75 se quedaba en 1,8)
+  `DO $$ BEGIN
+     IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'tareas'::regclass AND attname = 'duracion_h') = 'numeric(4,1)' THEN
+       ALTER TABLE tareas ALTER COLUMN duracion_h TYPE NUMERIC(5,2);
+     END IF;
+     IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'tarea_dependencias'::regclass AND attname = 'espera_h') = 'numeric(5,1)' THEN
+       ALTER TABLE tarea_dependencias ALTER COLUMN espera_h TYPE NUMERIC(6,2);
+     END IF;
+   END $$`,
+  // hora de inicio puesta a mano al trabajo de mostrador (si no, acaba a la hora de la venta) y el día en que se hizo
+  `ALTER TABLE mostrador_lineas ADD COLUMN IF NOT EXISTS desde NUMERIC(4,2), ADD COLUMN IF NOT EXISTS dia DATE`,
   `CREATE TABLE IF NOT EXISTS mostrador_cajas (fecha DATE PRIMARY KEY, efectivo_apuntado NUMERIC(12,2), efectivo_contado NUMERIC(12,2), motivo TEXT,
      cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, cerrado_en TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // permiso «mostrador»: de inicio Administrador, Operaciones y Encargado

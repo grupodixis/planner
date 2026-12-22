@@ -19,10 +19,10 @@ const MOTIVOS = {
   error_nuestro: 'Error nuestro',
 };
 const COLORES = ['#5aa9f0', '#e08a2a', '#4fb35f', '#b79cf2', '#e57ac4', '#6fcfc0', '#e0c341', '#f07070'];
-const mediaHora = (h) => Math.round(Number(h) * 2) / 2;
+const cuartoHora = (h) => Math.round(Number(h) * 4) / 4;
 
 function leerHora(v, que) {
-  const h = mediaHora(v);
+  const h = cuartoHora(v);
   if (!(Number.isFinite(h) && h >= 0 && h <= 24)) throw fallo(400, `${que} no válida`);
   return h;
 }
@@ -73,7 +73,7 @@ module.exports = function montar(app, asyncH) {
     const ini = leerHora(b.hora_inicio, 'Hora de inicio');
     const fin = leerHora(b.hora_fin, 'Hora de fin');
     const dur = fin - ini;   // por día
-    if (dur < 0.5) throw fallo(400, 'El hueco tiene que durar al menos media hora');
+    if (dur < 0.25) throw fallo(400, 'El hueco tiene que durar al menos 15 minutos');
     const total = dur * fechas.length;
     const recursos = [...new Set((Array.isArray(b.recursos) ? b.recursos : []).map(Number).filter(Boolean))];
     const creaAlgo = !b.tarea_id;
@@ -86,7 +86,7 @@ module.exports = function montar(app, asyncH) {
       if (!tareaId) {
         const nombre = String(b.tarea_nombre || '').trim().slice(0, 120);
         if (!nombre) throw fallo(400, 'Escribe el nombre de la tarea');
-        const est = b.estimada_h != null && b.estimada_h !== '' ? mediaHora(b.estimada_h) : total;
+        const est = b.estimada_h != null && b.estimada_h !== '' ? cuartoHora(b.estimada_h) : total;
         if (!(est > 0 && est <= 999)) throw fallo(400, 'Horas estimadas no válidas');
         let ordenId = Number(b.orden_id) || null;
         if (!ordenId) {

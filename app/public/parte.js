@@ -147,7 +147,7 @@
     const ultimo = pr ? pr.terminada : !tr.tramos_despues && tr.tarea_planificadas >= tr.tarea_h;
     const nombre = `prog-${tr.id}`;
     const ops = Math.max(1, tr.operarios_req || 1);
-    const faltan = el('input', { type: 'number', min: 0, step: 0.5, class: 'faltan', 'aria-label': 'Horas de tarea que faltan', value: '' });
+    const faltan = el('input', { type: 'number', min: 0, step: 0.25, class: 'faltan', 'aria-label': 'Horas de tarea que faltan', value: '' });
     // explica en qué se convierte «faltan X h»: horas de tarea (de reloj) y su equivalente en horas-persona
     const explica = el('span', { class: 'faltan-explica' });
     const pintarExplica = () => {

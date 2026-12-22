@@ -360,7 +360,7 @@
   function dialogoDep({ titulo, dep, aviso, nueva, alGuardar, alQuitar, alDetras }) {
     const d = dialogo(titulo, 'chico');
     const v = { espera_h: dep?.espera_h || 0, nota: dep?.nota || '' };
-    const horas = el('input', { type: 'number', min: 0, max: 720, step: 0.5, value: v.espera_h, class: 'gt-dep-h', 'aria-label': 'Horas de espera', oninput: (ev) => { v.espera_h = Number(ev.target.value) || 0; marcar(); } });
+    const horas = el('input', { type: 'number', min: 0, max: 720, step: 0.25, value: v.espera_h, class: 'gt-dep-h', 'aria-label': 'Horas de espera', oninput: (ev) => { v.espera_h = Number(ev.target.value) || 0; marcar(); } });
     const atajos = el('div', { class: 'gt-dep-pres' }, ESPERAS.map((h) => el('button', { type: 'button', 'data-h': h, onclick: () => { v.espera_h = h; horas.value = h; marcar(); } }, h ? `${h} h` : 'Sin espera')));
     const marcar = () => atajos.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.h) === v.espera_h));
     marcar();
@@ -378,7 +378,7 @@
           el('button', { type: 'button', onclick: () => d.close() }, nueva ? 'Cancelar' : 'Cerrar'),
           el('button', { type: 'button', class: 'primario', onclick: async () => {
             if (!(v.espera_h >= 0 && v.espera_h <= 720)) { window.s360.aviso?.('Espera entre 0 y 720 h'); return; }
-            d.close(); await alGuardar({ espera_h: Math.round(v.espera_h * 2) / 2, nota: v.nota.trim() });
+            d.close(); await alGuardar({ espera_h: Math.round(v.espera_h * 4) / 4, nota: v.nota.trim() });
           } }, nueva ? 'Unir' : 'Guardar'))));
     d.showModal();
     horas.focus();

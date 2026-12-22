@@ -7,7 +7,7 @@
 (() => {
   'use strict';
 
-  const PASO = 0.5;                       // rejilla de encaje (30 min)
+  const PASO = 0.25;                      // rejilla de encaje: 15 min, la misma en toda la aplicación
   const TIPO_TXT = {
     taller: 'Taller', obra: 'Obra', oficina: 'Oficina', pintura: 'Pintura',
     transporte: 'Transporte', otro: 'Otro',
@@ -197,7 +197,7 @@
   // previstas = estimado original (si se reestimó en el parte) × operarios; real = horas del parte
   function balance(t) {
     const prev = (t.estimado_original || t.duracion_h) * Math.max(1, t.operarios_req || 1);
-    return { prev, real: +(t.real_h || 0).toFixed(1), dif: +((t.real_h || 0) - prev).toFixed(1) };
+    return { prev, real: +(t.real_h || 0).toFixed(2), dif: +((t.real_h || 0) - prev).toFixed(2) };
   }
   function realTxt(t) {
     const b = balance(t);
@@ -216,7 +216,7 @@
     const pend = p.extras.filter((x) => x.estado === 'pendiente');
     const tr = tramo(p.tramo_id); const t = tr && tarea(tr.tarea_id);
     const dlg = $('#dlg-extras');
-    const total = +pend.reduce((s, x) => s + x.horas, 0).toFixed(1);
+    const total = +pend.reduce((s, x) => s + x.horas, 0).toFixed(2);
     $('#extras-tit').textContent = `Horas extra${t ? ` · ${t.codigo || ''} ${t.nombre}` : ''}`;
     $('#extras-lista').replaceChildren(...pend.map((x) => el('li', {}, `${x.nombre}: ${hhmm(x.desde)}–${hhmm(x.hasta)} · ${durTxt(x.horas)}`)),
       el('li', { class: 'total' }, `Total ${durTxt(total)} fuera de su turno`));
@@ -256,7 +256,7 @@
 
   const tarea = (id) => estado.datos.tareas.find((t) => t.id === id);
   const tramo = (id) => estado.datos.tramos.find((t) => t.id === id);
-  const pendientes = (t) => Math.max(0, +(t.duracion_h - t.horas_planificadas).toFixed(1));
+  const pendientes = (t) => Math.max(0, +(t.duracion_h - t.horas_planificadas).toFixed(2));
   const conflictosDe = (tramoId) => estado.datos.conflictos.filter((c) => c.ids.includes(tramoId));
   // Ausencias (vacaciones, bajas, averías…) y festivos del rango cargado
   const AUS_TXT = { vacaciones: 'vacaciones', baja: 'baja', permiso: 'permiso', formacion: 'formación', falta: 'falta', averia: 'avería', mantenimiento: 'mantenimiento', itv: 'ITV', otro: 'no disponible' };
@@ -361,7 +361,7 @@
     $('#rec-libres').checked = soloLibres;
     const CLASES = [['operario', 'Operarios', 'Sin categoría'], ['maquina', 'Maquinaria propia', 'Sin tipo'], ['subcontrata', 'Subcontratas / alquiler', 'Sin tipo']];
     const fila = (r) => {
-      const h = +(uso.get(r.id) || 0).toFixed(1);
+      const h = +(uso.get(r.id) || 0).toFixed(2);
       const fuera = ausHoy(r);
       const parcial = estado.periodo === 'dia' && !fuera ? ausenciasDe(r.id, estado.fecha)[0] : null;
       const nFuera = estado.periodo === 'dia' ? 0 : diasFuera(r);
@@ -538,7 +538,7 @@
         movible ? el('span', { class: 'asa-grupo', 'aria-hidden': 'true' }, '⠿') : null,
         el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▾' : '▸'),
         el('span', { class: 'ga-nom' }, g.nombre),
-        el('span', { class: 'ga-info' }, `${g.lineas.length} área${g.lineas.length > 1 ? 's' : ''}${trs.length ? ` · ${durTxt(+h.toFixed(1))} planificadas` : ''}`),
+        el('span', { class: 'ga-info' }, `${g.lineas.length} área${g.lineas.length > 1 ? 's' : ''}${trs.length ? ` · ${durTxt(+h.toFixed(2))} planificadas` : ''}`),
         avisos.length ? el('span', { class: `ga-conf${avisos.every((c) => c.leve) ? ' leve' : ''}`, title: `${avisos.length} aviso(s) en este grupo` }, `⚠ ${avisos.length}`) : null,
         g.key === 'obras' ? el('span', { class: 'ga-nota' }, 'salen solas al cerrar el proyecto') : null);
       out.push(cab);
@@ -873,7 +873,7 @@
     if (hx.length) {
       const pend = hx.some((x) => x.estado === 'pendiente');
       const d0 = Math.max(ini, Math.min(...hx.map((x) => x.desde))); const d1 = Math.min(fin, Math.max(...hx.map((x) => x.hasta)));
-      const tot = +hx.reduce((s2, x) => s2 + x.horas, 0).toFixed(1);
+      const tot = +hx.reduce((s2, x) => s2 + x.horas, 0).toFixed(2);
       const z = el('div', { class: `hx-zona ${pend ? 'pend' : 'ok'}`,
         title: `${pend ? 'Horas extra sin autorizar' : 'Horas extra autorizadas'}: ${hx.map((x) => `${x.nombre} ${hhmm(x.desde)}–${hhmm(x.hasta)}${x.estado === 'pendiente' ? ' (sin autorizar)' : ''}`).join(', ')}` });
       z.style.left = `${((d0 - ini) / (fin - ini)) * 100}%`;
@@ -954,7 +954,7 @@
   }
 
   /* ---------- redimensionar (tramos y franjas) ---------- */
-  // Arrastre de un borde con el ratón o el dedo, encajando cada media hora.
+  // Arrastre de un borde con el ratón o el dedo, encajando cada 15 minutos.
   function arrastrarBorde(ev, { asa, pista, nodo, lado, ini0, fin0, min, max, previa, fin }) {
     if (ev.button !== 0) return;
     ev.preventDefault();
@@ -1005,7 +1005,7 @@
         b.style.left = pct(ini);
         b.style.width = `calc(${((fin - ini) / SPAN()) * 100}% - 3px)`;
         const total = t.horas_planificadas - tr.duracion_h + (fin - ini);
-        const exceso = +(total - t.duracion_h).toFixed(1);
+        const exceso = +(total - t.duracion_h).toFixed(2);
         info.textContent = `${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)}${exceso > 0 ? ` · +${durTxt(exceso)} sobre lo estimado` : ''}`;
         b.classList.toggle('tope', exceso > 0);
       },
@@ -1015,7 +1015,7 @@
 
   async function guardarResizeTramo(tr, ini, fin) {
     estado.sel = { tipo: 'tramo', id: tr.id };
-    const cambios = { duracion_h: +(fin - ini).toFixed(1) };
+    const cambios = { duracion_h: +(fin - ini).toFixed(2) };
     if (ini !== tr.hora_inicio) cambios.hora_inicio = ini;
     let ok = false;
     await accion(async () => {
@@ -1091,6 +1091,8 @@
         alto: altoOp(tarea(u.tr.tarea_id)),
         nodo: barraOperario(u.tr, u.r, solapados.has(`${u.r?.id}:${u.tr.id}`)),
       }));
+      // lo hecho fuera del plan ese día (mostrador, imprevistos): una barra más, con su hora real
+      for (const g of recurso ? fueraPlanDe(recurso.id, estado.fecha) : []) items.push({ ini: g.desde, fin: g.hasta, alto: altoOp(null), nodo: barraFuera(g) });
       const alto = apilar(items, pista, altoOp(null) + 2 * GAP);
       // ausencias de ese día: todo el día rayado, o solo sus horas
       for (const a of recurso ? ausenciasDe(recurso.id, estado.fecha) : []) {
@@ -1099,15 +1101,6 @@
           el('span', {}, ausTexto(a)));
         z.style.left = pct(ini);
         z.style.width = `${((fin - ini) / SPAN()) * 100}%`;
-        pista.prepend(z);
-      }
-      // lo hecho fuera del plan ese día (mostrador, imprevistos): franja con su hora real
-      for (const g of recurso ? fueraPlanDe(recurso.id, estado.fecha) : []) {
-        const z = el('a', { class: `franja-real${g.motivo === 'mostrador' ? ' mostrador' : ''}`, href: `/parte.html?fecha=${g.fecha}`,
-          title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}\n(clic: abrir el parte del día)` },
-          el('span', {}, `${icoFuera(g)} ${g.notas || g.que}`));
-        z.style.left = pct(g.desde);
-        z.style.width = `${((g.hasta - g.desde) / SPAN()) * 100}%`;
         pista.prepend(z);
       }
       const f = el('div', { class: `fila ${clase}` }, el('div', { class: 'fila-nombre' }, recurso ? nombreOperario(recurso) : titulo, sub ? el('span', { class: 'ubic' }, sub) : null), pista);
@@ -1128,6 +1121,88 @@
       filas.push(fila('Sin operario', 'arrastra a una persona', 'sin-operario', {}, sinOperario, null));
     }
     $('#cal-body').replaceChildren(...(filas.length ? filas : [el('p', { class: 'cal-vacio' }, 'No hay operarios dados de alta.')]));
+  }
+
+  /* 🧾⚡ Lo hecho fuera del plan: se mueve y se estira como una tarea; al pulsar, sus horas exactas.
+     Un MOS vuelve a partir la tarea que interrumpe con la hora nueva. */
+  const minFuera = (g) => (g.motivo === 'mostrador' ? 0.5 : PASO);
+  const guardarFuera = (g, desde, hasta) => accion(async () => {
+    const r = await api('PUT', `/api/registros/${g.id}`, { desde, hasta });
+    return r.aviso || `${icoFuera(g)} ${hhmm(desde)}–${hhmm(hasta)}`;
+  });
+  function dialogoFuera(g) {
+    const editar = puedeEditar() && !diaCerrado(g.fecha);
+    const de = el('input', { type: 'time', step: 900, value: hhmm(g.desde), disabled: !editar, 'aria-label': 'Desde' });
+    const a = el('input', { type: 'time', step: 900, value: hhmm(g.hasta), disabled: !editar, 'aria-label': 'Hasta' });
+    const h = (i) => { const [x, y] = i.value.split(':').map(Number); return Math.round((x + (y || 0) / 60) * 4) / 4; };
+    const avisoCampo = el('p', { class: 'df-error', role: 'alert' });
+    const d = el('dialog', { class: 'dlg-fuera' });
+    d.append(el('form', { method: 'dialog', onsubmit: (ev) => {
+      ev.preventDefault();
+      if (!(h(a) - h(de) >= minFuera(g))) { avisoCampo.textContent = `Tiene que durar al menos ${minFuera(g) * 60} minutos`; return; }
+      d.close(); guardarFuera(g, h(de), h(a));
+    } },
+      el('h3', {}, `${icoFuera(g)} ${g.notas || g.que}`),
+      el('p', { class: 'ayuda' }, g.motivo === 'mostrador'
+        ? 'Trabajo de mostrador. Al cambiar la hora, la tarea que interrumpe se vuelve a partir y conserva su hora de fin. Lo cobrado no cambia.'
+        : `${g.que}. Hecho fuera del plan.`),
+      el('div', { class: 'df-horas' }, el('label', {}, 'Desde', de), el('label', {}, 'Hasta', a)),
+      avisoCampo,
+      editar ? null : el('p', { class: 'ayuda' }, diaCerrado(g.fecha) ? 'El parte de este día está cerrado.' : 'No tienes permiso para cambiarlo.'),
+      el('div', { class: 'df-pie' },
+        el('a', { class: 'ghost', href: `/parte.html?fecha=${g.fecha}` }, 'Ver en el parte'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, editar ? 'Cancelar' : 'Cerrar'),
+        editar ? el('button', { type: 'submit', class: 'primario' }, 'Guardar') : null)));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d);
+    d.showModal();
+  }
+  function barraFuera(g) {
+    const editar = puedeEditar() && !diaCerrado(g.fecha);
+    const b = el('div', { class: `bloque op fuera-plan${editar ? ' movible' : ''}`, tabindex: '0', role: 'button', 'data-registro': g.id,
+      'data-buscar': `${g.que} ${g.notas || ''}`.toLowerCase(),
+      title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}${editar ? '\nArrástralo para moverlo · bordes para cambiar la duración · clic: horas exactas' : ''}`,
+      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); dialogoFuera(g); } },
+    },
+      el('div', { class: 'tit' }, `${icoFuera(g)} ${g.notas || g.que}`),
+      el('div', { class: 'sub' }, `${hhmm(g.desde)}–${hhmm(g.hasta)} · ${durTxt(+(g.hasta - g.desde).toFixed(2))}`));
+    const poner = (i, f) => {
+      b.style.left = pct(Math.max(i, H_INI()));
+      b.style.width = `calc(${((Math.min(f, H_FIN()) - Math.max(i, H_INI())) / SPAN()) * 100}% - 3px)`;
+    };
+    poner(g.desde, g.hasta);
+    b.style.height = `${altoOp(null)}px`;
+    if (!editar) { b.addEventListener('click', () => dialogoFuera(g)); return b; }
+    b.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || estado.arrastre) return;
+      ev.preventDefault(); ev.stopPropagation(); b.focus({ preventScroll: true });
+      const lado = ev.target.closest('.asa-izq') ? 'izq' : ev.target.closest('.asa-der') ? 'der' : null;
+      const r = b.parentElement.getBoundingClientRect(); const dur = g.hasta - g.desde; const min = minFuera(g);
+      let i = g.desde, f = g.hasta, movido = false;
+      estado.arrastre = { tipo: 'resize' };
+      b.setPointerCapture(ev.pointerId);
+      const info = etiquetaPrevia(b); info.hidden = true;
+      const mover = (e) => {
+        if (!movido && Math.abs(e.clientX - ev.clientX) < 5) return;
+        movido = true; info.hidden = false;
+        const dh = Math.round((((e.clientX - ev.clientX) / r.width) * SPAN()) / PASO) * PASO;
+        if (lado === 'izq') i = Math.max(H_INI(), Math.min(g.desde + dh, g.hasta - min));
+        else if (lado === 'der') f = Math.min(H_FIN(), Math.max(g.hasta + dh, g.desde + min));
+        else { i = Math.min(Math.max(g.desde + dh, H_INI()), H_FIN() - dur); f = i + dur; }
+        poner(i, f); info.textContent = `${hhmm(i)}–${hhmm(f)} · ${durTxt(+(f - i).toFixed(2))}`;
+      };
+      const fin = (e) => {
+        b.removeEventListener('pointermove', mover); b.removeEventListener('pointerup', fin); b.removeEventListener('pointercancel', fin);
+        estado.arrastre = null; info.remove(); b.classList.remove('redimensionando');
+        if (e.type === 'pointercancel') { poner(g.desde, g.hasta); return; }
+        if (!movido) { dialogoFuera(g); return; }
+        if (i === g.desde && f === g.hasta) { poner(i, f); return; }
+        guardarFuera(g, i, f);
+      };
+      b.addEventListener('pointermove', mover); b.addEventListener('pointerup', fin); b.addEventListener('pointercancel', fin);
+    });
+    for (const lado of ['izq', 'der']) b.append(el('span', { class: `asa asa-${lado}`, 'aria-hidden': 'true' }));
+    return b;
   }
 
   function barraOperario(tr, r, solapada) {
@@ -1316,13 +1391,14 @@
       pintarMarca();
       pista.append(marca);
       pista.setPointerCapture(ev.pointerId);
-      const mover = (e) => { h1 = hora(e.clientX); pintarMarca(); };
+      let xFin = ev.clientX;
+      const mover = (e) => { xFin = e.clientX; h1 = hora(e.clientX); pintarMarca(); };
       const soltar = () => {
         pista.removeEventListener('pointermove', mover);
         pista.removeEventListener('pointerup', soltar);
         pista.removeEventListener('pointercancel', soltar);
         const a = Math.min(h0, h1), b = Math.max(h0, h1);
-        if (b - a < PASO) { marca.remove(); return; }
+        if (b - a < PASO || Math.abs(xFin - ev.clientX) < 10) { marca.remove(); return; }
         abrirHueco({ ini: a, fin: b, linea, recurso, marca });
       };
       pista.addEventListener('pointermove', mover);
@@ -1427,7 +1503,7 @@
       const seg = (k, txt) => el('button', { type: 'button', class: s.modo === k ? 'activo' : '', 'aria-pressed': s.modo === k ? 'true' : 'false',
         onclick: () => { s.modo = k; quienInicial(); pintar(); } }, txt);
       const campo = (txt, ...hijos) => el('label', { class: 'hc-campo' }, el('span', {}, txt), ...hijos);
-      const hora = (k, txt) => campo(txt, el('input', { type: 'time', step: 1800, value: hhmm(s[k]),
+      const hora = (k, txt) => campo(txt, el('input', { type: 'time', step: 900, value: hhmm(s[k]),
         onchange: (e) => { const h = aHora(e.target.value); if (Number.isFinite(h)) { s[k] = Math.round(h / PASO) * PASO; moverMarca(); pintar(); } } }));
 
       c = calculo();
@@ -1456,7 +1532,7 @@
               : campo('Título de la OT nueva', el('input', { type: 'text', value: s.otTitulo, placeholder: 'p. ej. Retoques y ajustes', oninput: (e) => { s.otTitulo = e.target.value; } }))),
           el('div', { class: 'hc-dos' },
             campo('Nombre de la tarea', el('input', { type: 'text', value: s.nombre, placeholder: 'p. ej. Corte de pletinas', oninput: (e) => { s.nombre = e.target.value; } })),
-            campo('Horas estimadas', el('input', { type: 'number', min: 0.5, step: 0.5, value: s.estimada, placeholder: nTxt(dur()),
+            campo('Horas estimadas', el('input', { type: 'number', min: 0.25, step: 0.25, value: s.estimada, placeholder: nTxt(dur()),
               onchange: (e) => { s.estimada = e.target.value; pintar(); } }))),
         ];
       }
@@ -1744,7 +1820,7 @@
       ondragstart: (ev) => arrastreGrupo(ev, trs, recurso?.id),
       ondragend: finArrastre,
     },
-      el('div', { class: 'rp-cab' }, el('b', {}, tituloProy(g.t)), el('span', { class: 'rp-h' }, durTxt(+h.toFixed(1)))),
+      el('div', { class: 'rp-cab' }, el('b', {}, tituloProy(g.t)), el('span', { class: 'rp-h' }, durTxt(+h.toFixed(2)))),
       el('div', { class: 'rp-sub' }, `${trs.length} tarea${trs.length > 1 ? 's' : ''} · ${hhmm(ini)}–${hhmm(fin)}`),
       el('div', { class: 'rp-nom' }, nombres.join(', ')),
       el('div', { class: 'rp-barra', 'aria-hidden': 'true' }, trs.map((tr) => el('span', { class: `s-${estadoTramo(tr)}` }))),
@@ -1815,8 +1891,8 @@
           const h = usos.reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
           total += h;
           const fantasmas = window.s360Plan?.fantasmas(o.id, f) || [];   // ✨ lo que propone el Planificador
-          const hechos = fueraPlanDe(o.id, f).map((g) => el('a', { class: `chip-real${g.motivo === 'mostrador' ? ' mostrador' : ''}`, href: `/parte.html?fecha=${f}`,
-            title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}` }, `${icoFuera(g)} ${hhmm(g.desde)} ${g.notas || g.que}`));
+          const hechos = fueraPlanDe(o.id, f).map((g) => el('button', { type: 'button', class: 'chip-real', onclick: () => dialogoFuera(g),
+            title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}` }, `${icoFuera(g)} ${hhmm(g.desde)}–${hhmm(g.hasta)} ${g.notas || g.que}`));
           const hijos = !plegado ? [...usos.map((u) => chipTramo(u.tr, u.r)), ...hechos, ...fantasmas] : [...hechos, ...fantasmas, ...gruposProyecto(usos).flatMap((g) => {
             const k = `${o.id}|${f}|${g.clave}`;
             const abierto = abiertos.has(k);
@@ -1824,7 +1900,7 @@
             return abierto ? [cab, ...g.items.map((u) => chipTramo(u.tr, u.r))] : [cab];
           })];
           return celda(f, hijos,
-            h ? { txt: `${durTxt(+h.toFixed(1))}/${J().horas}h`, clase: h > J().horas ? 'sobrecarga' : '' } : null,
+            h ? { txt: `${durTxt(+h.toFixed(2))}/${J().horas}h`, clase: h > J().horas ? 'sobrecarga' : '' } : null,
             { modo: 'operario', recurso: o, ausencia: ausenciasDe(o.id, f)[0] });
         });
         const flecha = el('button', {
@@ -1832,7 +1908,7 @@
           'aria-label': `${plegado ? 'Desplegar' : 'Plegar'} a ${o.nombre}`, title: plegado ? 'Desplegar: ver cada tarea' : 'Plegar: una línea por proyecto y día',
           onclick: () => plegarOperario(o.id, !plegado),
         }, plegado ? '▸' : '▾');
-        const sub = `${total ? `${durTxt(+total.toFixed(1))} en la semana` : 'libre'}${plegado && nTareas ? ` · plegado · ${nTareas} tarea${nTareas > 1 ? 's' : ''}${!elegidos[o.id] ? ' (auto)' : ''}` : ''}`;
+        const sub = `${total ? `${durTxt(+total.toFixed(2))} en la semana` : 'libre'}${plegado && nTareas ? ` · plegado · ${nTareas} tarea${nTareas > 1 ? 's' : ''}${!elegidos[o.id] ? ' (auto)' : ''}` : ''}`;
         return filaSemana([flecha, nombreOperario(o)], sub, plegado ? 'plegada' : '', celdas);
       });
       if (operarios.length) $('#plegar-sel').replaceChildren(...barraPlegar(operarios));
@@ -1850,11 +1926,11 @@
           const h = lista.reduce((s, tr) => s + tr.duracion_h, 0);
           total += h;
           return celda(f, lista.map((tr) => chipTramo(tr)),
-            h ? { txt: durTxt(+h.toFixed(1)), clase: h > J().horas ? 'sobrecarga' : '' } : null,
+            h ? { txt: durTxt(+h.toFixed(2)), clase: h > J().horas ? 'sobrecarga' : '' } : null,
             { modo: 'area', lineaId: linea.id });
         });
         return filaSemana([linea.nombre, etiquetaArea(linea)],
-          total ? `${durTxt(+total.toFixed(1))} en la semana` : '', `${linea.activo && !linea.obra_cerrada ? '' : 'inactiva'}${claseObra(linea)}`, celdas);
+          total ? `${durTxt(+total.toFixed(2))} en la semana` : '', `${linea.activo && !linea.obra_cerrada ? '' : 'inactiva'}${claseObra(linea)}`, celdas);
       });
       if (!estado.datos.lineas.length) filas = [el('p', { class: 'cal-vacio' }, 'No hay áreas de trabajo activas. Crea una con el botón «Áreas de trabajo».')];
     }
@@ -2010,8 +2086,8 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
               f.slice(8) === '01' ? `${+f.slice(8)} ${MES_CORTO(f)}` : String(+f.slice(8))),
             conf ? el('span', { class: 'aviso', title: 'Hay conflictos este día' }, '!') : null,
             fuera.length && !esFinde(f) && !fest ? el('span', { class: 'mes-aus', title: `Fuera: ${fuera.map((r) => `${r.nombre} (${AUS_TXT[ausenteTodoElDia(r.id, f).tipo]})`).join(', ')}` }, `${fuera.length} fuera`) : null,
-            lista.length ? el('span', { class: 'mes-horas', title: `${lista.length} tramo(s) · ${durTxt(+horasOp.toFixed(1))} de operarios` },
-              durTxt(+lista.reduce((s, tr) => s + tr.duracion_h, 0).toFixed(1))) : null),
+            lista.length ? el('span', { class: 'mes-horas', title: `${lista.length} tramo(s) · ${durTxt(+horasOp.toFixed(2))} de operarios` },
+              durTxt(+lista.reduce((s, tr) => s + tr.duracion_h, 0).toFixed(2))) : null),
           fest ? el('span', { class: 'fest-nom' }, fest.nombre) : null,
           lista.length && nOps ? el('span', {
             class: `carga${carga > 1 ? ' sobre' : carga > 0.85 ? ' alta' : ''}`, 'aria-hidden': 'true',
@@ -2105,7 +2181,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
           entrega ? el('span', { class: tarde ? 'tarde' : '' }, `entrega ${entrega}`) : null,
           el('span', { title: `${pend.length} de ${tareas.length} tareas con horas por planificar` }, pend.length ? `${pend.length}/${tareas.length} pend.` : '✓ planificada'),
           el('span', { class: 'mini-barra', 'aria-hidden': 'true' }, el('span', { style: `width:${horas ? (plan / horas) * 100 : 0}%` })),
-          el('span', { class: 'ot-h', title: 'Horas planificadas / horas de la OT' }, `${durTxt(+plan.toFixed(1))}/${durTxt(+horas.toFixed(1))}`),
+          el('span', { class: 'ot-h', title: 'Horas planificadas / horas de la OT' }, `${durTxt(+plan.toFixed(2))}/${durTxt(+horas.toFixed(2))}`),
           window.s360.chipAvance(estado.datos.avance?.ordenes?.[o.orden_id], { compacto: true }))),
       abierta && visibles.length ? el('div', { class: 'ot-tareas' }, visibles.map(tarjetaTarea)) : null);
   }
@@ -2247,7 +2323,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
         el('div', {}, `${durTxt(t.horas_planificadas)} de ${durTxt(t.duracion_h)}`,
           pend ? el('b', { class: 'pend' }, ` · quedan ${durTxt(pend)}`)
             : t.horas_planificadas > t.duracion_h
-              ? el('b', { class: 'exc' }, ` · +${durTxt(+(t.horas_planificadas - t.duracion_h).toFixed(1))} (${Math.round(((t.horas_planificadas - t.duracion_h) / t.duracion_h) * 100)}%) de excedente sin estimar`)
+              ? el('b', { class: 'exc' }, ` · +${durTxt(+(t.horas_planificadas - t.duracion_h).toFixed(2))} (${Math.round(((t.horas_planificadas - t.duracion_h) / t.duracion_h) * 100)}%) de excedente sin estimar`)
               : ' · completa'),
         el('span', { class: 'tc-barra', 'aria-hidden': 'true', style: `--c:${t.orden_color}` },
           el('span', { style: `width:${Math.min(100, (t.horas_planificadas / t.duracion_h) * 100)}%` }))),
@@ -2295,7 +2371,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
       t.baja_presupuesto ? el('dt', {}, 'Presupuesto') : null,
       t.baja_presupuesto ? el('dd', { class: 'baja-txt' }, 'Ya no está en el presupuesto (se conserva por tener planificación)') : null,
       t.operarios_req && !t.proveedor_id ? el('dt', {}, 'Horas-persona') : null,
-      t.operarios_req && !t.proveedor_id ? el('dd', {}, `${durTxt(+t.horas_persona.toFixed(1))} planificadas de ${durTxt(t.duracion_h * t.operarios_req)} previstas`,
+      t.operarios_req && !t.proveedor_id ? el('dd', {}, `${durTxt(+t.horas_persona.toFixed(2))} planificadas de ${durTxt(t.duracion_h * t.operarios_req)} previstas`,
         el('span', { class: 'ayuda' }, ` (${durTxt(t.duracion_h)} × ${t.operarios_req} op)`),
         t.estimado_original && Math.abs(t.estimado_original - t.duracion_h) > 0.05
           ? el('div', { class: 'ayuda' }, `Estimado original: ${durTxt(t.estimado_original)} × ${t.operarios_req} op = ${durTxt(t.estimado_original * t.operarios_req)} (reestimada en el parte)`) : null) : null,
@@ -2529,7 +2605,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
             onclick: () => accion(() => api('PATCH', `/api/tramos/${tr.id}`, { hora_inicio: J().inicio }), `Empieza a las ${hhmm(J().inicio)}`),
           }, `Empezar a las ${hhmm(J().inicio)}`));
         }
-        const fuera = +(fin - Math.max(ini, J().fin)).toFixed(1);
+        const fuera = +(fin - Math.max(ini, J().fin)).toFixed(2);
         return caja(
           ini < J().fin ? el('button', {
             type: 'button', class: 'primario mini', title: 'Lo que no cabe queda pendiente en el panel derecho',
@@ -3014,7 +3090,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
 
     const guardar = (tipo, nombre) => accion(async () => {
       const cuerpo = { recurso_id: r.id, tipo, desde: dia.value, hasta: dia.value, notas: notas.value };
-      if (cuando.value === 'desde') { cuerpo.hora_desde = hHora(hora.value); cuerpo.hora_hasta = Math.max(J().fin, cuerpo.hora_desde + 0.5); }
+      if (cuando.value === 'desde') { cuerpo.hora_desde = hHora(hora.value); cuerpo.hora_hasta = Math.max(J().fin, cuerpo.hora_desde + 0.25); }
       if (cuando.value === 'hasta') { cuerpo.hora_desde = J().inicio; cuerpo.hora_hasta = hHora(hora.value); }
       const x = await api('POST', '/api/ausencias', cuerpo);
       d.close();

@@ -30,18 +30,18 @@ async function ordenarPorPrioridad(filas, usuario) {
     || ((a.orden_en_of ?? 1e9) - (b.orden_en_of ?? 1e9)) || (a.id - b.id));
 }
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
-const mediaHora = (h) => Math.floor(h * 2 + 1e-9) / 2;
+const cuartoHora = (h) => Math.floor(h * 4 + 1e-9) / 4;   // rejilla única: 15 minutos
 const r1 = (x) => Math.round(x * 100) / 100;
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 function leerHora(v, campo = 'Hora') {
   const h = Number(v);
-  if (!Number.isFinite(h) || h < 0 || h > 24 || (h * 2) % 1 !== 0) throw fallo(400, `${campo} no válida (en medias horas)`);
+  if (!Number.isFinite(h) || h < 0 || h > 24 || (h * 4) % 1 !== 0) throw fallo(400, `${campo} no válida (de 15 en 15 minutos)`);
   return h;
 }
 function leerDuracion(v) {
   const d = Number(v);
-  if (!(d > 0 && d <= 24 && (d * 2) % 1 === 0)) throw fallo(400, 'Horas del tramo no válidas (en medias horas, máx. 24)');
+  if (!(d > 0 && d <= 24 && (d * 4) % 1 === 0)) throw fallo(400, 'Horas del tramo no válidas (de 15 en 15 minutos, máx. 24)');
   return d;
 }
 function leerFecha(v) {
@@ -171,7 +171,7 @@ function planEmpuje(base, tramosDia, nombres) {
     let delta = 0;
     if (x.linea_id && ocupado.has(`a${x.linea_id}`)) delta = Math.max(delta, ocupado.get(`a${x.linea_id}`) - x.hora_inicio);
     for (const r of x.asignados) if (ocupado.has(`r${r.id}`)) delta = Math.max(delta, ocupado.get(`r${r.id}`) - r.desde);
-    delta = Math.ceil(delta * 2 - 1e-9) / 2;   // en medias horas
+    delta = Math.ceil(delta * 4 - 1e-9) / 4;   // en cuartos de hora
     if (delta <= 0) continue;
 
     const ini = x.hora_inicio + delta;
@@ -424,9 +424,9 @@ module.exports = function montar(app, asyncH) {
     const out = await tx(async (c) => {
       const t = await horasTarea(c, tareaId);
       if (t.pendientes <= 0) throw fallo(409, 'Esta tarea ya está planificada entera: estira uno de sus tramos o súbele las horas');
-      let dur = b.duracion_h != null ? leerDuracion(b.duracion_h) : Math.min(t.pendientes, mediaHora(finDelDia(h) - h));
+      let dur = b.duracion_h != null ? leerDuracion(b.duracion_h) : Math.min(t.pendientes, cuartoHora(finDelDia(h) - h));
       if (dur <= 0) dur = Math.min(t.pendientes, 0.5);
-      if (h + dur > 24) dur = mediaHora(24 - h);
+      if (h + dur > 24) dur = cuartoHora(24 - h);
       const linea = b.linea_id ? Number(b.linea_id) : t.linea_id;
       if (!linea) throw fallo(400, 'La tarea no tiene área por defecto: suéltala en la vista «Áreas» o asígnale un área en Proyectos y OTs');
 
@@ -605,7 +605,7 @@ module.exports = function montar(app, asyncH) {
       if (desde < t.hora_inicio || hasta > t.hora_inicio + t.duracion_h) {
         throw fallo(400, `La franja debe estar dentro del tramo (${hhmm(t.hora_inicio)}–${hhmm(t.hora_inicio + t.duracion_h)}). Para más horas, estira el tramo.`);
       }
-      if (hasta - desde < 0.5) throw fallo(400, 'La franja debe ser de al menos media hora');
+      if (hasta - desde < 0.25) throw fallo(400, 'La franja debe ser de al menos 15 minutos');
       if (desde === t.hora_inicio && hasta === t.hora_inicio + t.duracion_h) { desde = null; hasta = null; }
     }
     return { tarea_id: t.tarea_id, desde, hasta };

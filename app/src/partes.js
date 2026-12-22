@@ -141,7 +141,7 @@ async function avanzarTarea(c, usuarioId, tr, progreso) {
   }
   if (progreso.faltan_h != null) {
     const faltan = Number(progreso.faltan_h);
-    if (!Number.isFinite(faltan) || faltan < 0 || faltan > 999 || (faltan * 2) % 1 !== 0) throw fallo(400, 'Horas que faltan no válidas (en medias horas)');
+    if (!Number.isFinite(faltan) || faltan < 0 || faltan > 999 || (faltan * 4) % 1 !== 0) throw fallo(400, 'Horas que faltan no válidas (de 15 en 15 minutos)');
     // lo hecho hasta este tramo (incluido) + lo que falta = nueva duración de la tarea
     const { rows } = await c.query(
       `SELECT COALESCE(sum(duracion_h), 0)::float AS hecho FROM tramos
@@ -484,6 +484,7 @@ function montar(app, asyncH) {
     const ops = auth.tiene(req.usuario, 'planificar');
     if (!ops && !auth.tiene(req.usuario, 'asignar_equipo')) throw fallo(403, 'No tienes permiso');
     const b = req.body || {};
+    let aviso = null;
     await tx(async (c) => {
       const { rows: [g] } = await c.query('SELECT * FROM registros WHERE id = $1 FOR UPDATE', [Number(req.params.id)]);
       if (!g) throw fallo(404, 'Registro no encontrado');
@@ -493,6 +494,18 @@ function montar(app, asyncH) {
       const desde = b.desde != null ? leerHora(b.desde, 'Hora de inicio') : Number(g.desde);
       const hasta = b.hasta != null ? leerHora(b.hasta, 'Hora de fin') : Number(g.hasta);
       if (hasta <= desde) throw fallo(400, 'La hora de fin debe ser posterior a la de inicio');
+      // 🧾 un MOS: al cambiar la hora se vuelve a partir la tarea que interrumpe; si deja de ser mostrador, la tarea se recompone
+      if (g.motivo === 'mostrador') {
+        const M = require('./mostrador');
+        if (!b.tarea_id && !b.orden_id && (!b.motivo || b.motivo === 'mostrador')) {
+          const m = await M.moverRegistro(c, g.id, desde, hasta, req.usuario);
+          if (m) { aviso = m.aviso; return; }
+        } else if (await M.soltarRegistro(c, g.id, req.usuario)) {
+          // soltarRegistro ha quitado el apunte: se vuelve a crear con lo que se ha elegido
+          await c.query(`INSERT INTO registros (id, fecha, recurso_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por)
+            VALUES ($1,$2,$3,$4,$5,$6,'no_productivo','mostrador',$7,$8,$9)`, [g.id, g.fecha, g.recurso_id, desde, hasta, r2(hasta - desde), g.notas, g.coste_hora, g.creado_por]);
+        }
+      }
       let tipo = g.tipo; let tareaId = g.tarea_id; let motivo = g.motivo;
       if (b.tarea_id) { tareaId = (await tareaAbierta(c, Number(b.tarea_id))).id; tipo = 'productivo'; motivo = null; }
       else if (b.orden_id) { tareaId = (await tareaGenerica(c, Number(b.orden_id), req.usuario.id)).id; tipo = 'productivo'; motivo = null; }
@@ -507,7 +520,7 @@ function montar(app, asyncH) {
       if (tareaId && tareaId !== g.tarea_id) await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [tareaId]);
       if (tareaId) await historial(c, req.usuario.id, tareaId, 'sin_planificar', { fecha: g.fecha, recurso_id: g.recurso_id, horas: r2(hasta - desde), corregido: true });
     });
-    res.json({ ok: true });
+    res.json({ ok: true, aviso });
   }));
 
   // borrar: Operaciones, o el encargado lo que apuntó él
@@ -520,6 +533,7 @@ function montar(app, asyncH) {
       if (!ops && rows[0].creado_por !== req.usuario.id && !rows[0].auto) throw fallo(403, 'Solo puedes quitar lo que has apuntado tú');
       if (rows[0].tramo_id) throw fallo(400, 'Estas horas son del cierre de un tramo: deshaz ese cierre');
       await exigirAbierto(c, rows[0].fecha);
+      if (await require('./mostrador').soltarRegistro(c, Number(req.params.id), req.usuario)) return;   // 🧾 MOS: además recompone la tarea partida
       await c.query('DELETE FROM registros WHERE id = $1', [Number(req.params.id)]);
       // 🔄 si era del reparto automático, ese día ya no se reparte solo (si no, volvería a salir)
       if (rows[0].auto === 'actividad') await c.query(`INSERT INTO reparto_dias (recurso_id, fecha, bloqueado) VALUES ($1, $2, TRUE) ON CONFLICT (recurso_id, fecha) DO UPDATE SET bloqueado = TRUE`, [rows[0].recurso_id, rows[0].fecha]);
