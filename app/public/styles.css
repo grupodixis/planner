@@ -6058,3 +6058,4 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .cap-donde-op { display: flex; flex-direction: column; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
 .cap-donde-op small { opacity: .7; }
 .cap-donde-op:hover, .cap-donde-op.activo { background: var(--azul-bg, rgba(80,140,255,.15)); }
+.tp-cuadrante { display: inline-flex; align-items: center; } .tarjeta-parte > .tp-cuadrante { margin-left: 6px; font-size: 12px; padding: 2px 8px; }

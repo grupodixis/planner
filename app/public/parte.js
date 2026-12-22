@@ -111,6 +111,9 @@
   }
 
   /* ---------- tarjeta de un tramo ---------- */
+  // abre el cuadrante ese día con la tarea seleccionada
+  const verCuadrante = (tr) => el('a', { class: 'boton ghost mini tp-cuadrante', href: `/index.html?fecha=${String(tr.fecha).slice(0, 10)}&periodo=dia&tarea=${tr.tarea_id}`,
+    title: 'Abre el cuadrante de ese día con esta tarea seleccionada' }, '📅 Ver en cuadrante');
   function tarjeta(tr, editar, ausDe) {
     const cab = el('div', { class: 'tp-cab' },
       tr.cierre ? el('span', { class: `marca c-${tr.cierre}` }, tr.cierre === 'hecho' ? '✓' : '≠') : null,
@@ -135,7 +138,7 @@
             const r = await api('DELETE', `/api/cierres/${ci.id}`);
             return r.tramos_repuestos ? `Cierre deshecho · ${r.tramos_repuestos} tramo(s) repuestos` : 'Cierre deshecho';
           }),
-        }, 'Deshacer') : null);
+        }, 'Deshacer') : null, verCuadrante(tr));
     }
 
     // avance de la tarea (por defecto «terminada» si es su último tramo y cubre todas sus horas;
@@ -206,7 +209,7 @@
         },
       }, '✓ Como estaba'),
       el('button', { type: 'button', onclick: () => abrirCorregir(tr, zona, leerProgreso, pr) }, '✎ Corregir'),
-      el('button', { type: 'button', class: 'ghost', onclick: () => abrirNoHecho(tr, zona) }, '✗ No se hizo')) : null;
+      el('button', { type: 'button', class: 'ghost', onclick: () => abrirNoHecho(tr, zona) }, '✗ No se hizo'), verCuadrante(tr)) : el('div', { class: 'tp-botones' }, verCuadrante(tr));
     const ant = tr.anteriores_abiertos || [];
     const avisoAnt = ant.length ? el('p', { class: 'tp-aviso' },
       `Esta tarea tiene ${ant.length} tramo${ant.length > 1 ? 's' : ''} anterior${ant.length > 1 ? 'es' : ''} sin cerrar: `,
