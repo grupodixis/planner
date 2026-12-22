@@ -655,6 +655,7 @@
         pista);
       fila.style.minHeight = `${alto}px`;
       prepararDropPista(pista, { lineaId: linea.id });
+      prepararDibujo(pista, { linea });
       return fila;
     });
 
@@ -1099,6 +1100,7 @@
       const f = el('div', { class: `fila ${clase}` }, el('div', { class: 'fila-nombre' }, recurso ? nombreOperario(recurso) : titulo, sub ? el('span', { class: 'ubic' }, sub) : null), pista);
       f.style.minHeight = `${alto}px`;
       prepararDropPista(pista, { recurso });
+      if (recurso) prepararDibujo(pista, { recurso });
       return f;
     };
 
@@ -1273,6 +1275,208 @@
         if (tid) await revisarCadena(tid);
       }
     });
+  }
+
+  /* ---------- dibujar un hueco (vista día) ---------- */
+  // Pinchar en una zona vacía de una fila y arrastrar: al soltar sale la ficha para alargar una tarea,
+  // crear una tarea en una OT o una OT nueva, con hora de inicio y fin editables.
+  function prepararDibujo(pista, { linea = null, recurso = null }) {
+    if (!puedeEditar()) return;
+    pista.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || estado.arrastre) return;
+      if (ev.target !== pista && !ev.target.classList.contains('reja') && !ev.target.classList.contains('fuera-jornada')) return;
+      const r = pista.getBoundingClientRect();
+      const hora = (x) => {
+        const h = H_INI() + (Math.min(Math.max(x - r.left, 0), r.width) / r.width) * SPAN();
+        return Math.min(Math.max(Math.round(h / PASO) * PASO, H_INI()), H_FIN());
+      };
+      const h0 = hora(ev.clientX);
+      let h1 = h0;
+      const marca = el('div', { class: 'marca-drop marca-hueco' }, el('span'));
+      const pintarMarca = () => {
+        const a = Math.min(h0, h1), b = Math.max(h0, h1);
+        marca.style.left = pct(a);
+        marca.style.width = `${((b - a) / SPAN()) * 100}%`;
+        marca.firstChild.textContent = b > a ? `${hhmm(a)}–${hhmm(b)} · ${durTxt(b - a)}` : '';
+      };
+      pintarMarca();
+      pista.append(marca);
+      pista.setPointerCapture(ev.pointerId);
+      const mover = (e) => { h1 = hora(e.clientX); pintarMarca(); };
+      const soltar = () => {
+        pista.removeEventListener('pointermove', mover);
+        pista.removeEventListener('pointerup', soltar);
+        pista.removeEventListener('pointercancel', soltar);
+        const a = Math.min(h0, h1), b = Math.max(h0, h1);
+        if (b - a < PASO) { marca.remove(); return; }
+        abrirHueco({ ini: a, fin: b, linea, recurso, marca });
+      };
+      pista.addEventListener('pointermove', mover);
+      pista.addEventListener('pointerup', soltar);
+      pista.addEventListener('pointercancel', soltar);
+      ev.preventDefault();
+    });
+  }
+
+  const nTxt = (h) => String(Math.round(h * 100) / 100).replace('.', ',');
+  const aHora = (v) => { const [a, b] = String(v || '').split(':').map(Number); return Number.isFinite(a) ? a + (b || 0) / 60 : NaN; };
+
+  async function abrirHueco({ ini, fin, linea, recurso, marca }) {
+    let op;
+    try {
+      const q = new URLSearchParams({ fecha: estado.fecha, ...(linea ? { linea_id: linea.id } : {}), ...(recurso ? { recurso_id: recurso.id } : {}) });
+      op = await api('GET', `/api/cuadrante/hueco/opciones?${q}`);
+    } catch (e) { marca.remove(); return toast(e.message, true); }
+    const ordenTareas = (t) => (t.suya ? 0 : 4) + (t.de_esta_fila ? 0 : 2) + (t.estado === 'en_curso' ? 0 : 1);
+    op.tareas.sort((a, b) => ordenTareas(a) - ordenTareas(b));
+    const s = {
+      ini, fin, modo: 'alargar', proyecto: op.proyectos.length === 1 ? String(op.proyectos[0].id) : '', orden: '', tareaId: op.tareas[0]?.id || null,
+      buscar: '', nombre: '', otTitulo: '', estimada: '', lineaId: linea?.id || null, motivo: '', nota: '',
+      quien: null, acomp: new Set(),
+    };
+    const dlg = el('dialog', { class: 'dlg-hueco', 'aria-label': 'Hueco nuevo' });
+    document.body.append(dlg);
+    const cerrar = () => { dlg.close(); };
+    dlg.addEventListener('close', () => { dlg.remove(); marca.remove(); });
+    const tSel = () => op.tareas.find((t) => t.id === s.tareaId) || null;
+    const dur = () => Math.max(0, s.fin - s.ini);
+    const bolsaDe = (t) => Math.max(0, +(t.duracion_h - t.planificadas).toFixed(2));
+    // personas y máquinas que van: las del último tramo de la tarea (vista áreas) o la persona de la fila (+ acompañantes marcados)
+    const ultimos = () => (s.modo === 'alargar' ? tSel()?.ultimos || [] : []);
+    function quienInicial() {
+      if (recurso) { s.quien = [recurso.id]; return; }
+      const fijas = (linea?.maquinas || []).map((m) => m.id);
+      s.quien = [...new Set([...ultimos().map((r) => r.id), ...fijas])];
+    }
+    quienInicial();
+    const nombreRec = (id) => estado.datos.recursos.find((r) => r.id === id)?.nombre || ultimos().find((r) => r.id === id)?.nombre || `#${id}`;
+
+    function calculo() {
+      const d = dur();
+      if (s.modo === 'alargar') {
+        const t = tSel(); if (!t) return null;
+        const b = Math.min(bolsaDe(t), d);
+        return { bolsa: b, extra: +(d - b).toFixed(2), total: +(t.planificadas + d).toFixed(2), est: t.duracion_h };
+      }
+      const est = s.estimada === '' ? d : Number(String(s.estimada).replace(',', '.')) || 0;
+      const b = Math.min(est, d);
+      return { bolsa: b, extra: +(d - b).toFixed(2), total: d, est };
+    }
+
+    function pintar() {
+      const c = calculo();
+      const proyectos = op.proyectos;
+      const ordenes = op.ordenes.filter((o) => !s.proyecto || String(o.proyecto_id) === s.proyecto);
+      const qq = s.buscar.toLowerCase();
+      const tareas = op.tareas.filter((t) => (!s.proyecto || String(t.proyecto_id) === s.proyecto)
+        && (!qq || `${t.codigo} ${t.nombre}`.toLowerCase().includes(qq)));
+      const selProy = el('select', { 'aria-label': 'Proyecto', onchange: (e) => { s.proyecto = e.target.value; s.orden = ''; pintar(); } },
+        op.de_obra ? null : el('option', { value: '' }, s.modo === 'alargar' ? 'Todos los proyectos' : 'Elige el proyecto…'),
+        proyectos.map((p) => el('option', { value: p.id, selected: String(p.id) === s.proyecto }, `${p.codigo} · ${p.alias || p.nombre}`)));
+      const seg = (k, txt) => el('button', { type: 'button', class: s.modo === k ? 'activo' : '', 'aria-pressed': s.modo === k ? 'true' : 'false',
+        onclick: () => { s.modo = k; quienInicial(); pintar(); } }, txt);
+      const campo = (txt, ...hijos) => el('label', { class: 'hc-campo' }, el('span', {}, txt), ...hijos);
+      const hora = (k, txt) => campo(txt, el('input', { type: 'time', step: 1800, value: hhmm(s[k]),
+        onchange: (e) => { const h = aHora(e.target.value); if (Number.isFinite(h)) { s[k] = Math.round(h / PASO) * PASO; moverMarca(); pintar(); } } }));
+
+      let cuerpo;
+      if (s.modo === 'alargar') {
+        cuerpo = [
+          campo(op.de_obra ? 'Proyecto (solo los de esta obra)' : 'Proyecto', selProy),
+          el('div', { class: 'hc-campo' }, el('span', {}, recurso ? `Primero, lo que ${recurso.nombre.split(' ')[0]} tiene esta semana` : 'Tarea · primero las que están en curso'),
+            el('input', { type: 'search', placeholder: 'Buscar tarea…', value: s.buscar, 'aria-label': 'Buscar tarea',
+              oninput: (e) => { s.buscar = e.target.value; pintar(); const i = dlg.querySelector('.hc-buscar'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, class: 'hc-buscar' }),
+            el('div', { class: 'hc-tareas', role: 'radiogroup' }, tareas.length ? tareas.slice(0, 40).map((t) => {
+              const b = bolsaDe(t);
+              return el('label', { class: `hc-tarea${t.id === s.tareaId ? ' sel' : ''}` },
+                el('input', { type: 'radio', name: 'hc-t', checked: t.id === s.tareaId, onchange: () => { s.tareaId = t.id; quienInicial(); pintar(); } }),
+                el('span', {}, el('b', { class: 'hc-cod' }, t.codigo || ''), ` ${t.nombre}`,
+                  el('small', {}, `${t.estado === 'en_curso' ? 'En curso' : 'Pendiente'} · ${nTxt(t.planificadas)} h planificadas de ${nTxt(t.duracion_h)} h${t.suya ? ' · suya' : ''}`)),
+                el('span', { class: b > 0 ? 'hc-bolsa ok' : 'hc-bolsa nada' }, `bolsa ${nTxt(b)} h`));
+            }) : el('p', { class: 'ayuda' }, 'No hay tareas abiertas aquí: crea una con «Tarea nueva».'))),
+        ];
+      } else {
+        cuerpo = [
+          el('div', { class: 'hc-dos' }, campo('Proyecto', selProy),
+            s.modo === 'nueva'
+              ? campo('OT', el('select', { 'aria-label': 'OT', onchange: (e) => { s.orden = e.target.value; } },
+                el('option', { value: '' }, 'Elige la OT…'), ordenes.map((o) => el('option', { value: o.id, selected: String(o.id) === s.orden }, `${o.codigo} ${o.titulo || ''}`))))
+              : campo('Título de la OT nueva', el('input', { type: 'text', value: s.otTitulo, placeholder: 'p. ej. Retoques y ajustes', oninput: (e) => { s.otTitulo = e.target.value; } }))),
+          el('div', { class: 'hc-dos' },
+            campo('Nombre de la tarea', el('input', { type: 'text', value: s.nombre, placeholder: 'p. ej. Corte de pletinas', oninput: (e) => { s.nombre = e.target.value; } })),
+            campo('Horas estimadas', el('input', { type: 'number', min: 0.5, step: 0.5, value: s.estimada, placeholder: nTxt(dur()),
+              onchange: (e) => { s.estimada = e.target.value; pintar(); } }))),
+        ];
+      }
+
+      const donde = recurso ? campo('Dónde', el('select', { 'aria-label': 'Área', onchange: (e) => { s.lineaId = Number(e.target.value) || null; } },
+        el('option', { value: '' }, s.modo === 'alargar' ? 'El área de la tarea' : 'Elige el área…'),
+        estado.datos.lineas.map((l) => el('option', { value: l.id, selected: l.id === s.lineaId }, l.nombre)))) : null;
+
+      const caja = c ? (c.extra > 0
+        ? el('div', { class: 'hc-cuenta' }, el('div', { class: 'hc-verde' }, el('small', {}, 'De la bolsa'), el('b', {}, `${nTxt(c.bolsa)} h`)),
+          el('div', { class: 'hc-naranja' }, el('small', {}, 'Extra sobre lo estimado'), el('b', {}, `+${nTxt(c.extra)} h`),
+            s.modo === 'alargar' ? el('small', {}, `quedará en ${nTxt(c.total)} h de ${nTxt(c.est)} h estimadas`) : null))
+        : el('div', { class: 'hc-cuenta' }, el('div', { class: 'hc-verde' }, el('b', {}, `${nTxt(c.bolsa)} h de la bolsa`), el('small', {}, 'ya estaba estimado: no es extra')))) : null;
+
+      const motivos = c && c.extra > 0 ? el('div', { class: 'hc-campo' }, el('span', {}, '¿Por qué hace falta más? (sale en el rendimiento)'),
+        el('div', { class: 'hc-chips' }, Object.entries(op.motivos).map(([k, txt]) => el('button', { type: 'button', class: s.motivo === k ? 'activo' : '',
+          'aria-pressed': s.motivo === k ? 'true' : 'false', onclick: () => { s.motivo = k; pintar(); } }, txt))),
+        el('input', { type: 'text', value: s.nota, placeholder: 'Nota (opcional)', 'aria-label': 'Nota', oninput: (e) => { s.nota = e.target.value; } })) : null;
+
+      const libres = estado.datos.recursos.filter((r) => r.activo && !s.quien.includes(r.id));
+      const quien = recurso
+        ? el('div', { class: 'hc-campo' }, el('span', {}, 'Quién'),
+          el('div', { class: 'hc-chips' }, el('span', { class: 'hc-persona fija' }, recurso.nombre)),
+          ultimos().filter((r) => r.id !== recurso.id).length ? el('div', { class: 'hc-acomp' }, el('small', {}, 'Le acompañaron en el último tramo:'),
+            ultimos().filter((r) => r.id !== recurso.id).map((r) => el('label', {}, el('input', { type: 'checkbox', checked: s.acomp.has(r.id),
+              onchange: (e) => { if (e.target.checked) s.acomp.add(r.id); else s.acomp.delete(r.id); } }), ` ${r.nombre} `, el('small', {}, '· incluir también')))) : null)
+        : el('div', { class: 'hc-campo' }, el('span', {}, s.modo === 'alargar' ? 'Quién · los del último tramo' : 'Quién'),
+          el('div', { class: 'hc-chips' }, s.quien.map((id) => el('span', { class: 'hc-persona' }, nombreRec(id),
+            el('button', { type: 'button', 'aria-label': `Quitar ${nombreRec(id)}`, onclick: () => { s.quien = s.quien.filter((x) => x !== id); pintar(); } }, '✕'))),
+          el('select', { 'aria-label': 'Añadir persona o máquina', onchange: (e) => { const v = Number(e.target.value); if (v) { s.quien.push(v); pintar(); } } },
+            el('option', { value: '' }, '+ Añadir'), ['operario', 'maquina'].map((tipo) => el('optgroup', { label: tipo === 'operario' ? 'Personas' : 'Máquinas y vehículos' },
+              libres.filter((r) => r.tipo === tipo).map((r) => el('option', { value: r.id }, r.nombre)))))));
+
+      dlg.replaceChildren(el('form', { method: 'dialog', class: 'hc', onsubmit: (e) => { e.preventDefault(); crear(); } },
+        el('div', { class: 'hc-cab' }, el('b', {}, `Hueco nuevo${recurso ? ` · ${recurso.nombre}` : ''}`),
+          el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Cerrar', onclick: cerrar }, '✕'),
+          el('small', {}, `${fechaCorta(estado.fecha)} · ${linea ? linea.nombre : 'vista por operarios'}`)),
+        el('div', { class: 'hc-cuerpo' },
+          el('div', { class: 'hc-horas' }, hora('ini', 'Empieza'), hora('fin', 'Acaba'), el('span', { class: 'ayuda' }, `= ${durTxt(dur())} · si lo cambias, el hueco se mueve`)),
+          el('div', { class: 'hc-seg' }, seg('alargar', 'Alargar una tarea'), seg('nueva', 'Tarea nueva en una OT'), seg('ot', 'OT nueva')),
+          ...cuerpo, donde, caja, motivos, quien),
+        el('div', { class: 'hc-pie' }, el('button', { type: 'button', onclick: cerrar }, 'Cancelar'),
+          el('button', { type: 'submit', class: 'primario', disabled: dur() < PASO }, `Crear tramo de ${durTxt(dur())}`))));
+    }
+    function moverMarca() {
+      marca.style.left = pct(Math.min(s.ini, s.fin));
+      marca.style.width = `${(Math.abs(s.fin - s.ini) / SPAN()) * 100}%`;
+      marca.firstChild.textContent = `${hhmm(s.ini)}–${hhmm(s.fin)} · ${durTxt(dur())}`;
+    }
+    async function crear() {
+      const c = calculo();
+      if (s.modo === 'alargar' && !s.tareaId) return toast('Elige la tarea', true);
+      if (s.modo !== 'alargar' && !s.nombre.trim()) return toast('Escribe el nombre de la tarea', true);
+      if (s.modo === 'nueva' && !s.orden) return toast('Elige la OT', true);
+      if (s.modo === 'ot' && (!s.proyecto || !s.otTitulo.trim())) return toast('Elige el proyecto y escribe el título de la OT', true);
+      if (c && c.extra > 0 && !s.motivo) return toast('Elige por qué hace falta más tiempo', true);
+      const recursos = recurso ? [recurso.id, ...s.acomp] : s.quien;
+      const cuerpo = {
+        fecha: estado.fecha, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, motivo: s.motivo || null, nota: s.nota || null,
+        ...(s.modo === 'alargar' ? { tarea_id: s.tareaId } : { tarea_nombre: s.nombre.trim(), estimada_h: s.estimada === '' ? null : s.estimada,
+          ...(s.modo === 'nueva' ? { orden_id: Number(s.orden) } : { proyecto_id: Number(s.proyecto), ot_titulo: s.otTitulo.trim() }) }),
+      };
+      cerrar();
+      await accion(async () => {
+        const r = await api('POST', '/api/cuadrante/hueco', cuerpo);
+        estado.sel = { tipo: 'tramo', id: r.tramo.id };
+        return [`Tramo de ${durTxt(dur())} creado`, r.extra > 0 ? `+${nTxt(r.extra)} h sobre lo estimado` : null,
+          r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null].filter(Boolean).join(' · ');
+      });
+    }
+    pintar();
+    dlg.showModal();
   }
 
   /* ---------- vistas semana y mes ---------- */

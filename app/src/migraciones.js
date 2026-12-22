@@ -2568,6 +2568,8 @@ const MIGRACIONES = [
   // Capturar: también de un presupuesto (y su obra) o de un área de Estructura (oficina, taller…)
   `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS expediente_id INT REFERENCES expedientes(id) ON DELETE SET NULL`,
   `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
+  // Hueco dibujado en el cuadrante: lo que pasa de la bolsa de la tarea es extra sobre lo estimado, con su motivo
+  `ALTER TABLE tramos ADD COLUMN IF NOT EXISTS extra_h NUMERIC, ADD COLUMN IF NOT EXISTS extra_motivo TEXT, ADD COLUMN IF NOT EXISTS extra_nota TEXT`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan
