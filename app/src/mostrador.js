@@ -128,11 +128,10 @@ async function centroMostrador(c) {
 }
 // El trabajo de taller de una línea va al parte de quien lo hizo: un registro «Mostrador» que acaba a la hora de la venta.
 // Si el parte de ese día ya está cerrado no se apunta (devuelve el aviso).
-async function imputar(c, ventaId, usuarioId, usuario = { id: usuarioId }) {
+async function imputar(c, ventaId, usuarioId) {
   const partes = require('./partes');
   const { rows: [v] } = await c.query(`SELECT codigo, fecha::text AS fecha, estado, creado FROM mostrador_ventas WHERE id = $1`, [ventaId]);
   const { rows: lineas } = await c.query(`SELECT id, descripcion, cantidad::float AS cantidad, recurso_id, registro_id, minutos FROM mostrador_lineas WHERE venta_id = $1 AND tipo = 'taller'`, [ventaId]);
-  await deshacerPartidos(c, ventaId, usuarioId, usuario);
   for (const l of lineas) if (l.registro_id) await c.query('DELETE FROM registros WHERE id = $1', [l.registro_id]);
   await c.query(`UPDATE mostrador_lineas SET registro_id = NULL WHERE venta_id = $1`, [ventaId]);
   if (!v || v.estado === 'anulada') return null;
@@ -143,121 +142,15 @@ async function imputar(c, ventaId, usuarioId, usuario = { id: usuarioId }) {
   const hora = new Date(v.creado).toLocaleTimeString('en-GB', { timeZone: 'Europe/Madrid', hour12: false }).split(':').map(Number);
   let fin = Math.min(24, Math.round((hora[0] + hora[1] / 60) * 4) / 4);
   for (const l of conQuien) {
-    const h = Math.max(0.5, Math.round((l.minutos ? l.minutos / 60 : l.cantidad) * 4) / 4);   // mínimo 30 min
+    const h = Math.max(0.25, Math.round((l.minutos ? l.minutos / 60 : l.cantidad) * 4) / 4);
     const desde = Math.max(0, fin - h);
     const { rows: [r] } = await c.query('SELECT coste_hora FROM recursos WHERE id = $1', [l.recurso_id]);
     const { rows: [g] } = await c.query(`INSERT INTO registros (fecha, recurso_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por, centro_id)
        VALUES ($1,$2,$3,$4,$5,'no_productivo','mostrador',$6,$7,$8,$9) RETURNING id`,
     [v.fecha, l.recurso_id, desde, desde + h, h, `${v.codigo} · ${l.descripcion}`, r?.coste_hora ?? null, usuarioId, centro]);
     await c.query('UPDATE mostrador_lineas SET registro_id = $2 WHERE id = $1', [l.id, g.id]);
-    l.desde = desde; l.hasta = desde + h;
   }
-  const partidos = await partirTramos(c, ventaId, v, conQuien, usuarioId, usuario);
-  return partidos ? `✂️ ${partidos}` : null;
-}
-
-/* ✂️ Si quien hizo el trabajo de mostrador estaba planificado en un tramo a esa hora, el tramo se parte:
-   el trozo de antes se queda y lo que faltaba pasa a un tramo nuevo justo después del corte, con las mismas
-   personas del mostrador y las máquinas propias. Subcontratas, alquileres y quien no participó siguen en el tramo. */
-async function partirTramos(c, ventaId, v, lineas, usuarioId, usuario) {
-  const quien = new Map();
-  for (const l of lineas) {
-    const x = quien.get(l.recurso_id);
-    quien.set(l.recurso_id, x ? { a: Math.min(x.a, l.desde), b: Math.max(x.b, l.hasta) } : { a: l.desde, b: l.hasta });
-  }
-  const { rows: trs } = await c.query(
-    `SELECT tr.id, tr.tarea_id, tr.hora_inicio::float AS ini, tr.duracion_h::float AS dur, tr.linea_id, tr.cierre, o.codigo AS ot, t.nombre AS tarea
-       FROM tramos tr JOIN tareas t ON t.id = tr.tarea_id JOIN ordenes o ON o.id = t.orden_id
-      WHERE tr.fecha = $1 AND tr.cierre IS NULL
-        AND EXISTS (SELECT 1 FROM tramo_asignaciones a WHERE a.tramo_id = tr.id AND a.recurso_id = ANY($2))
-      ORDER BY tr.hora_inicio`, [v.fecha, [...quien.keys()]]);
-  const hechos = [];
-  for (const T of trs) {
-    const { rows: asig } = await c.query(
-      `SELECT a.recurso_id, a.desde::float AS desde, a.hasta::float AS hasta, a.asignado_por, r.tipo, r.nombre
-         FROM tramo_asignaciones a JOIN recursos r ON r.id = a.recurso_id WHERE a.tramo_id = $1`, [T.id]);
-    const fin = T.ini + T.dur;
-    const franja = (x) => ({ d: x.desde ?? T.ini, h: x.hasta ?? fin });
-    // el corte en este tramo: lo que hicieron en el mostrador quienes estaban en él (y se solapa con su franja)
-    let a = Infinity, b = -Infinity;
-    for (const x of asig) {
-      const q = quien.get(x.recurso_id);
-      if (!q) continue;
-      const f = franja(x);
-      if (q.a < f.h && q.b > f.d) { a = Math.min(a, q.a); b = Math.max(b, q.b); }
-    }
-    if (!(b > a)) continue;
-    const mueven = asig.filter((x) => (quien.has(x.recurso_id) && x.tipo === 'operario') || x.tipo === 'maquina');
-    const quedan = asig.filter((x) => !mueven.includes(x));
-    // lo que le faltaba a cada uno a partir del corte
-    const trozos = mueven.map((x) => { const f = franja(x); return { x, antes: Math.max(0, Math.min(a, f.h) - f.d), resto: Math.max(0, f.h - Math.max(a, f.d)), d: f.d }; })
-      .filter((z) => z.resto > 0 || z.antes > 0);
-    const resto = Math.max(0, ...trozos.map((z) => z.resto));
-    if (resto <= 0) continue;
-    const ini2 = b, dur2 = Math.min(resto, 24 - b);
-    if (dur2 <= 0) continue;
-    await c.query('INSERT INTO mostrador_partidos (venta_id, tramo_id, antes) VALUES ($1,$2,$3)',
-      [ventaId, T.id, JSON.stringify({ ini: T.ini, dur: T.dur, asig: asig.map(({ recurso_id, desde, hasta, asignado_por }) => ({ recurso_id, desde, hasta, asignado_por })) })]);
-    const pid = (await c.query('SELECT max(id) AS id FROM mostrador_partidos WHERE venta_id = $1', [ventaId])).rows[0].id;
-    const sinAntes = trozos.every((z) => z.antes <= 0);
-    let nuevo = null;
-    if (sinAntes && !quedan.length) {
-      // el corte fue al principio: el tramo entero se corre a después
-      await c.query('UPDATE tramos SET hora_inicio = $2, duracion_h = $3, actualizado_por = $4 WHERE id = $1', [T.id, ini2, dur2, usuarioId]);
-      for (const z of trozos) await c.query('UPDATE tramo_asignaciones SET desde = NULL, hasta = NULL WHERE tramo_id = $1 AND recurso_id = $2', [T.id, z.x.recurso_id]);
-    } else {
-      const { rows: [n] } = await c.query(
-        `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [T.tarea_id, v.fecha, ini2, dur2, T.linea_id, usuarioId]);
-      nuevo = n.id;
-      for (const z of trozos) {
-        if (z.resto > 0) await c.query('INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5)',
-          [nuevo, z.x.recurso_id, usuarioId, z.resto < dur2 ? ini2 : null, z.resto < dur2 ? ini2 + z.resto : null]);
-      }
-      if (quedan.length) {
-        // el tramo sigue para los demás; a los que se van se les acorta la franja (o salen si no hicieron nada antes)
-        for (const z of trozos) {
-          if (z.antes > 0) await c.query('UPDATE tramo_asignaciones SET desde = $3, hasta = $4 WHERE tramo_id = $1 AND recurso_id = $2', [T.id, z.x.recurso_id, z.d, z.d + z.antes]);
-          else await c.query('DELETE FROM tramo_asignaciones WHERE tramo_id = $1 AND recurso_id = $2', [T.id, z.x.recurso_id]);
-        }
-      } else {
-        const durAntes = Math.max(...trozos.map((z) => z.d + z.antes)) - T.ini;
-        await c.query('UPDATE tramos SET duracion_h = $2, actualizado_por = $3 WHERE id = $1', [T.id, durAntes, usuarioId]);
-        for (const z of trozos) {
-          if (z.antes <= 0) { await c.query('DELETE FROM tramo_asignaciones WHERE tramo_id = $1 AND recurso_id = $2', [T.id, z.x.recurso_id]); continue; }
-          const entero = z.d <= T.ini && z.d + z.antes >= T.ini + durAntes;
-          await c.query('UPDATE tramo_asignaciones SET desde = $3, hasta = $4 WHERE tramo_id = $1 AND recurso_id = $2',
-            [T.id, z.x.recurso_id, entero ? null : z.d, entero ? null : z.d + z.antes]);
-        }
-      }
-      await c.query('UPDATE mostrador_partidos SET nuevo_tramo_id = $2 WHERE id = $1', [pid, nuevo]);
-      await require('./horas-extra').sincronizar(c, nuevo, usuario);
-    }
-    await require('./horas-extra').sincronizar(c, T.id, usuario);
-    await c.query('INSERT INTO historial (usuario_id, tarea_id, accion, detalle) VALUES ($1,$2,$3,$4)',
-      [usuarioId, T.tarea_id, 'partir_mostrador', { venta: v.codigo, fecha: v.fecha, corte: [a, b], tramo: T.id, nuevo }]);
-    const hh = (x) => `${String(Math.floor(x)).padStart(2, '0')}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
-    hechos.push(`${T.ot} ${T.tarea}: sigue a las ${hh(ini2)} (${hh(ini2 + dur2)})`);
-  }
-  return hechos.length ? `Tramo partido por el trabajo de mostrador · ${hechos.join(' · ')}` : null;
-}
-
-// Deshace lo partido por una venta (si los tramos no se han cerrado en el parte)
-async function deshacerPartidos(c, ventaId, usuarioId, usuario) {
-  const { rows } = await c.query('SELECT * FROM mostrador_partidos WHERE venta_id = $1 ORDER BY id DESC', [ventaId]);
-  for (const p of rows) {
-    const ids = [p.tramo_id, p.nuevo_tramo_id].filter(Boolean);
-    const { rows: cer } = await c.query('SELECT 1 FROM tramos WHERE id = ANY($1) AND cierre IS NOT NULL', [ids]);
-    if (!cer.length && p.tramo_id) {
-      if (p.nuevo_tramo_id) await c.query('DELETE FROM tramos WHERE id = $1', [p.nuevo_tramo_id]);
-      await c.query('UPDATE tramos SET hora_inicio = $2, duracion_h = $3, actualizado_por = $4 WHERE id = $1', [p.tramo_id, p.antes.ini, p.antes.dur, usuarioId]);
-      await c.query('DELETE FROM tramo_asignaciones WHERE tramo_id = $1', [p.tramo_id]);
-      for (const x of p.antes.asig) await c.query('INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5)',
-        [p.tramo_id, x.recurso_id, x.asignado_por, x.desde, x.hasta]);
-      await require('./horas-extra').sincronizar(c, p.tramo_id, usuario);
-    }
-    await c.query('DELETE FROM mostrador_partidos WHERE id = $1', [p.id]);
-  }
+  return null;
 }
 
 module.exports = function montar(app, asyncH) {
@@ -383,7 +276,7 @@ module.exports = function montar(app, asyncH) {
           String(b.nota || '').trim().slice(0, 500) || null, JSON.stringify(Array.isArray(b.archivos) ? b.archivos.map(Number).filter(Boolean).slice(0, 10) : []),
           req.usuario.id, cobro ? 'cobrada' : 'pendiente', cobro?.forma || null, cobro?.operacion || null, !!cobro?.completa]);
       await guardarLineas(c, v.id, lineas, aj.iva_pct);
-      aviso = await imputar(c, v.id, req.usuario.id, req.usuario);
+      aviso = await imputar(c, v.id, req.usuario.id);
       return v.id;
     });
     res.status(201).json({ ...(await venta(id)), aviso });
@@ -400,7 +293,7 @@ module.exports = function montar(app, asyncH) {
       await c.query(`UPDATE mostrador_ventas SET cliente_id = $2, nota = $3, para = $4, recoger_el = $5 WHERE id = $1`,
         [id, 'cliente_id' in b ? Number(b.cliente_id) || null : v0.cliente_id, 'nota' in b ? String(b.nota || '').slice(0, 500) || null : v0.nota,
           b.para === 'recoger' ? 'recoger' : b.para === 'ahora' ? 'ahora' : v0.para, 'recoger_el' in b ? b.recoger_el || null : v0.recoger_el]);
-      if (lineas) { await guardarLineas(c, id, lineas, v0.iva_pct ?? aj.iva_pct); await imputar(c, id, req.usuario.id, req.usuario); }
+      if (lineas) { await guardarLineas(c, id, lineas, v0.iva_pct ?? aj.iva_pct); await imputar(c, id, req.usuario.id); }
     });
     res.json(await venta(id));
   }));
@@ -437,7 +330,7 @@ module.exports = function montar(app, asyncH) {
            VALUES ($1, (SELECT COALESCE(max(orden), 0) + 1 FROM mostrador_lineas WHERE venta_id = $1), 'taller', $2, $3, 'h', 0, $4, 0, $5)`,
         [id, String(b.nueva.descripcion || 'Trabajo de taller (incluido)').slice(0, 200), Math.round(min / 60 * 1000) / 1000, Number(b.nueva.recurso_id), min]);
       }
-      return imputar(c, id, req.usuario.id, req.usuario);
+      return imputar(c, id, req.usuario.id);
     });
     res.json({ ...(await venta(id)), aviso });
   }));
@@ -450,7 +343,7 @@ module.exports = function montar(app, asyncH) {
     if (v.factusol_lote) throw fallo(409, 'Ya está pasada a Factusol: anúlala allí con una rectificativa');
     await tx(async (c) => {
       await c.query(`UPDATE mostrador_ventas SET estado = 'anulada', anulada_motivo = $2, anulada_por = $3 WHERE id = $1`, [id, motivo, req.usuario.id]);
-      await imputar(c, id, req.usuario.id, req.usuario);
+      await imputar(c, id, req.usuario.id);
     });
     res.json(await venta(id));
   }));
