@@ -2570,6 +2570,38 @@ const MIGRACIONES = [
   `ALTER TABLE capturas ADD COLUMN IF NOT EXISTS centro_id INT REFERENCES centros_coste(id) ON DELETE SET NULL`,
   // Hueco dibujado en el cuadrante: lo que pasa de la bolsa de la tarea es extra sobre lo estimado, con su motivo
   `ALTER TABLE tramos ADD COLUMN IF NOT EXISTS extra_h NUMERIC, ADD COLUMN IF NOT EXISTS extra_motivo TEXT, ADD COLUMN IF NOT EXISTS extra_nota TEXT`,
+  // Mostrador de la herrería: ventas rápidas cobradas en el momento, caja del día y lotes para pasar a Factusol
+  `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS origen TEXT`,
+  `CREATE TABLE IF NOT EXISTS mostrador_lotes (id SERIAL PRIMARY KEY, creado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL)`,
+  `CREATE TABLE IF NOT EXISTS mostrador_ventas (
+     id SERIAL PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, fecha DATE NOT NULL, creado TIMESTAMPTZ NOT NULL DEFAULT now(),
+     cliente_id INT REFERENCES clientes(id) ON DELETE SET NULL,
+     estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','cobrada','anulada')),
+     para TEXT NOT NULL DEFAULT 'ahora' CHECK (para IN ('ahora','recoger')), recoger_el DATE, nota TEXT, archivos JSONB NOT NULL DEFAULT '[]',
+     base NUMERIC(12,2), iva_pct NUMERIC(5,2), iva NUMERIC(12,2), total NUMERIC(12,2), coste NUMERIC(12,2),
+     forma_pago TEXT, operacion TEXT, factura_completa BOOLEAN NOT NULL DEFAULT FALSE,
+     cobrado_en TIMESTAMPTZ, cobrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     anulada_motivo TEXT, anulada_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     factusol_lote INT REFERENCES mostrador_lotes(id) ON DELETE SET NULL,
+     creado_por INT REFERENCES usuarios(id) ON DELETE SET NULL)`,
+  `CREATE INDEX IF NOT EXISTS mostrador_ventas_fecha ON mostrador_ventas (fecha)`,
+  `CREATE TABLE IF NOT EXISTS mostrador_lineas (
+     id SERIAL PRIMARY KEY, venta_id INT NOT NULL REFERENCES mostrador_ventas(id) ON DELETE CASCADE, orden INT NOT NULL DEFAULT 1,
+     tipo TEXT NOT NULL CHECK (tipo IN ('material','taller','otro')), catalogo_id INT REFERENCES catalogo(id) ON DELETE SET NULL,
+     descripcion TEXT NOT NULL, cantidad NUMERIC(12,3) NOT NULL, unidad TEXT, precio NUMERIC(12,4) NOT NULL, coste_unit NUMERIC(12,4),
+     recurso_id INT REFERENCES recursos(id) ON DELETE SET NULL, importe NUMERIC(12,2) NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS mostrador_lineas_cat ON mostrador_lineas (catalogo_id)`,
+  `CREATE TABLE IF NOT EXISTS mostrador_cajas (fecha DATE PRIMARY KEY, efectivo_apuntado NUMERIC(12,2), efectivo_contado NUMERIC(12,2), motivo TEXT,
+     cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, cerrado_en TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // permiso «mostrador»: de inicio Administrador, Operaciones y Encargado
+  `DO $m$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM ajustes WHERE clave = 'migr_permiso_mostrador') THEN
+       UPDATE roles SET permisos = array_append(permisos, 'mostrador')
+        WHERE (clave IN ('admin', 'operaciones') OR lower(nombre) LIKE 'encargad%') AND NOT ('mostrador' = ANY(permisos));
+       INSERT INTO ajustes (clave, valor) VALUES ('migr_permiso_mostrador', 'true');
+     END IF;
+   END $m$`,
 ];
 
 // En una instalación nueva algunas migraciones antiguas nombran tablas o columnas que se crean más abajo: las que fallan

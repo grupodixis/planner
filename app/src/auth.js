@@ -19,6 +19,7 @@ const PERMISOS = {
   compras: 'Compras: pedir a proveedores lo que falta',
   aprobar_compras: 'Aprobar pedidos de compra por encima del límite',
   pedir_compras_locales: 'Pedir compras locales (ferretería…) desde el móvil',
+  mostrador: 'Mostrador: ventas rápidas en la herrería (un corte, una barra…), cobro, caja del día y paso a Factusol',
   autorizar_compras_locales: 'Autorizar compras locales (ferretería…) que piden los operarios',
   autorizar_horas_extra: 'Autorizar horas extra (fuera del turno de cada persona)',
   mi_dia: 'Apuntar su propio día (Mi día). Solo, sin otros permisos: no ve nada más',

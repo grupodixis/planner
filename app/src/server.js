@@ -91,6 +91,7 @@ require('./gtd').montar(app, asyncH);   // 📥 inbox y resumen del expediente (
 require('./midia').montar(app, asyncH);   // «Mi día» de cada operario y lo que declara para el parte
 require('./tramos')(app, asyncH);
 require('./hueco')(app, asyncH);
+require('./mostrador')(app, asyncH);
 // sin permiso «costes», los informes salen sin euros (coste, coste/hora, importe, margen)
 app.use('/api/informes', (req, res, next) => {
   if (auth.tiene(req.usuario, 'costes')) return next();

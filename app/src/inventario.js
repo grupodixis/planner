@@ -1127,4 +1127,4 @@ async function porUbicar() {
   return rows[0].n + e[0].n;
 }
 
-module.exports = { cfg, usadosDeTareas, entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS, valoracion, preciosMedios };
+module.exports = { SQL_STOCK, cfg, usadosDeTareas, entradasDeDocumento, deshacerDocumento, costeConsumos, sincronizarConsumos, montar, sembrar, sincronizarEntradas, libres, porUbicar, FORMATOS, valoracion, preciosMedios };

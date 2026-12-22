@@ -329,6 +329,7 @@
       ['🔍', 'Leer etiqueta', 'QR de un lote o una ubicación', () => { cerrarMas(); window.midiaInv?.leer(); }],
       window.s360Escaner && !ctx.comun ? ['📄', 'Escanear documento', 'Albarán, factura o ticket', () => { cerrarMas(); window.midiaMas.escanear(); }] : null,
       ctx.compras ? ['🛒', 'Compra local', 'Pedir permiso para comprar', () => { cerrarMas(); mostrar('compras'); }] : null,
+      ctx.mostrador ? ['🧾', 'Mostrador', 'Venta rápida en el taller y caja', () => { location.href = '/mostrador.html'; }] : null,
       ctx.oficina ? null : ['🙋', 'No vengo / llego tarde', 'Avisar al encargado', () => { cerrarMas(); mostrar('avisar'); }],
     ].filter(Boolean);
   }

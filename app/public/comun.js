@@ -68,7 +68,7 @@
     });
     if (r.status === 401) { location.href = '/login.html'; throw new Error('No autenticado'); }
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status, datos: data });
     if (data && data._deshacer) setTimeout(() => deshacer.servidor(data._deshacer), 0);
     return data;
   }
@@ -223,6 +223,7 @@
     ['Comercial', [['/presupuestos2.html?vista=leads', '🎯 Leads', ['presupuestos', 'costes'], 'Posibles clientes: peticiones por correo, capturas del móvil, llamadas y visitas. Responsable, próximo paso y conversación'],
       ['/presupuestos2.html', 'Presupuestos', ['presupuestos', 'costes'], 'Capítulos y partidas con su descomposición del banco, agentes (Aparejador, Despiece, Interventor, Proyectista, Redactor), conversación con el cliente, PDF y aceptación'],
       ['/clientes.html', 'Clientes', null, 'Datos del cliente y sus personas de contacto'],
+      ['/mostrador.html', '🧾 Mostrador', 'mostrador', 'Ventas rápidas en la herrería (un corte, una barra…): cobro, justificante, caja del día y paso a Factusol'],
       ['/buzon.html', '📬 Correo (cuentas y monitor)', 'correo_buzones', 'Las cuentas de correo de la empresa como en un programa de correo, y el monitor: qué ha entrado y qué ha hecho Planéalo con cada correo'],
       ['/correo.html', '✉ Correo entrante', ['compras', 'usuarios'], 'Lo que llega por correo, leído por la IA: ofertas, confirmaciones de pedido, facturas y peticiones de cliente'],
 
@@ -399,7 +400,7 @@
     // los operarios (solo «Mi día») no tienen nada que hacer en el resto de pantallas
     if (u.solo_mi_dia && location.pathname !== '/mi-dia.html') { location.replace(versionMovil()); return; }
     // En el teléfono solo va la app móvil (Mi día con su menú: supervisar, autorizar, recibir, capturar…); el resto, en el ordenador
-    if (esTelefono() && location.pathname !== '/mi-dia.html') { location.replace(versionMovil()); return; }
+    if (esTelefono() && !['/mi-dia.html', '/mostrador.html'].includes(location.pathname)) { location.replace(versionMovil()); return; }
     pintarNombre();
     // el logo lleva al Inicio (Launchpad y dashboard)
     const logo = document.querySelector('header.top h1.marca');

@@ -6101,3 +6101,75 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 
 .celda.dib-sel { outline: 2px dashed var(--azul); outline-offset: -3px; background: rgba(90,169,240,.12); }
 .fila-sem .celda { touch-action: pan-y; }
+
+/* Mostrador */
+.ms-wrap { max-width: 1240px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.ms-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ms-top h2 { margin: 0; flex: 1; font-size: 19px; }
+.ms-volver { display: none; color: var(--azul); text-decoration: none; }
+.ms-tabs { display: flex; gap: 6px; } .ms-tabs button.activo { border-color: var(--azul); background: var(--azul-bg); font-weight: 600; }
+.ms-venta { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.ms-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ms-lado { position: sticky; top: 10px; }
+.ms-wrap .panel { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ms-wrap h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+.ms-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .ms-cab h3 { flex: 1; }
+.ms-cab > button { border-radius: 999px; }
+.ms-sug, .ms-res { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ms-sug button, .ms-res button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; }
+.ms-sug small, .ms-res small { color: var(--suave); }
+.ms-crear { color: var(--azul) !important; }
+.ms-cliente-sel { display: flex; align-items: center; gap: 8px; border: 1px solid var(--azul); border-radius: 8px; padding: 8px 10px; } .ms-cliente-sel span { flex: 1; }
+.ms-fila-bots { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ms-linea { display: grid; grid-template-columns: minmax(0, 1fr) 90px 80px 100px 92px 34px; gap: 8px; align-items: end; border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; }
+.ms-linea .ms-desc, .ms-linea .ms-desc-fija { align-self: center; }
+.ms-desc-fija { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ms-desc-fija small { font-size: 11.5px; }
+.ms-mini { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--suave); min-width: 0; }
+.ms-mini input, .ms-mini select { width: 100%; box-sizing: border-box; }
+.ms-imp { text-align: right; align-self: center; }
+.ms-verde { color: var(--verde) !important; } .ms-amarillo { color: #e0c341 !important; } .ms-ok { color: var(--verde); font-weight: 600; margin: 0; }
+.ms-seg { display: flex; gap: 6px; } .ms-seg button { flex: 1; } .ms-seg button.activo { border-color: var(--azul); background: var(--azul-bg); font-weight: 600; }
+.ms-total .ms-fila { display: flex; justify-content: space-between; }
+.ms-grande { font-size: 21px; border-top: 1px solid var(--linea); padding-top: 6px; }
+.ms-cobrar { border-color: var(--verde) !important; background: var(--verde-bg) !important; font-weight: 700; font-size: 16px; padding: 12px !important; }
+.ms-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 0; border: 1px solid var(--borde); border-radius: 14px; background: var(--panel); color: var(--texto); }
+.ms-dlg-alto { height: min(640px, calc(100dvh - 20px)); }
+.ms-dlg::backdrop { background: rgba(0,0,0,.5); }
+.ms-form { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.ms-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); }
+.ms-form label input, .ms-form label select, .ms-form label textarea { font-size: 14px; }
+.ms-form label.ms-chk { flex-direction: row; align-items: center; color: var(--texto); font-size: 13px; }
+.ms-fiscal { display: flex; flex-direction: column; gap: 8px; }
+.ms-aviso { border: 1px solid var(--naranja); background: var(--naranja-bg); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ms-pie { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.ms-pie-3 > * { flex: 1; text-align: center; }
+.ms-formas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ms-formas button { padding: 14px 6px; font-size: 15px; } .ms-formas button.activo { border-color: var(--azul); background: var(--azul-bg); font-weight: 700; }
+.ms-ayuda-cobro { background: #202a33; border-radius: 8px; padding: 9px 11px; margin: 0; font-size: 13px; }
+.ms-ticket { background: #faf9f5; color: #1b1b1b; border-radius: 8px; padding: 14px; font: 12px var(--mono); white-space: pre-wrap; margin: 0; }
+.ms-ajustes summary { cursor: pointer; } .ms-ajustes label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); margin-top: 6px; }
+.ms-dia { display: flex; align-items: center; gap: 10px; }
+.ms-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ms-kpi b { font-size: 21px; } .ms-kpi small { color: var(--suave); } .ms-kpi.ms-naranja { border-color: var(--naranja); } .ms-kpi.ms-naranja b { color: var(--naranja); }
+.ms-tabla-caja { overflow-x: auto; }
+.ms-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ms-tabla th { text-align: left; font-size: 11px; color: var(--suave); text-transform: uppercase; font-weight: 500; padding: 6px 8px; }
+.ms-tabla td { padding: 8px; border-top: 1px solid var(--linea); vertical-align: top; } .ms-tabla .num { text-align: right; white-space: nowrap; }
+.ms-cod { font-family: var(--mono); white-space: nowrap; } .ms-que { color: #cfcfcf; } .ms-acc { white-space: nowrap; }
+tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { opacity: .55; text-decoration: line-through; }
+.ms-dos { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.ms-lotes { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+@media (max-width: 760px) {
+  .ms-pant header.top { display: none; }
+  .ms-volver { display: inline; }
+  .ms-wrap { padding: 10px; }
+  .ms-venta, .ms-dos { grid-template-columns: 1fr; }
+  .ms-lado { position: static; }
+  .ms-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ms-linea { grid-template-columns: repeat(3, minmax(0, 1fr)) 34px; }
+  .ms-linea > :first-child { grid-column: 1 / -1; }
+  .ms-linea .ms-imp { grid-column: 1 / 4; text-align: left; }
+  .ms-wrap button, .ms-wrap input, .ms-wrap select { min-height: 44px; }
+  .ms-tabs button { flex: 1; } .ms-tabs { width: 100%; }
+}
