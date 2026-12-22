@@ -177,7 +177,9 @@ function montar(app, asyncH) {
     next();
   }));
   app.post('/api/cuadrante/hueco', asyncH(async (req, res, next) => {
-    if (req.body?.fecha && FECHA_RE.test(req.body.fecha)) await exigirAbierto({ query }, req.body.fecha);
+    for (const f of [req.body?.fecha, ...(Array.isArray(req.body?.fechas) ? req.body.fechas : [])]) {
+      if (f && FECHA_RE.test(f)) await exigirAbierto({ query }, f);
+    }
     next();
   }));
   app.post('/api/tareas/:id/tramos', asyncH(async (req, res, next) => {

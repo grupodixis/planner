@@ -6098,3 +6098,6 @@ p.agd-real { margin: 0 0 8px; font-size: 13px; }
 .hc-acomp small { color: var(--suave); }
 @media (max-width: 560px) { .hc-dos { grid-template-columns: 1fr; } .hc-seg { flex-direction: column; } }
 .hc-cuerpo > * { flex-shrink: 0; } .hc-tareas { flex-shrink: 1 !important; min-height: 120px; }
+
+.celda.dib-sel { outline: 2px dashed var(--azul); outline-offset: -3px; background: rgba(90,169,240,.12); }
+.fila-sem .celda { touch-action: pan-y; }

@@ -1318,15 +1318,49 @@
     });
   }
 
+  /* dibujar en la vista semana: se arrastra por los días vacíos de una fila; cada día, un tramo en la jornada */
+  function prepararDibujoSemana(c, { fecha, linea = null, recurso = null }) {
+    if (!puedeEditar()) return;
+    c.dataset.dibFecha = fecha;
+    c.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || estado.arrastre) return;
+      if (ev.target !== c && !ev.target.classList.contains('celda-pie')) return;
+      const fila = c.parentElement;
+      const celdas = [...fila.querySelectorAll('.celda[data-dib-fecha]')];
+      const i0 = celdas.indexOf(c);
+      let i1 = i0;
+      const marcar = () => celdas.forEach((x, i) => x.classList.toggle('dib-sel', i >= Math.min(i0, i1) && i <= Math.max(i0, i1)));
+      const limpiar = () => celdas.forEach((x) => x.classList.remove('dib-sel'));
+      marcar();
+      const mover = (e) => {
+        const x = document.elementFromPoint(e.clientX, e.clientY)?.closest('.celda[data-dib-fecha]');
+        const i = celdas.indexOf(x);
+        if (i >= 0 && i !== i1) { i1 = i; marcar(); }
+      };
+      const soltar = () => {
+        document.removeEventListener('pointermove', mover);
+        document.removeEventListener('pointerup', soltar);
+        const sel = celdas.slice(Math.min(i0, i1), Math.max(i0, i1) + 1).map((x) => x.dataset.dibFecha);
+        // de varios días, solo los laborables (un día suelto se respeta aunque sea fin de semana o festivo)
+        const fechas = sel.length > 1 ? sel.filter((f) => !esFinde(f) && !festivoDe(f)) : sel;
+        if (!fechas.length) { limpiar(); return; }
+        abrirHueco({ ini: J().inicio, fin: J().fin, linea, recurso, fechas, alCerrar: limpiar });
+      };
+      document.addEventListener('pointermove', mover);
+      document.addEventListener('pointerup', soltar);
+      ev.preventDefault();
+    });
+  }
+
   const nTxt = (h) => String(Math.round(h * 100) / 100).replace('.', ',');
   const aHora = (v) => { const [a, b] = String(v || '').split(':').map(Number); return Number.isFinite(a) ? a + (b || 0) / 60 : NaN; };
 
-  async function abrirHueco({ ini, fin, linea, recurso, marca }) {
+  async function abrirHueco({ ini, fin, linea, recurso, marca = null, fechas = [estado.fecha], alCerrar = null }) {
     let op;
     try {
-      const q = new URLSearchParams({ fecha: estado.fecha, ...(linea ? { linea_id: linea.id } : {}), ...(recurso ? { recurso_id: recurso.id } : {}) });
+      const q = new URLSearchParams({ fecha: fechas[0], ...(linea ? { linea_id: linea.id } : {}), ...(recurso ? { recurso_id: recurso.id } : {}) });
       op = await api('GET', `/api/cuadrante/hueco/opciones?${q}`);
-    } catch (e) { marca.remove(); return toast(e.message, true); }
+    } catch (e) { marca?.remove(); alCerrar?.(); return toast(e.message, true); }
     const ordenTareas = (t) => (t.suya ? 0 : 4) + (t.de_esta_fila ? 0 : 2) + (t.estado === 'en_curso' ? 0 : 1);
     op.tareas.sort((a, b) => ordenTareas(a) - ordenTareas(b));
     const s = {
@@ -1337,9 +1371,10 @@
     const dlg = el('dialog', { class: 'dlg-hueco', 'aria-label': 'Hueco nuevo' });
     document.body.append(dlg);
     const cerrar = () => { dlg.close(); };
-    dlg.addEventListener('close', () => { dlg.remove(); marca.remove(); });
+    dlg.addEventListener('close', () => { dlg.remove(); marca?.remove(); alCerrar?.(); });
     const tSel = () => op.tareas.find((t) => t.id === s.tareaId) || null;
-    const dur = () => Math.max(0, s.fin - s.ini);
+    const durDia = () => Math.max(0, s.fin - s.ini);
+    const dur = () => durDia() * fechas.length;
     const bolsaDe = (t) => Math.max(0, +(t.duracion_h - t.planificadas).toFixed(2));
     // personas y máquinas que van: las del último tramo de la tarea (vista áreas) o la persona de la fila (+ acompañantes marcados)
     const ultimos = () => (s.modo === 'alargar' ? tSel()?.ultimos || [] : []);
@@ -1441,18 +1476,20 @@
       dlg.replaceChildren(el('form', { method: 'dialog', class: 'hc', onsubmit: (e) => { e.preventDefault(); crear(); } },
         el('div', { class: 'hc-cab' }, el('b', {}, `Hueco nuevo${recurso ? ` · ${recurso.nombre}` : ''}`),
           el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Cerrar', onclick: cerrar }, '✕'),
-          el('small', {}, `${fechaCorta(estado.fecha)} · ${linea ? linea.nombre : 'vista por operarios'}`)),
+          el('small', {}, `${fechas.length > 1 ? `${fechaCorta(fechas[0])} – ${fechaCorta(fechas[fechas.length - 1])} · ${fechas.length} días` : fechaCorta(fechas[0])} · ${linea ? linea.nombre : 'vista por operarios'}`)),
         el('div', { class: 'hc-cuerpo' },
-          el('div', { class: 'hc-horas' }, hora('ini', 'Empieza'), hora('fin', 'Acaba'), el('span', { class: 'ayuda' }, `= ${durTxt(dur())} · si lo cambias, el hueco se mueve`)),
+          el('div', { class: 'hc-horas' }, hora('ini', 'Empieza'), hora('fin', 'Acaba'), el('span', { class: 'ayuda' }, fechas.length > 1
+            ? `= ${durTxt(durDia())} cada día × ${fechas.length} días = ${durTxt(dur())}` : `= ${durTxt(dur())} · si lo cambias, el hueco se mueve`)),
           el('div', { class: 'hc-seg' }, seg('alargar', 'Alargar una tarea'), seg('nueva', 'Tarea nueva en una OT'), seg('ot', 'OT nueva')),
           ...cuerpo, donde, caja, motivos, quien),
         el('div', { class: 'hc-pie' }, el('button', { type: 'button', onclick: cerrar }, 'Cancelar'),
-          el('button', { type: 'submit', class: 'primario', disabled: dur() < PASO }, `Crear tramo de ${durTxt(dur())}`))));
+          el('button', { type: 'submit', class: 'primario', disabled: durDia() < PASO }, fechas.length > 1 ? `Crear ${fechas.length} tramos (${durTxt(dur())})` : `Crear tramo de ${durTxt(dur())}`))));
     }
     function moverMarca() {
+      if (!marca) return;
       marca.style.left = pct(Math.min(s.ini, s.fin));
       marca.style.width = `${(Math.abs(s.fin - s.ini) / SPAN()) * 100}%`;
-      marca.firstChild.textContent = `${hhmm(s.ini)}–${hhmm(s.fin)} · ${durTxt(dur())}`;
+      marca.firstChild.textContent = `${hhmm(s.ini)}–${hhmm(s.fin)} · ${durTxt(durDia())}`;
     }
     async function crear() {
       const c = calculo();
@@ -1463,7 +1500,7 @@
       if (c && c.extra > 0 && !s.motivo) return toast('Elige por qué hace falta más tiempo', true);
       const recursos = recurso ? [recurso.id, ...s.acomp] : s.quien;
       const cuerpo = {
-        fecha: estado.fecha, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, motivo: s.motivo || null, nota: s.nota || null,
+        fecha: fechas[0], fechas, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, motivo: s.motivo || null, nota: s.nota || null,
         ...(s.modo === 'alargar' ? { tarea_id: s.tareaId } : { tarea_nombre: s.nombre.trim(), estimada_h: s.estimada === '' ? null : s.estimada,
           ...(s.modo === 'nueva' ? { orden_id: Number(s.orden) } : { proyecto_id: Number(s.proyecto), ot_titulo: s.otTitulo.trim() }) }),
       };
@@ -1471,7 +1508,7 @@
       await accion(async () => {
         const r = await api('POST', '/api/cuadrante/hueco', cuerpo);
         estado.sel = { tipo: 'tramo', id: r.tramo.id };
-        return [`Tramo de ${durTxt(dur())} creado`, r.extra > 0 ? `+${nTxt(r.extra)} h sobre lo estimado` : null,
+        return [fechas.length > 1 ? `${fechas.length} tramos creados (${durTxt(dur())})` : `Tramo de ${durTxt(dur())} creado`, r.extra > 0 ? `+${nTxt(r.extra)} h sobre lo estimado` : null,
           r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null].filter(Boolean).join(' · ');
       });
     }
@@ -1735,6 +1772,8 @@
         ...hijos,
         pie ? el('div', { class: `celda-pie${pie.clase ? ` ${pie.clase}` : ''}` }, pie.txt) : null);
       prepararDropCelda(c, { fecha: f, ...opts });
+      if (opts.modo === 'area' && opts.lineaId) prepararDibujoSemana(c, { fecha: f, linea: estado.datos.lineas.find((l) => l.id === opts.lineaId) });
+      else if (opts.modo === 'operario' && opts.recurso) prepararDibujoSemana(c, { fecha: f, recurso: opts.recurso });
       return c;
     };
 

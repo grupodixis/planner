@@ -66,11 +66,13 @@ module.exports = function montar(app, asyncH) {
   // Crea el tramo del hueco (y, si hace falta, la OT y la tarea)
   app.post('/api/cuadrante/hueco', auth.permiso('planificar'), asyncH(async (req, res) => {
     const b = req.body || {};
-    if (!FECHA_RE.test(b.fecha || '')) throw fallo(400, 'Fecha no válida');
+    const fechas = [...new Set(Array.isArray(b.fechas) && b.fechas.length ? b.fechas : [b.fecha])].sort();
+    if (!fechas.length || fechas.length > 14 || !fechas.every((f) => FECHA_RE.test(f || ''))) throw fallo(400, 'Fecha no válida');
     const ini = leerHora(b.hora_inicio, 'Hora de inicio');
     const fin = leerHora(b.hora_fin, 'Hora de fin');
-    const dur = fin - ini;
+    const dur = fin - ini;   // por día
     if (dur < 0.5) throw fallo(400, 'El hueco tiene que durar al menos media hora');
+    const total = dur * fechas.length;
     const recursos = [...new Set((Array.isArray(b.recursos) ? b.recursos : []).map(Number).filter(Boolean))];
     const creaAlgo = !b.tarea_id;
     if (creaAlgo && !auth.tiene(req.usuario, 'proyectos')) throw fallo(403, 'Crear tareas u OTs necesita el permiso de Proyectos');
@@ -82,7 +84,7 @@ module.exports = function montar(app, asyncH) {
       if (!tareaId) {
         const nombre = String(b.tarea_nombre || '').trim().slice(0, 120);
         if (!nombre) throw fallo(400, 'Escribe el nombre de la tarea');
-        const est = b.estimada_h != null && b.estimada_h !== '' ? mediaHora(b.estimada_h) : dur;
+        const est = b.estimada_h != null && b.estimada_h !== '' ? mediaHora(b.estimada_h) : total;
         if (!(est > 0 && est <= 999)) throw fallo(400, 'Horas estimadas no válidas');
         let ordenId = Number(b.orden_id) || null;
         if (!ordenId) {
@@ -112,28 +114,37 @@ module.exports = function montar(app, asyncH) {
       lineaId = lineaId || tr[0].linea_id;
       if (!lineaId) throw fallo(400, 'Elige dónde se hace (el área)');
       const bolsa = Math.max(0, tr[0].duracion_h - tr[0].planificadas);
-      const extra = Math.max(0, Math.round((dur - bolsa) * 100) / 100);
+      const extra = Math.max(0, Math.round((total - bolsa) * 100) / 100);
       let motivo = null, nota = null;
       if (extra > 0) {
         motivo = MOTIVOS[b.motivo] ? b.motivo : null;
         if (!motivo) throw fallo(400, 'Elige por qué hace falta más tiempo');
         nota = String(b.nota || '').trim().slice(0, 300) || null;
       }
-      const { rows: t2 } = await c.query(
-        `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por, extra_h, extra_motivo, extra_nota)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-        [tareaId, b.fecha, ini, dur, lineaId, req.usuario.id, extra || null, motivo, nota]);
-      const tramo = t2[0];
-      for (const r of recursos) {
-        await c.query('INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
-          [tramo.id, r, req.usuario.id]);
+      // un tramo por día; la bolsa se gasta en orden y lo que pase de ella es extra de ese día
+      let queda = bolsa;
+      const tramos = [];
+      const exs = [];
+      for (const fecha of fechas) {
+        const exDia = Math.max(0, Math.round((dur - queda) * 100) / 100);
+        queda = Math.max(0, queda - dur);
+        const { rows: t2 } = await c.query(
+          `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por, extra_h, extra_motivo, extra_nota)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          [tareaId, fecha, ini, dur, lineaId, req.usuario.id, exDia || null, exDia ? motivo : null, exDia ? nota : null]);
+        const tramo = t2[0];
+        for (const r of recursos) {
+          await c.query('INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+            [tramo.id, r, req.usuario.id]);
+        }
+        tramo.festivo_aut = await require('./festivos-autorizacion').comprobar(c, tramo.id, fecha, req.usuario, b);
+        await c.query('INSERT INTO historial (usuario_id, tarea_id, accion, detalle) VALUES ($1,$2,$3,$4)',
+          [req.usuario.id, tareaId, 'planificar', { tramo_id: tramo.id, fecha, hora_inicio: ini, duracion_h: dur, hueco: true,
+            ...(exDia ? { extra_h: exDia, motivo, nota } : {}) }]);
+        exs.push(await extras.sincronizar(c, tramo.id, req.usuario));
+        tramos.push(tramo);
       }
-      tramo.festivo_aut = await require('./festivos-autorizacion').comprobar(c, tramo.id, b.fecha, req.usuario, b);
-      await c.query('INSERT INTO historial (usuario_id, tarea_id, accion, detalle) VALUES ($1,$2,$3,$4)',
-        [req.usuario.id, tareaId, 'planificar', { tramo_id: tramo.id, fecha: b.fecha, hora_inicio: ini, duracion_h: dur, hueco: true,
-          ...(extra ? { extra_h: extra, motivo, nota } : {}) }]);
-      const ex = await extras.sincronizar(c, tramo.id, req.usuario);
-      return { tramo, tarea_id: tareaId, bolsa: Math.min(bolsa, dur), extra, tarea_creada: creada, ot_creada: otCreada, extras: ex };
+      return { tramo: tramos[0], tramos, tarea_id: tareaId, bolsa: Math.min(bolsa, total), extra, tarea_creada: creada, ot_creada: otCreada, extras: exs };
     });
     res.status(201).json(out);
   }));
