@@ -1361,7 +1361,7 @@
       const q = new URLSearchParams({ fecha: fechas[0], ...(linea ? { linea_id: linea.id } : {}), ...(recurso ? { recurso_id: recurso.id } : {}) });
       op = await api('GET', `/api/cuadrante/hueco/opciones?${q}`);
     } catch (e) { marca?.remove(); alCerrar?.(); return toast(e.message, true); }
-    const ordenTareas = (t) => (t.suya ? 0 : 4) + (t.de_esta_fila ? 0 : 2) + (t.estado === 'en_curso' ? 0 : 1);
+    const ordenTareas = (t) => (t.estado === 'hecha' ? 8 : 0) + (t.suya ? 0 : 4) + (t.de_esta_fila ? 0 : 2) + (t.estado === 'en_curso' ? 0 : 1);
     op.tareas.sort((a, b) => ordenTareas(a) - ordenTareas(b));
     const s = {
       ini, fin, modo: 'alargar', proyecto: op.proyectos.length === 1 ? String(op.proyectos[0].id) : '', orden: '', tareaId: op.tareas[0]?.id || null,
@@ -1399,12 +1399,14 @@
     }
 
     function pintar() {
-      const c = calculo();
+      let c;
       const proyectos = op.proyectos;
       const ordenes = op.ordenes.filter((o) => !s.proyecto || String(o.proyecto_id) === s.proyecto);
       const qq = s.buscar.toLowerCase();
       const tareas = op.tareas.filter((t) => (!s.proyecto || String(t.proyecto_id) === s.proyecto)
         && (!qq || `${t.codigo} ${t.nombre}`.toLowerCase().includes(qq)));
+      // la tarea elegida tiene que estar entre las que se ven (al cambiar de proyecto o al buscar)
+      if (s.modo === 'alargar' && !tareas.some((t) => t.id === s.tareaId)) { s.tareaId = tareas[0]?.id || null; quienInicial(); }
       const selProy = el('select', { 'aria-label': 'Proyecto', onchange: (e) => { s.proyecto = e.target.value; s.orden = ''; pintar(); } },
         op.de_obra ? null : el('option', { value: '' }, s.modo === 'alargar' ? 'Todos los proyectos' : 'Elige el proyecto…'),
         proyectos.map((p) => el('option', { value: p.id, selected: String(p.id) === s.proyecto }, `${p.codigo} · ${p.alias || p.nombre}`)));
@@ -1414,6 +1416,7 @@
       const hora = (k, txt) => campo(txt, el('input', { type: 'time', step: 1800, value: hhmm(s[k]),
         onchange: (e) => { const h = aHora(e.target.value); if (Number.isFinite(h)) { s[k] = Math.round(h / PASO) * PASO; moverMarca(); pintar(); } } }));
 
+      c = calculo();
       let cuerpo;
       if (s.modo === 'alargar') {
         cuerpo = [
@@ -1426,7 +1429,7 @@
               return el('label', { class: `hc-tarea${t.id === s.tareaId ? ' sel' : ''}` },
                 el('input', { type: 'radio', name: 'hc-t', checked: t.id === s.tareaId, onchange: () => { s.tareaId = t.id; quienInicial(); pintar(); } }),
                 el('span', {}, el('b', { class: 'hc-cod' }, t.codigo || ''), ` ${t.nombre}`,
-                  el('small', {}, `${t.estado === 'en_curso' ? 'En curso' : 'Pendiente'} · ${nTxt(t.planificadas)} h planificadas de ${nTxt(t.duracion_h)} h${t.suya ? ' · suya' : ''}`)),
+                  el('small', {}, `${{ en_curso: 'En curso', hecha: 'Terminada · se reabre al alargarla' }[t.estado] || 'Pendiente'} · ${nTxt(t.planificadas)} h planificadas de ${nTxt(t.duracion_h)} h${t.suya ? ' · suya' : ''}`)),
                 el('span', { class: b > 0 ? 'hc-bolsa ok' : 'hc-bolsa nada' }, `bolsa ${nTxt(b)} h`));
             }) : el('p', { class: 'ayuda' }, 'No hay tareas abiertas aquí: crea una con «Tarea nueva».'))),
         ];
@@ -1509,7 +1512,7 @@
         const r = await api('POST', '/api/cuadrante/hueco', cuerpo);
         estado.sel = { tipo: 'tramo', id: r.tramo.id };
         return [fechas.length > 1 ? `${fechas.length} tramos creados (${durTxt(dur())})` : `Tramo de ${durTxt(dur())} creado`, r.extra > 0 ? `+${nTxt(r.extra)} h sobre lo estimado` : null,
-          r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null].filter(Boolean).join(' · ');
+          r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null, r.reabierta ? 'tarea reabierta' : null].filter(Boolean).join(' · ');
       });
     }
     pintar();

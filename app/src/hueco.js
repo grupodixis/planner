@@ -57,8 +57,10 @@ module.exports = function montar(app, asyncH) {
                        WHERE x.tarea_id = t.id AND a.recurso_id = $3::int AND x.fecha BETWEEN $2::date - 7 AND $2::date + 7) AS suya,
               COALESCE(t.linea_id = $4::int, FALSE) AS de_esta_fila
          FROM tareas t JOIN ordenes o ON o.id = t.orden_id
-        WHERE o.proyecto_id = ANY($1) AND o.estado = 'abierta' AND t.estado <> 'hecha' AND NOT t.baja_presupuesto
-        ORDER BY (t.estado = 'en_curso') DESC, o.codigo, t.orden_en_of`,
+        WHERE o.proyecto_id = ANY($1) AND o.estado = 'abierta' AND NOT t.baja_presupuesto
+          -- las terminadas también: si se alarga una, se reabre
+          AND (t.estado <> 'hecha' OR t.hecha_en IS NULL OR t.hecha_en > now() - interval '90 days')
+        ORDER BY (t.estado = 'en_curso') DESC, (t.estado = 'hecha'), o.codigo, t.orden_en_of`,
       [ids, fecha, recursoId, lineaId]);
     res.json({ linea, de_obra: !!deObra, proyectos, ordenes, tareas, motivos: MOTIVOS });
   }));
@@ -110,7 +112,14 @@ module.exports = function montar(app, asyncH) {
                 COALESCE((SELECT sum(duracion_h) FROM tramos WHERE tarea_id = t.id), 0)::float AS planificadas
            FROM tareas t WHERE t.id = $1 FOR UPDATE`, [tareaId]);
       if (!tr.length) throw fallo(404, 'Tarea no encontrada');
-      if (tr[0].estado === 'hecha') throw fallo(409, 'Esa tarea ya está terminada');
+      let reabierta = false;
+      if (tr[0].estado === 'hecha') {
+        // alargar una tarea terminada: vuelve a «en curso» (se cerrará otra vez en el parte)
+        await c.query(`UPDATE tareas SET estado = 'en_curso', hecha_en = NULL, actualizado_por = $2 WHERE id = $1`, [tareaId, req.usuario.id]);
+        await c.query('INSERT INTO historial (usuario_id, tarea_id, accion, detalle) VALUES ($1,$2,$3,$4)',
+          [req.usuario.id, tareaId, 'estado', { estado: 'en_curso', por: 'hueco', antes: 'hecha' }]);
+        reabierta = true;
+      }
       lineaId = lineaId || tr[0].linea_id;
       if (!lineaId) throw fallo(400, 'Elige dónde se hace (el área)');
       const bolsa = Math.max(0, tr[0].duracion_h - tr[0].planificadas);
@@ -144,7 +153,7 @@ module.exports = function montar(app, asyncH) {
         exs.push(await extras.sincronizar(c, tramo.id, req.usuario));
         tramos.push(tramo);
       }
-      return { tramo: tramos[0], tramos, tarea_id: tareaId, bolsa: Math.min(bolsa, total), extra, tarea_creada: creada, ot_creada: otCreada, extras: exs };
+      return { tramo: tramos[0], tramos, tarea_id: tareaId, bolsa: Math.min(bolsa, total), extra, tarea_creada: creada, ot_creada: otCreada, reabierta, extras: exs };
     });
     res.status(201).json(out);
   }));
