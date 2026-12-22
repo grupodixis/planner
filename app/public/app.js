@@ -261,6 +261,10 @@
   // Ausencias (vacaciones, bajas, averías…) y festivos del rango cargado
   const AUS_TXT = { vacaciones: 'vacaciones', baja: 'baja', permiso: 'permiso', formacion: 'formación', falta: 'falta', averia: 'avería', mantenimiento: 'mantenimiento', itv: 'ITV', otro: 'no disponible' };
   const ausenciasDe = (recursoId, fecha) => (estado.datos.ausencias || []).filter((a) => a.recurso_id === recursoId && a.desde <= fecha && a.hasta >= fecha);
+  // ✅ lo hecho fuera del plan (venta de mostrador, imprevisto…): sale del parte, no es un tramo
+  const fueraPlanDe = (recursoId, fecha) => (estado.datos.fuera_plan || []).filter((g) => g.recurso_id === recursoId && g.fecha === fecha);
+  const icoFuera = (g) => (g.motivo === 'mostrador' ? '🧾' : '⚡');
+  const txtFuera = (g) => `${icoFuera(g)} ${g.que}${g.notas ? ` · ${g.notas}` : ''}`;
   const ausenteTodoElDia = (recursoId, fecha) => ausenciasDe(recursoId, fecha).find((a) => a.hora_desde == null);
   const festivoDe = (fecha) => (estado.datos?.festivos || []).find((f) => f.fecha === fecha);
   const laborable = (f) => !esFinde(f) && !festivoDe(f);
@@ -1097,6 +1101,15 @@
         z.style.width = `${((fin - ini) / SPAN()) * 100}%`;
         pista.prepend(z);
       }
+      // lo hecho fuera del plan ese día (mostrador, imprevistos): franja con su hora real
+      for (const g of recurso ? fueraPlanDe(recurso.id, estado.fecha) : []) {
+        const z = el('a', { class: `franja-real${g.motivo === 'mostrador' ? ' mostrador' : ''}`, href: `/parte.html?fecha=${g.fecha}`,
+          title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}\n(clic: abrir el parte del día)` },
+          el('span', {}, `${icoFuera(g)} ${g.notas || g.que}`));
+        z.style.left = pct(g.desde);
+        z.style.width = `${((g.hasta - g.desde) / SPAN()) * 100}%`;
+        pista.prepend(z);
+      }
       const f = el('div', { class: `fila ${clase}` }, el('div', { class: 'fila-nombre' }, recurso ? nombreOperario(recurso) : titulo, sub ? el('span', { class: 'ubic' }, sub) : null), pista);
       f.style.minHeight = `${alto}px`;
       prepararDropPista(pista, { recurso });
@@ -1107,7 +1120,8 @@
     const filas = operarios.map((o) => {
       const h = usos.get(o.id).reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
       const fuera = ausenteTodoElDia(o.id, estado.fecha);
-      return fila(o.nombre, fuera ? fuera.texto : h ? `${durTxt(h)} de ${J().horas}h` : 'libre', `${h > J().horas ? 'sobrecarga' : ''}${fuera ? ' ausente' : ''}`,
+      const hf = fueraPlanDe(o.id, estado.fecha).reduce((x, g) => x + (g.hasta - g.desde), 0);
+      return fila(o.nombre, fuera ? fuera.texto : `${h ? `${durTxt(h)} de ${J().horas}h` : 'libre'}${hf ? ` · ${durTxt(+hf.toFixed(2))} fuera del plan` : ''}`, `${h > J().horas ? 'sobrecarga' : ''}${fuera ? ' ausente' : ''}`,
         { 'data-recurso': o.id }, usos.get(o.id), o);
     });
     if (sinOperario.length) {
@@ -1801,7 +1815,9 @@
           const h = usos.reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
           total += h;
           const fantasmas = window.s360Plan?.fantasmas(o.id, f) || [];   // ✨ lo que propone el Planificador
-          const hijos = !plegado ? [...usos.map((u) => chipTramo(u.tr, u.r)), ...fantasmas] : [...fantasmas, ...gruposProyecto(usos).flatMap((g) => {
+          const hechos = fueraPlanDe(o.id, f).map((g) => el('a', { class: `chip-real${g.motivo === 'mostrador' ? ' mostrador' : ''}`, href: `/parte.html?fecha=${f}`,
+            title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}` }, `${icoFuera(g)} ${hhmm(g.desde)} ${g.notas || g.que}`));
+          const hijos = !plegado ? [...usos.map((u) => chipTramo(u.tr, u.r)), ...hechos, ...fantasmas] : [...hechos, ...fantasmas, ...gruposProyecto(usos).flatMap((g) => {
             const k = `${o.id}|${f}|${g.clave}`;
             const abierto = abiertos.has(k);
             const cab = lineaProyecto(g, { recurso: o, fecha: f, abierto, alAbrir: () => { if (abiertos.has(k)) abiertos.delete(k); else abiertos.add(k); pintar(); } });
