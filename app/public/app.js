@@ -448,8 +448,48 @@
     l.es_externo ? 'Taller externo · no ocupa a nadie de aquí' : l.es_obra ? (l.proyecto_codigo ? `Obra · ${l.proyecto_codigo}` : 'Obra sin proyecto') : l.tipo_nombre || TIPO_TXT[l.tipo] || l.tipo,
     l.obra_cerrada && l.proyecto_codigo ? ' · proyecto cerrado' : !l.activo ? ' · inactiva' : '');
 
+  /* 🔎 Filtro de filas (vista Áreas, día y semana): por texto y «solo obras con trabajo» */
+  const sinTildes = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const soloObras = () => leerPref('solo_obras', '0') === '1';
+  let filtroFilas = '';
+  const proyectoEnMano = () => {
+    const a = estado.arrastre; const s = estado.sel;
+    const t = a?.tipo === 'tarea' ? tarea(a.id) : a?.tipo === 'tramo' ? tarea(tramo(a.id)?.tarea_id) : s?.tipo === 'tarea' ? tarea(s.id) : s?.tipo === 'tramo' ? tarea(tramo(s.id)?.tarea_id) : null;
+    return t?.proyecto_id || null;
+  };
+  function filtroDeFilas() {
+    const q = sinTildes(filtroFilas).split(/\s+/).filter(Boolean); const solo = soloObras();
+    const con = new Set(estado.datos.tramos.map((tr) => tr.linea_id)); const mano = solo ? proyectoEnMano() : null;
+    return (l) => {
+      if (q.length) { const x = sinTildes(`${l.nombre} ${l.proyecto_codigo || ''} ${l.proyectos_txt || l.proyecto_nombre || ''} ${l.ubicacion || ''} ${l.departamento || ''}`); return q.every((w) => x.includes(w)); }
+      return !solo || !l.es_obra || con.has(l.id) || l.id === estado.verObra || (mano && (l.proyecto_ids || []).includes(mano));
+    };
+  }
+  function pintarFiltro() {
+    const ver = estado.vista === 'areas' && estado.periodo !== 'mes';
+    $('#cal-filtro').hidden = !ver; if (!ver) return;
+    const pasa = filtroDeFilas(); const n = estado.datos.lineas.filter(pasa).length; const tot = estado.datos.lineas.length;
+    $('#filtro-obras').checked = soloObras(); $('#filtro-obras').disabled = !!filtroFilas.trim();
+    if (document.activeElement !== $('#filtro-areas')) $('#filtro-areas').value = filtroFilas;
+    $('#filtro-info').textContent = n === tot ? '' : `${n} de ${tot} filas`;
+  }
+  // 📍 De un proyecto de «Por planificar» a la fila de su obra
+  function irAObra(proyectoId) {
+    const l = estado.datos.lineas.find((x) => x.es_obra && (x.proyecto_ids || []).includes(proyectoId));
+    if (!l) { toast('Este proyecto no tiene obra asignada: pónsela en su ficha (Proyectos) y saldrá su fila', true); return; }
+    filtroFilas = ''; $('#filtro-areas').value = ''; estado.verObra = l.id; plegados.delete('ga:obras');
+    if (estado.vista !== 'areas') { estado.vista = 'areas'; guardarPref('vista', 'areas'); }
+    const mostrar = () => {
+      const f = document.querySelector(`#cal-body [data-fila-linea="${l.id}"]`); if (!f) return;
+      f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.classList.add('fila-aqui'); setTimeout(() => f.classList.remove('fila-aqui'), 3500);
+    };
+    if (estado.periodo === 'mes') { estado.periodo = 'semana'; guardarPref('periodo', 'semana'); cargar().then(mostrar); } else { pintar(); mostrar(); }
+  }
+
   // Filas del calendario agrupadas por departamento (y las obras al final), en bloques plegables
-  function conGrupos(pintarFila) {
+  function conGrupos(pintarFila0) {
+    const pintarFila = (l) => { const n = pintarFila0(l); n.dataset.filaLinea = l.id; return n; };
+    const pasa = filtroDeFilas(); const buscando = !!filtroFilas.trim();
     const grupos = [];
     for (const l of estado.datos.lineas) {
       const key = l.es_externo ? 'externos' : l.es_obra ? 'obras' : l.departamento_id ? `d${l.departamento_id}` : 'otras';
@@ -458,7 +498,8 @@
       }
       grupos[grupos.length - 1].lineas.push(l);
     }
-    if (grupos.length < 2) return estado.datos.lineas.map(pintarFila);
+    if (buscando && !estado.datos.lineas.some(pasa)) return [el('p', { class: 'cal-vacio' }, `Ninguna fila coincide con «${filtroFilas.trim()}». Si es un proyecto, mira que tenga obra asignada.`)];
+    if (grupos.length < 2) return estado.datos.lineas.filter(pasa).map(pintarFila);
     const out = [];
     // los departamentos se reordenan arrastrando su cabecera (Obras y «Otras» quedan al final)
     const movibles = grupos.filter((g) => g.key.startsWith('d'));
@@ -477,7 +518,9 @@
     };
     for (const g of grupos) {
       const clave = `ga:${g.key}`;
-      const abierto = !plegados.has(clave);
+      const ver = g.lineas.filter(pasa);
+      if (buscando && !ver.length) continue;
+      const abierto = buscando || !plegados.has(clave);
       const ids = new Set(g.lineas.map((l) => l.id));
       const trs = estado.datos.tramos.filter((tr) => ids.has(tr.linea_id));
       const h = trs.reduce((s, tr) => s + tr.duracion_h, 0);
@@ -538,11 +581,11 @@
         movible ? el('span', { class: 'asa-grupo', 'aria-hidden': 'true' }, '⠿') : null,
         el('span', { class: 'flecha', 'aria-hidden': 'true' }, abierto ? '▾' : '▸'),
         el('span', { class: 'ga-nom' }, g.nombre),
-        el('span', { class: 'ga-info' }, `${g.lineas.length} área${g.lineas.length > 1 ? 's' : ''}${trs.length ? ` · ${durTxt(+h.toFixed(2))} planificadas` : ''}`),
+        el('span', { class: 'ga-info' }, `${ver.length < g.lineas.length ? `${ver.length} de ` : ''}${g.lineas.length} ${g.key === 'obras' ? 'obra' : 'área'}${g.lineas.length > 1 ? 's' : ''}${trs.length ? ` · ${durTxt(+h.toFixed(2))} planificadas` : ''}`),
         avisos.length ? el('span', { class: `ga-conf${avisos.every((c) => c.leve) ? ' leve' : ''}`, title: `${avisos.length} aviso(s) en este grupo` }, `⚠ ${avisos.length}`) : null,
         g.key === 'obras' ? el('span', { class: 'ga-nota' }, 'salen solas al cerrar el proyecto') : null);
       out.push(cab);
-      if (abierto) out.push(...g.lineas.map(pintarFila));
+      if (abierto) out.push(...ver.map(pintarFila));
     }
     // tras mover con el teclado, el foco sigue en la misma cabecera
     if (grupoFoco) {
@@ -613,6 +656,7 @@
 
   // Calendario central y, en la vista día, el aviso de festivo encima
   function pintarCalendario() {
+    pintarFiltro();
     pintarCalendarioSolo();
     const fest = estado.periodo === 'dia' && festivoDe(estado.fecha);
     if (fest) $('#cal-body').prepend(el('p', { class: 'festivo-aviso' }, `Festivo: ${fest.nombre}. Lo que se planifique hoy sale como aviso.`));
@@ -2141,7 +2185,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
       const partidas = [...P.partidas.values()].sort((a, b) => (a.t0.partida_orden ?? 1e9) - (b.t0.partida_orden ?? 1e9));
       const conPartidas = partidas.some((a) => a.t0.partida_id);
       return el('section', { class: `proy${abierto ? '' : ' plegado'}` },
-        el('button', {
+        el('div', { class: 'proy-linea' }, el('button', {
           type: 'button', class: 'proy-cab', 'aria-expanded': abierto ? 'true' : 'false',
           onclick: () => plegar(claveP),
           title: [t0.proyecto_alias && t0.proyecto_alias !== t0.proyecto_nombre ? `${t0.proyecto_alias} — ${t0.proyecto_nombre}` : t0.proyecto_nombre, t0.cliente, t0.obra].filter(Boolean).join(' · '),
@@ -2153,6 +2197,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
           pk ? window.s360.chipAvance(estado.datos.avance?.proyectos?.[pk], { compacto: true }) : null,
           P.cond.length ? el('span', { class: 'cond-chip', title: `Condiciones previas sin confirmar:\n· ${P.cond.join('\n· ')}` }, `⚠ ${P.cond.length}`) : null,
           el('span', { class: 'proy-pend', title: 'Tareas con horas por planificar' }, P.pend ? `${P.pend} pend.` : '✓')),
+          pk ? el('button', { type: 'button', class: 'ghost mini proy-ir', title: 'Ver la fila de su obra en el cuadrante', 'aria-label': `Ver la obra de ${t0.proyecto} en el cuadrante`, onclick: () => irAObra(pk) }, '📍') : null),
         abierto ? el('div', { class: 'proy-cuerpo' }, partidas.map((A) => [
           conPartidas ? el('div', { class: 'part-cab', title: A.t0.partida || '' },
             A.t0.partida_id ? `${A.t0.partida_codigo ? A.t0.partida_codigo + ' · ' : ''}${A.t0.partida}` : 'Sin partida') : null,
@@ -2211,6 +2256,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
       onkeydown: (ev) => { if (ev.key === 'Enter') seleccionar({ tipo: 'tarea', id: t.id }); },
       ondragstart: (ev) => {
         estado.arrastre = { tipo: 'tarea', id: t.id, agarre: 0 };
+        if (soloObras()) setTimeout(() => { if (estado.arrastre) pintarCalendario(); }, 0);   // que se vea la fila de su obra para soltarla
         ev.dataTransfer.setData(MIME_TAREA, String(t.id));
         ev.dataTransfer.effectAllowed = 'move';
       },
@@ -3168,6 +3214,8 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
     $('#fecha-input').onchange = (ev) => ev.target.value && irA(ev.target.value);
     // pulsar la fecha abre el calendario del navegador
     $('#fecha-input').addEventListener('click', (ev) => { try { ev.currentTarget.showPicker(); } catch { /* navegador sin showPicker: abre con su icono */ } });
+    $('#filtro-areas').oninput = (ev) => { filtroFilas = ev.target.value; estado.verObra = null; pintarCalendario(); aplicarFiltro(); };
+    $('#filtro-obras').onchange = (ev) => { guardarPref('solo_obras', ev.target.checked ? '1' : '0'); estado.verObra = null; pintarCalendario(); aplicarFiltro(); };
     $('#buscar').oninput = (ev) => { estado.filtro = ev.target.value; aplicarFiltro(); };
     $('#rec-libres').onchange = (ev) => { guardarPref('rec_libres', ev.target.checked ? '1' : '0'); pintarRecursos(); aplicarFiltro(); };
     $('#rec-plegar').onclick = () => {

@@ -98,6 +98,7 @@ async function sembrar() {
   }
   olvidar();
   await sincronizar();
+  await obrasInternasSinFila().catch((e) => console.error('Obras internas:', e.message));
   await cuentasPendientes().catch((e) => console.error('Cuentas de las líneas:', e.message));
 }
 // Las líneas de documentos que aún no tienen cuenta contable (las de antes): la que se propondría hoy
@@ -328,7 +329,7 @@ function montar(app, asyncH) {
     const { rows: [c] } = await query('INSERT INTO centros_coste (categoria_id, codigo, nombre, codigo_contable, notas) VALUES ($1,$2,$3,$4,$5) RETURNING *',
       [k.id, codigo, nombre, texto(b.codigo_contable, 20), texto(b.notas, 500)]).catch((e) => { throw e.code === '23505' ? fallo(409, 'Ya hay un centro con ese código') : e; });
     // una obra interna nace con su proyecto interno (para planificarla)
-    if (k.base === 'obra' && b.proyecto !== false) await proyectoInterno(c, nombre);
+    if (k.base === 'obra' && b.proyecto !== false) await proyectoInterno({ ...c, base: k.base }, nombre);
     res.status(201).json(c);
   }));
   app.put('/api/centros-coste/:id', editar, asyncH(async (req, res) => {
@@ -358,10 +359,25 @@ function montar(app, asyncH) {
     res.json(await informe({ desde: f(req.query.desde, `${y}-01-01`), hasta: f(req.query.hasta, `${y}-12-31`), categoria: Number(req.query.categoria) || null }));
   }));
 }
+// Una obra interna es también una obra: sin su ficha no tendría fila en el cuadrante. La dirección (de momento, el
+// nombre) se pone luego en Proyectos › Obras; si ya hay una obra con ese nombre como dirección, se usa esa.
+const obraDeInterno = (proyectoId, nombre) => require('./db').tx(async (c) => {
+  const OC = require('./obras-clientes');
+  await OC.asignarObra(c, proyectoId, await OC.obraPorDireccion(c, nombre, nombre));
+});
+// Una vez: las obras internas que se crearon sin ella
+async function obrasInternasSinFila() {
+  const { rowCount } = await query(`INSERT INTO ajustes (clave, valor) VALUES ('migr_obra_interna_fila', 'true') ON CONFLICT (clave) DO NOTHING`);
+  if (!rowCount) return;
+  const { rows } = await query(`SELECT p.id, p.nombre FROM proyectos p JOIN centros_coste c ON c.id = p.centro_id JOIN cc_categorias k ON k.id = c.categoria_id
+     WHERE p.interno AND p.estado = 'activo' AND p.obra_id IS NULL AND k.base = 'obra' ORDER BY p.id`);
+  for (const p of rows) await obraDeInterno(p.id, p.nombre).catch((e) => console.error('Obra interna', p.id, e.message));
+}
 async function proyectoInterno(c, nombre) {
   const { rows: [n] } = await query(`SELECT COALESCE(max(substring(codigo FROM '^PR-(\\d+)$')::int), 0) + 1 AS n FROM proyectos`);
   const { rows: [p] } = await query(`INSERT INTO proyectos (codigo, nombre, interno, centro_id, notas) VALUES ($1, $2, TRUE, $3, $4) RETURNING *`,
     [`PR-${String(n.n).padStart(3, '0')}`, nombre, c.id, `Proyecto interno del centro de coste ${c.codigo} · ${c.nombre}`]);
+  if (c.base === 'obra') await obraDeInterno(p.id, nombre);
   return p;
 }
 

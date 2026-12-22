@@ -210,6 +210,9 @@ module.exports = function montar(app, asyncH) {
                     l.departamento_id, d.nombre AS departamento, d.orden AS departamento_orden,
                     CASE WHEN l.obra_id IS NOT NULL THEN COALESCE(${OC.SQL_OBRA_PROYECTOS('l')}, p.codigo) ELSE p.codigo END AS proyecto_codigo,
                     CASE WHEN l.obra_id IS NOT NULL THEN ob.nombre ELSE p.nombre END AS proyecto_nombre, l.obra_id, ob.direccion AS obra_direccion,
+                    -- para el filtro del cuadrante y para ir de un proyecto a su fila
+                    (SELECT array_agg(px.id) FROM proyectos px WHERE px.estado = 'activo' AND (px.id = l.proyecto_id OR px.obra_id = l.obra_id)) AS proyecto_ids,
+                    (SELECT string_agg(concat_ws(' ', px.codigo, px.nombre, px.alias, px.cliente), ' ') FROM proyectos px WHERE px.estado = 'activo' AND (px.id = l.proyecto_id OR px.obra_id = l.obra_id)) AS proyectos_txt,
                     (l.tipo = 'obra') AS es_obra,
                     (l.tipo = 'obra' AND NOT ${OC.SQL_OBRA_ACTIVA('l', 'p')}) AS obra_cerrada,
                     (l.tipo = 'externo') AS es_externo, l.proveedor_id

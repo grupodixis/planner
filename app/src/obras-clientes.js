@@ -424,4 +424,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, adoptar, migrarUnaVez, importarClientes, asignarObra, asignarCliente, lineaDeObra, SQL_OBRA_ACTIVA, SQL_OBRA_PROYECTOS, APRUEBA, norm };
+module.exports = { montar, obraPorDireccion, adoptar, migrarUnaVez, importarClientes, asignarObra, asignarCliente, lineaDeObra, SQL_OBRA_ACTIVA, SQL_OBRA_PROYECTOS, APRUEBA, norm };

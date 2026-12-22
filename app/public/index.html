@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Cuadrante de planificación</title>
-  <link rel="stylesheet" href="styles.css?v=202612221621">
+  <link rel="stylesheet" href="styles.css?v=202612221654">
 </head>
 <body>
   <header class="top">
@@ -73,6 +73,11 @@
           <button id="btn-capsula" class="ghost" title="Qué se ve en cada tarea: proyecto, partida, OT, obra, cliente…">👁 Ver</button>
           <button id="btn-areas" class="ghost">Áreas de trabajo</button>
         </div>
+      </div>
+      <div class="cal-filtro" id="cal-filtro" hidden>
+        <input id="filtro-areas" type="search" placeholder="🔎 Buscar obra, proyecto, cliente o área…" aria-label="Buscar una fila del cuadrante" autocomplete="off">
+        <label title="Esconde las obras sin nada planificado en estos días. La de la tarea que estés moviendo o mirando sí se ve."><input type="checkbox" id="filtro-obras"> Solo obras con trabajo</label>
+        <span id="filtro-info" class="ayuda" role="status"></span>
       </div>
       <div class="cal" id="cal">
         <div class="cal-head" id="cal-head"></div>
@@ -139,13 +144,13 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612221621"></script>
-  <script src="comun.js?v=202612221621"></script>
-  <script src="ayuda-textos.js?v=202612221621"></script>
-  <script src="ayuda.js?v=202612221621"></script>
-  <script src="ordenar.js?v=202612221621"></script>
-  <script src="areas-ui.js?v=202612221621"></script>
-  <script src="planificador-ui.js?v=202612221621"></script>
-  <script src="app.js?v=202612221621"></script>
+  <script src="pwa.js?v=202612221654"></script>
+  <script src="comun.js?v=202612221654"></script>
+  <script src="ayuda-textos.js?v=202612221654"></script>
+  <script src="ayuda.js?v=202612221654"></script>
+  <script src="ordenar.js?v=202612221654"></script>
+  <script src="areas-ui.js?v=202612221654"></script>
+  <script src="planificador-ui.js?v=202612221654"></script>
+  <script src="app.js?v=202612221654"></script>
 </body>
 </html>
