@@ -2594,6 +2594,20 @@ const MIGRACIONES = [
   `CREATE INDEX IF NOT EXISTS mostrador_lineas_cat ON mostrador_lineas (catalogo_id)`,
   // quién hizo el trabajo de taller: sus horas van a su parte (registros, centro «Mostrador»)
   `ALTER TABLE mostrador_lineas ADD COLUMN IF NOT EXISTS registro_id INT REFERENCES registros(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS minutos INT`,
+  // ✂️ mostrador: el trabajo de taller parte el tramo que tenían las personas a esa hora (para poder deshacerlo)
+  `CREATE TABLE IF NOT EXISTS mostrador_partidos (
+     id SERIAL PRIMARY KEY,
+     venta_id INT NOT NULL REFERENCES mostrador_ventas(id) ON DELETE CASCADE,
+     tramo_id INT REFERENCES tramos(id) ON DELETE SET NULL,
+     nuevo_tramo_id INT REFERENCES tramos(id) ON DELETE SET NULL,
+     antes JSONB NOT NULL,
+     creado TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // tramos con duración al cuarto de hora (antes, décimas)
+  `DO $$ BEGIN
+     IF (SELECT numeric_scale FROM information_schema.columns WHERE table_name = 'tramos' AND column_name = 'duracion_h') < 2 THEN
+       ALTER TABLE tramos ALTER COLUMN duracion_h TYPE NUMERIC(5,2);
+     END IF;
+   END $$`,
   `CREATE TABLE IF NOT EXISTS mostrador_cajas (fecha DATE PRIMARY KEY, efectivo_apuntado NUMERIC(12,2), efectivo_contado NUMERIC(12,2), motivo TEXT,
      cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, cerrado_en TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // permiso «mostrador»: de inicio Administrador, Operaciones y Encargado

@@ -240,7 +240,7 @@
     const mal = v.lineas.find((l) => !String(l.descripcion || '').trim() || !(leerNum(l.cantidad) > 0) || !(leerNum(l.precio) >= 0) || l.precio === '');
     if (mal) return toast(`Revisa la línea «${mal.descripcion || 'sin nombre'}»: falta qué es, la cantidad o el precio`, true);
     if (!cobrar) {
-      try { const r = await api('POST', '/api/mostrador/ventas', cuerpoVenta()); toast(r.aviso || `${r.codigo} guardada sin cobrar`, !!r.aviso); v = nuevaVenta(); pintar(); } catch (e) { toast(e.message, true); }
+      try { const r = await api('POST', '/api/mostrador/ventas', cuerpoVenta()); toast(r.aviso || `${r.codigo} guardada sin cobrar`, !!r.aviso && !r.aviso.startsWith('✂️')); v = nuevaVenta(); pintar(); } catch (e) { toast(e.message, true); }
       return;
     }
     dialogoCobro({ total: totales().total, cliente: v.cliente, alCobrar: async (cobro) => api('POST', '/api/mostrador/ventas', { ...cuerpoVenta(), cobro }) });
@@ -270,7 +270,7 @@
         const r = await alCobrar({ forma_pago: forma, operacion: oper.value, factura_completa: completa.checked });
         d.close();
         v = nuevaVenta(); pintar();
-        if (r.aviso) toast(r.aviso, true);
+        if (r.aviso) toast(r.aviso, !r.aviso.startsWith('✂️'));
         justificante(r);
       } catch (e) { toast(e.message, true); }
     } },
@@ -352,7 +352,7 @@
         const out = await api('PUT', `/api/mostrador/ventas/${ventaId}/taller`, {
           lineas: filas.map((f) => ({ id: f.l.id, recurso_id: f.sel.value || null, minutos: leerNum(f.min.value) || null })),
           ...(!taller.length && nueva.sel.value ? { nueva: { recurso_id: nueva.sel.value, minutos: leerNum(nueva.min.value), descripcion: nueva.desc.value } } : {}) });
-        d.close(); toast(out.aviso || 'Apuntado en su parte (Mostrador)', !!out.aviso); pintar();
+        d.close(); toast(out.aviso || 'Apuntado en su parte (Mostrador)', !!out.aviso && !out.aviso.startsWith('✂️')); pintar();
       } catch (e) { toast(e.message, true); }
     } },
     el('h3', {}, `Quién hizo el trabajo · ${r.codigo}`),
