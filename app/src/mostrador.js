@@ -72,7 +72,8 @@ async function leerLineas(lineas, aj, th) {
     if (catalogoId) coste = (await costeDe(catalogoId, unidad))?.coste ?? null;
     if (tipo === 'taller' && th.coste) coste = th.coste;
     out.push({ orden: i + 1, tipo, catalogo_id: catalogoId, descripcion, cantidad, unidad, precio, coste_unit: coste,
-      recurso_id: Number(l.recurso_id) || null, importe: r2(cantidad * precio) });
+      recurso_id: Number(l.recurso_id) || null, importe: r2(cantidad * precio),
+      minutos: tipo === 'taller' && Number(l.minutos) > 0 ? Math.min(24 * 60, Math.round(Number(l.minutos))) : null });
   }
   return out;
 }
@@ -92,11 +93,12 @@ async function venta(id) {
 }
 
 async function guardarLineas(c, ventaId, lineas, ivaPct) {
+  await c.query('DELETE FROM registros WHERE id IN (SELECT registro_id FROM mostrador_lineas WHERE venta_id = $1 AND registro_id IS NOT NULL)', [ventaId]);
   await c.query('DELETE FROM mostrador_lineas WHERE venta_id = $1', [ventaId]);
   for (const l of lineas) {
-    await c.query(`INSERT INTO mostrador_lineas (venta_id, orden, tipo, catalogo_id, descripcion, cantidad, unidad, precio, coste_unit, recurso_id, importe)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [ventaId, l.orden, l.tipo, l.catalogo_id, l.descripcion, l.cantidad, l.unidad, l.precio, l.coste_unit, l.recurso_id, l.importe]);
+    await c.query(`INSERT INTO mostrador_lineas (venta_id, orden, tipo, catalogo_id, descripcion, cantidad, unidad, precio, coste_unit, recurso_id, importe, minutos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [ventaId, l.orden, l.tipo, l.catalogo_id, l.descripcion, l.cantidad, l.unidad, l.precio, l.coste_unit, l.recurso_id, l.importe, l.minutos]);
   }
   const base = r2(lineas.reduce((s, l) => s + l.importe, 0));
   const iva = r2(base * ivaPct / 100);
@@ -113,6 +115,42 @@ async function comprobarFacturaCompleta(c, clienteId) {
   if (!clienteId) throw fallo(400, 'Para factura completa elige o crea el cliente con su NIF y dirección');
   const { rows: [cl] } = await c.query('SELECT cif, direccion_fiscal FROM clientes WHERE id = $1', [clienteId]);
   if (!cl?.cif || !cl?.direccion_fiscal) throw fallo(400, 'Para factura completa el cliente necesita NIF y dirección: complétalos');
+}
+
+// Centro de coste «Mostrador» (Estructura): se crea la primera vez
+async function centroMostrador(c) {
+  const { rows: [y] } = await c.query(`SELECT id FROM centros_coste WHERE codigo = 'EST-MOSTRADOR'`);
+  if (y) return y.id;
+  const { rows: [k] } = await c.query(`SELECT id FROM cc_categorias WHERE base = 'estructura' ORDER BY id LIMIT 1`);
+  if (!k) return null;
+  const { rows: [n] } = await c.query(`INSERT INTO centros_coste (categoria_id, codigo, nombre) VALUES ($1, 'EST-MOSTRADOR', 'Mostrador') ON CONFLICT DO NOTHING RETURNING id`, [k.id]);
+  return n?.id || (await c.query(`SELECT id FROM centros_coste WHERE codigo = 'EST-MOSTRADOR'`)).rows[0]?.id || null;
+}
+// El trabajo de taller de una línea va al parte de quien lo hizo: un registro «Mostrador» que acaba a la hora de la venta.
+// Si el parte de ese día ya está cerrado no se apunta (devuelve el aviso).
+async function imputar(c, ventaId, usuarioId) {
+  const partes = require('./partes');
+  const { rows: [v] } = await c.query(`SELECT codigo, fecha::text AS fecha, estado, creado FROM mostrador_ventas WHERE id = $1`, [ventaId]);
+  const { rows: lineas } = await c.query(`SELECT id, descripcion, cantidad::float AS cantidad, recurso_id, registro_id, minutos FROM mostrador_lineas WHERE venta_id = $1 AND tipo = 'taller'`, [ventaId]);
+  for (const l of lineas) if (l.registro_id) await c.query('DELETE FROM registros WHERE id = $1', [l.registro_id]);
+  await c.query(`UPDATE mostrador_lineas SET registro_id = NULL WHERE venta_id = $1`, [ventaId]);
+  if (!v || v.estado === 'anulada') return null;
+  const conQuien = lineas.filter((l) => l.recurso_id);
+  if (!conQuien.length) return null;
+  if (await partes.exigirAbierto(c, v.fecha).then(() => false, () => true)) return `El parte del ${v.fecha.split('-').reverse().join('/')} está cerrado: las horas de taller no se han apuntado`;
+  const centro = await centroMostrador(c);
+  const hora = new Date(v.creado).toLocaleTimeString('en-GB', { timeZone: 'Europe/Madrid', hour12: false }).split(':').map(Number);
+  let fin = Math.min(24, Math.round((hora[0] + hora[1] / 60) * 4) / 4);
+  for (const l of conQuien) {
+    const h = Math.max(0.25, Math.round((l.minutos ? l.minutos / 60 : l.cantidad) * 4) / 4);
+    const desde = Math.max(0, fin - h);
+    const { rows: [r] } = await c.query('SELECT coste_hora FROM recursos WHERE id = $1', [l.recurso_id]);
+    const { rows: [g] } = await c.query(`INSERT INTO registros (fecha, recurso_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por, centro_id)
+       VALUES ($1,$2,$3,$4,$5,'no_productivo','mostrador',$6,$7,$8,$9) RETURNING id`,
+    [v.fecha, l.recurso_id, desde, desde + h, h, `${v.codigo} · ${l.descripcion}`, r?.coste_hora ?? null, usuarioId, centro]);
+    await c.query('UPDATE mostrador_lineas SET registro_id = $2 WHERE id = $1', [l.id, g.id]);
+  }
+  return null;
 }
 
 module.exports = function montar(app, asyncH) {
@@ -225,6 +263,7 @@ module.exports = function montar(app, asyncH) {
     const b = req.body || {};
     const aj = await ajustes();
     const lineas = await leerLineas(b.lineas, aj, await tarifaHora(aj));
+    let aviso = null;
     const id = await tx(async (c) => {
       const clienteId = Number(b.cliente_id) || null;
       const cobro = b.cobro ? leerCobro(b.cobro) : null;
@@ -237,9 +276,10 @@ module.exports = function montar(app, asyncH) {
           String(b.nota || '').trim().slice(0, 500) || null, JSON.stringify(Array.isArray(b.archivos) ? b.archivos.map(Number).filter(Boolean).slice(0, 10) : []),
           req.usuario.id, cobro ? 'cobrada' : 'pendiente', cobro?.forma || null, cobro?.operacion || null, !!cobro?.completa]);
       await guardarLineas(c, v.id, lineas, aj.iva_pct);
+      aviso = await imputar(c, v.id, req.usuario.id);
       return v.id;
     });
-    res.status(201).json(await venta(id));
+    res.status(201).json({ ...(await venta(id)), aviso });
   }));
   app.get('/api/mostrador/ventas/:id', puede, asyncH(async (req, res) => res.json(await venta(Number(req.params.id)))));
   app.put('/api/mostrador/ventas/:id', puede, asyncH(async (req, res) => {
@@ -253,7 +293,7 @@ module.exports = function montar(app, asyncH) {
       await c.query(`UPDATE mostrador_ventas SET cliente_id = $2, nota = $3, para = $4, recoger_el = $5 WHERE id = $1`,
         [id, 'cliente_id' in b ? Number(b.cliente_id) || null : v0.cliente_id, 'nota' in b ? String(b.nota || '').slice(0, 500) || null : v0.nota,
           b.para === 'recoger' ? 'recoger' : b.para === 'ahora' ? 'ahora' : v0.para, 'recoger_el' in b ? b.recoger_el || null : v0.recoger_el]);
-      if (lineas) await guardarLineas(c, id, lineas, v0.iva_pct ?? aj.iva_pct);
+      if (lineas) { await guardarLineas(c, id, lineas, v0.iva_pct ?? aj.iva_pct); await imputar(c, id, req.usuario.id); }
     });
     res.json(await venta(id));
   }));
@@ -270,6 +310,30 @@ module.exports = function montar(app, asyncH) {
     });
     res.json(await venta(id));
   }));
+  // 👷 Quién hizo el trabajo de taller y cuánto tardó (también después de cobrar): se rehace su apunte en el parte
+  // { lineas: [{ id, recurso_id, minutos }] , nueva?: { recurso_id, minutos, descripcion } } — «nueva» añade el trabajo sin cobrarlo
+  app.put('/api/mostrador/ventas/:id/taller', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const aviso = await tx(async (c) => {
+      const { rows: [v] } = await c.query('SELECT estado FROM mostrador_ventas WHERE id = $1 FOR UPDATE', [id]);
+      if (!v) throw fallo(404, 'Venta no encontrada');
+      if (v.estado === 'anulada') throw fallo(409, 'La venta está anulada');
+      for (const l of Array.isArray(b.lineas) ? b.lineas : []) {
+        const min = Number(l.minutos) > 0 ? Math.min(24 * 60, Math.round(Number(l.minutos))) : null;
+        await c.query(`UPDATE mostrador_lineas SET recurso_id = $3, minutos = COALESCE($4, minutos) WHERE id = $1 AND venta_id = $2 AND tipo = 'taller'`,
+          [Number(l.id), id, Number(l.recurso_id) || null, min]);
+      }
+      if (b.nueva && Number(b.nueva.recurso_id)) {
+        const min = Math.max(5, Math.min(24 * 60, Math.round(Number(b.nueva.minutos) || 15)));
+        await c.query(`INSERT INTO mostrador_lineas (venta_id, orden, tipo, descripcion, cantidad, unidad, precio, recurso_id, importe, minutos)
+           VALUES ($1, (SELECT COALESCE(max(orden), 0) + 1 FROM mostrador_lineas WHERE venta_id = $1), 'taller', $2, $3, 'h', 0, $4, 0, $5)`,
+        [id, String(b.nueva.descripcion || 'Trabajo de taller (incluido)').slice(0, 200), Math.round(min / 60 * 1000) / 1000, Number(b.nueva.recurso_id), min]);
+      }
+      return imputar(c, id, req.usuario.id);
+    });
+    res.json({ ...(await venta(id)), aviso });
+  }));
   app.post('/api/mostrador/ventas/:id/anular', puede, asyncH(async (req, res) => {
     const id = Number(req.params.id);
     const motivo = String(req.body?.motivo || '').trim().slice(0, 300);
@@ -277,7 +341,10 @@ module.exports = function montar(app, asyncH) {
     const { rows: [v] } = await query('SELECT estado, factusol_lote FROM mostrador_ventas WHERE id = $1', [id]);
     if (!v) throw fallo(404, 'Venta no encontrada');
     if (v.factusol_lote) throw fallo(409, 'Ya está pasada a Factusol: anúlala allí con una rectificativa');
-    await query(`UPDATE mostrador_ventas SET estado = 'anulada', anulada_motivo = $2, anulada_por = $3 WHERE id = $1`, [id, motivo, req.usuario.id]);
+    await tx(async (c) => {
+      await c.query(`UPDATE mostrador_ventas SET estado = 'anulada', anulada_motivo = $2, anulada_por = $3 WHERE id = $1`, [id, motivo, req.usuario.id]);
+      await imputar(c, id, req.usuario.id);
+    });
     res.json(await venta(id));
   }));
 
@@ -288,7 +355,8 @@ module.exports = function montar(app, asyncH) {
       `SELECT v.id, v.codigo, v.fecha::text AS fecha, v.estado, v.forma_pago, v.total::float AS total, v.base::float AS base, v.coste::float AS coste,
               v.factura_completa, v.factusol_lote, v.para, v.recoger_el::text AS recoger_el, v.creado, v.cobrado_en,
               COALESCE(c.nombre, 'Sin datos') AS cliente, c.id AS cliente_id,
-              (SELECT string_agg(l.descripcion, ', ' ORDER BY l.orden) FROM mostrador_lineas l WHERE l.venta_id = v.id) AS que
+              (SELECT string_agg(l.descripcion, ', ' ORDER BY l.orden) FROM mostrador_lineas l WHERE l.venta_id = v.id) AS que,
+              (SELECT string_agg(DISTINCT r.nombre, ', ') FROM mostrador_lineas l JOIN recursos r ON r.id = l.recurso_id WHERE l.venta_id = v.id AND l.tipo = 'taller') AS quien
          FROM mostrador_ventas v LEFT JOIN clientes c ON c.id = v.cliente_id
         WHERE (v.estado = 'cobrada' AND v.fecha = $1) OR (v.estado = 'pendiente' AND v.fecha <= $1) OR (v.estado = 'anulada' AND v.fecha = $1)
         ORDER BY (v.estado = 'pendiente') DESC, v.creado DESC`, [fecha]);

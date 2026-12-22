@@ -2592,6 +2592,8 @@ const MIGRACIONES = [
      descripcion TEXT NOT NULL, cantidad NUMERIC(12,3) NOT NULL, unidad TEXT, precio NUMERIC(12,4) NOT NULL, coste_unit NUMERIC(12,4),
      recurso_id INT REFERENCES recursos(id) ON DELETE SET NULL, importe NUMERIC(12,2) NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS mostrador_lineas_cat ON mostrador_lineas (catalogo_id)`,
+  // quién hizo el trabajo de taller: sus horas van a su parte (registros, centro «Mostrador»)
+  `ALTER TABLE mostrador_lineas ADD COLUMN IF NOT EXISTS registro_id INT REFERENCES registros(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS minutos INT`,
   `CREATE TABLE IF NOT EXISTS mostrador_cajas (fecha DATE PRIMARY KEY, efectivo_apuntado NUMERIC(12,2), efectivo_contado NUMERIC(12,2), motivo TEXT,
      cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL, cerrado_en TIMESTAMPTZ NOT NULL DEFAULT now())`,
   // permiso «mostrador»: de inicio Administrador, Operaciones y Encargado

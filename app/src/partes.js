@@ -35,6 +35,7 @@ const NO_PRODUCTIVO = {
   almacen: 'Almacén (sin obra)',
   gestion: 'Gestión y oficina (sin obra)',
   preventa: 'Preventa (presupuesto o lead)',
+  mostrador: 'Mostrador (venta en el taller)',
   urgencia: 'Urgencia / imprevisto',
   averia: 'Revisión o reparación por un fallo',
   otro: 'Otro',

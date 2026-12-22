@@ -234,13 +234,13 @@
   /* ---------- guardar y cobrar ---------- */
   function cuerpoVenta() {
     return { cliente_id: v.cliente?.id || null, para: v.para, recoger_el: v.recoger_el || null, nota: v.nota,
-      lineas: v.lineas.map((l) => ({ tipo: l.tipo, catalogo_id: l.catalogo_id || null, descripcion: l.descripcion, cantidad: leerNum(l.cantidad), unidad: l.unidad, precio: leerNum(l.precio), recurso_id: l.recurso_id || null })) };
+      lineas: v.lineas.map((l) => ({ tipo: l.tipo, catalogo_id: l.catalogo_id || null, descripcion: l.descripcion, cantidad: leerNum(l.cantidad), unidad: l.unidad, precio: leerNum(l.precio), recurso_id: l.recurso_id || null, minutos: l.tipo === 'taller' ? leerNum(l.minutos) || null : null })) };
   }
   async function guardar(cobrar) {
     const mal = v.lineas.find((l) => !String(l.descripcion || '').trim() || !(leerNum(l.cantidad) > 0) || !(leerNum(l.precio) >= 0) || l.precio === '');
     if (mal) return toast(`Revisa la línea «${mal.descripcion || 'sin nombre'}»: falta qué es, la cantidad o el precio`, true);
     if (!cobrar) {
-      try { const r = await api('POST', '/api/mostrador/ventas', cuerpoVenta()); toast(`${r.codigo} guardada sin cobrar`); v = nuevaVenta(); pintar(); } catch (e) { toast(e.message, true); }
+      try { const r = await api('POST', '/api/mostrador/ventas', cuerpoVenta()); toast(r.aviso || `${r.codigo} guardada sin cobrar`, !!r.aviso); v = nuevaVenta(); pintar(); } catch (e) { toast(e.message, true); }
       return;
     }
     dialogoCobro({ total: totales().total, cliente: v.cliente, alCobrar: async (cobro) => api('POST', '/api/mostrador/ventas', { ...cuerpoVenta(), cobro }) });
@@ -270,6 +270,7 @@
         const r = await alCobrar({ forma_pago: forma, operacion: oper.value, factura_completa: completa.checked });
         d.close();
         v = nuevaVenta(); pintar();
+        if (r.aviso) toast(r.aviso, true);
         justificante(r);
       } catch (e) { toast(e.message, true); }
     } },
@@ -335,6 +336,35 @@
       } }, 'Guardar ajustes'));
   }
 
+  /* ---------- 👷 quién hizo el trabajo ---------- */
+  async function dialogoQuien(ventaId) {
+    let r;
+    try { r = await api('GET', `/api/mostrador/ventas/${ventaId}`); } catch (e) { return toast(e.message, true); }
+    const taller = r.lineas.filter((l) => l.tipo === 'taller');
+    const selPersona = (val) => el('select', { 'aria-label': 'Quién' }, el('option', { value: '' }, '— nadie —'),
+      op.personas.map((p) => el('option', { value: p.id, selected: String(p.id) === String(val || '') }, p.nombre)));
+    const filas = taller.map((l) => ({ l, sel: selPersona(l.recurso_id), min: el('input', { inputmode: 'numeric', value: l.minutos || Math.round(l.cantidad * 60), 'aria-label': 'Minutos' }) }));
+    const nueva = { sel: selPersona(yo.recurso_id), min: el('input', { inputmode: 'numeric', value: 15, 'aria-label': 'Minutos' }), desc: el('input', { value: 'Corte / preparación (incluido en el precio)', 'aria-label': 'Qué hizo' }) };
+    const d = el('dialog', { class: 'ms-dlg' });
+    d.append(el('form', { method: 'dialog', class: 'ms-form', onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        const out = await api('PUT', `/api/mostrador/ventas/${ventaId}/taller`, {
+          lineas: filas.map((f) => ({ id: f.l.id, recurso_id: f.sel.value || null, minutos: leerNum(f.min.value) || null })),
+          ...(!taller.length && nueva.sel.value ? { nueva: { recurso_id: nueva.sel.value, minutos: leerNum(nueva.min.value), descripcion: nueva.desc.value } } : {}) });
+        d.close(); toast(out.aviso || 'Apuntado en su parte (Mostrador)', !!out.aviso); pintar();
+      } catch (e) { toast(e.message, true); }
+    } },
+    el('h3', {}, `Quién hizo el trabajo · ${r.codigo}`),
+    el('p', { class: 'ayuda' }, 'Sus minutos van a su parte del día como «Mostrador» (centro de coste Mostrador), acabando a la hora de la venta. En la supervisión de partes se ven en «Fuera del plan».'),
+    taller.length ? filas.map((f) => el('div', { class: 'ms-quien' }, el('b', {}, f.l.descripcion), el('label', {}, 'Quién', f.sel), el('label', {}, 'Minutos', f.min)))
+      : el('div', { class: 'ms-quien' }, el('label', {}, 'Qué hizo (no se cobra aparte)', nueva.desc), el('label', {}, 'Quién', nueva.sel), el('label', {}, 'Minutos', nueva.min)),
+    el('div', { class: 'ms-pie' }, el('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'), el('button', { type: 'submit', class: 'primario' }, 'Guardar'))));
+    document.body.append(d);
+    d.addEventListener('close', () => d.remove());
+    d.showModal();
+  }
+
   /* ---------- caja del día ---------- */
   async function pintarCaja() {
     est.fecha = est.fecha || op.hoy;
@@ -355,11 +385,12 @@
         ...Object.entries(op.formas).map(([k, t]) => tarjeta(t, d.por_forma[k].total, `${d.por_forma[k].n} venta${d.por_forma[k].n === 1 ? '' : 's'}${k === 'tarjeta' ? ' · cuadrar con el datáfono' : ''}`)),
         tarjeta('Pendiente de cobro', d.pendiente.total, `${d.pendiente.n} sin cobrar`, d.pendiente.n ? 'ms-naranja' : '')),
       el('section', { class: 'panel ms-tabla-caja' }, d.ventas.length ? el('table', { class: 'ms-tabla' },
-        el('thead', {}, el('tr', {}, ['Nº', 'Hora', 'Cliente', 'Qué', 'Estado', 'Total', 'Factusol', ''].map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['Nº', 'Hora', 'Cliente', 'Qué', 'Quién', 'Estado', 'Total', 'Factusol', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, d.ventas.map((x) => el('tr', { class: `ms-${x.estado}` },
           el('td', { class: 'ms-cod' }, x.codigo),
           el('td', {}, new Date(x.cobrado_en || x.creado).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })),
           el('td', {}, x.cliente), el('td', { class: 'ms-que' }, x.que || ''),
+          el('td', {}, x.estado === 'anulada' ? '' : el('button', { type: 'button', class: `mini ${x.quien ? 'ghost' : 'ms-sin-quien'}`, title: 'Quién hizo el trabajo: va a su parte', onclick: () => dialogoQuien(x.id) }, x.quien ? `👷 ${x.quien}` : '👷 ¿Quién?')),
           el('td', {}, x.estado === 'cobrada' ? op.formas[x.forma_pago] : ESTADO[x.estado], x.estado === 'pendiente' && x.recoger_el ? el('small', {}, ` · recoge ${fechaTxt(x.recoger_el)}`) : null),
           el('td', { class: 'num' }, eur(x.total)),
           el('td', {}, x.estado !== 'cobrada' ? '—' : x.factusol_lote ? `Pasada · lote ${x.factusol_lote}` : `${x.factura_completa ? 'Completa' : 'Simplificada'} · por pasar`),
