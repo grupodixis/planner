@@ -118,7 +118,7 @@ function montar(app, asyncH) {
     const id = Number(req.params.id);
     const { rows: pr } = await query('SELECT id, codigo, nombre, cliente, obra, estado FROM proyectos WHERE id = $1', [id]);
     if (!pr.length) throw fallo(404, 'Proyecto no encontrado');
-    const [{ rows: partidas }, tareas, { rows: personas }, { rows: motivos }, { rows: recursosSinCoste }] = await Promise.all([
+    const [{ rows: partidas }, tareas, { rows: personas }, { rows: motivos }, { rows: recursosSinCoste }, { rows: extraTramos }] = await Promise.all([
       query(`SELECT id, codigo, nombre, orden,
                     CASE WHEN jsonb_typeof(extra->'importe_eur') = 'number' THEN (extra->>'importe_eur')::float END AS importe
                FROM partidas WHERE proyecto_id = $1 ORDER BY orden, codigo`, [id]),
@@ -134,6 +134,10 @@ function montar(app, asyncH) {
       query(`SELECT DISTINCT r.id, r.nombre, r.tipo FROM registros g JOIN recursos r ON r.id = g.recurso_id
                JOIN tareas t ON t.id = g.tarea_id JOIN ordenes o ON o.id = t.orden_id
               WHERE o.proyecto_id = $1 AND g.coste_hora IS NULL AND r.coste_hora IS NULL ORDER BY r.nombre`, [id]),
+      // horas planificadas por encima de lo estimado al dibujar un hueco, con su motivo
+      query(`SELECT x.id, x.fecha::text AS fecha, x.extra_h::float AS extra_h, x.extra_motivo, x.extra_nota, t.codigo, t.nombre
+               FROM tramos x JOIN tareas t ON t.id = x.tarea_id JOIN ordenes o ON o.id = t.orden_id
+              WHERE o.proyecto_id = $1 AND x.extra_h > 0 ORDER BY x.fecha DESC, x.id DESC`, [id]),
     ]);
     // OTs
     const ots = new Map();
@@ -153,7 +157,16 @@ function montar(app, asyncH) {
     }).filter((g) => g.ots.length || g.id);
     const total = grupos.reduce((a, g) => sumar(a, { ...g.cifras, importe: g.importe }), vacio());
     const motivosOut = motivos.map((m) => ({ ...m, nombre: m.motivo ? MOTIVOS[m.motivo] || m.motivo : null }));
-    res.json({ proyecto: pr[0], total: redondear(total), partidas: grupos, personas, motivos: motivosOut, recursos_sin_coste: recursosSinCoste });
+    const MOT_EXTRA = require('./hueco').MOTIVOS;
+    const porMotivo = new Map();
+    for (const x of extraTramos) {
+      const k = x.extra_motivo || 'otro';
+      const m = porMotivo.get(k) || { motivo: k, nombre: MOT_EXTRA[k] || 'Sin motivo', n: 0, horas: 0 };
+      m.n++; m.horas += x.extra_h; porMotivo.set(k, m);
+    }
+    const extra = { por_motivo: [...porMotivo.values()].sort((a, b) => b.horas - a.horas),
+      tramos: extraTramos.map((x) => ({ ...x, motivo: MOT_EXTRA[x.extra_motivo] || x.extra_motivo })) };
+    res.json({ proyecto: pr[0], total: redondear(total), partidas: grupos, personas, motivos: motivosOut, recursos_sin_coste: recursosSinCoste, extra });
   }));
 
   /* ---------- Operarios en un periodo ---------- */

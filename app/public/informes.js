@@ -165,7 +165,17 @@
           d.motivos.length ? el('table', { class: 'tabla-inf' },
             el('thead', {}, el('tr', {}, el('th', {}, 'Cierre'), el('th', {}, 'Motivo'), el('th', { class: 'num' }, 'Tramos'), el('th', { class: 'num' }, 'Plan'), el('th', { class: 'num' }, 'Real'))),
             el('tbody', {}, d.motivos.map((m) => el('tr', {}, el('td', {}, motivosTxt[m.cierre]), el('td', {}, m.nombre || '—'), el('td', { class: 'num' }, String(m.n)),
-              el('td', { class: 'num' }, h(m.plan_h)), el('td', { class: 'num' }, h(m.real_h)))))) : el('p', { class: 'ayuda' }, 'Aún no se ha cerrado ningún parte de este proyecto.'))));
+              el('td', { class: 'num' }, h(m.plan_h)), el('td', { class: 'num' }, h(m.real_h)))))) : el('p', { class: 'ayuda' }, 'Aún no se ha cerrado ningún parte de este proyecto.'))),
+      d.extra?.tramos.length ? el('section', { class: 'panel' }, el('h2', {}, 'Horas extra sobre lo estimado, por motivo'),
+        el('p', { class: 'ayuda' }, 'Tiempo planificado de más al dibujar un hueco en el cuadrante, por encima de la bolsa de la tarea.'),
+        el('table', { class: 'tabla-inf' },
+          el('thead', {}, el('tr', {}, el('th', {}, 'Motivo'), el('th', { class: 'num' }, 'Veces'), el('th', { class: 'num' }, 'Horas extra'))),
+          el('tbody', {}, d.extra.por_motivo.map((m) => el('tr', {}, el('td', {}, m.nombre), el('td', { class: 'num' }, String(m.n)), el('td', { class: 'num' }, h(m.horas)))))),
+        el('details', {}, el('summary', {}, `Ver los ${d.extra.tramos.length} tramos`),
+          el('table', { class: 'tabla-inf' },
+            el('thead', {}, el('tr', {}, el('th', {}, 'Día'), el('th', {}, 'Tarea'), el('th', {}, 'Motivo'), el('th', { class: 'num' }, 'Extra'))),
+            el('tbody', {}, d.extra.tramos.map((x) => el('tr', {}, el('td', {}, fechaCorta(x.fecha)), el('td', {}, `${x.codigo || ''} ${x.nombre}`),
+              el('td', {}, x.motivo || '—', x.extra_nota ? el('small', {}, ` · ${x.extra_nota}`) : null), el('td', { class: 'num' }, `+${h(x.extra_h)}`))))))) : null);
   }
 
   /* ---------- Operarios ---------- */
