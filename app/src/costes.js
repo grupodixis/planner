@@ -255,7 +255,7 @@ function avisos(grupos, aj = {}) {
     `${pasadas.slice(0, 3).map(({ o, t }) => `${o.codigo} ${t.nombre} (${r2(t.x.horas_real).toLocaleString('es-ES')} h de ${r2(t.x.horas_est).toLocaleString('es-ES')} h)`).join(', ')}${pasadas.length > 3 ? '…' : '.'}`);
   const sin = [...new Set(grupos.flatMap((g) => g.ots.flatMap((o) => o.tareas.flatMap((t) => t.personas.filter((p) => p.sin_coste).map((p) => p.nombre)))))];
   if (sin.length) pon('aviso', 'recursos', `Sin coste por hora en su ficha: ${sin.slice(0, 4).join(', ')}${sin.length > 4 ? '…' : '.'}`, 'Sus horas cuentan como 0 €.');
-  if (T.solo_precio) pon('aviso', 'coste', T.solo_precio === 1 ? 'De una partida solo se conoce el precio de venta:' : `De ${T.solo_precio} partidas solo se conoce el precio de venta:`, 'su presupuesto se importó sin costes. Pon lo que cuestan para saber si ganan o pierden.');
+  if (T.solo_precio) pon('aviso', 'coste', T.solo_precio === 1 ? 'De una partida solo se conoce el precio de venta:' : `De ${T.solo_precio} partidas solo se conoce el precio de venta:`, 'su presupuesto se importó sin costes. Estima lo que van a costar para saber si ganan o pierden.');
   if (T.recibido > 0.5) pon('info', 'facturas', `Hay ${eur(T.recibido)} recibidos sin factura.`, 'El coste puede cambiar cuando lleguen.');
   if (T.mo_estimado && T.tipos.mano_obra.presup > 0.5) pon('info', 'estimada', 'La mano de obra presupuestada es una estimación', 'en alguna partida: sus horas por el coste medio, porque no vino del compositor.');
   if (T.horas_extra > 0.05) pon('info', 'personas', `${r2(T.horas_extra).toLocaleString('es-ES')} h fueron extra,`, `con un recargo del ${Math.round((aj.recargo_extra ?? 0.5) * 100)} %.`);

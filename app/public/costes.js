@@ -126,15 +126,15 @@
 
   /* ---------- PVP y presupuesto de una partida ---------- */
   function editarPartida(pa, tipos) {
-    const campo = (k, txt, v) => el('label', { class: 'cos-campo' }, el('span', {}, txt),
-      el('input', { type: 'number', min: '0', step: '0.01', name: k, value: v ?? '', placeholder: '—' }), ' €');
+    const campo = (k, txt, v, hueco = '—') => el('label', { class: 'cos-campo' }, el('span', {}, txt),
+      el('input', { type: 'number', min: '0', step: '0.01', name: k, value: v ?? '', placeholder: hueco }), ' €');
     const f = el('form', { class: 'cos-form', method: 'dialog' },
       campo('pvp', 'PVP (venta, sin IVA)', pa.pvp_fijado),
-      el('h3', {}, 'Coste presupuestado'),
-      ...Object.entries(tipos).map(([k, t]) => campo(k, t, pa.presupuesto?.[k])));
+      el('h3', {}, 'Coste estimado'),
+      ...Object.entries(tipos).map(([k, t]) => campo(k, t, pa.presupuesto?.[k], k === 'mano_obra' && pa.presupuesto?.mano_obra == null && pa.cifras.tipos.mano_obra.presup > 0.5 ? `${Math.round(pa.cifras.tipos.mano_obra.presup)} por horas` : '—')));
     const dlg = el('dialog', { class: 'dlg-cos' },
       el('h2', {}, `${pa.codigo ? `${pa.codigo} · ` : ''}${pa.nombre}`),
-      el('p', { class: 'ayuda' }, (pa.solo_precio ? 'Su presupuesto se importó solo con el precio de venta: pon aquí lo que calculas que cuesta. ' : '') + 'Normalmente lo trae el compositor al importar. Lo que dejes vacío no se compara. Si no hay mano de obra, se estima con las horas presupuestadas × el coste/hora medio.'),
+      el('p', { class: 'ayuda' }, 'Lo que calculas que va a costar, para comparar. Lo real entra solo: las horas, de los partes, y lo demás, de los pedidos y facturas. Deja vacío lo que no lleve; la mano de obra vacía se calcula con las horas de sus tareas.'),
       f,
       el('div', { class: 'acciones' },
         el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'),
@@ -249,7 +249,7 @@
       el('div', { class: 'cp-r1' },
         el('div', {}, el('h3', {}, `${hecho ? 'Ha costado' : 'Va a costar'}${V.sin_coste && !d.cerrado ? ' al menos' : ''} ${nE(T.prevision)}`),
           V.sin_coste && !d.cerrado ? el('p', { class: 'cp-contra' }, `Sin contar el material y lo demás de ${V.sin_coste === 1 ? 'una partida' : `${V.sin_coste} partidas`}, que no se sabe`) : el('p', { class: `cp-contra${dt < -0.5 ? ' bien' : dt > Math.max(lim, 0.5) ? ' mal' : ''}` }, T.presup < 0.5 ? 'No hay nada presupuestado con lo que comparar' : Math.abs(dt) < 0.5 ? 'Lo mismo que se presupuestó' : `${nE(Math.abs(dt))} ${dt < 0 ? 'menos' : 'más'} de los ${nE(T.presup)} presupuestados`)),
-        el('div', { class: 'cp-margen' }, el('b', { class: margen.mal ? 'mal' : '' }, margen.t), el('p', {}, margen.x), V.faltan && !d.cerrado ? boton('Poner el precio de venta', () => editarPrecios(d), 'cp-si') : V.sin_coste && !d.cerrado ? boton('Poner lo que cuestan', () => verEn('todo'), 'cp-si') : null)),
+        el('div', { class: 'cp-margen' }, el('b', { class: margen.mal ? 'mal' : '' }, margen.t), el('p', {}, margen.x), V.faltan && !d.cerrado ? boton('Poner el precio de venta', () => editarPrecios(d), 'cp-si') : V.sin_coste && !d.cerrado ? boton('Estimar lo que cuestan', () => verEn('todo'), 'cp-si') : null)),
       el('div', {},
         el('div', { class: `cp-marcas${juntas ? ' dos' : ''}` }, T.presup > 0.5 ? marca('Presupuestado', T.presup) : null, conVenta ? marca('Precio de venta', T.pvp) : null),
         el('div', { class: 'cp-grande' }, barra(P, T.presup, tope), conVenta ? el('i', { class: 'cp-raya venta', style: `left:${(T.pvp / tope) * 100}%` }) : null),
@@ -257,7 +257,7 @@
           T.avance_pct != null ? el('span', {}, `Trabajo hecho: ${Math.round(T.avance_pct)} %`) : null)));
 
     /* qué mirar */
-    const HACER = { facturas: ['Ver facturas', () => { location.href = '/compras.html?vista=costes'; }], personas: ['Ver de quién', () => irA('cp-personas')], recursos: ['Ir a Recursos', () => { location.href = '/recursos.html'; }], estimada: ['Poner la real', () => verEn('todo')], coste: ['Ponerlo', () => verEn('todo')] };
+    const HACER = { facturas: ['Ver facturas', () => { location.href = '/compras.html?vista=costes'; }], personas: ['Ver de quién', () => irA('cp-personas')], recursos: ['Ir a Recursos', () => { location.href = '/recursos.html'; }], estimada: ['Poner la real', () => verEn('todo')], coste: ['Estimarlo', () => verEn('todo')] };
     const mirar = d.cerrado ? [] : d.avisos.filter((a) => a.k !== 'pvp');
     const aviso = (a) => { const [t, fn] = HACER[a.k] || ['Ver dónde', () => verEn(a.k === 'mo' ? 'mo' : a.k === 'horas' ? 'horas' : 'todo', a.partida)];
       return el('li', { class: a.nivel }, el('span', {}, el('b', {}, a.que), a.porque ? ` ${a.porque}` : ''), boton(t, fn, 'cp-enlace')); };
@@ -283,8 +283,8 @@
           k.p ? barra(k.p, k.b, mp, 'fina') : el('span'), el('span', { class: 'num' }, el('b', {}, F(k.v)), k.b != null ? el('small', {}, ` de ${F(k.b)}`) : null), k.b != null ? dif(k.v, k.b, F, minimo) : el('span', { class: 'cp-dif extra' }, k.t || '')),
         vista === 'todo' ? el('div', { class: 'cp-gana' }, mg || '') : null)); return ab; };
     for (const pa of d.partidas) {
-      const c = pa.cifras; const precio = pa.id && !d.cerrado ? boton(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Poner coste' : 'Cambiar', () => editarPartida(pa, d.tipos), `cp-enlace cos-edit${gana(c) ? ' leve' : ''}`) : null;
-      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : 'Falta lo que cuesta')), c.pvp != null ? el('small', {}, gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
+      const c = pa.cifras; const precio = pa.id && !d.cerrado ? boton(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Estimar coste' : 'Cambiar', () => editarPartida(pa, d.tipos), `cp-enlace cos-edit${gana(c) ? ' leve' : ''}`) : null;
+      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
       if (!ab) continue;
       if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
       for (const o of pa.ots) {

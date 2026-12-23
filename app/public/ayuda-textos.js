@@ -750,7 +750,7 @@ window.S360_AYUDA = {
             ['<b>Previsión</b>', 'Lo real más lo que falta (estimación actual − real) × coste/hora. Si está terminada, lo real.'],
             ['<b>Avance / gastado</b>', 'Valor del trabajo hecho y lo gastado, ambos sobre la mano de obra presupuestada. Avisa si lo gastado va más de 15 puntos por delante.'],
             ['<b>Precio de venta</b>', 'Es de cada partida; el del proyecto es la suma. Si falta alguno, no se sabe el margen del proyecto y se dice cuántos faltan.'],
-            ['<b>Falta lo que cuesta</b>', 'Los presupuestos importados de un PDF traen solo el precio de venta. Hasta poner el coste de la partida no se da su margen.'],
+            ['<b>Falta el coste estimado</b>', 'Los presupuestos importados de un PDF traen solo el precio de venta. Hasta estimar lo que cuesta la partida no se da su margen. Lo real entra solo, de los partes, pedidos y facturas.'],
             ['<b>Margen previsto</b>', 'PVP − coste previsto al terminar (lo que aún no se lleva, como el material, cuenta por lo presupuestado).'],
             ['<b>Estimado</b>', 'Si el compositor no trae la mano de obra de la partida: horas presupuestadas × coste/hora medio.'],
           ],
