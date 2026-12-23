@@ -69,8 +69,10 @@ async function asociar(c) {
       a.proveedor_id = a.proveedor_id || e.proveedor_id;
     }
   }
+  // un reenvío de alguien de la casa no dice de qué proveedor es
+  const casa = await require('./presupuestos-correo').deLaCasa(c).catch(() => false);
   // b) el remitente es un proveedor (su correo o, si no es un dominio público, su dominio)
-  if (!a.proveedor_id && c.de_email) {
+  if (!a.proveedor_id && c.de_email && !casa) {
     const dom = c.de_email.split('@')[1] || '';
     const pub = DOMINIOS_PUBLICOS.test(dom);
     const { rows } = await query(
@@ -287,7 +289,8 @@ async function completarConPeticion(c, asoc, archivos, d) {
 async function adjuntosIA(correoId) {
   const { rows: adj } = await query('SELECT * FROM correo_adjuntos WHERE correo_id = $1 ORDER BY id', [correoId]);
   const archivos = []; let bytes = 0;
-  for (const a of adj.filter((x) => x.bloqueado || x.virus)) a.tipo = 'bloqueado';   // 🛡 lo peligroso no se lee const otros = []; const encima = [];
+  for (const a of adj.filter((x) => x.bloqueado || x.virus)) a.tipo = 'bloqueado';   // 🛡 lo peligroso no se lee
+  const otros = []; const encima = [];
   for (const a of adj) {
     if (LEIBLES.includes(a.tipo) && archivos.length < MAX_ADJ_IA && bytes + a.bytes <= MAX_BYTES_IA) {
       let datos; try { datos = fs.readFileSync(buz.absoluta(a.ruta)); } catch { otros.push(`${a.nombre} (no está)`); continue; }
@@ -393,6 +396,9 @@ async function analizar(id) {
     } catch (e) { console.error('peticion_documentacion', id, e.message); }
   }
   await aplicarLectura(c, asoc, datos, modelo);
+  // un pedido hecho fuera de Planéalo: se deja leído para crearlo desde el correo
+  const { rows: [y] } = await query('SELECT estado, tipo FROM correos WHERE id = $1', [id]);
+  if (y?.estado === 'sin_asignar' && y.tipo === 'confirmacion_pedido') await require('./correo-pedido').leer(id);
 }
 
 /* ---------- 3. validar y preparar el borrador ---------- */
@@ -606,9 +612,13 @@ function encolar(id) {
 }
 async function reanudar() {
   await query(`UPDATE correos SET estado = 'nuevo' WHERE estado = 'analizando'`);
+  // del 15 al 23/12/2026 un fallo del programa impidió leer los correos de Compras: se leen ahora (los que nadie haya resuelto)
+  const { rows: pend } = await query(`UPDATE correos SET estado = 'nuevo', error = NULL WHERE estado = 'error' AND error IN ('otros is not defined', 'encima is not defined') RETURNING id`);
+  pend.map((r) => r.id).sort((a, b) => a - b).forEach((x) => encolar(x));
   const { rows } = await query(`SELECT id FROM correos WHERE estado = 'nuevo' AND error IS NULL AND creado > now() - interval '3 days' ORDER BY id`);
-  rows.forEach((r) => encolar(r.id));
+  rows.filter((r) => !pend.some((x) => x.id === r.id)).forEach((r) => encolar(r.id));
 }
+function encolarPedido(id) { cadena = cadena.then(() => require('./correo-pedido').leer(id)).catch((e) => console.error('Correo IA (pedido)', id, e.message)); return cadena; }
 
 /* ---------- 4. confirmar (personas) ---------- */
 async function adjuntosLegibles(correoId) {
@@ -808,7 +818,7 @@ function montar(app, asyncH, auth) {
     if (b.proveedor_id) proveedor = Number(b.proveedor_id);
     await query('UPDATE correos SET tipo = $2, proveedor_id = $3, sp_id = $4, pedido_id = $5 WHERE id = $1', [c.id, tipo, proveedor, sp, ped]);
     // se aprende la dirección: la próxima vez que escriba desde ella se sabe que es ese proveedor; y sus otros correos sin asignar se vuelven a leer
-    if (proveedor && c.de_email && !DOMINIOS_PUBLICOS.test(String(c.de_email).split('@')[1] || '')) {
+    if (proveedor && c.de_email && !(await require('./presupuestos-correo').deLaCasa(c).catch(() => false)) && !DOMINIOS_PUBLICOS.test(String(c.de_email).split('@')[1] || '')) {
       const de = String(c.de_email).toLowerCase();
       const { rowCount } = await query(`UPDATE proveedores SET emails_extra = array_append(emails_extra, $2) WHERE id = $1
           AND lower(COALESCE(email, '')) <> $2 AND lower(COALESCE(email_admin, '')) <> $2 AND NOT ($2 = ANY(emails_extra))`, [proveedor, de]);
@@ -826,6 +836,7 @@ function montar(app, asyncH, auth) {
       // la lectura va a la cola de la IA: no se espera (puede tardar un minuto o más)
       if (sp || ped) { reLeer(c2, asoc).catch((e) => console.error('Correo IA (asignar):', e.message)); return; }
       await query(`UPDATE correos SET estado = 'sin_asignar' WHERE id = $1`, [c.id]);
+      if (tipo === 'confirmacion_pedido') encolarPedido(c.id);
     } else {
       await query(`UPDATE correos SET estado = 'clasificado', sp_id = NULL, pedido_id = NULL WHERE id = $1`, [c.id]);
       await buz.moverEnDisco(c.id, tipo);
@@ -963,4 +974,4 @@ async function reLeer(c, asoc) {
   return cadena;
 }
 
-module.exports = { montar, encolar, reanudar, asociar, desdePortal, portalCompletado, NOMBRE_TIPO, llamarIA };
+module.exports = { montar, encolar, reanudar, asociar, desdePortal, portalCompletado, NOMBRE_TIPO, llamarIA, adjuntosIA, encolarPedido, detalle };

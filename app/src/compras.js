@@ -520,7 +520,7 @@ function montar(app, asyncH) {
     const cambios = await tx(async (c) => {
       const p = await pedido(id, c);
       if (!p) throw fallo(404, 'Pedido no encontrado');
-      if (!p.por_telefono || p.estado !== 'enviado') throw fallo(400, 'Solo se completan así los pedidos por teléfono');
+      if (!(p.por_telefono || p.correo_conf_id) || p.estado !== 'enviado') throw fallo(400, 'Solo se completan así los pedidos por teléfono o creados desde un correo');
       const cs = await ponerPrecios(c, id, req.body?.lineas, req.usuario.id);
       if (cs.length) await require('./pedido-transporte').evento(c, id, `✎ Precios apuntados a mano: ${cs.map((x) => `${x.descripcion} ${eur(x.ahora)}`).join(' · ')}`, { usuario: req.usuario.id });
       return cs;
@@ -688,4 +688,4 @@ async function migrarPedidosSueltos() {
   if (rows.length) console.log(`Pedidos sueltos: ${rows.length} línea(s) pasadas a ${grupos.size} pedido(s) por teléfono`);
 }
 
-module.exports = { montar, ajustes, lineasLibres, crearPedido, centroDestino, lineasLibresDeTexto, ponerPrecios, migrarPedidosSueltos, eur, cantTxt, texto, num, fechaOk, ddmm };
+module.exports = { montar, pedido, pasarAPedido, ajustes, lineasLibres, crearPedido, centroDestino, lineasLibresDeTexto, ponerPrecios, migrarPedidosSueltos, eur, cantTxt, texto, num, fechaOk, ddmm };

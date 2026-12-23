@@ -446,4 +446,4 @@ async function respuestaV2(c, d, limpio, pid, cerrar2, cfg) {
   return true;
 }
 
-module.exports = { analizar, sinCitar, faltan, presupuestoDelHilo };
+module.exports = { analizar, deLaCasa, sinCitar, faltan, presupuestoDelHilo };

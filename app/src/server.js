@@ -449,6 +449,7 @@ require('./ia-chat').montar(app, asyncH);   // Asistente ✨ de la app
 require('./ia-voz').montar(app, asyncH);   // 🎙 el asistente por voz (Gemini Live, con las mismas herramientas)
 require('./imprevistos').montar(app, asyncH);   // ⚡ imprevistos y micro-tareas (reunión, urgencia, avería…)
 require('./buzones').montar(app, asyncH, auth);   // Correo entrante: buzones IMAP (por eventos)
+require('./correo-pedido').montar(app, asyncH);   // crear un pedido desde su correo (va antes: rutas con nombre)
 require('./correo-ia').montar(app, asyncH, auth);   // Correo entrante: lo que lee la IA y la revisión
 require('./precios').montar(app, asyncH, auth);   // Lista de precios y lo que aprende la IA de cada proveedor
 require('./tarifa').montar(app, asyncH);   // Tarifa de mano de obra y maquinaria (venta y coste por rendimiento real)

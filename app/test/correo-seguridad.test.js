@@ -65,6 +65,9 @@ test('fraude: cambio de cuenta bancaria y enlaces engañosos', async () => {
   assert.equal(cta.nivel, 'sospechoso'); assert.match(cta.motivos.join(' '), /cuenta bancaria/);
   assert.equal((await revisar(eml({}, null, '<p>Pague en <a href="https://malo.xyz/pago">https://www.caixabank.es</a></p>'))).nivel, 'sospechoso');
   assert.equal((await revisar(eml({}, null, '<a href="https://x.com/f/factura.exe">Factura</a>'))).nivel, 'peligroso');
+  // las direcciones que acaban en .com no son programas (falsa alarma)
+  assert.equal((await revisar(eml({}, null, '<a href="mailto:correos@proveedor.com">correos@proveedor.com</a> <a href="https://www.proveedor.com">www.proveedor.com</a> <a href="https://proveedor.com?x=1">web</a>'))).nivel, 'ok');
+  assert.equal((await revisar(eml({}, null, '<a href="https://x.es/f/setup.com?v=2">Factura</a>'))).nivel, 'peligroso');
   assert.equal((await revisar(eml({}, null, '<a href="https://www.proveedor.es/oferta">www.proveedor.es</a>'))).nivel, 'ok');
 });
 

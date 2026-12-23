@@ -246,7 +246,7 @@
     let p;
     try { p = await api('GET', `/api/compras/pedidos/${estado.pedido}`); } catch (e) { caja.replaceChildren(el('p', { class: 'ayuda' }, e.message)); return; }
     const editable = ['borrador', 'por_aprobar'].includes(p.estado) && tiene('compras');
-    const telefono = p.por_telefono && p.estado === 'enviado' && tiene('compras');
+    const telefono = (p.por_telefono || (p.correo_conf_id && p.lineas.some((l) => l.precio == null))) && p.estado === 'enviado' && tiene('compras');
     const [txtEstado, claseEstado] = ESTADOS[p.estado] || [p.estado, ''];
     const pasos = [['Preparado', true], ['Aprobación', p.necesita_aprobacion ? !!p.aprobado_en : null], ['Enviado', p.estado === 'enviado']];
     // líneas editables
@@ -762,7 +762,7 @@
         el('div', { class: 'cab-panel' }, el('h2', {}, x.nombre),
           el('span', { class: 'ayuda' }, [x.ref_notion ? 'Importado de Notion' : null, x.ultimo_pedido ? `último pedido ${cuando(x.ultimo_pedido)}` : null].filter(Boolean).join(' · ')),
           editar && window.s360.botonBuscarEmpresa ? window.s360.botonBuscarEmpresa({ tipo: 'proveedor', id: x.id,
-            cif: () => x.cif, nombre: () => x.nombre, alAplicar: () => cargar() }) : null),
+            cif: () => x.cif, nombre: () => x.nombre, alAplicar: () => pintar() }) : null),
         el('div', { class: 'cmp-campos' },
           campo('nombre', 'Nombre', { maxlength: 120 }), campo('cif', 'CIF', { maxlength: 20 }),
           campo('razon_social', 'Razón social (para facturas)', { maxlength: 200 }), campo('direccion_fiscal', 'Dirección fiscal', { maxlength: 300 }),

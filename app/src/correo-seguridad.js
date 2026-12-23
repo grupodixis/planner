@@ -237,7 +237,9 @@ async function revisarCorreo(m, source, propios = [], { antivirus: conAV = true 
   const engano = ens.find((l) => l.hostVisible && l.host && raiz(l.hostVisible) !== raiz(l.host) && !/^(www\.)?(safelinks\.protection\.outlook\.com|urldefense\.com|mandrillapp\.com|sendgrid\.net|list-manage\.com)$/i.test(l.host));
   if (engano) ojo(`un enlace dice «${engano.hostVisible}» pero lleva a «${engano.host}»`);
   if (ens.some((l) => /^\d{1,3}(\.\d{1,3}){3}$/.test(l.host))) ojo('enlace a una dirección IP en lugar de a una web');
-  const descarga = ens.find((l) => EJECUTABLES.has(ext(l.href.split(/[?#]/)[0])));
+  // solo enlaces a webs y mirando el archivo, no el dominio: «mailto:correos@proveedor.com» o «https://proveedor.com» no son un programa .com
+  const archivoDe = (h) => { try { const u = new URL(h); return /^(https?|ftp):$/.test(u.protocol) ? u.pathname : ''; } catch { return ''; } };
+  const descarga = ens.find((l) => EJECUTABLES.has(ext(archivoDe(l.href))));
   if (descarga) peligro(`enlace que descarga un programa (${descarga.href.slice(0, 100)})`);
   if (ens.some((l) => ACORTADORES.test(l.host)) && nivel !== 'ok') ojo('enlaces acortados que esconden adónde llevan');
   // antivirus

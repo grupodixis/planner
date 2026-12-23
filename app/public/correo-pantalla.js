@@ -18,6 +18,7 @@
   const api = (...a) => window.s360.api(...a);
   const toast = (m, e) => window.s360.aviso(m, e);
   const eur = (n) => (n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 }));
+  const eur2 = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   const fcorta = (t) => (t ? new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
   const ddmm = (f) => (f ? `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}` : '');
   const TIPO_ICO = { oferta: '💶', confirmacion_pedido: '✅', albaran: '📦', factura: '🧾', pedido_cliente: '🛒', peticion_presupuesto: '📐', respuesta_presupuesto: '📐', consulta: '💬', publicidad: '📣', otro: '📄' };
@@ -100,6 +101,7 @@
       abierto ? asociacion(c) : null,
       abierto && c.tipo === 'oferta' && c.sp ? formOferta(c) : null,
       abierto && c.tipo === 'confirmacion_pedido' && c.pedido ? formPedido(c) : null,
+      abierto && c.tipo === 'confirmacion_pedido' && !c.pedido && !['analizando', 'nuevo'].includes(c.estado) ? formNuevo(c) : null,
       el('div', { class: 'co-acciones' },
         abierto && !['analizando', 'cuarentena'].includes(c.estado) ? el('button', { type: 'button', class: 'ghost', onclick: () => accion('reanalizar', {}, 'La IA lo vuelve a leer') }, '↻ Volver a leer') : null,
         abierto && c.estado !== 'cuarentena' ? el('button', { type: 'button', class: 'ghost', onclick: descartar }, '✕ Descartar') : null,
@@ -118,6 +120,7 @@
         : el('iframe', { src: `/api/correo/adjuntos/${adj.id}#view=FitH`, title: adj.nombre, class: 'co-pdf' }))
         : el('div', { class: 'co-sin-doc' }, el('p', {}, c.adjuntos.length ? 'Este adjunto no se puede ver aquí: pulsa en él para descargarlo.' : 'Sin adjuntos.'), el('pre', {}, (c.texto || '').slice(0, 4000))));
     $('#co-det').replaceChildren(izq, doc);
+    if (abierto && !c.pedido && leyendoPedido(c)) esperarPedido(c.id);
   }
 
   /* 🛡 Seguridad: por qué está en cuarentena o es sospechoso, y qué se puede hacer */
@@ -347,6 +350,75 @@
     el('p', { class: 'ayuda' }, `La fecha pasa al material del pedido: el cuadrante avisará si llega después del día planificado.${c.pedido.por_telefono ? ' Los precios completan el pedido y pasan a la lista de precios y a costes.' : ''}`),
     el('div', { class: 'co-pie' }, el('button', { type: 'submit', class: 'primario' }, '✔ Aplicar al pedido')));
     return form;
+  }
+
+  /* ---------- 🆕 el pedido no estaba en Planéalo: se crea con lo que pone el correo (23/12/2026) ---------- */
+  const leyendoPedido = (c) => { const t = c.extraccion?.pedido_nuevo?.leyendo; return !!t && Date.now() - new Date(t) < 4 * 60000; };
+  let esperando = null;
+  async function esperarPedido(id) {
+    if (esperando === id) return; esperando = id;
+    try { for (let i = 0; i < 80 && est.sel === id; i++) { await new Promise((r) => setTimeout(r, 2500)); if (est.sel !== id) return; const c = await api('GET', `/api/correo/${id}`).catch(() => null); if (c && !leyendoPedido(c)) { esperando = null; est.c = c; pintarDet(); cargarLista(); return; } } } finally { if (esperando === id) esperando = null; }
+  }
+  async function leerPedido() { try { await api('POST', `/api/correo/${est.c.id}/pedido-leer`); est.c = await api('GET', `/api/correo/${est.c.id}`); pintarDet(); } catch (e) { toast(e.message, true); } }
+  // elegir para qué es: proyecto, partida, OT, tarea, centro de coste o stock
+  function elegirDestino(alElegir, { soloObra = false, buscar = '' } = {}) {
+    const caja = el('input', { type: 'search', value: buscar, placeholder: 'Proyecto, partida, OT, tarea o vehículo…', 'aria-label': 'Buscar', autocomplete: 'off' }); const lista = el('div', { class: 'co-dest-lista', role: 'listbox' }); let n = 0; let t = null;
+    const NIV = { partida: 'Partida', ot: 'OT', tarea: 'Tarea', centro: 'Sin obra' };
+    const elegir = (x) => { dlg.close(); alElegir(x); };
+    const cargar = async () => { const yo = ++n; let r; try { r = await api('GET', `/api/costes-docs/destinos?q=${encodeURIComponent(caja.value.trim())}`); } catch (e) { lista.replaceChildren(el('p', { class: 'rojo' }, e.message)); return; } if (yo !== n) return;
+      const f = r.filter((x) => (x.nivel === 'centro' ? !soloObra : x.nivel !== 'proyecto' && x.partida_id)).slice(0, 80);
+      lista.replaceChildren(...(f.length ? f.map((x) => el('button', { type: 'button', role: 'option', class: 'co-dest', onclick: () => elegir({ texto: `${x.texto}${x.nivel !== 'centro' && x.proyecto_nombre && !x.texto.includes(x.proyecto_nombre) ? ` (${x.proyecto_nombre})` : ''}`, ...(x.nivel === 'centro' ? { centro_id: x.centro_id } : x.nivel === 'tarea' ? { tarea_id: x.tarea_id } : x.nivel === 'ot' ? { orden_id: x.orden_id } : { partida_id: x.partida_id }) }) },
+        el('span', { class: 'co-dest-cab' }, el('span', { class: 'co-dest-et' }, NIV[x.nivel]), el('span', {}, x.texto)), x.nivel !== 'centro' ? el('span', { class: 'co-dest-sub' }, x.proyecto_nombre || '') : null)) : [el('p', { class: 'ayuda' }, 'Nada con ese nombre. Salen los proyectos activos que tienen partidas.')])); };
+    caja.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 250); });
+    const dlg = el('dialog', { class: 'dlg co-dlg-dest' }, el('h3', {}, '¿Para qué es?'), caja, soloObra ? null : el('button', { type: 'button', class: 'ghost', onclick: () => elegir({ stock: true, texto: '📦 Stock del almacén' }) }, '📦 Es para stock del almacén'), lista, el('div', { class: 'ctb-barra' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar')));
+    dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal(); caja.focus(); cargar();
+  }
+  const pal = (t) => new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/×/g, 'x').split(/[^a-z0-9]+/).filter((w) => w.length > 1));
+  function formNuevo(c) {
+    const k = c.extraccion?.pedido_nuevo; const caja = (...h) => el('div', { class: 'co-ia' }, ...h);
+    if (leyendoPedido(c)) return caja('🤖 La IA está leyendo el pedido para poder crearlo. Suele tardar menos de un minuto.');
+    if (!k?.lineas) return caja(el('b', {}, '¿Este pedido no está en Planéalo?'), ` ${k?.error ? `La IA no pudo leerlo: ${k.error}` : 'La IA puede leerlo y dejártelo preparado para crearlo.'} `, el('div', { class: 'co-pie' }, el('button', { type: 'button', class: 'primario', onclick: leerPedido }, k?.error ? 'Volver a intentarlo' : '🤖 Crear el pedido con este correo')));
+    est.nuevo = est.nuevo?.id === c.id && est.nuevo.k === JSON.stringify(k) ? est.nuevo : { id: c.id, k: JSON.stringify(k), destino: null, lineas: k.lineas.map((l) => ({ ...l })), prov: k.proveedor_id || '', material: {} };
+    const N = est.nuevo; const pv = k.proveedor || {}; const total = el('b', {}); const suma = () => { total.textContent = eur2(N.lineas.reduce((s, l) => s + (Number(l.cantidad) || 0) * (Number(l.precio) || 0), 0)); };
+    const campo = (nombre, v, mas = {}) => el('input', { name: nombre, value: v ?? '', ...mas });
+    // proveedor
+    const nuevoP = el('div', { class: 'co-campos ancho' }, el('label', {}, 'Nombre del proveedor', campo('p_nombre', pv.nombre, { maxlength: 120 })), el('label', {}, 'CIF', campo('p_cif', pv.cif, { maxlength: 20 })), el('label', {}, 'Correo', campo('p_email', pv.email, { type: 'email', maxlength: 200 })), el('label', {}, 'Teléfono', campo('p_telefono', pv.telefono, { maxlength: 60 })));
+    const selP = el('select', { 'data-buscar': '', 'aria-label': 'Proveedor', onchange: () => { N.prov = selP.value; nuevoP.hidden = !!N.prov; } }, el('option', { value: '' }, `＋ Proveedor nuevo${pv.nombre ? `: ${pv.nombre}` : ''}`)); nuevoP.hidden = !!N.prov;
+    (est.provs ? Promise.resolve(est.provs) : api('GET', '/api/proveedores').then((r) => (est.provs = Array.isArray(r) ? r : r.proveedores || []))).then((ps) => { selP.append(...ps.filter((x) => x.activo !== false).map((x) => el('option', { value: x.id }, x.nombre))); selP.value = String(N.prov || ''); }).catch(() => {});
+    // para qué es
+    const zona = el('div', { class: 'co-para' }); const tabla = el('tbody');
+    const material = async (d) => { if (!d || d.centro_id || d.stock) return []; const q = new URLSearchParams(Object.entries(d).filter(([x]) => /_id$/.test(x))).toString(); N.material[q] ||= await api('GET', `/api/correo/pedido-material?${q}`).catch((e) => { toast(e.message, true); return []; }); return N.material[q]; };
+    const proponer = async (i) => { const l = N.lineas[i]; const ms = await material(l.destino || N.destino); l.mats = ms; const w = pal(`${l.descripcion} ${l.articulo || ''}`); const usado = new Set(N.lineas.filter((_, j) => j !== i).map((x) => x.escandallo_id));
+      const m = ms.filter((x) => !usado.has(x.id)).map((x) => { const p = [...pal(x.descripcion)]; return { x, n: l.catalogo_id && x.catalogo_id === l.catalogo_id ? 1 : p.length ? p.filter((y) => w.has(y)).length / p.length : 0 }; }).sort((a, b) => b.n - a.n)[0]; l.escandallo_id = m && m.n >= 0.7 ? m.x.id : null; };
+    const poner = async (d) => { N.destino = d; est.sucio = true; for (const l of N.lineas) if (d.centro_id || d.stock) { l.destino = null; l.escandallo_id = null; l.mats = []; } for (let i = 0; i < N.lineas.length; i++) await proponer(i); pintarZ(); pintarL(); };
+    const pintarZ = () => { const obra = N.destino && !N.destino.centro_id && !N.destino.stock; zona.className = `co-para${N.destino ? '' : ' falta'}`;
+      zona.replaceChildren(el('b', {}, N.destino ? `Para: ${N.destino.texto}` : '¿Para qué partida, OT o tarea es?'), el('span', { class: 'co-para-b' }, ...(N.destino ? [] : (k.proyectos || []).map((p) => el('button', { type: 'button', class: 'ghost mini', title: `Lo parece por la referencia «${k.referencia || ''}»`, onclick: () => elegirDestino(poner, { buscar: p.codigo }) }, `${p.codigo} ${p.nombre || ''}…`))),
+        el('button', { type: 'button', class: N.destino || k.proyectos?.length ? 'ghost mini' : 'primario mini', onclick: () => elegirDestino(poner) }, N.destino ? 'Cambiar…' : k.proyectos?.length ? 'Otro…' : 'Elegir…')), !N.destino && k.referencia ? el('small', { class: 'ayuda' }, `En el pedido pone: ${k.referencia}`) : obra ? el('small', { class: 'ayuda' }, 'Es para todas las líneas; si alguna va a otro sitio, cámbialo en ella.') : null); };
+    const pintarL = () => { suma(); const obra = N.destino && !N.destino.centro_id && !N.destino.stock;
+      tabla.replaceChildren(...N.lineas.map((l, i) => { const imp = el('td', { class: 'co-imp' }); const calc = () => { imp.textContent = l.precio == null || l.precio === '' ? '—' : eur2(Number(l.cantidad || 0) * Number(l.precio)); suma(); };
+        const f = (x, mas) => el('input', { value: l[x] ?? '', 'aria-label': `${x === 'precio' ? 'Precio' : x === 'cantidad' ? 'Cantidad' : x === 'unidad' ? 'Unidad' : 'Descripción'} de la línea ${i + 1}`, oninput: (ev) => { l[x] = ev.target.value; calc(); }, ...mas }); calc();
+        return el('tr', { class: 'co-tn-l' }, el('td', {}, f('descripcion', { type: 'text', maxlength: 300 }), l.articulo ? el('small', { class: 'ayuda' }, `En la lista: ${l.articulo}`) : null,
+          obra ? el('div', { class: 'co-l-dest' }, l.mats?.length ? el('select', { 'aria-label': `Material de la partida para la línea ${i + 1}`, onchange: (ev) => { l.escandallo_id = Number(ev.target.value) || null; } }, el('option', { value: '' }, 'Material nuevo en la partida'), l.mats.map((m) => el('option', { value: m.id, selected: m.id === l.escandallo_id }, `Ya estaba por pedir: ${m.descripcion} (${m.falta.toLocaleString('es-ES')} ${m.unidad || ''})`))) : null,
+            l.destino ? el('small', {}, `→ ${l.destino.texto} `) : null, el('button', { type: 'button', class: 'ghost mini', onclick: () => elegirDestino(async (d) => { l.destino = d; await proponer(i); pintarL(); }, { soloObra: true }) }, l.destino ? 'Cambiar' : 'Va a otro sitio…')) : null),
+          el('td', { class: 'n' }, f('cantidad', { type: 'number', min: 0, step: 'any', class: 'co-num' })), el('td', {}, f('unidad', { type: 'text', maxlength: 12, class: 'co-ud' })), el('td', { class: 'n' }, f('precio', { type: 'number', min: 0, step: 'any', class: `co-num${l.precio == null || l.precio === '' ? ' vacio' : ''}` })), imp,
+          el('td', { class: 'c' }, el('button', { type: 'button', class: 'ghost mini', 'aria-label': `Quitar la línea ${i + 1}`, onclick: () => { N.lineas.splice(i, 1); est.sucio = true; pintarL(); } }, '✕'))); })); };
+    const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }); const pasada = k.fecha_entrega && k.fecha_entrega < hoy;
+    const form = el('form', { class: 'co-form', oninput: () => { est.sucio = true; }, onsubmit: async (ev) => { ev.preventDefault(); const v = (n) => form.elements[n].value;
+      if (!N.destino) { toast('Elige para qué es', true); zona.querySelector('button')?.focus(); return; } const b = form.querySelector('[type=submit]'); b.disabled = true;
+      const id = (d) => d && Object.fromEntries(Object.entries(d).filter(([x]) => x !== 'texto'));
+      try { const r = await api('POST', `/api/correo/${c.id}/pedido-crear`, { proveedor_id: N.prov || null, proveedor_nuevo: { nombre: v('p_nombre'), cif: v('p_cif'), email: v('p_email'), telefono: v('p_telefono') }, numero: v('numero'), fecha: v('fecha'), fecha_entrega: v('entrega'), referencia: v('referencia'), notas: v('notas'), recibido: form.elements.recibido.checked, destino: id(N.destino), lineas: N.lineas.map((l) => ({ descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad, precio: l.precio, catalogo_id: l.catalogo_id, escandallo_id: l.escandallo_id || null, destino: id(l.destino) || null })) });
+        est.sucio = false; est.nuevo = null; est.provs = null; est.c = r.correo; toast(r.texto); pintarDet(); cargarLista(); } catch (e) { toast(e.message, true); b.disabled = false; } } },
+      el('h3', {}, 'Crear el pedido', el('small', {}, ' · no estaba en Planéalo; esto es lo que ha leído la IA')),
+      k.duplicado ? el('p', { class: 'co-ia mal' }, `Su nº ${k.numero} ya está en el pedido ${k.duplicado.codigo}. `, el('button', { type: 'button', class: 'ghost mini', onclick: () => accion('asignar', { pedido_id: k.duplicado.id }, 'Asignado: la IA lo vuelve a leer con esas líneas') }, 'Asignarlo a ese pedido')) : null,
+      (k.alertas || []).length ? el('ul', { class: 'co-alertas' }, k.alertas.map((a) => el('li', {}, `⚠ ${a}`))) : null,
+      zona,
+      el('div', { class: 'co-campos' }, el('label', {}, 'Proveedor', selP), nuevoP, el('label', {}, 'Su nº de pedido', campo('numero', k.numero, { maxlength: 80 })), el('label', {}, 'Fecha del pedido', campo('fecha', k.fecha, { type: 'date', max: hoy })), el('label', {}, 'Entrega', campo('entrega', k.fecha_entrega, { type: 'date' })), el('label', {}, 'Referencia', campo('referencia', k.referencia, { maxlength: 300 }))),
+      el('div', { class: 'tabla-scroll' }, el('table', { class: 'co-tabla co-tnuevo' }, el('thead', {}, el('tr', {}, el('th', {}, 'Material o servicio'), el('th', { class: 'n' }, 'Cantidad'), el('th', {}, 'Ud.'), el('th', { class: 'n' }, '€ / ud sin IVA'), el('th', { class: 'co-imp' }, 'Importe'), el('th'))), tabla,
+        el('tfoot', {}, el('tr', {}, el('td', { colspan: 4 }, el('button', { type: 'button', class: 'ghost mini', onclick: async () => { N.lineas.push({ descripcion: '', cantidad: 1, unidad: 'ud', precio: null }); if (N.destino) await proponer(N.lineas.length - 1); pintarL(); tabla.querySelector('tr:last-child input')?.focus(); } }, '＋ Línea'), ' Total sin IVA', k.total ? el('small', {}, ` (en el documento: ${eur(k.total)})`) : null), el('td', { class: 'co-imp' }, total), el('td'))))),
+      el('div', { class: 'co-campos' }, el('label', { class: 'ancho' }, 'Notas', el('textarea', { name: 'notas', rows: 2, maxlength: 1000 }, k.notas || '')), el('label', { class: 'co-chk ancho' }, el('input', { type: 'checkbox', name: 'recibido' }), ` El material ya ha llegado${pasada ? ` (la entrega era el ${ddmm(k.fecha_entrega)}: márcalo si lo tenéis)` : ''}`)),
+      el('p', { class: 'ayuda' }, 'Se crea como pedido ya enviado y confirmado: cuenta en los costes y Logística lo ve por recibir. Al proveedor no se le envía nada.'),
+      el('div', { class: 'co-pie' }, el('button', { type: 'button', class: 'ghost', onclick: leerPedido }, '↻ Volver a leerlo'), el('button', { type: 'submit', class: 'primario' }, '✔ Crear el pedido')));
+    pintarZ(); pintarL(); return form;
   }
 
   async function accion(que, cuerpo, ok) {
