@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Cuadrante de planificación</title>
-  <link rel="stylesheet" href="styles.css?v=202612230844">
+  <link rel="stylesheet" href="styles.css?v=202612231146">
 </head>
 <body>
   <header class="top">
@@ -69,6 +69,7 @@
             <button type="button" data-agrupar="operario" title="Una línea por persona cada día, con sus proyectos">Operario</button>
             <button type="button" data-agrupar="tarea" title="Cada tarea por separado">Tarea</button>
           </div>
+          <button id="btn-reunion" class="ghost" title="Convocar una reunión, visita o formación: ocupa a quien va">👥 Reunión</button>
           <button id="btn-plan" class="ghost" hidden title="El Planificador propone el cuadrante de los próximos días; tú aplicas lo que quieras">✨ Planificar</button>
           <button id="btn-capsula" class="ghost" title="Qué se ve en cada tarea: proyecto, partida, OT, obra, cliente…">👁 Ver</button>
           <button id="btn-areas" class="ghost">Áreas de trabajo</button>
@@ -144,14 +145,15 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612230844"></script>
-  <script src="comun.js?v=202612230844"></script>
-  <script src="ayuda-textos.js?v=202612230844"></script>
-  <script src="ayuda.js?v=202612230844"></script>
-  <script src="ordenar.js?v=202612230844"></script>
-  <script src="areas-ui.js?v=202612230844"></script>
-  <script src="planificador-ui.js?v=202612230844"></script>
-  <script src="requisitos-dlg.js?v=202612230844"></script>
-  <script src="app.js?v=202612230844"></script>
+  <script src="pwa.js?v=202612231146"></script>
+  <script src="comun.js?v=202612231146"></script>
+  <script src="ayuda-textos.js?v=202612231146"></script>
+  <script src="ayuda.js?v=202612231146"></script>
+  <script src="ordenar.js?v=202612231146"></script>
+  <script src="areas-ui.js?v=202612231146"></script>
+  <script src="planificador-ui.js?v=202612231146"></script>
+  <script src="requisitos-dlg.js?v=202612231146"></script>
+  <script src="reunion-dlg.js?v=202612231146"></script>
+  <script src="app.js?v=202612231146"></script>
 </body>
 </html>

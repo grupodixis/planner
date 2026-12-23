@@ -40,7 +40,7 @@ test('los enlaces públicos no aceptan un código inventado', async () => {
 });
 
 // Lo que un operario (solo «Mi día») puede leer
-const OPERARIO = [/^\/api\/(me|eventos|mi-dia(\/.*)?|capturas\/(mias|opciones)|compras-locales\/(mias|opciones|tareas)|push\/(clave|preferencias)|inventario\/.*|lista-pendientes(\/resumen)?|rrhh\/mio(\/.*)?|me\/2fa|archivos\/1|piezas\/1)$/, /^\/health$/, /^\/\.well-known\//, /^\/e\/1$/];
+const OPERARIO = [/^\/api\/(agenda(\/personas)?|citas\/\d+|reuniones\/opciones|me|eventos|mi-dia(\/.*)?|capturas\/(mias|opciones)|compras-locales\/(mias|opciones|tareas)|push\/(clave|preferencias)|inventario\/.*|lista-pendientes(\/resumen)?|rrhh\/mio(\/.*)?|me\/2fa|archivos\/1|piezas\/1)$/, /^\/health$/, /^\/\.well-known\//, /^\/e\/1$/];
 
 test('un operario solo lee lo suyo', async () => {
   const de_mas = [];

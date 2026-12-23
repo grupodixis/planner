@@ -382,6 +382,9 @@ async function contadores(u) {
       const estados = [auth.tiene(u, 'vacaciones_ops') && 'pendiente_ops', auth.tiene(u, 'vacaciones_rrhh') && 'pendiente_rrhh'].filter(Boolean);
       out.vacaciones = (await query(`SELECT count(*)::int AS n FROM solicitudes_vacaciones WHERE estado = ANY($1)`, [estados])).rows[0].n;
     }
+    if (require('./reuniones').autoriza(u)) {
+      out.reuniones = (await query(`SELECT count(*)::int AS n FROM citas WHERE corte = 'pendiente' AND estado IN ('prevista', 'hecha') AND fecha >= CURRENT_DATE - 7`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
+    }
     if (auth.tiene(u, 'planificar')) {
       out.bandeja = (await query(`SELECT count(*)::int AS n FROM capturas WHERE estado = 'bandeja'`)).rows[0].n;
     }

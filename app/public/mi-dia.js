@@ -86,6 +86,16 @@
     $('#aviso').classList.toggle('info', futuro);
     $('#aviso').textContent = aviso || '';
 
+    // 👥 reuniones y citas de trabajo del día: dónde, con quién y a qué hora hay que salir
+    const reu = (d.reuniones || []).map((r) => el('article', { class: `md-reunion${r.corte === 'pendiente' ? ' pendiente' : ''}` },
+      el('div', { class: 'md-reu-h' }, `${hhmm(r.desde)}–${hhmm(r.hasta)}`),
+      el('div', {}, el('b', {}, `${r.icono} ${r.titulo}`), r.viaje_ida ? el('div', {}, `🚐 Sal a las ${hhmm(r.desde - r.viaje_ida / 60)}`) : null, r.sala || r.lugar ? el('div', {}, `📍 ${[r.sala, r.lugar].filter(Boolean).join(' · ')}`) : null,
+        r.con.length || r.externos ? el('small', {}, `Con ${[...r.con, r.externos].filter(Boolean).join(', ')}`) : null, r.notas ? el('p', {}, r.notas) : null,
+        r.corte === 'pendiente' ? el('small', { class: 'md-reu-pend' }, '⏳ Por confirmar: sigue con lo planificado hasta que te avisen') : null,
+        r.enlace && /^https?:/i.test(r.enlace) ? el('a', { href: r.enlace, target: '_blank', rel: 'noopener' }, '🎥 Entrar en la videollamada') : null)));
+    let zr = $('#md-reuniones'); if (!zr) { zr = el('div', { id: 'md-reuniones' }); $('#tramos').before(zr); }
+    zr.replaceChildren(...reu);
+
     $('#tramos').replaceChildren(...(d.tramos.length ? d.tramos.map(tarjeta)
       : [el('p', { class: 'md-vacio' }, futuro ? 'Todavía no tienes nada planificado este día.' : 'No tienes nada planificado este día.')]));
 

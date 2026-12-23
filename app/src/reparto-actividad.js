@@ -312,4 +312,4 @@ function arrancar() {
   }, 30 * 60 * 1000).unref?.();
 }
 
-module.exports = { calcular, calcularDia, actividad, actividadLog, repartir, arrancar, MODOS, OFICINA, PESOS, hhmm };
+module.exports = { centroEstructura, calcular, calcularDia, actividad, actividadLog, repartir, arrancar, MODOS, OFICINA, PESOS, hhmm };

@@ -263,6 +263,22 @@
   const ausenciasDe = (recursoId, fecha) => (estado.datos.ausencias || []).filter((a) => a.recurso_id === recursoId && a.desde <= fecha && a.hasta >= fecha);
   // ✅ lo hecho fuera del plan (venta de mostrador, imprevisto…): sale del parte, no es un tramo
   const fueraPlanDe = (recursoId, fecha) => (estado.datos.fuera_plan || []).filter((g) => g.recurso_id === recursoId && g.fecha === fecha);
+  // 👥 reuniones y citas con hora: su barra en la fila de cada uno; al pulsar, su ficha
+  const reunionesDe = (recursoId, fecha) => (estado.datos.reuniones || []).filter((g) => g.recurso_id === recursoId && g.fecha === fecha);
+  const abrirReunion = (g) => (g.oculta ? toast('Es una cita que no puedes ver') : window.s360Reunion.abrir({ id: g.cita_id, alCambiar: cargar }));
+  const txtReunion = (g) => `${g.icono} ${g.codigo ? `${g.codigo} · ` : ''}${g.titulo}`;
+  const titReunion = (g) => [`${txtReunion(g)}\n${hhmm(g.desde)}–${hhmm(g.hasta)}`, g.cita_desde != null && (g.cita_desde > g.desde || g.cita_hasta < g.hasta) ? ` (la cita, ${hhmm(g.cita_desde)}–${hhmm(g.cita_hasta)}; el resto, viaje)` : '',
+    g.lugar ? `\n📍 ${g.lugar}` : '', g.corte === 'pendiente' ? '\n⏳ Corta trabajo: espera autorización' : ''].join('');
+  function barraReunion(g) {
+    const b = el('div', { class: `bloque op reunion${g.corte === 'pendiente' ? ' pendiente' : ''}`, tabindex: '0', role: 'button', 'data-buscar': `${g.titulo} ${g.codigo || ''}`.toLowerCase(), title: titReunion(g),
+      onclick: () => abrirReunion(g), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirReunion(g); } } },
+      el('div', { class: 'tit' }, `${g.corte === 'pendiente' ? '⏳ ' : ''}${txtReunion(g)}`),
+      el('div', { class: 'sub' }, `${hhmm(g.desde)}–${hhmm(g.hasta)}${g.lugar ? ` · ${g.lugar}` : ''}`));
+    b.style.left = pct(Math.max(g.desde, H_INI()));
+    b.style.width = `calc(${(Math.max(0, Math.min(g.hasta, H_FIN()) - Math.max(g.desde, H_INI())) / SPAN()) * 100}% - 3px)`;
+    b.style.height = `${altoOp(null)}px`;
+    return b;
+  }
   const icoFuera = (g) => (g.motivo === 'mostrador' ? '🧾' : '⚡');
   const txtFuera = (g) => `${icoFuera(g)} ${g.que}${g.notas ? ` · ${g.notas}` : ''}`;
   const ausenteTodoElDia = (recursoId, fecha) => ausenciasDe(recursoId, fecha).find((a) => a.hora_desde == null);
@@ -1139,6 +1155,7 @@
       }));
       // lo hecho fuera del plan ese día (mostrador, imprevistos): una barra más, con su hora real
       for (const g of recurso ? fueraPlanDe(recurso.id, estado.fecha) : []) items.push({ ini: g.desde, fin: g.hasta, alto: altoOp(null), nodo: barraFuera(g) });
+      for (const g of recurso ? reunionesDe(recurso.id, estado.fecha) : []) if (g.hasta > H_INI() && g.desde < H_FIN()) items.push({ ini: g.desde, fin: g.hasta, alto: altoOp(null), nodo: barraReunion(g) });
       const alto = apilar(items, pista, altoOp(null) + 2 * GAP);
       // ausencias de ese día: todo el día rayado, o solo sus horas
       for (const a of recurso ? ausenciasDe(recurso.id, estado.fecha) : []) {
@@ -1159,8 +1176,9 @@
     const filas = operarios.map((o) => {
       const h = usos.get(o.id).reduce((s, u) => s + (u.r.hasta - u.r.desde), 0);
       const fuera = ausenteTodoElDia(o.id, estado.fecha);
+      const hr = reunionesDe(o.id, estado.fecha).reduce((x, g) => x + (g.hasta - g.desde), 0);
       const hf = fueraPlanDe(o.id, estado.fecha).reduce((x, g) => x + (g.hasta - g.desde), 0);
-      return fila(o.nombre, fuera ? fuera.texto : `${h ? `${durTxt(h)} de ${J().horas}h` : 'libre'}${hf ? ` · ${durTxt(+hf.toFixed(2))} fuera del plan` : ''}`, `${h > J().horas ? 'sobrecarga' : ''}${fuera ? ' ausente' : ''}`,
+      return fila(o.nombre, fuera ? fuera.texto : `${h ? `${durTxt(h)} de ${J().horas}h` : hr ? '' : 'libre'}${hr ? `${h ? ' · ' : ''}${durTxt(+hr.toFixed(2))} en reuniones` : ''}${hf ? ` · ${durTxt(+hf.toFixed(2))} fuera del plan` : ''}`, `${h > J().horas ? 'sobrecarga' : ''}${fuera ? ' ausente' : ''}`,
         { 'data-recurso': o.id }, usos.get(o.id), o);
     });
     if (sinOperario.length) {
@@ -1962,6 +1980,7 @@
           const fantasmas = window.s360Plan?.fantasmas(o.id, f) || [];   // ✨ lo que propone el Planificador
           const hechos = fueraPlanDe(o.id, f).map((g) => el('button', { type: 'button', class: 'chip-real', onclick: () => dialogoFuera(g),
             title: `Hecho fuera del plan · ${hhmm(g.desde)}–${hhmm(g.hasta)}\n${txtFuera(g)}` }, `${icoFuera(g)} ${hhmm(g.desde)}–${hhmm(g.hasta)} ${g.notas || g.que}`));
+          hechos.unshift(...reunionesDe(o.id, f).map((g) => el('button', { type: 'button', class: `chip-real chip-reunion${g.corte === 'pendiente' ? ' pendiente' : ''}`, onclick: () => abrirReunion(g), title: titReunion(g) }, `${g.corte === 'pendiente' ? '⏳ ' : ''}${g.icono} ${hhmm(g.desde)}–${hhmm(g.hasta)} ${g.titulo}`)));
           const hijos = !plegado ? [...usos.map((u) => chipTramo(u.tr, u.r)), ...hechos, ...fantasmas] : [...hechos, ...fantasmas, ...gruposProyecto(usos).flatMap((g) => {
             const k = `${o.id}|${f}|${g.clave}`;
             const abierto = abiertos.has(k);
@@ -3334,6 +3353,9 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
         pintar();
       };
     });
+
+    $('#btn-reunion').onclick = () => window.s360Reunion.abrir({ dia: estado.fecha, alCambiar: cargar });
+    if (SOLO) $('#btn-reunion').hidden = true;
 
     // ✨ el Planificador (planificador-ui.js) pinta sus propuestas encima y aplica con las mismas llamadas
     window.s360Cal = { estado, cargar, pintar, api, toast, puedeEditar, tarea, tramo, hhmm, durTxt, ddmm, irAPeriodo };

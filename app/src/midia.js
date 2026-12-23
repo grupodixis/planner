@@ -191,6 +191,7 @@ function montar(app, asyncH) {
     res.json({
       fecha, hoy, editable: ed.ok, no_editable: ed.ok ? null : ed.motivo,
       recurso: rec[0], comun: req.usuario.via === 'pin_comun',
+      reuniones: await require('./reuniones').deRecurso(recursoId, fecha).catch(() => []),
       tramos, extra, enviado: env[0]?.enviado_en || null, manana, tareas, ausente: aus[0]?.tipo || null,
       motivos: MOTIVOS, no_productivo: NO_PRODUCTIVO,
     });

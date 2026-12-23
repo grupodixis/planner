@@ -199,7 +199,7 @@ module.exports = function montar(app, asyncH) {
     const dias = (Date.parse(hasta) - Date.parse(desde)) / 864e5;
     if (dias < 0 || dias > 62) throw fallo(400, 'Rango de fechas no válido (máx. 62 días)');
 
-    const [lineas, recursos, tareas, tramos, ausencias, festivos, cerrados, fueraPlan] = await Promise.all([
+    const [lineas, recursos, tareas, tramos, ausencias, festivos, cerrados, fueraPlan, reuniones] = await Promise.all([
       // Áreas fijas activas + obras de proyectos activos (al final, por proyecto)
       // + cualquier área que tenga tramos en el rango (para no perder lo planificado)
       query(`SELECT l.id, l.nombre, l.tipo, (SELECT nombre FROM area_tipos WHERE clave = l.tipo) AS tipo_nombre, l.ubicacion, l.activo, l.proyecto_id, l.exclusiva, l.descripcion, l.equipamiento,
@@ -251,13 +251,15 @@ module.exports = function montar(app, asyncH) {
       query(`SELECT g.id, g.fecha::text AS fecha, g.recurso_id, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
                     g.tipo, g.motivo, g.notas, o.codigo AS ot_codigo, t.nombre AS tarea_nombre
                FROM registros g LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
-              WHERE g.tramo_id IS NULL AND g.fecha BETWEEN $1 AND $2 AND g.desde IS NOT NULL AND g.hasta > g.desde
+              WHERE g.tramo_id IS NULL AND g.cita_id IS NULL AND g.fecha BETWEEN $1 AND $2 AND g.desde IS NOT NULL AND g.hasta > g.desde
               ORDER BY g.fecha, g.desde`, [desde, hasta]).catch(() => ({ rows: [] })),
+      // 👥 reuniones y citas con hora de cada persona
+      require('./reuniones').enTablero(req.usuario, desde, hasta).catch((e) => { console.warn('tablero: reuniones', e.message); return []; }),
     ]);
     const NP = require('./partes').NO_PRODUCTIVO;
     for (const g of fueraPlan.rows) g.que = g.tipo === 'no_productivo' ? (NP[g.motivo] || g.motivo || 'No productivo') : `${g.ot_codigo || ''} ${g.tarea_nombre || ''}`.trim();
     for (const a of ausencias) a.texto = textoAusencia(a);
-    const ausDia = ausenciasPorDia(ausencias, desde, hasta);
+    const ausDia = ausenciasPorDia([...ausencias, ...reuniones.filter((r) => r.ocupa).map(require('./reuniones').comoAusencia)], desde, hasta);
     const festivoDe = new Map(festivos.map((f) => [f.fecha, f.nombre]));
 
     // ⭐ prioridad: «Por planificar» y las OTs, por la prioridad del proyecto (y la de la OT dentro)
@@ -410,7 +412,7 @@ module.exports = function montar(app, asyncH) {
       vistaFin: Math.min(24, Math.max(jornada.vistaFin, (tu[0].fin ?? 0) + 2)) };
     res.json({ fecha: desde, desde, hasta, jornada: vista, lineas: lineas.rows, recursos: recursos.rows,
       tareas: tareas.rows, tramos: tramos.rows, conflictos, ausencias, festivos,
-      dias_cerrados: cerrados.rows.map((r) => r.fecha), fuera_plan: fueraPlan.rows,
+      dias_cerrados: cerrados.rows.map((r) => r.fecha), fuera_plan: fueraPlan.rows, reuniones,
       avance: { ordenes: av.ordenes, proyectos: avP.proyectos }, situaciones: Object.fromEntries(sit) });
   }));
 

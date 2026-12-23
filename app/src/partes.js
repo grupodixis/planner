@@ -596,6 +596,7 @@ function montar(app, asyncH) {
   app.post('/api/parte/cerrar', puede, asyncH(async (req, res) => {
     const fecha = leerFecha(req.body?.fecha);
     // 🔄 antes de cerrar, el último reparto de quien tiene parte automático
+    await require('./reuniones').imputarDia(fecha).catch((e) => console.warn('reuniones al cerrar', e.message));   // 👥 las de hoy, aunque no hayan terminado
     await require('./reparto-actividad').calcularDia(fecha).catch((e) => console.warn('reparto al cerrar', e.message));
     const out = await tx(async (c) => {
       await exigirAbierto(c, fecha);
@@ -660,7 +661,7 @@ function montar(app, asyncH) {
 const GENERICA = 'Contradictorios e imprevistos';
 // las tareas genéricas por clase (las de logística, oficina y compras las usa el parte automático por actividad)
 const GENERICAS = { imprevistos: GENERICA, logistica: 'Logística y control de material', tecnico: 'Oficina técnica', compras: 'Compras y gestión de material',
-  comercial: 'Comercial', administracion: 'Administración', operaciones: 'Operaciones' };
+  comercial: 'Comercial', administracion: 'Administración', operaciones: 'Operaciones', reuniones: 'Reuniones y visitas' };
 async function tareaGenerica(c, ordenId, usuarioId, clave = 'imprevistos') {
   const nombre = GENERICAS[clave] || GENERICA;
   const { rows: [o] } = await c.query(`SELECT id, codigo, estado FROM ordenes WHERE id = $1`, [ordenId]);
@@ -669,7 +670,7 @@ async function tareaGenerica(c, ordenId, usuarioId, clave = 'imprevistos') {
   await c.query('SELECT pg_advisory_xact_lock(424242, $1)', [ordenId]);
   const { rows: [ya] } = await c.query(`SELECT id, nombre FROM tareas WHERE orden_id = $1 AND (extra->>'generica' = $3 OR lower(nombre) = lower($2)) ORDER BY id LIMIT 1`, [ordenId, nombre, clave]);
   if (ya) return { ...ya, orden_codigo: o.codigo };
-  const nota = clave === 'imprevistos' ? 'Horas de imprevistos, reuniones y contradictorios de esta OT (se crea sola al imputarlas desde el parte)'
+  const nota = clave === 'reuniones' ? 'Horas de reuniones y visitas de esta OT: entran solas al terminar cada una (Agenda)' : clave === 'imprevistos' ? 'Horas de imprevistos, reuniones y contradictorios de esta OT (se crea sola al imputarlas desde el parte)'
     : `Horas de ${nombre.toLowerCase()} de esta OT: las reparte solas el parte automático por actividad`;
   const { rows: [t] } = await c.query(
     `INSERT INTO tareas (orden_id, nombre, duracion_h, operarios_req, estado, orden_en_of, extra, actualizado_por, notas)

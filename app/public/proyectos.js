@@ -166,6 +166,8 @@
     if (!p) return;
     $('#proyecto-titulo').textContent = `${p.codigo} · ${p.nombre || ''}`;
     $('#proyecto-avance').replaceChildren(window.s360.chipAvance(p.avance) || '');
+    let reu = $('#btn-reunion-proy'); if (!reu) { reu = el('a', { id: 'btn-reunion-proy', class: 'boton ghost', title: 'Convocar una reunión o visita de este proyecto: sus horas van al proyecto' }, '👥 Reunión'); $('#btn-partidas').before(reu); }
+    reu.hidden = !p.expediente_id; reu.href = `/agenda.html?${new URLSearchParams({ exp: p.expediente_id || '', fase: 'proyecto', txt: `${p.codigo}${p.alias ? ` · ${p.alias}` : ''}` })}`;
     $('#proyecto-borrar').hidden = !puedeEditar();
     $('#form-ot').hidden = !puedeEditar() || p.estado === 'cerrado';
 

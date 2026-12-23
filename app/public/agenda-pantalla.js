@@ -80,10 +80,10 @@
 
   function etiqueta(i) {
     return el('div', { class: 'agd-it-txt' },
-      el('b', {}, i.titulo),
+      el('b', {}, i.corte === 'pendiente' ? '⏳ ' : i.corte === 'rechazado' ? '✕ ' : '', i.titulo),
       conHora(i) ? el('small', {}, ` ${hhmm(i.hora_desde)}–${hhmm(i.hora_hasta)}`) : null,
       i.de_que ? el('div', { class: 'agd-it-de' }, i.de_que) : null,
-      i.lugar ? el('div', { class: 'agd-it-de' }, `📍 ${i.lugar}`) : null);
+      i.sala || i.lugar ? el('div', { class: 'agd-it-de' }, `📍 ${i.sala || i.lugar}`) : null);
   }
   function abrirItem(i) {
     if (i.tipo === 'cita' && !i.oculta) return editarCita(i);
@@ -110,7 +110,7 @@
         del.length ? del.map((i) => el('button', { type: 'button', class: clase(i), onclick: () => abrirItem(i) },
           el('span', { class: 'agd-lhora' }, conHora(i) ? hhmm(i.hora_desde) : 'Todo el día'), etiqueta(i)))
           : el('p', { class: 'agd-nada' }, dias.length > 1 ? 'Libre' : 'Nada este día.'),
-        dias.length === 1 ? el('button', { type: 'button', class: 'agd-mas-cita', onclick: () => editarCita(null, f) }, '＋ Cita este día') : null);
+        dias.length === 1 && !yo.solo_mi_dia ? el('button', { type: 'button', class: 'agd-mas-cita', onclick: () => editarCita(null, f) }, '＋ Cita este día') : null);
     }));
   }
 
@@ -175,129 +175,16 @@
         el('span', { class: 'agd-it agd-ausencia' }, 'Ausencia'), el('span', { class: 'agd-it agd-pendiente' }, 'Pendiente'), el('span', { class: 'agd-it agd-festivo' }, 'Festivo')));
   }
 
-  /* ---------- ＋ / ✎ cita ---------- */
-  async function editarCita(c, dia, h, preset = null) {
-    if (c && c.id && !c.personas) c = await api('GET', `/api/citas/${c.id}`).catch(() => c);
-    const nueva = !c;
-    const ed = nueva || c.editable;
-    const dlg = el('dialog', { class: 'dlg-agd', 'aria-labelledby': 'agd-dlg-tit' });
-    const f = (c?.fecha || dia || fecha);
-    const titulo = el('input', { maxlength: 200, value: c?.titulo || '', placeholder: 'Visita a obra, reunión, llamar a…', 'aria-label': 'Qué', disabled: !ed });
-    const fd = el('input', { type: 'date', value: String(f).slice(0, 10), 'aria-label': 'Día', disabled: !ed });
-    const fh = el('input', { type: 'date', value: c?.fecha_hasta ? String(c.fecha_hasta).slice(0, 10) : '', 'aria-label': 'Hasta el día', disabled: !ed });
-    const todo = el('input', { type: 'checkbox', checked: c ? c.hora_desde == null : false, disabled: !ed });
-    const ini = h ?? (c?.hora_desde != null ? Number(c.hora_desde) : 9);
-    const hd = el('input', { type: 'time', step: 900, value: hhmm(ini).padStart(5, '0'), 'aria-label': 'Desde', disabled: !ed });
-    const hh = el('input', { type: 'time', step: 900, value: hhmm(c?.hora_hasta != null ? Number(c.hora_hasta) : Math.min(23.75, ini + 1)).padStart(5, '0'), 'aria-label': 'Hasta', disabled: !ed });
-    // al mover el inicio, el final se mueve con él (misma duración)
-    let dur = aNum(hh.value) - aNum(hd.value);
-    hd.addEventListener('change', () => { hh.value = hhmm(Math.min(23.75, aNum(hd.value) + Math.max(0.25, dur))).padStart(5, '0'); });
-    hh.addEventListener('change', () => { dur = aNum(hh.value) - aNum(hd.value); });
-    const filaHoras = el('div', { class: 'agd-dlg-fila agd-horas' }, el('label', {}, el('span', {}, 'De'), hd), el('label', {}, el('span', {}, 'a'), hh));
-    const filaHasta = el('label', { class: 'agd-campo' }, el('span', {}, 'Hasta el día (si dura varios)'), fh);
-    const ver = () => { filaHoras.hidden = todo.checked; filaHasta.hidden = !todo.checked; };
-    todo.onchange = ver; ver();
-
-    // con quién: los elegidos como chips (✕ para quitar) y un buscador para añadir
-    const nombre = (p) => `${p.nombre}${p.id === yo.id ? ' (yo)' : ''}`;
-    const detalle = (p) => [p.rol, p.cuenta].filter(Boolean).join(' · ');
-    const van = new Map((c?.personas || []).map((p) => [p.id, pers.find((x) => x.id === p.id) || p]));
-    if (nueva) { const p = pers.find((x) => x.id === de); if (p) van.set(p.id, p); }
-    const chipsQuien = el('div', { class: 'agd-quien' });
-    const buscaQuien = el('input', { type: 'search', placeholder: '＋ Añadir persona', 'aria-label': 'Añadir persona', disabled: !ed });
-    const resQuien = el('div', { class: 'agd-res' });
-    const pintarQuien = () => {
-      chipsQuien.replaceChildren(...[...van.values()].map((p) => el('span', { class: 'agd-chip sel' }, nombre(p),
-        ed && pers.some((x) => x.id === p.id) && van.size > 1 ? el('button', { type: 'button', class: 'agd-x', 'aria-label': `Quitar a ${p.nombre}`, onclick: () => { van.delete(p.id); pintarQuien(); } }, '✕') : null)));
-    };
-    const buscarQuien = () => {
-      const q = buscaQuien.value.trim().toLowerCase();
-      const l = pers.filter((p) => !van.has(p.id) && (!q || `${p.nombre} ${detalle(p)}`.toLowerCase().includes(q))).slice(0, 8);
-      resQuien.replaceChildren(...(document.activeElement === buscaQuien || q ? l.map((p) => el('button', { type: 'button', class: 'agd-resit', onmousedown: (ev) => ev.preventDefault(),
-        onclick: () => { van.set(p.id, p); buscaQuien.value = ''; pintarQuien(); buscarQuien(); } }, el('b', {}, nombre(p)), detalle(p) ? el('small', { class: 'ayuda' }, ` · ${detalle(p)}`) : null)) : []));
-    };
-    buscaQuien.addEventListener('input', buscarQuien);
-    buscaQuien.addEventListener('focus', buscarQuien);
-    buscaQuien.addEventListener('blur', () => setTimeout(() => { if (!buscaQuien.value) resQuien.replaceChildren(); }, 150));
-    pintarQuien();
-
-    // de qué es
-    let elegido = preset || (c?.expediente_id ? { tipo: 'expediente', id: c.expediente_id, txt: c.de_que } : c?.centro_id ? { tipo: 'centro', id: c.centro_id, txt: c.de_que } : null);
-    const busca = el('input', { type: 'search', placeholder: 'Código, alias, cliente u obra', 'aria-label': '¿De qué es?', disabled: !ed });
-    const res = el('div', { class: 'agd-res' });
-    const chip = el('div', { class: 'agd-dequeel' });
-    const FASE = { lead: '🌱 Lead', presupuesto: '📄 Presupuesto', proyecto: '🏗 Proyecto' };
-    const pintarChip = () => {
-      chip.replaceChildren(...(elegido ? [el('span', { class: 'agd-chip sel agd-chip-exp' }, el('span', { class: 'agd-chip-txt' }, elegido.txt),
-        ed ? el('button', { type: 'button', class: 'agd-x', 'aria-label': 'Quitar', onclick: () => { elegido = null; pintarChip(); } }, '✕') : null)] : []));
-      busca.hidden = !!elegido || !ed;
-    };
-    let tmr = null;
-    busca.oninput = () => {
-      clearTimeout(tmr);
-      tmr = setTimeout(async () => {
-        const q = busca.value.trim();
-        if (q.length < 2) { res.replaceChildren(); return; }
-        const l = await api('GET', `/api/agenda/de-que?q=${encodeURIComponent(q)}`).catch(() => []);
-        res.replaceChildren(...(l.length ? l.map((x) => {
-          const txt = x.tipo === 'centro' ? `🧮 ${x.codigo} · ${x.titulo}` : `📁 ${x.codigo}${x.alias ? ` · ${x.alias}` : ''}`;
-          return el('button', { type: 'button', class: 'agd-resit', onclick: () => { elegido = { tipo: x.tipo, id: x.id, txt }; busca.value = ''; res.replaceChildren(); pintarChip(); } },
-            el('b', {}, txt), el('small', { class: 'ayuda' }, ` ${x.tipo === 'centro' ? 'Centro de coste' : FASE[x.fase] || ''}${x.titulo && x.tipo !== 'centro' ? ` · ${x.titulo}` : ''}${x.cliente ? ` · ${x.cliente}` : ''}`));
-        }) : [el('p', { class: 'ayuda' }, 'Nada con eso. Si es un trabajo nuevo, crea antes el lead (con su alias).')]));
-      }, 250);
-    };
-    pintarChip();
-    const lugar = el('input', { maxlength: 300, value: c?.lugar || '', placeholder: 'Obra, oficina, dirección…', 'aria-label': 'Lugar', disabled: !ed });
-    const notas = el('textarea', { rows: 3, maxlength: 4000, placeholder: 'Lo que haya que saber', 'aria-label': 'Notas', disabled: !ed }); notas.value = c?.notas || '';
-    const privada = el('input', { type: 'checkbox', checked: !!c?.privada, disabled: !ed });
-
-    const cuerpo = () => ({
-      titulo: titulo.value, fecha: fd.value, fecha_hasta: todo.checked ? fh.value || null : null, todo_dia: todo.checked,
-      hora_desde: todo.checked ? null : aNum(hd.value), hora_hasta: todo.checked ? null : aNum(hh.value),
-      personas: [...van.keys()],
-      expediente_id: elegido?.tipo === 'expediente' ? elegido.id : null, centro_id: elegido?.tipo === 'centro' ? elegido.id : null,
-      lugar: lugar.value, notas: notas.value, privada: privada.checked,
-    });
-    const hecho = (msg) => { dlg.close(); aviso(msg); cargar(); };
-    const guardar = async () => {
-      if (!titulo.value.trim()) { titulo.focus(); aviso('Escribe de qué va la cita'); return; }
-      try {
-        if (nueva) await api('POST', '/api/citas', cuerpo()); else await api('PUT', `/api/citas/${c.id}`, cuerpo());
-        hecho(nueva ? '📅 Cita puesta' : 'Cita guardada');
-      } catch (e) { aviso(e.message); }
-    };
-    const estado = async (e, msg) => { try { await api('PUT', `/api/citas/${c.id}`, { estado: e }); hecho(msg); } catch (x) { aviso(x.message); } };
-    const ESTADO = { prevista: 'Prevista', hecha: '✓ Hecha', no_hecha: '✕ No se hizo', cancelada: 'Anulada' };
-    const campo = (txt, ...h) => el('label', { class: 'agd-campo' }, el('span', {}, txt), ...h);
-
-    dlg.append(
-      el('header', { class: 'agd-dlg-cab' },
-        el('button', { type: 'button', class: 'agd-cerrar', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, '✕'),
-        el('h2', { id: 'agd-dlg-tit' }, nueva ? 'Nueva cita' : ed ? 'Cita' : 'Cita (solo ver)'),
-        ed ? el('button', { type: 'button', class: 'primario agd-guardar-arriba', onclick: guardar }, 'Guardar') : el('span')),
-      el('div', { class: 'agd-dlg-cuerpo' },
-        // cómo fue una cita que ya existe: un toque
-        !nueva && ed ? el('div', { class: 'agd-estado', role: 'group', 'aria-label': 'Cómo fue' },
-          ['prevista', 'hecha', 'no_hecha'].map((k) => el('button', { type: 'button', 'aria-pressed': String((c.estado || 'prevista') === k), onclick: () => { if (k !== (c.estado || 'prevista')) estado(k, ESTADO[k]); } }, ESTADO[k]))) : null,
-        !nueva && !ed && c.estado !== 'prevista' ? el('p', { class: 'ayuda' }, ESTADO[c.estado]) : null,
-        campo('Qué', titulo),
-        el('div', { class: 'agd-tarjeta' },
-          el('div', { class: 'agd-dlg-fila' }, campo('Día', fd), el('label', { class: 'agd-check' }, todo, ' Todo el día')),
-          filaHoras, filaHasta),
-        el('div', { class: 'agd-campo' }, el('span', {}, 'Con quién'), chipsQuien, ed ? buscaQuien : null, resQuien),
-        el('div', { class: 'agd-campo' }, el('span', {}, '¿De qué es?'), chip, busca, res,
-          c?.url ? el('a', { class: 'agd-abrir', href: c.url, onclick: (ev) => { ev.preventDefault(); dlg.close(); ir(c.url); } }, 'Abrir el expediente ›') : null),
-        campo('Lugar', lugar),
-        campo('Notas', notas),
-        el('label', { class: 'agd-check agd-priv' }, privada, el('span', {}, 'Privada', el('small', { class: 'ayuda' }, ' · los demás solo ven «Ocupado»'))),
-        c?.creado_por_nombre ? el('p', { class: 'ayuda agd-quien-puso' }, `Puesta por ${c.creado_por_nombre}`) : null,
-        !nueva && ed ? el('button', { type: 'button', class: 'agd-borrar', onclick: async () => { if (!confirm('¿Borrar la cita? Se avisa a quien iba.')) return; try { await api('DELETE', `/api/citas/${c.id}`); hecho('Cita borrada'); } catch (e) { aviso(e.message); } } }, '🗑 Borrar la cita') : null),
-      el('footer', { class: 'agd-dlg-pie' },
-        el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, ed ? 'Cancelar' : 'Cerrar'),
-        ed ? el('button', { type: 'button', class: 'primario', onclick: guardar }, nueva ? 'Poner la cita' : 'Guardar') : null));
-    dlg.addEventListener('close', () => dlg.remove());
-    document.body.append(dlg); dlg.showModal();
-    if (nueva && !movil()) titulo.focus();
+  /* ---------- ＋ / ✎ cita: la ficha está en reunion-dlg.js ---------- */
+  const editarCita = (c, dia, h, preset = null) => (!c && yo.solo_mi_dia ? null : window.s360Reunion.abrir({ id: c?.id || null, dia: dia || fecha, hora: h ?? null, preset, ir, alCambiar: () => { cargar(); porAutorizar(); },
+    personas: de !== yo.id && pers.some((p) => p.id === de) ? [`u${de}`] : null }));
+  // ⏳ las que cortan trabajo y esperan a quien autoriza
+  async function porAutorizar() {
+    const l = await api('GET', '/api/reuniones/pendientes').catch(() => []);
+    let z = $('#agd-aut');
+    if (!z) { z = el('div', { id: 'agd-aut' }); $('#agd-cuerpo').before(z); }
+    z.replaceChildren(...(l.length ? [el('div', { class: 'reu-pend' }, el('b', {}, `⏳ ${l.length === 1 ? 'Una cita corta' : `${l.length} citas cortan`} trabajo y ${l.length === 1 ? 'espera' : 'esperan'} tu autorización`),
+      l.map((x) => el('button', { type: 'button', class: 'agd-resit', onclick: () => editarCita({ id: x.id }) }, el('b', {}, `${x.codigo} · ${x.titulo}`), el('small', { class: 'ayuda' }, ` ${nomDia(x.fecha)} ${hhmm(x.desde)}–${hhmm(x.hasta)} · ${x.por || ''}`))))] : []));
   }
 
   /* ---------- ⚙ quién ve qué agenda (por rol) ---------- */
@@ -376,15 +263,16 @@
     for (const k of ['dia', 'semana', 'mes']) $(`#agd-${k}`).onclick = () => ponerModo(k);
     $('#agd-nueva').onclick = () => editarCita(null, modo === 'dia' || fecha !== hoy() ? fecha : hoy());
     $('#agd-config').onclick = reglas;
+    $('#agd-nueva').hidden = !!yo.solo_mi_dia;   // el operario mira su agenda; las citas se las ponen
     marcarModo();
     deslizar(document.querySelector('.agd-main'));
     let ancho = movil();
     window.addEventListener('resize', () => { if (movil() !== ancho) { ancho = movil(); if (datos) pintar(); } });
-    await cargar();
+    await cargar(); porAutorizar();
     if (q.get('cita')) editarCita({ id: Number(q.get('cita')) });
     // desde un lead, presupuesto o proyecto: «📅 Cita» ya con su expediente
     else if (q.get('nueva')) editarCita(null, fecha);
-    else if (q.get('exp')) editarCita(null, fecha, null, { tipo: 'expediente', id: Number(q.get('exp')), txt: `📁 ${q.get('txt') || 'Expediente'}` });
+    else if (q.get('exp')) editarCita(null, fecha, null, { tipo: 'expediente', id: Number(q.get('exp')), fase: q.get('fase') || undefined, txt: `📁 ${q.get('txt') || 'Expediente'}` });
   }
   iniciar();
 })();

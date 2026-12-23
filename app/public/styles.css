@@ -6199,3 +6199,22 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .franja-ed { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 2px 0 6px; font-size: 12.5px; }
 .franja-ed button { padding: 3px 9px; font-size: 12.5px; }
 .franja-hs select { width: auto; padding: 2px 4px; }
+/* 👥 reuniones */
+.reu-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.reu-tipos .agd-chip { background: none; color: var(--texto); font: inherit; font-size: 13px; cursor: pointer; }
+.reu-tipos .agd-chip[aria-pressed="true"] { background: var(--azul-bg); border-color: var(--azul); }
+.reu-impacto { border: 1px solid var(--linea); border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; font-size: 14px; }
+.reu-impacto.corta { border-color: var(--naranja); }
+.reu-impacto ul { margin: 6px 0; padding-left: 18px; } .reu-impacto li { margin: 2px 0; } .reu-impacto small { color: var(--suave); }
+.reu-ojo { margin: 6px 0 0; color: var(--naranja); }
+.reu-destino { margin: 0; }
+.reu-pend { border: 1px solid var(--naranja); border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.reu-pend p { margin: 4px 0; } .reu-pend-bot { display: flex; gap: 8px; margin-top: 4px; }
+.reu-entrar { display: inline-block; margin: -6px 0 14px; }
+.bloque.op.reunion { background: #2a2140; border: 1px solid #a98be8; cursor: pointer; }
+.bloque.op.reunion .sub { color: #cdbcf5; }
+.bloque.op.reunion.pendiente { background: repeating-linear-gradient(135deg, rgba(169,139,232,.10) 0 6px, rgba(169,139,232,.26) 6px 12px), #1f1b2a; border-style: dashed; }
+.chip-real.chip-reunion { border: 1px solid #a98be8; color: #cdbcf5; } .chip-real.chip-reunion.pendiente { border-style: dashed; }
+.md-reunion { display: flex; gap: 12px; padding: 12px 14px; margin: 0 0 10px; border-radius: 12px; border: 1px solid #a98be8; background: #2a2140; }
+.md-reunion.pendiente { border-style: dashed; background: #1f1b2a; }
+.md-reu-h { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .md-reunion small { color: #cdbcf5; } .md-reunion p { margin: 4px 0; white-space: pre-wrap; } .md-reunion a { color: var(--azul); }

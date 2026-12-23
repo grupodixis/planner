@@ -283,6 +283,7 @@ async function deRecepciones(us) {
 const COLAS = {
   vacaciones: ['🏖', (n) => `Dar paso a ${plural(n, 'petición', 'peticiones')} de vacaciones`, '/recursos.html?tipo=calendario', true, 'Revisar'],
   horas_extra: ['⏱', (n) => `Autorizar ${plural(n, 'hora extra', 'horas extra')}`, '/recursos.html?tipo=extras', true, 'Autorizar'],
+  reuniones: ['👥', (n) => `Autorizar ${plural(n, 'reunión que corta', 'reuniones que cortan')} trabajo`, '/agenda.html', true, 'Autorizar'],
   festivos: ['🎉', (n) => `Autorizar ${plural(n, 'trabajo', 'trabajos')} en festivo`, '/', true, 'Autorizar'],
   cl_autorizar: ['🛒', (n) => `Autorizar ${plural(n, 'compra local', 'compras locales')}`, '/compras.html?vista=locales', true, 'Autorizar'],
   pedidos_aprobar: ['✔', (n) => `Aprobar ${plural(n, 'pedido', 'pedidos')} de compra`, '/compras.html', true, 'Aprobar'],
