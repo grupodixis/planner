@@ -6311,6 +6311,8 @@ dialog.supv-dlg { width: min(560px, calc(100vw - 24px)); box-sizing: border-box;
 }
 
 /* ---------- 📊 Revisar la estimación de costes (costes-estimar.js) ---------- */
+.cp button.cp-sinp { min-height: 34px; padding: 0; border-color: transparent; justify-content: flex-end; justify-self: end; color: #ffb3ab; text-decoration: underline; text-underline-offset: 3px; font-size: inherit; } .cp button.cp-sinp:hover { color: var(--texto); }
+.cp button.cp-nom { border-color: transparent; padding: 0; min-height: 34px; justify-content: flex-start; text-align: left; font-size: inherit; } .cp .n0 button.cp-nom { font-weight: 600; font-size: 16px; } div.cp-fila-b:has(button.cp-nom) { cursor: pointer; }
 .cp-ias { display: flex; flex-wrap: wrap; gap: 0 10px; } .cp-ias button { margin-top: 12px; } .cp .cp-ia { margin-top: 12px; color: var(--azul); font-weight: 600; } .cp-iab { display: grid; justify-items: end; } .cp-iab .cp-nota { margin: 0 !important; }
 .cest { max-width: 1320px; gap: 26px; } .cp a.cest-volver { display: inline-flex; min-height: 32px; align-items: center; color: var(--azul); font-weight: 600; text-decoration: none; } .cp a.cest-volver:hover { text-decoration: underline; }
 .cest-tit { flex: 1 1 460px; } .cp .cest-tit h2 { font-size: 29px; letter-spacing: -.01em; overflow-wrap: anywhere; } .cp .cest-sub { margin-top: 5px; font-size: 16.5px; color: #c4c4c4; }

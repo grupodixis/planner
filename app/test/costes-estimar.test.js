@@ -93,4 +93,12 @@ test('de punta a punta: estimar, revisar, aceptar y verlo en Costes sin tocar el
   const suelta = await una(`INSERT INTO partidas (proyecto_id, codigo, nombre, orden, pvp) VALUES ($1, '09', 'Extra', 9, 300) RETURNING id`, [proy.id]);
   assert.equal((await acepta([{ clave: `p${suelta.id}`, v: 0, lineas: [L('otros', 1, 120)] }])).status, 200);
   assert.equal((await una('SELECT presupuesto FROM partidas WHERE id = $1', [suelta.id])).presupuesto.otros, 120);
+  // vacía en el presupuesto (0 € y sin coste): falta el precio, no se pierde; y lo que se ponga en el proyecto no lo borra «Actualizar»
+  const q0 = await una(`INSERT INTO p2_partidas (capitulo_id, codigo, resumen, unidad, orden) VALUES ($1, '07', 'Sin precio', 'ud', 7) RETURNING id`, [ca.id]);
+  await h.pedir('PUT', `/api/proyectos/${proy.id}/presupuesto`, { cookie: ops, cuerpo: { presupuesto_id: pr.id, v2: true, vinculos: [{ pres_partida_id: q0.id, partida_id: 'nueva' }] } });
+  const p0 = (await una('SELECT partida_id FROM partida_presupuesto2 WHERE p2_partida_id = $1', [q0.id])).partida_id;
+  const f0 = async () => (await cos()).partidas.find((x) => x.id === p0); assert.equal((await f0()).cifras.pvp ?? null, null); assert.equal((await f0()).est.falta, true);
+  await h.pedir('PUT', `/api/costes/partida/${p0}`, { cookie: ops, cuerpo: { pvp: 800, presupuesto: { material: 300 } } });
+  await h.pedir('POST', `/api/proyectos/${proy.id}/presupuesto/actualizar`, { cookie: ops, cuerpo: {} });
+  assert.deepEqual([(await f0()).cifras.pvp, (await f0()).presupuesto.material], [800, 300]);
 });

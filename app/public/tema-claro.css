@@ -3045,6 +3045,9 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy small { color: hsl(var(--nh) 8% 27.9%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy small.ojo { color: hsl(33 80% 23.5%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy b.nose { color: hsl(var(--nh) 8% 22%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp button.cp-sinp { border-color: transparent; color: hsl(6 80% 16.5%); text-decoration: underline; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp button.cp-sinp:hover { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp button.cp-nom { border-color: transparent; }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp .cp-ia { color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp a.cest-volver { color: var(--azul); text-decoration: none; }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp a.cest-volver:hover { text-decoration: underline; }

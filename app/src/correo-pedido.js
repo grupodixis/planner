@@ -84,7 +84,9 @@ async function leer(id) {
     if (!(await require('./ia').ajustesIA()).activo) throw new Error('La IA está apagada (Recursos › IA)');
     const cfg = await require('./ia-proveedores').activo(); if (!cfg?.modelo) throw new Error('Falta configurar el proveedor de IA (Recursos › IA)');
     const I = require('./correo-ia'); const { archivos, otros } = await I.adjuntosIA(id);
-    const r = await I.llamarIA(cfg, INSTRUCCIONES, JSON.stringify({ hoy: hoy(), correo: { de: `${c.de_nombre || ''} <${c.de_email || ''}>`, asunto: c.asunto, fecha: c.fecha }, adjuntos_no_leidos: otros, texto_del_correo: String(c.texto || '').slice(0, 12000) }), archivos, { maxTokens: 8000, ms: 120000 });
+    // con reintentos y modelo de reserva podría pasar de diez minutos: se corta y se dice
+    const tope = new Promise((_, mal) => { setTimeout(() => mal(new Error('la IA ha tardado demasiado; vuelve a intentarlo en un rato')), 170000).unref(); });
+    const r = await Promise.race([tope, I.llamarIA(cfg, INSTRUCCIONES, JSON.stringify({ hoy: hoy(), correo: { de: `${c.de_nombre || ''} <${c.de_email || ''}>`, asunto: c.asunto, fecha: c.fecha }, adjuntos_no_leidos: otros, texto_del_correo: String(c.texto || '').slice(0, 12000) }), archivos, { maxTokens: 16000, ms: 75000 })]);
     await guardar(id, await preparar(r.datos || {}, c));
   } catch (e) { error = e.message; await guardar(id, { error: error.slice(0, 400) }).catch(() => {}); }
   query(`INSERT INTO ia_registro (usuario_id, canal, herramienta, riesgo, args, ok, error, ms, resumen) VALUES (NULL, 'correo', 'leer_pedido', 'borrador', $1, $2, $3, $4, $5)`,

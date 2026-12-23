@@ -119,8 +119,8 @@ async function unidades({ proyecto = null, presupuesto = null }) {
       const falta = soloPrecio(p) || vacio(p.presupuesto);
       const suyas = lk.filter((x) => x.partida_id === p.id); const qs = suyas.filter((x) => x.solo && datos.has(x.q));
       if (qs.length) return qs.map(({ q }) => { const pa = datos.get(q); return { clave: `q${q}`, codigo: qs.length > 1 ? pa.codigo : p.codigo || pa.codigo, nombre: qs.length > 1 ? pa.nombre : p.nombre, texto: pa.descripcion, unidad: pa.unidad, medicion: pa.medicion, venta: qs.length === 1 && p.pvp != null ? p.pvp : r2(pa.venta), partida_id: p.id, falta }; });
-      if (!(falta && (soloPrecio(p) || !(suyas.length || viejos.some((v) => v.partida_id === p.id)))) && !conEst.some((x) => x.partida_id === p.id)) return [];
-      return [{ clave: `p${p.id}`, codigo: p.codigo, nombre: p.nombre, texto: null, unidad: 'ud', medicion: 1, venta: p.pvp, partida_id: p.id, falta }];
+      if (!(falta && (soloPrecio(p) || !p.pvp || !(suyas.length || viejos.some((v) => v.partida_id === p.id)))) && !conEst.some((x) => x.partida_id === p.id)) return [];
+      return [{ clave: `p${p.id}`, codigo: p.codigo, nombre: p.nombre, texto: null, unidad: 'ud', medicion: 1, venta: p.pvp || null, partida_id: p.id, falta }];
     });
   }
   const ids = (l) => out.filter((x) => x.clave[0] === l).map((x) => Number(x.clave.slice(1)));

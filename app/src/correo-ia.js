@@ -397,8 +397,8 @@ async function analizar(id) {
   }
   await aplicarLectura(c, asoc, datos, modelo);
   // un pedido hecho fuera de Planéalo: se deja leído para crearlo desde el correo
-  const { rows: [y] } = await query('SELECT estado, tipo FROM correos WHERE id = $1', [id]);
-  if (y?.estado === 'sin_asignar' && y.tipo === 'confirmacion_pedido') await require('./correo-pedido').leer(id);
+  const { rows: [y] } = await query(`SELECT estado, tipo, extraccion->'pedido_nuevo' ? 'lineas' AS ya FROM correos WHERE id = $1`, [id]);
+  if (y?.estado === 'sin_asignar' && y.tipo === 'confirmacion_pedido' && !y.ya) await encolarPedido(id);
 }
 
 /* ---------- 3. validar y preparar el borrador ---------- */
@@ -445,7 +445,7 @@ async function aplicarLectura(c, asoc, d, modelo) {
   const accionable = ['oferta', 'confirmacion_pedido'].includes(tipo);
   const estado = !accionable ? 'clasificado' : (sp || ped) ? 'revisar' : 'sin_asignar';
   await query(
-    `UPDATE correos SET estado = $2, tipo = $3, confianza = $4, resumen = $5, alertas = $6, extraccion = $7, proveedor_id = $8,
+    `UPDATE correos SET estado = $2, tipo = $3, confianza = $4, resumen = $5, alertas = $6, extraccion = CASE WHEN extraccion ? 'pedido_nuevo' THEN $7::jsonb || jsonb_build_object('pedido_nuevo', extraccion->'pedido_nuevo') ELSE $7::jsonb END, proveedor_id = $8,
             sp_id = $9, pedido_id = $10, asociado_por = $11, modelo = $12, analizado_en = now(), error = NULL WHERE id = $1`,
     [c.id, estado, tipo, Math.max(0, Math.min(1, Number(d.confianza) || 0)), texto(d.resumen, 600), JSON.stringify(alertas), JSON.stringify(extr),
       provAsoc || asoc.proveedor_id || null, sp?.sp_id || null, ped?.pedido_id || null, (sp || ped) ? (asoc.por || 'ia') : null, modelo]);
@@ -618,7 +618,12 @@ async function reanudar() {
   const { rows } = await query(`SELECT id FROM correos WHERE estado = 'nuevo' AND error IS NULL AND creado > now() - interval '3 days' ORDER BY id`);
   rows.filter((r) => !pend.some((x) => x.id === r.id)).forEach((r) => encolar(r.id));
 }
-function encolarPedido(id) { cadena = cadena.then(() => require('./correo-pedido').leer(id)).catch((e) => console.error('Correo IA (pedido)', id, e.message)); return cadena; }
+// lo pide alguien que está esperando: no se pone detrás de los correos que haya en la cola
+const leyendoPed = new Map();
+function encolarPedido(id) {
+  if (!leyendoPed.has(id)) leyendoPed.set(id, require('./correo-pedido').leer(id).catch((e) => console.error('Correo IA (pedido)', id, e.message)).finally(() => leyendoPed.delete(id)));
+  return leyendoPed.get(id);
+}
 
 /* ---------- 4. confirmar (personas) ---------- */
 async function adjuntosLegibles(correoId) {

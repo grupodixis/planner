@@ -125,13 +125,14 @@
   }
 
   /* ---------- PVP y presupuesto de una partida ---------- */
-  function editarPartida(pa, tipos) {
+  function editarPartida(pa, tipos, foco) {
+    const nada = !Object.values(pa.presupuesto || {}).some((v) => Number(v) > 0);   // todo a 0 es no haberlo puesto: vacío, la mano de obra sale de las horas
     const campo = (k, txt, v, hueco = '—') => el('label', { class: 'cos-campo' }, el('span', {}, txt),
       el('input', { type: 'number', min: '0', step: '0.01', name: k, value: v ?? '', placeholder: hueco }), ' €');
     const f = el('form', { class: 'cos-form', method: 'dialog' },
       campo('pvp', 'PVP (venta, sin IVA)', pa.pvp_fijado),
       el('h3', {}, 'Coste estimado'),
-      ...Object.entries(tipos).map(([k, t]) => campo(k, t, pa.presupuesto?.[k], k === 'mano_obra' && pa.presupuesto?.mano_obra == null && pa.cifras.tipos.mano_obra.presup > 0.5 ? `${Math.round(pa.cifras.tipos.mano_obra.presup)} por horas` : '—')));
+      ...Object.entries(tipos).map(([k, t]) => campo(k, t, nada ? '' : pa.presupuesto?.[k], k === 'mano_obra' && (nada || pa.presupuesto?.mano_obra == null) && (pa.cifras.tipos.mano_obra.presup || pa.cifras.tipos.mano_obra.prevision) > 0.5 ? `${Math.round(pa.cifras.tipos.mano_obra.presup || pa.cifras.tipos.mano_obra.prevision)} por horas` : '—')));
     const dlg = el('dialog', { class: 'dlg-cos' },
       el('h2', {}, `${pa.codigo ? `${pa.codigo} · ` : ''}${pa.nombre}`),
       el('p', { class: 'ayuda' }, 'Lo que calculas que va a costar, para comparar. Lo real entra solo: las horas, de los partes, y lo demás, de los pedidos y facturas. Deja vacío lo que no lleve; la mano de obra vacía se calcula con las horas de sus tareas.'),
@@ -146,7 +147,7 @@
           catch (e) { toast(e.message, true); }
         } }, 'Guardar')));
     dlg.addEventListener('close', () => dlg.remove());
-    document.body.append(dlg); dlg.showModal();
+    document.body.append(dlg); dlg.showModal(); if (foco) { const i = f.querySelector(`[name="${foco}"]`); i?.focus(); i?.select(); }
   }
 
   /* ---------- Lista de proyectos: primero los que necesitan atención ---------- */
@@ -204,9 +205,9 @@
     SEG.filter(([k]) => p[k] > 0.004).reduce((o, [k]) => { o.l.push(el('i', { class: `cp-s ${k}`, style: `left:${(o.x / tope) * 100}%;width:${(p[k] / tope) * 100}%` })); o.x += p[k]; return o; }, { l: [], x: 0 }).l,
     base > 0.004 ? el('i', { class: 'cp-raya', style: `left:${(base / tope) * 100}%` }) : null);
   // «530 € menos»: en rojo solo si se pasa más de lo que se ha puesto en Ajustes
-  function dif(v, base, fmt = nE, min = 0.5) {
+  function dif(v, base, fmt = nE, min = 0.5, poner = null) {
     const x = v - base; const lim = (estado.datos.ajustes.aviso_pct ?? 5) / 100;
-    if (base < 0.004) return v > min ? el('span', { class: 'cp-dif mal' }, 'sin presupuestar') : el('span', { class: 'cp-dif' }, '');
+    if (base < 0.004) return v > min ? (poner ? el('button', { type: 'button', class: 'cp-dif mal cp-sinp', title: 'Poner el precio de venta y el coste estimado', onclick: (ev) => { ev.stopPropagation(); poner(); } }, 'sin presupuestar') : el('span', { class: 'cp-dif mal' }, 'sin presupuestar')) : el('span', { class: 'cp-dif' }, '');
     if (Math.abs(x) < min) return el('span', { class: 'cp-dif' }, 'como estaba previsto');
     return el('span', { class: `cp-dif${x < 0 ? ' bien' : x > base * lim ? ' mal' : ''}` }, `${fmt(Math.abs(x))} ${x < 0 ? 'menos' : 'más'}`);
   }
@@ -289,20 +290,22 @@
     const cif = (c) => (vista === 'todo' ? { v: c.prevision, b: c.presup, p: partes(c) } : vista === 'mo' ? { v: c.tipos.mano_obra.prevision, b: c.tipos.mano_obra.presup, p: { g: c.tipos.mano_obra.real, f: Math.max(0, c.tipos.mano_obra.prevision - c.tipos.mano_obra.real) } } : { v: c.horas_real + c.horas_falta, b: c.horas_presup, p: { g: c.horas_real, f: c.horas_falta } });
     const mp = Math.max(0.1, ...d.partidas.flatMap((x) => { const c = cif(x.cifras); return [c.v, c.b]; })) * 1.02;
     const filas = [];
-    const fila = (nivel, nombre, c, clave, { sub, margen: mg, x, clase = '' } = {}) => { const k = x || cif(c); const ab = estado.abiertos.has(clave);
+    const fila = (nivel, nombre, c, clave, { sub, margen: mg, x, clase = '', poner } = {}) => { const k = x || cif(c); const ab = estado.abiertos.has(clave); const conmutar = () => { ab ? estado.abiertos.delete(clave) : estado.abiertos.add(clave); pintarP(); };
+      const d2 = k.b != null ? dif(k.v, k.b, F, minimo, poner) : null; const conBoton = d2?.tagName === 'BUTTON';   // con un botón dentro, la fila no puede ser otro botón: abre el nombre
       filas.push(el('div', { class: `cp-fila n${nivel} ${clase}` },
-        el(clave ? 'button' : 'div', { class: 'cp-fila-b', type: clave ? 'button' : null, 'aria-expanded': clave ? (ab ? 'true' : 'false') : null, onclick: clave ? () => { ab ? estado.abiertos.delete(clave) : estado.abiertos.add(clave); pintarP(); } : () => {} },
-          el('span', { class: 'cp-nom' }, el('span', { class: 'cp-ab' }, clave ? (ab ? '▾' : '▸') : ''), el('span', {}, nombre, sub ? el('small', {}, sub) : null)),
-          k.p ? barra(k.p, k.b, mp, 'fina') : el('span'), el('span', { class: 'num' }, el('b', {}, F(k.v)), k.b != null ? el('small', {}, ` de ${F(k.b)}`) : null), k.b != null ? dif(k.v, k.b, F, minimo) : el('span', { class: 'cp-dif extra' }, k.t || '')),
+        el(clave && !conBoton ? 'button' : 'div', { class: 'cp-fila-b', type: clave && !conBoton ? 'button' : null, 'aria-expanded': clave && !conBoton ? (ab ? 'true' : 'false') : null, onclick: clave ? conmutar : () => {} },
+          el(clave && conBoton ? 'button' : 'span', { class: 'cp-nom', type: clave && conBoton ? 'button' : null, 'aria-expanded': clave && conBoton ? (ab ? 'true' : 'false') : null }, el('span', { class: 'cp-ab' }, clave ? (ab ? '▾' : '▸') : ''), el('span', {}, nombre, sub ? el('small', {}, sub) : null)),
+          k.p ? barra(k.p, k.b, mp, 'fina') : el('span'), el('span', { class: 'num' }, el('b', {}, F(k.v)), k.b != null ? el('small', {}, ` de ${F(k.b)}`) : null), d2 || el('span', { class: 'cp-dif extra' }, k.t || '')),
         vista === 'todo' ? el('div', { class: 'cp-gana' }, mg || '') : null)); return ab; };
     for (const pa of d.partidas) {
       const c = pa.cifras; const e = pa.est; const mano = (t) => boton(t, () => editarPartida(pa, d.tipos), `cp-enlace cos-edit${gana(c) || e ? ' leve' : ''}`);
       const precio = !pa.id || d.cerrado ? null : !e ? mano(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Estimar coste' : 'Cambiar')
         : el('span', { class: 'cp-iab' }, e.estado === 'estimando' ? el('span', { class: 'cp-nota' }, 'Estimando…') : e.estado === 'propuesta' ? boton('Revisar', () => revisar(e.claves[0]), 'cp-enlace') : e.aceptada ? boton('Ver desglose', () => revisar(e.claves[0]), 'cp-enlace leve') : e.falta ? boton('Estimar con IA', () => estimar(e.claves), 'cp-enlace') : null,
           e.aceptada || e.estado === 'estimando' ? (c.pvp == null ? mano('Poner precio') : null) : mano(c.pvp == null ? 'Poner precio' : 'A mano'));
-      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : e?.estado === 'propuesta' && e.coste != null ? `Ganaría ${nE(c.pvp - e.coste)}` : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, e?.estado === 'error' ? 'la IA no ha podido' : e?.estado === 'propuesta' && !gana(c) ? 'por aceptar' : gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
+      const poner = pa.id && !d.cerrado ? () => editarPartida(pa, d.tipos, 'pvp') : null;
+      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { poner, margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : e?.estado === 'propuesta' && e.coste != null ? `Ganaría ${nE(c.pvp - e.coste)}` : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, e?.estado === 'error' ? 'la IA no ha podido' : e?.estado === 'propuesta' && !gana(c) ? 'por aceptar' : gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
       if (!ab) continue;
-      if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
+      if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { poner: poner && (() => editarPartida(pa, d.tipos, c.pvp == null ? 'pvp' : k)), x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
       for (const o of pa.ots) {
         if (!fila(1, `${o.codigo} ${o.titulo}`, o.cifras, `o${o.id}`)) continue;
         for (const t of o.tareas) {

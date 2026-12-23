@@ -118,6 +118,8 @@ async function calcular(proyectoIds) {
             WHERE o.proyecto_id = ANY($1) ORDER BY o.codigo, t.orden_en_of, t.id`, [proyectoIds]),
     realesDe(proyectoIds, Number(aj.recargo_extra) || 0),
   ]);
+  // a 0 € y sin nada presupuestado: no es que se regale, es que nadie ha puesto el precio (partida vacía en el presupuesto)
+  for (const p of partidas) if (p.pvp === 0 && !TIPOS.some((k) => Number(p.presupuesto?.[k]) > 0)) p.pvp = null;
   for (const p of partidas) if (soloPrecio(p)) { p.solo_precio = true; p.presupuesto = {}; }
   const subPedidos = await require('./subcontratacion').costePorTarea(tareas.map((t) => t.id));
   const transp = await require('./transportes').costePorTarea(tareas.map((t) => t.id));

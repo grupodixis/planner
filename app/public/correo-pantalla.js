@@ -67,7 +67,9 @@
     if (est.sucio && est.sel !== id && !confirm('Tienes cambios sin confirmar en este correo. ¿Salir igualmente?')) return;
     est.sel = id; est.sucio = false; recordar();
     pintarLista();
+    const previo = sinScroll && est.c?.id === id ? JSON.stringify(est.c) : null;
     try { est.c = await api('GET', `/api/correo/${id}`); } catch (e) { $('#co-det').replaceChildren(el('p', { class: 'co-vacio' }, e.message)); return; }
+    if (previo && previo === JSON.stringify(est.c)) return;   // aviso de un cambio que no es de este correo
     const segur = est.c.adjuntos.filter((a) => !a.bloqueado && !a.virus && !a.aviso);
     if (!est.adj || !segur.some((a) => a.id === est.adj)) est.adj = (segur.find((a) => a.tipo === 'application/pdf') || segur.find((a) => /^image\//.test(a.tipo)))?.id || null;
     pintarDet();
@@ -119,7 +121,10 @@
       adj && !adj.bloqueado && !adj.virus && !adj.aviso ? (/^image\//.test(adj.tipo) ? el('img', { src: `/api/correo/adjuntos/${adj.id}`, alt: adj.nombre, class: 'co-img' })
         : el('iframe', { src: `/api/correo/adjuntos/${adj.id}#view=FitH`, title: adj.nombre, class: 'co-pdf' }))
         : el('div', { class: 'co-sin-doc' }, el('p', {}, c.adjuntos.length ? 'Este adjunto no se puede ver aquí: pulsa en él para descargarlo.' : 'Sin adjuntos.'), el('pre', {}, (c.texto || '').slice(0, 4000))));
-    $('#co-det').replaceChildren(izq, doc);
+    // el documento no se vuelve a cargar si es el mismo: al repintar solo cambia lo de la izquierda
+    doc.dataset.k = JSON.stringify([c.id, est.adj, c.adjuntos.map((a) => [a.id, a.bloqueado, a.virus, a.aviso])]);
+    const antes = $('#co-det .co-izq'); const docAntes = $('#co-det .co-doc');
+    if (antes && docAntes && docAntes.dataset.k === doc.dataset.k) { const y = antes.scrollTop; antes.replaceWith(izq); izq.scrollTop = y; } else $('#co-det').replaceChildren(izq, doc);
     if (abierto && !c.pedido && leyendoPedido(c)) esperarPedido(c.id);
   }
 

@@ -111,6 +111,8 @@ async function resumenes(vs) {
   return res;
 }
 
+// partidas del presupuesto sin precio ni coste: no dicen nada, así que no borran lo que se haya puesto en el proyecto
+const vacias = (ps) => ps.every((pa) => !(pa.venta > 0) && !Object.values(pa.coste).some((v) => v > 0));
 const costeDe = (ps) => { const o = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 }; for (const pa of ps) for (const k of Object.keys(o)) o[k] = r2(o[k] + pa.coste[k]); return o; };
 // el coste de una partida al aceptar su estimación; null si de alguna de las que la forman aún no se sabe
 async function costeAceptado(partidaId) {
@@ -118,7 +120,7 @@ async function costeAceptado(partidaId) {
   const { rows: [p] } = await query('SELECT proyecto_id FROM partidas WHERE id = $1', [partidaId]); if (!p) return null;
   const vs = (await vinculosDe({ query }, p.proyecto_id)).filter((v) => v.partida_id === partidaId);
   const res = await resumenes(vs); const ps = vs.map((v) => res.get(v.k)).filter(Boolean);
-  if (ps.length && !ps.some((x) => x.sin_coste)) return costeDe(ps);
+  if (ps.length && !ps.some((x) => x.sin_coste) && !vacias(ps)) return costeDe(ps);
   return require('./costes-estimar').aceptadaDePartida(partidaId);
 }
 
@@ -129,6 +131,10 @@ async function aplicar(c, proyectoId) {
   const porPartida = new Map();
   for (const v of vs) { const pa = res.get(v.k); if (pa) (porPartida.get(v.partida_id) || porPartida.set(v.partida_id, []).get(v.partida_id)).push(pa); }
   for (const [partidaId, ps] of porPartida) {
+    if (vacias(ps)) {
+      const { rows: [h] } = await c.query('SELECT pvp::float AS pvp, presupuesto FROM partidas WHERE id = $1', [partidaId]);
+      if (h && (h.pvp > 0 || Object.values(h.presupuesto || {}).some((v) => Number(v) > 0))) continue;
+    }
     const pvp = r2(ps.reduce((s, pa) => s + pa.venta, 0)); const de = ps.map((pa) => [pa.codigo, pa.nombre].filter(Boolean).join(' ')).join(' + ');
     let coste = costeDe(ps);
     if (ps.some((pa) => pa.sin_coste)) {
