@@ -195,6 +195,9 @@
     return d;
   }
 
+  // El aviso se mete en el diálogo abierto para que se vea; al cerrarse, vuelve a la página (si no, se borraba con él y
+  // los siguientes fallaban: M-0008, M-0011). En captura: antes de que nadie quite el diálogo.
+  document.addEventListener('close', (ev) => { const t = ev.target?.querySelector?.('#toast'); if (t) document.body.append(t); }, true);
   function aviso(texto) {
     const t = document.getElementById('toast');
     if (!t) return;

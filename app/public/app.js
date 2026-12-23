@@ -142,7 +142,7 @@
   const finDelDia = (h) => (h < J().fin ? J().fin : J().vistaFin);
 
   function toast(msg, error = false) {
-    const t = $('#toast');
+    const t = toast._n = $('#toast') || toast._n;   // si se fue con un diálogo cerrado, se recupera
     const dlg = document.querySelector('dialog[open]');   // con un modal abierto, el aviso va dentro
     (dlg || document.body).append(t);
     t.textContent = msg;
@@ -1498,7 +1498,7 @@
     const ordenTareas = (t) => (t.estado === 'hecha' ? 8 : 0) + (t.suya ? 0 : 4) + (t.de_esta_fila ? 0 : 2) + (t.estado === 'en_curso' ? 0 : 1);
     op.tareas.sort((a, b) => ordenTareas(a) - ordenTareas(b));
     const s = {
-      ini, fin, modo: 'alargar', proyecto: op.proyectos.length === 1 ? String(op.proyectos[0].id) : '', orden: '', tareaId: op.tareas[0]?.id || null,
+      ini, fin, modo: 'alargar', proyecto: op.proyectos.length === 1 ? String(op.proyectos[0].id) : '', partida: '', orden: '', tareaId: op.tareas[0]?.id || null,
       buscar: '', nombre: '', otTitulo: '', estimada: '', lineaId: linea?.id || null, motivo: '', nota: '',
       quien: null, acomp: new Set(),
     };
@@ -1535,15 +1535,35 @@
     function pintar() {
       let c;
       const proyectos = op.proyectos;
-      const ordenes = op.ordenes.filter((o) => !s.proyecto || String(o.proyecto_id) === s.proyecto);
+      // partida: '' = todas (o sin elegir) · '0' = las OTs sueltas, sin partida
+      const partidas = s.proyecto ? (op.partidas || []).filter((x) => String(x.proyecto_id) === s.proyecto) : [];
+      const deProy = op.ordenes.filter((o) => !s.proyecto || String(o.proyecto_id) === s.proyecto);
+      const enPartida = (x) => !partidas.length || s.partida === '' || String(x.partida_id || 0) === s.partida;
+      const ordenes = deProy.filter(enPartida);
+      const nomPart = (x) => `${x.codigo ? `${x.codigo} · ` : ''}${x.nombre}`;
+      const partDe = (id) => (op.partidas || []).find((x) => x.id === id);
       const qq = s.buscar.toLowerCase();
-      const tareas = op.tareas.filter((t) => (!s.proyecto || String(t.proyecto_id) === s.proyecto)
-        && (!qq || `${t.codigo} ${t.nombre}`.toLowerCase().includes(qq)));
+      const tareas = op.tareas.filter((t) => (!s.proyecto || String(t.proyecto_id) === s.proyecto) && enPartida(t)
+        && (!qq || `${t.codigo} ${t.nombre} ${partDe(t.partida_id)?.nombre || ''}`.toLowerCase().includes(qq)));
       // la tarea elegida tiene que estar entre las que se ven (al cambiar de proyecto o al buscar)
       if (s.modo === 'alargar' && !tareas.some((t) => t.id === s.tareaId)) { s.tareaId = tareas[0]?.id || null; quienInicial(); }
-      const selProy = el('select', { 'aria-label': 'Proyecto', onchange: (e) => { s.proyecto = e.target.value; s.orden = ''; pintar(); } },
+      const selProy = el('select', { 'aria-label': 'Proyecto', onchange: (e) => { s.proyecto = e.target.value; s.partida = ''; s.orden = ''; pintar(); } },
         op.de_obra ? null : el('option', { value: '' }, s.modo === 'alargar' ? 'Todos los proyectos' : 'Elige el proyecto…'),
         proyectos.map((p) => el('option', { value: p.id, selected: String(p.id) === s.proyecto }, `${p.codigo} · ${p.alias || p.nombre}`)));
+      const sueltas = deProy.some((o) => !o.partida_id);
+      const selPart = partidas.length ? el('select', { 'aria-label': 'Partida', onchange: (e) => {
+        s.partida = e.target.value; const quedan = deProy.filter(enPartida);
+        if (!quedan.some((o) => String(o.id) === s.orden)) s.orden = s.partida !== '' && quedan.length === 1 ? String(quedan[0].id) : '';   // si solo hay una OT, esa
+        pintar();
+      } },
+        el('option', { value: '' }, s.modo === 'ot' ? 'Elige la partida…' : 'Todas las partidas'),
+        partidas.map((x) => el('option', { value: x.id, selected: String(x.id) === s.partida }, nomPart(x))),
+        s.modo === 'ot' || sueltas ? el('option', { value: '0', selected: s.partida === '0' }, 'Sin partida') : null) : null;
+      // con todas las partidas a la vista, las OTs van agrupadas por la suya
+      const opOT = (o) => el('option', { value: o.id, selected: String(o.id) === s.orden }, `${o.codigo} ${o.titulo || ''}`);
+      const opsOT = partidas.length && s.partida === '' ? [...partidas, { id: null, nombre: 'Sin partida' }].map((x) => {
+        const suyas = ordenes.filter((o) => (o.partida_id || null) === x.id); return suyas.length ? el('optgroup', { label: nomPart(x) }, suyas.map(opOT)) : null;
+      }) : ordenes.map(opOT);
       const seg = (k, txt) => el('button', { type: 'button', class: s.modo === k ? 'activo' : '', 'aria-pressed': s.modo === k ? 'true' : 'false',
         onclick: () => { s.modo = k; quienInicial(); pintar(); } }, txt);
       const campo = (txt, ...hijos) => el('label', { class: 'hc-campo' }, el('span', {}, txt), ...hijos);
@@ -1554,7 +1574,8 @@
       let cuerpo;
       if (s.modo === 'alargar') {
         cuerpo = [
-          campo(op.de_obra ? 'Proyecto (solo los de esta obra)' : 'Proyecto', selProy),
+          selPart ? el('div', { class: 'hc-dos' }, campo(op.de_obra ? 'Proyecto (los de esta obra)' : 'Proyecto', selProy), campo('Partida', selPart))
+            : campo(op.de_obra ? 'Proyecto (solo los de esta obra)' : 'Proyecto', selProy),
           el('div', { class: 'hc-campo' }, el('span', {}, recurso ? `Primero, lo que ${recurso.nombre.split(' ')[0]} tiene esta semana` : 'Tarea · primero las que están en curso'),
             el('input', { type: 'search', placeholder: 'Buscar tarea…', value: s.buscar, 'aria-label': 'Buscar tarea',
               oninput: (e) => { s.buscar = e.target.value; pintar(); const i = dlg.querySelector('.hc-buscar'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, class: 'hc-buscar' }),
@@ -1563,16 +1584,17 @@
               return el('label', { class: `hc-tarea${t.id === s.tareaId ? ' sel' : ''}` },
                 el('input', { type: 'radio', name: 'hc-t', checked: t.id === s.tareaId, onchange: () => { s.tareaId = t.id; quienInicial(); pintar(); } }),
                 el('span', {}, el('b', { class: 'hc-cod' }, t.codigo || ''), ` ${t.nombre}`,
-                  el('small', {}, `${{ en_curso: 'En curso', hecha: 'Terminada · se reabre al alargarla' }[t.estado] || 'Pendiente'} · ${nTxt(t.planificadas)} h planificadas de ${nTxt(t.duracion_h)} h${t.suya ? ' · suya' : ''}`)),
+                  el('small', {}, `${{ en_curso: 'En curso', hecha: 'Terminada · se reabre al alargarla' }[t.estado] || 'Pendiente'} · ${nTxt(t.planificadas)} h planificadas de ${nTxt(t.duracion_h)} h${t.suya ? ' · suya' : ''}${t.partida_id && s.partida === '' && partDe(t.partida_id) ? ` · ${nomPart(partDe(t.partida_id))}` : ''}`)),
                 el('span', { class: b > 0 ? 'hc-bolsa ok' : 'hc-bolsa nada' }, `bolsa ${nTxt(b)} h`));
             }) : el('p', { class: 'ayuda' }, 'No hay tareas abiertas aquí: crea una con «Tarea nueva».'))),
         ];
       } else {
         cuerpo = [
-          el('div', { class: 'hc-dos' }, campo('Proyecto', selProy),
+          selPart ? el('div', { class: 'hc-dos' }, campo('Proyecto', selProy), campo('Partida', selPart)) : null,
+          el('div', { class: selPart ? '' : 'hc-dos' }, selPart ? null : campo('Proyecto', selProy),
             s.modo === 'nueva'
               ? campo('OT', el('select', { 'aria-label': 'OT', onchange: (e) => { s.orden = e.target.value; } },
-                el('option', { value: '' }, 'Elige la OT…'), ordenes.map((o) => el('option', { value: o.id, selected: String(o.id) === s.orden }, `${o.codigo} ${o.titulo || ''}`))))
+                el('option', { value: '' }, 'Elige la OT…'), opsOT))
               : campo('Título de la OT nueva', el('input', { type: 'text', value: s.otTitulo, placeholder: 'p. ej. Retoques y ajustes', oninput: (e) => { s.otTitulo = e.target.value; } }))),
           el('div', { class: 'hc-dos' },
             campo('Nombre de la tarea', el('input', { type: 'text', value: s.nombre, placeholder: 'p. ej. Corte de pletinas', oninput: (e) => { s.nombre = e.target.value; } })),
@@ -1634,12 +1656,13 @@
       if (s.modo !== 'alargar' && !s.nombre.trim()) return toast('Escribe el nombre de la tarea', true);
       if (s.modo === 'nueva' && !s.orden) return toast('Elige la OT', true);
       if (s.modo === 'ot' && (!s.proyecto || !s.otTitulo.trim())) return toast('Elige el proyecto y escribe el título de la OT', true);
+      if (s.modo === 'ot' && s.partida === '' && (op.partidas || []).some((x) => String(x.proyecto_id) === s.proyecto)) return toast('Elige la partida (o «Sin partida»)', true);
       if (c && c.extra > 0 && !s.motivo) return toast('Elige por qué hace falta más tiempo', true);
       const recursos = recurso ? [recurso.id, ...s.acomp] : s.quien;
       const cuerpo = {
         fecha: fechas[0], fechas, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, motivo: s.motivo || null, nota: s.nota || null,
         ...(s.modo === 'alargar' ? { tarea_id: s.tareaId } : { tarea_nombre: s.nombre.trim(), estimada_h: s.estimada === '' ? null : s.estimada,
-          ...(s.modo === 'nueva' ? { orden_id: Number(s.orden) } : { proyecto_id: Number(s.proyecto), ot_titulo: s.otTitulo.trim() }) }),
+          ...(s.modo === 'nueva' ? { orden_id: Number(s.orden) } : { proyecto_id: Number(s.proyecto), partida_id: Number(s.partida) || null, ot_titulo: s.otTitulo.trim() }) }),
       };
       cerrar();
       await accion(async () => {

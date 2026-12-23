@@ -16,7 +16,7 @@
   };
 
   function toast(msg, error = false) {
-    const t = $('#toast');
+    const t = toast._n = $('#toast') || toast._n;   // si se fue con un diálogo cerrado, se recupera
     (document.querySelector('dialog[open]') || document.body).append(t);
     t.textContent = msg;
     t.className = `toast ver${error ? ' error' : ''}`;

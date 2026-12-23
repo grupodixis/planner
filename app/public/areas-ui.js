@@ -21,7 +21,7 @@
     const api = (...a) => window.s360.api(...a);
     const alCambiar = () => { try { opts.alCambiar?.(); } catch { /* nada */ } };
     function toast(msg, error = false) {
-      const t = document.getElementById('toast');
+      const t = toast._n = document.getElementById('toast') || toast._n;
       if (!t) return;
       (raiz.closest('dialog[open]') || document.body).append(t);
       t.textContent = msg; t.className = `toast ver${error ? ' error' : ''}`;

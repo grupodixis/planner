@@ -546,10 +546,10 @@ function montar(app, asyncH) {
   // OTs abiertas con sus tareas (para elegir): las del proyecto que se nombra en las notas, primero (lo hace la pantalla)
   app.get('/api/parte/ots', asyncH(async (req, res) => {
     imputa(req);
-    const { rows } = await query(`SELECT o.id, o.codigo, o.titulo, p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
+    const { rows } = await query(`SELECT o.id, o.codigo, concat_ws(' · ', o.titulo, pa.nombre) AS titulo, p.codigo AS proyecto, COALESCE(NULLIF(p.alias, ''), p.nombre) AS alias,
         COALESCE((SELECT json_agg(json_build_object('id', t.id, 'nombre', t.nombre, 'codigo', t.codigo, 'estado', t.estado, 'generica', t.extra->>'generica') ORDER BY t.orden_en_of, t.id)
                     FROM tareas t WHERE t.orden_id = o.id AND (t.estado <> 'hecha' OR t.extra->>'generica' IS NOT NULL) AND NOT t.baja_presupuesto), '[]') AS tareas
-      FROM ordenes o JOIN proyectos p ON p.id = o.proyecto_id WHERE o.estado = 'abierta' ORDER BY p.codigo DESC, o.codigo`);
+      FROM ordenes o JOIN proyectos p ON p.id = o.proyecto_id LEFT JOIN partidas pa ON pa.id = o.partida_id WHERE o.estado = 'abierta' ORDER BY p.codigo DESC, o.codigo`);
     res.json(rows);
   }));
   // { registro_id | declaracion_id, tarea_id | orden_id (→ su tarea «Contradictorios e imprevistos») }

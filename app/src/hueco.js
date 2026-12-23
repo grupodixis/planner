@@ -45,10 +45,15 @@ module.exports = function montar(app, asyncH) {
         ORDER BY p.codigo DESC`, deObra ? [linea.obra_id, linea.proyecto_id] : [null, null]);
     const ids = proyectos.map((p) => p.id);
     const { rows: ordenes } = await query(
-      `SELECT o.id, o.codigo, o.titulo, o.proyecto_id FROM ordenes o
+      `SELECT o.id, o.codigo, o.titulo, o.proyecto_id, o.partida_id FROM ordenes o
         WHERE o.proyecto_id = ANY($1) AND o.estado = 'abierta' ORDER BY o.codigo`, [ids]);
+    // partidas: para saber de qué es cada «Fabricación» o «Montaje» (las de baja, solo si aún tienen OTs abiertas)
+    const { rows: partidas } = await query(
+      `SELECT pa.id, pa.codigo, pa.nombre, pa.proyecto_id FROM partidas pa
+        WHERE pa.proyecto_id = ANY($1) AND (NOT pa.baja_presupuesto OR EXISTS (SELECT 1 FROM ordenes o WHERE o.partida_id = pa.id AND o.estado = 'abierta'))
+        ORDER BY pa.proyecto_id, pa.orden, pa.id`, [ids]);
     const { rows: tareas } = await query(
-      `SELECT t.id, t.codigo, t.nombre, t.estado, t.orden_id, o.proyecto_id, t.linea_id, t.duracion_h::float AS duracion_h,
+      `SELECT t.id, t.codigo, t.nombre, t.estado, t.orden_id, o.proyecto_id, o.partida_id, t.linea_id, t.duracion_h::float AS duracion_h,
               COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0)::float AS planificadas,
               COALESCE((SELECT json_agg(json_build_object('id', r.id, 'nombre', r.nombre, 'tipo', r.tipo) ORDER BY r.tipo DESC, r.nombre)
                           FROM tramo_asignaciones a JOIN recursos r ON r.id = a.recurso_id
@@ -62,7 +67,7 @@ module.exports = function montar(app, asyncH) {
           AND (t.estado <> 'hecha' OR t.hecha_en IS NULL OR t.hecha_en > now() - interval '90 days')
         ORDER BY (t.estado = 'en_curso') DESC, (t.estado = 'hecha'), o.codigo, t.orden_en_of`,
       [ids, fecha, recursoId, lineaId]);
-    res.json({ linea, de_obra: !!deObra, proyectos, ordenes, tareas, motivos: MOTIVOS });
+    res.json({ linea, de_obra: !!deObra, proyectos, partidas, ordenes, tareas, motivos: MOTIVOS });
   }));
 
   // Crea el tramo del hueco (y, si hace falta, la OT y la tarea)
@@ -94,10 +99,12 @@ module.exports = function montar(app, asyncH) {
           const titulo = String(b.ot_titulo || '').trim().slice(0, 200);
           if (!pid) throw fallo(400, 'Elige el proyecto');
           if (!titulo) throw fallo(400, 'Escribe el título de la OT');
+          const partidaId = Number(b.partida_id) || null;
+          if (partidaId && !(await c.query('SELECT 1 FROM partidas WHERE id = $1 AND proyecto_id = $2', [partidaId, pid])).rowCount) throw fallo(400, 'Esa partida no es de este proyecto');
           const { rows: n } = await c.query('SELECT count(*)::int AS n FROM ordenes');
           const { rows } = await c.query(
-            `INSERT INTO ordenes (codigo, titulo, proyecto_id, prioridad, color) VALUES ($1,$2,$3,'normal',$4) RETURNING id, codigo`,
-            [`tmp-${Date.now()}`, titulo, pid, COLORES[n[0].n % COLORES.length]]);
+            `INSERT INTO ordenes (codigo, titulo, proyecto_id, partida_id, color) VALUES ($1,$2,$3,$4,$5) RETURNING id, codigo`,
+            [`tmp-${Date.now()}`, titulo, pid, partidaId, COLORES[n[0].n % COLORES.length]]);
           ordenId = rows[0].id; otCreada = rows[0];
         }
         const { rows } = await c.query(
