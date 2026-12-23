@@ -722,7 +722,7 @@ window.S360_AYUDA = {
       esquema: {
         titulo: 'De dónde sale cada cifra',
         pasos: [
-          { que: 'Presupuesto y PVP', quien: 'Del compositor al importar (o «✎ Presupuesto»)' },
+          { que: 'Presupuesto y PVP', quien: 'Del compositor al importar, o a mano en cada partida' },
           { que: 'Horas reales', quien: 'Supervisión de partes' },
           { que: 'Coste real', quien: 'Horas × coste/hora de la ficha (+ recargo de las extra)', aqui: true },
           { que: 'Previsión y margen', quien: 'Real + lo que falta × coste/hora', aqui: true },
@@ -730,15 +730,15 @@ window.S360_AYUDA = {
       },
       recorridos: [
         {
-          id: 'cos-basico', version: 1, si: 'costes', ofrecer: true, conmigo: true, duracion: '1 min',
+          id: 'cos-basico', version: 2, si: 'costes', ofrecer: true, conmigo: true, duracion: '1 min',
           titulo: 'Cómo leer el control de costes',
           pasos: [
             { sel: '#panel-costes tbody tr.clic', esperar: 'click', texto: 'Cada fila es un proyecto: PVP, coste presupuestado, real, previsión y <b>margen previsto</b>. <b>Pulsa uno</b> para verlo en detalle.', opcional: true },
-            { sel: '.kpis', texto: 'Arriba lo importante: <b>margen previsto</b>, coste al terminar frente a lo presupuestado y <b>avance frente a gastado</b> (si se gasta más deprisa de lo que se avanza, sale en rojo).', opcional: true },
-            { sel: '.cos-lista-avisos', texto: 'Los <b>avisos</b>: partidas que se pasan, que dan pérdidas o tareas con más horas de las estimadas.', opcional: true },
-            { sel: '.cos-tipos', texto: '<b>Por tipo de coste</b>: mano de obra, material, maquinaria, subcontratas y otros. El material real llegará con los precios de compra.', opcional: true },
-            { sel: '.cos-edit', texto: '<b>✎ Presupuesto</b>: PVP y coste presupuestado de la partida, si no vinieron del compositor.', opcional: true },
-            { sel: '.cos-ajustes', texto: 'El <b>recargo de la hora extra</b> (ahora +50 %) se cambia aquí.' },
+            { sel: '#cp-resumen', texto: 'La respuesta: lo que <b>va a costar</b> frente a lo presupuestado y lo que se <b>gana o se pierde</b>. En la barra, lo gastado, lo pedido y lo que falta; las rayas son lo presupuestado y el precio de venta.', opcional: true },
+            { sel: '#cp-mirar', texto: '<b>Qué conviene mirar</b>: lo que se pasa, lo que no estaba presupuestado o lo que falta por poner, con un botón que te lleva a ello.', opcional: true },
+            { sel: '#cp-tipos', texto: '<b>En qué se va el dinero</b>: solo lo que tiene presupuesto o gasto. Pulsa una fila para ver lo facturado, recibido y pedido.', opcional: true },
+            { sel: '#cp-partidas', texto: '<b>Por partidas</b>: lo que cuesta y lo que deja cada una. Con <b>Mano de obra</b> y <b>Horas</b> se abre por OT, tarea y persona.', opcional: true },
+            { sel: '.cos-ajustes', texto: 'En <b>Ajustes</b>: desde qué desviación avisa (ahora el 5 %) y el <b>recargo de la hora extra</b>.' },
           ],
         },
       ],
@@ -748,7 +748,8 @@ window.S360_AYUDA = {
           terminos: [
             ['<b>Real</b>', 'Horas del parte × coste/hora de la persona (el de ese día). Las horas por encima de la jornada llevan el recargo.'],
             ['<b>Previsión</b>', 'Lo real más lo que falta (estimación actual − real) × coste/hora. Si está terminada, lo real.'],
-            ['<b>Avance / gastado</b>', 'Valor del trabajo hecho y lo gastado, ambos sobre la mano de obra presupuestada.'],
+            ['<b>Avance / gastado</b>', 'Valor del trabajo hecho y lo gastado, ambos sobre la mano de obra presupuestada. Avisa si lo gastado va más de 15 puntos por delante.'],
+            ['<b>Precio de venta</b>', 'Es de cada partida; el del proyecto es la suma. Si falta alguno, no se sabe el margen del proyecto y se dice cuántos faltan.'],
             ['<b>Margen previsto</b>', 'PVP − coste previsto al terminar (lo que aún no se lleva, como el material, cuenta por lo presupuestado).'],
             ['<b>Estimado</b>', 'Si el compositor no trae la mano de obra de la partida: horas presupuestadas × coste/hora medio.'],
           ],
@@ -2394,5 +2395,6 @@ OT a la vez. El cliente prioritario se marca en su ficha.`,
     { id: 271, fecha: '2026-12-23', si: ['planificar'], titulo: '✂️ Una salida imprevista parte la tarea que estabas haciendo', texto: 'Si alguien deja lo que hace para otra cosa (tomar medidas, una urgencia), su tarea se parte: sigue después y conserva la hora de fin. Está en tres sitios: al dibujar un <b>hueco nuevo</b> encima de alguien ocupado (sale ya marcado), al <b>arrastrar a una persona</b> a un tramo que coincide con otro suyo, y en <b>Solucionar</b> del aviso «solapado». Si mueves la salida ese día, el corte se mueve con ella; si la quitas o la pasas a otro día, la tarea vuelve a estar entera.', ir: '/index.html' },
     { id: 272, fecha: '2026-12-23', si: [], titulo: '☀️ Planéalo en claro: elige tus colores', texto: 'Pulsa tu nombre (arriba a la derecha) y en <b>Colores de la pantalla</b> elige Oscuro, Claro, Claro suave o el de tu aparato. En el móvil está en Yo › Ajustes del móvil. Es solo para ti y te sigue al ordenador, al móvil y a la tablet. Rojo, naranja y verde significan lo mismo en todos.' },
     { id: 273, fecha: '2026-12-23', si: ['planificar', 'asignar_equipo'], titulo: '👤 Supervisión de partes, por personas', texto: 'La pantalla es nueva y tiene dos pasos. En <b>Personas</b> ves la jornada de cada uno dibujada y, arriba, solo quien tiene algo sin explicar (desde 15 minutos): eliges qué hizo y pasa a la siguiente. En <b>Tareas</b> dices cómo queda cada una: Terminada, Sigue igual, Faltan horas o No se hizo. Se puede cerrar el día con horas sin explicar, pero avisa y queda anotado. Las horas de más las autoriza Operaciones o Dirección. También se usa desde el móvil.', ir: '/parte.html' },
+    { id: 274, fecha: '2026-12-23', si: 'costes', titulo: '📊 Los costes de un proyecto, de un vistazo', texto: 'Al abrir un proyecto en Control de costes, lo primero es la respuesta: lo que va a costar, frente a lo presupuestado, y si se gana o se pierde. Debajo, qué conviene mirar, en qué se va el dinero y lo que deja cada partida. El <b>precio de venta</b> de todas las partidas se pone de una vez, y en <b>Ajustes</b> eliges desde qué desviación avisa (5 %).', ir: '/costes.html' },
   ],
 };

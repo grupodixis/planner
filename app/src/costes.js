@@ -23,7 +23,7 @@ const TIPOS_TXT = { mano_obra: 'Mano de obra', material: 'Material', maquinaria:
 
 async function ajustes() {
   const { rows } = await query(`SELECT valor FROM ajustes WHERE clave = 'costes'`);
-  return { recargo_extra: 0.5, ...(rows[0]?.valor || {}) };
+  return { recargo_extra: 0.5, aviso_pct: 5, ...(rows[0]?.valor || {}) };   // aviso_pct: desde qué desviación se avisa (Pablo, 23/12/2026)
 }
 
 // coste/hora medio de los operarios activos con coste (para presupuestar y prever lo que no tiene horas aún)
@@ -210,29 +210,47 @@ async function calcular(proyectoIds) {
   return { grupos, media, ajustes: aj };
 }
 
-// Avisos de un proyecto ya calculado
-function avisos(grupos) {
-  const out = [];
-  const eur = (v) => `${Math.round(v).toLocaleString('es-ES')} €`;
+/* El precio de venta es de cada partida y el del proyecto es su suma. Si a alguna le falta, el margen del proyecto no se
+   sabe: se da el de las que lo tienen y se dice cuántas faltan. */
+function ventas(grupos) {
+  const ps = grupos.filter((g) => g.id); const con = ps.filter((g) => g.pvp != null);
+  const venta = con.reduce((s, g) => s + g.pvp, 0); const coste = con.reduce((s, g) => s + cerrar(g.x).prevision, 0);
+  return { partidas: ps.length, con: con.length, faltan: ps.length - con.length, venta: r2(venta), margen: r2(venta - coste) };
+}
+
+/* Avisos de un proyecto ya calculado, en una frase: { nivel: mal | aviso | info, k, que, porque, partida?, texto }.
+   Lo que se pasa de lo presupuestado avisa desde ajustes.aviso_pct. */
+function avisos(grupos, aj = {}) {
+  const out = []; const lim = 1 + (Number(aj.aviso_pct ?? 5) || 0) / 100;
+  const eur = (v) => `${Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' })} €`;
+  const pct = (a, b) => `${((a / b - 1) * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`;
+  const pon = (nivel, k, que, porque = '', mas = {}) => out.push({ nivel, k, que, porque, texto: [que, porque].filter(Boolean).join(' '), ...mas });
+  const se = (a, b) => b > 0.5 && a > b * lim && a - b > 0.5;
+  const T = cerrar(grupos.reduce((a, g) => sumar(a, g.x), vacio())); const reales = grupos.filter((g) => g.id);
   for (const g of grupos) {
-    const c = cerrar(g.x);
-    const nom = `${g.codigo ? `${g.codigo} · ` : ''}${g.nombre}`;
-    if (g.id && g.pvp == null) out.push({ nivel: 'info', partida: g.id, texto: `${nom}: sin PVP; no se puede calcular el margen.` });
+    const c = cerrar(g.x); const nom = `${g.codigo ? `${g.codigo} ` : ''}${g.nombre}`; const mas = { partida: g.id };
+    if (g.id && g.pvp == null) pon('info', 'pvp', `${nom}: falta el precio de venta.`, '', mas);
+    if (c.margen_prev != null && c.margen_prev < 0) pon('mal', 'partida', `${nom} da pérdidas:`, `costará ${eur(-c.margen_prev)} más de lo que paga el cliente.`, mas);
+    else if (reales.length > 1 && se(c.prevision, c.presup)) pon('mal', 'partida', `${nom} costará ${eur(c.prevision - c.presup)} más`, `de lo presupuestado (un ${pct(c.prevision, c.presup)}).`, mas);
     if (c.gastado_pct != null && c.avance_pct != null && c.gastado_pct > 10 && c.gastado_pct > c.avance_pct + 15) {
-      out.push({ nivel: 'mal', partida: g.id, texto: `${nom}: llevamos gastado el ${c.gastado_pct} % de la mano de obra con un avance del ${c.avance_pct} %.` });
-    }
-    const mo = c.tipos.mano_obra;
-    if (mo.presup && mo.prevision > mo.presup * 1.1) out.push({ nivel: 'mal', partida: g.id, texto: `${nom}: la mano de obra acabará en ${eur(mo.prevision)}, ${eur(mo.prevision - mo.presup)} por encima de lo presupuestado.` });
-    if (c.margen_prev != null && c.margen_prev < 0) out.push({ nivel: 'mal', partida: g.id, texto: `${nom}: con la previsión actual, la partida da pérdidas (${eur(c.margen_prev)}).` });
-    for (const o of g.ots) {
-      for (const t of o.tareas) {
-        if (t.x.horas_real > t.x.horas_est + 0.01 && t.x.horas_est) {
-          out.push({ nivel: 'aviso', partida: g.id, ot: o.id, tarea: t.id, texto: `${o.codigo} · ${t.nombre}: ${r2(t.x.horas_real)} h reales de ${r2(t.x.horas_est)} h estimadas.` });
-        }
-      }
+      pon('mal', 'mo', `${nom}: la mano de obra se gasta más deprisa de lo que avanza el trabajo.`, `Gastado el ${Math.round(c.gastado_pct)} % y hecho el ${Math.round(c.avance_pct)} %.`, mas);
     }
   }
-  return out;
+  for (const k of TIPOS) {
+    const t = T.tipos[k]; const nom = TIPOS_TXT[k]; const ir = k === 'mano_obra' ? 'mo' : 'facturas';
+    if (!t.presup && t.prevision > 0.5) pon('aviso', ir, `${nom}: ${eur(t.prevision)} que no estaban presupuestados.`);
+    else if (se(t.prevision, t.presup)) pon('mal', ir, `${nom}: ${eur(t.prevision - t.presup)} más`, `de lo presupuestado (un ${pct(t.prevision, t.presup)}).`);
+  }
+  const pasadas = grupos.flatMap((g) => g.ots.flatMap((o) => o.tareas.filter((t) => t.x.horas_est && t.x.horas_real > t.x.horas_est * lim + 0.01).map((t) => ({ o, t }))));
+  if (pasadas.length) pon('aviso', 'horas', pasadas.length === 1 ? 'Una tarea ha pasado de las horas estimadas:' : `${pasadas.length} tareas han pasado de las horas estimadas:`,
+    `${pasadas.slice(0, 3).map(({ o, t }) => `${o.codigo} ${t.nombre} (${r2(t.x.horas_real).toLocaleString('es-ES')} h de ${r2(t.x.horas_est).toLocaleString('es-ES')} h)`).join(', ')}${pasadas.length > 3 ? '…' : '.'}`);
+  const sin = [...new Set(grupos.flatMap((g) => g.ots.flatMap((o) => o.tareas.flatMap((t) => t.personas.filter((p) => p.sin_coste).map((p) => p.nombre)))))];
+  if (sin.length) pon('aviso', 'recursos', `Sin coste por hora en su ficha: ${sin.slice(0, 4).join(', ')}${sin.length > 4 ? '…' : '.'}`, 'Sus horas cuentan como 0 €.');
+  if (T.recibido > 0.5) pon('info', 'facturas', `Hay ${eur(T.recibido)} recibidos sin factura.`, 'El coste puede cambiar cuando lleguen.');
+  if (T.mo_estimado && T.tipos.mano_obra.presup > 0.5) pon('info', 'estimada', 'La mano de obra presupuestada es una estimación', 'en alguna partida: sus horas por el coste medio, porque no vino del compositor.');
+  if (T.horas_extra > 0.05) pon('info', 'personas', `${r2(T.horas_extra).toLocaleString('es-ES')} h fueron extra,`, `con un recargo del ${Math.round((aj.recargo_extra ?? 0.5) * 100)} %.`);
+  const orden = { mal: 0, aviso: 1, info: 2 };
+  return out.sort((x, y) => orden[x.nivel] - orden[y.nivel]);
 }
 
 function montar(app, asyncH) {
@@ -240,9 +258,11 @@ function montar(app, asyncH) {
 
   app.get('/api/costes/ajustes', puede, asyncH(async (req, res) => res.json({ ...(await ajustes()), coste_medio: r2(await costeMedio()), jornada_h: jornada.horas })));
   app.put('/api/costes/ajustes', puede, asyncH(async (req, res) => {
-    const rec = Number(req.body?.recargo_extra);
+    const ya = await ajustes();
+    const rec = Number(req.body?.recargo_extra ?? ya.recargo_extra); const av = Number(req.body?.aviso_pct ?? ya.aviso_pct);
+    if (!Number.isFinite(av) || av < 0 || av > 100) throw fallo(400, 'El aviso va de 0 % a 100 % de desviación');
     if (!Number.isFinite(rec) || rec < 0 || rec > 3) throw fallo(400, 'El recargo de la hora extra va de 0 % a 300 %');
-    const v = { ...(await ajustes()), recargo_extra: rec };
+    const v = { ...ya, recargo_extra: rec, aviso_pct: av };
     await query(`INSERT INTO ajustes (clave, valor) VALUES ('costes', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`, [JSON.stringify(v)]);
     res.json(v);
   }));
@@ -256,7 +276,7 @@ function montar(app, asyncH) {
       proyectos: proyectos.map((p) => {
         const gs = grupos.filter((g) => g.proyecto_id === p.id);
         const x = gs.reduce((a, g) => sumar(a, g.x), vacio());
-        return { ...p, cifras: cerrar(x), avisos: avisos(gs).filter((a) => a.nivel === 'mal').length };
+        return { ...p, cifras: cerrar(x), avisos: avisos(gs, aj).filter((a) => a.nivel === 'mal').length, ventas: ventas(gs) };
       }),
     });
   }));
@@ -286,7 +306,7 @@ function montar(app, asyncH) {
       proyecto: pr[0], ajustes: aj, coste_medio: r2(media), tipos: TIPOS_TXT,
       cerrado: cg ? { ...cg, movido, total_ahora: vivo } : null,
       total: cg?.total || vivo,
-      avisos: avisos(grupos),
+      avisos: avisos(grupos, aj), ventas: ventas(grupos),
       partidas: grupos.map((g) => ({
         id: g.id, codigo: g.codigo, nombre: g.nombre, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
         ots: g.ots.map((o) => ({
@@ -377,6 +397,15 @@ function montar(app, asyncH) {
     res.json({ ok: true });
   }));
 
+  // Precios de venta de varias partidas a la vez, sin tocar su presupuesto: { pvps: { partida: importe | '' } }
+  app.put('/api/costes/proyecto/:id/pvp', puede, asyncH(async (req, res) => {
+    const id = Number(req.params.id); const l = Object.entries(req.body?.pvps || {}).slice(0, 500);
+    for (const [, v] of l) if (v !== '' && v != null && (!Number.isFinite(Number(v)) || Number(v) < 0)) throw fallo(400, 'Precio de venta no válido');
+    let n = 0;
+    for (const [pa, v] of l) n += (await query('UPDATE partidas SET pvp = $3 WHERE id = $1 AND proyecto_id = $2', [Number(pa) || 0, id, v === '' || v == null ? null : Number(v)])).rowCount;
+    res.json({ ok: true, partidas: n });
+  }));
+
   /* ---------- PVP y presupuesto de una partida (a mano) ---------- */
   app.put('/api/costes/partida/:id', puede, asyncH(async (req, res) => {
     const id = Number(req.params.id);
@@ -397,4 +426,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, calcular, cerrar, sumar, vacio };
+module.exports = { montar, calcular, cerrar, sumar, vacio, avisos, ventas };
