@@ -6222,3 +6222,6 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .sol-partir { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 10px; } .sol-partir button { text-align: left; white-space: normal; }
 .hc-partir { border: 1px solid var(--naranja); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .hc-partir label { display: flex; gap: 10px; align-items: flex-start; } .hc-partir small { display: block; color: var(--suave); margin-top: 2px; } .hc-partir input { margin-top: 3px; }
+/* ☀️ tema */
+.tema-caja { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
+.tema-sel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .tema-sel button { padding: 9px 10px; text-align: left; } .tema-sel button.activo { background: var(--azul-bg); border-color: var(--azul); }

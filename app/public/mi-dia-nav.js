@@ -377,7 +377,8 @@
           () => (op ? mostrar('perfil') : window.midiaRrhh.misDocs())],
       ]],
       ['', [
-        !ctx.comun && ['⚙', 'Ajustes del móvil', [ 'Avisos', taller ? 'PIN' : null, tabsTodas.length > 3 ? 'pestañas de abajo' : null].filter(Boolean).join(', '), 0, () => hoja('⚙ Ajustes del móvil', [
+        !ctx.comun && ['⚙', 'Ajustes del móvil', ['Colores', 'avisos', taller ? 'PIN' : null, tabsTodas.length > 3 ? 'pestañas de abajo' : null].filter(Boolean).join(', '), 0, () => hoja('⚙ Ajustes del móvil', [
+          ['☀️', 'Colores de la pantalla', 'Oscuro, claro o el de tu móvil', 0, () => window.s360?.dialogoTema()],
           ['🔔', 'Avisos al móvil', 'Qué te avisa y cuándo', 0, () => window.s360pwa?.ajustes()],
           taller && ['🔑', 'Cambiar mi PIN', 'El número con el que entras', 0, () => window.midiaMas.cambiarPin()],
           tabsTodas.length > 3 && ['📌', 'Pestañas de abajo', `Elige 3 de ${tabsTodas.length}: ${tabs.slice(1).map((k) => NOMBRE_TAB[k][1]).join(', ')}`, 0, elegirPestanas]])],

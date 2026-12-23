@@ -7,6 +7,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/server.js",
+    "tema": "node tools/tema-claro.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {

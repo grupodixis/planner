@@ -1,0 +1,9 @@
+/* ☀️ Arreglos a mano del tema claro (se añaden al final de tema-claro.css con «npm run tema») */
+/* colores que pone la pantalla al vuelo (pensados para fondo oscuro) */
+:where(html[data-tema="claro"], html[data-tema="suave"]) .ini-ico { background: color-mix(in srgb, var(--azul) 9%, var(--panel)) !important; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-ot[style], :where(html[data-tema="claro"], html[data-tema="suave"]) #ot-titulo { filter: brightness(.62) saturate(1.2); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) :where(a:not([class])) { color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .eq-ava[style] { color: #fff; }
+/* inicio: los recuadros de cada área, con su color muy suave */
+:where(html[data-tema="claro"], html[data-tema="suave"]) .ini-area { background: color-mix(in srgb, var(--c, #888) 10%, var(--panel)); border-color: color-mix(in srgb, var(--c, #888) 40%, var(--panel)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .ini-area-t { color: color-mix(in srgb, var(--c, #888) 60%, #000); }

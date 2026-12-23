@@ -78,6 +78,7 @@
     if (r.status === 401) { location.href = '/login.html'; throw new Error('No autenticado'); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status, datos: data });
+    if (metodo === 'GET' && url === '/api/me') window.s360Tema?.deCuenta(data);
     if (data && data._deshacer) setTimeout(() => deshacer.servidor(data._deshacer), 0);
     return data;
   }
@@ -143,6 +144,21 @@
   let usuario = null;
   const tiene = (permiso) => !!usuario && (usuario.permisos || []).includes(permiso);
 
+  /* ☀️ Tema de la pantalla: se ve al momento y se guarda en la cuenta */
+  function selectorTema(alCambiar) {
+    const caja = el('div', { class: 'tema-sel', role: 'radiogroup', 'aria-label': 'Colores de la pantalla' });
+    const pintar = () => caja.replaceChildren(...window.s360Tema.OPCIONES.map(([k, t]) => el('button', { type: 'button', role: 'radio', class: window.s360Tema.actual() === k ? 'activo' : '', 'aria-checked': String(window.s360Tema.actual() === k),
+      onclick: async () => { const antes = window.s360Tema.actual(); if (antes === k) return; window.s360Tema.poner(k); pintar(); alCambiar?.(); try { await api('PATCH', '/api/me', { tema: k }); } catch (e) { window.s360Tema.poner(antes); pintar(); aviso(e.message); } } }, t)));
+    pintar();
+    return el('div', { class: 'tema-caja' }, el('span', {}, 'Colores de la pantalla'), caja);
+  }
+  function dialogoTema() {
+    const d = el('dialog', { class: 'dlg-cuenta', 'aria-label': 'Colores de la pantalla' });
+    d.append(el('div', { class: 'form-cuenta' }, el('div', { class: 'dlg-cab' }, el('h2', {}, 'Colores de la pantalla'), el('button', { type: 'button', class: 'ghost', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
+      selectorTema(), el('p', { class: 'ayuda' }, 'Es solo para ti y vale en todos tus aparatos.')));
+    d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
+  }
+
   function dialogoCuenta() {
     let d = document.getElementById('dlg-cuenta');
     if (d) return d;
@@ -160,6 +176,7 @@
           el('button', { type: 'button', class: 'ghost', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
         info,
         el('label', {}, 'Nombre', nombre),
+        window.s360Tema ? selectorTema() : null,
         el('fieldset', {},
           el('legend', {}, 'Cambiar contraseña (opcional)'),
           el('label', {}, 'Contraseña actual', actual),
@@ -869,6 +886,6 @@
 
   // 🔎 desplegables con buscador (select con data-buscar)
   if (!document.querySelector('script[src^="/sel-buscar.js"]')) { const sb = document.createElement('script'); sb.src = '/sel-buscar.js'; document.head.append(sb); }
-  window.s360 = { fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
+  window.s360 = { dialogoTema, fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer, reportar, apps };
 })();

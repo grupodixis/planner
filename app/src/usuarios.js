@@ -157,12 +157,18 @@ module.exports = function (app, asyncH) {
     const u = req.usuario;
     const ks = [u.rol, ...(u.roles_extra || [])].filter(Boolean);
     const { rows } = ks.length > 1 ? await query('SELECT clave, nombre, permisos FROM roles WHERE clave = ANY($1::text[])', [ks]) : { rows: [] };
-    const { rows: [m] } = await query('SELECT permisos_mas FROM usuarios WHERE id = $1', [u.id]);
+    const { rows: [m] } = await query('SELECT permisos_mas, tema FROM usuarios WHERE id = $1', [u.id]);
     const mis_roles = ks.map((k) => rows.find((r) => r.clave === k)).filter(Boolean);
-    res.json({ ...u, permisos_todos: auth.PERMISOS, mis_roles, permisos_mas: m?.permisos_mas || [] });
+    res.json({ ...u, permisos_todos: auth.PERMISOS, mis_roles, permisos_mas: m?.permisos_mas || [], tema: m?.tema || 'oscuro' });
   }));
 
   app.patch('/api/me', asyncH(async (req, res) => {
+    // ☀️ el tema de la pantalla: de cada uno, en todos sus aparatos
+    if (req.body && 'tema' in req.body) {
+      if (!['oscuro', 'claro', 'suave', 'sistema'].includes(req.body.tema)) throw fallo(400, 'Tema no válido');
+      await query('UPDATE usuarios SET tema = $2 WHERE id = $1', [req.usuario.id, req.body.tema]);
+      if (!('nombre' in req.body)) return res.json({ ok: true });
+    }
     const nombre = String(req.body?.nombre || '').trim();
     if (!nombre || nombre.length > 80) throw fallo(400, 'El nombre es obligatorio (máx. 80)');
     await query('UPDATE usuarios SET nombre = $2 WHERE id = $1', [req.usuario.id, nombre]);

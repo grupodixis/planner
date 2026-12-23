@@ -133,6 +133,7 @@
     caja.replaceChildren();
     let r; try { r = await api('GET', `/api/proyectos/${p.id}/prioridad`); } catch { return; }
     if (!r.prioridad || estado.proyectoId !== p.id) return;
+    caja.replaceChildren();   // si se ha pintado dos veces a la vez, no sale repetida
     const x = r.prioridad; const d = x.desglose;
     const st = { ajuste: x.ajuste?.tipo || '', motivo: x.ajuste?.motivo || '', hasta: x.ajuste?.hasta || '', bloquea: !!x.marcas.bloquea, nota: x.marcas.bloquea_nota || '', pen: !!x.marcas.penalizacion };
     const des = [['Margen hasta la entrega', d.margen.puntos, d.margen.entrega ? `${d.margen.margen ?? '—'} días de margen (${d.margen.horas} h pendientes)` : 'sin entrega'],

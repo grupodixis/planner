@@ -383,6 +383,7 @@
   async function init() {
     let yo;
     try { yo = await api('GET', '/api/me'); } catch { return; }
+    window.s360Tema?.deCuenta(yo);
     estado.yo = yo;
     // sin ficha de operario (oficina, Dirección…): en el móvil, solo lo suyo (supervisar, autorizar, recibir, capturar)
     estado.oficina = !((yo.permisos || []).includes('mi_dia') && yo.recurso_id);
