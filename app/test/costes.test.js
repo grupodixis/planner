@@ -1,7 +1,7 @@
 /* 📊 Control de costes: qué avisa, desde qué desviación, y el margen cuando falta algún precio de venta */
 const test = require('node:test');
 const assert = require('node:assert');
-const { vacio, avisos, ventas } = require('../src/costes');
+const { vacio, avisos, ventas, resumen } = require('../src/costes');
 const G = (id, pvp, tipos, mas = {}) => { const x = vacio(); x.pvp = pvp; for (const [k, [presup, prevision, real = 0]] of Object.entries(tipos)) Object.assign(x.tipos[k], { presup, prevision, real, facturado: real }); Object.assign(x, mas); return { id, codigo: String(id || ''), nombre: `Partida ${id}`, pvp, x, ots: [] }; };
 const de = (l, nivel) => l.filter((a) => a.nivel === nivel).map((a) => a.texto);
 
@@ -20,6 +20,14 @@ test('el margen del proyecto, con y sin todos los precios', () => {
   const a = G(1, 1000, { material: [600, 700] }); const b = G(2, null, { material: [100, 100] }); const suelto = G(null, null, { material: [0, 50] });
   assert.deepEqual(ventas([a, b, suelto]), { partidas: 2, con: 1, faltan: 1, venta: 1000, margen: 300 });
   assert.equal(avisos([a, b, suelto]).filter((x) => x.k === 'pvp').length, 1);
+});
+
+test('en la lista: necesita atención, le faltan datos o va bien', () => {
+  const como = (...g) => { const r = resumen(g); return [r.grupo, r.porque]; };
+  assert.equal(como(G(1, 1000, { material: [600, 700] }))[0], 'mal');
+  assert.equal(como(G(1, 500, { material: [600, 600] }))[0], 'mal');   // como estaba previsto, pero pierde
+  assert.deepEqual(como(G(1, 1000, { material: [600, 600] }), G(2, null, { material: [100, 100] })), ['falta', 'Falta el precio de venta de 1 de 2 partidas.']);
+  assert.equal(como(G(1, 1000, { material: [600, 610] }))[0], 'bien');
 });
 
 const h = require('./ayuda');

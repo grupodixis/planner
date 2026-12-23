@@ -854,17 +854,11 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .col-asa::after { background: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .col-asa:hover::after, :where(html[data-tema="claro"], html[data-tema="suave"]) .col-asa.activo::after, :where(html[data-tema="claro"], html[data-tema="suave"]) .col-asa:focus-visible::after { background: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .col-asa:focus-visible { outline: none; }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .ag-barra { background: hsl(var(--nh) var(--ns) calc(95.1% - var(--nl))); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .ag-av { background: var(--verde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .ag-ga { background: #9a9a9a; }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .ag-ga.mal { background: var(--rojo); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .ag small { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cos-avisos { color: var(--rojo); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cos-lista-avisos li.mal { color: var(--rojo); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cos-lista-avisos li.aviso { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cos-lista-avisos li.info { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .tabla-inf .fila-persona td { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .cos-tipos td.sub { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .dlg-cos h3 { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cos-campo input { background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); border: 1px solid var(--borde); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cmp-grupo h3 { color: var(--suave); }
@@ -3035,6 +3029,15 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp-donde { color: hsl(var(--nh) 8% 27.9%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp .cp-det a { color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cp-suma { border-top: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-lt p { color: hsl(var(--nh) 8% 22%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-ryl { background: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-buscar { border: 1px solid hsl(var(--nh) 8% 77.7%); background: var(--panel); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp .cp-proy { color: var(--texto); text-decoration: none; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy + .cp-proy { border-top: 1px solid hsl(var(--nh) var(--ns) calc(85.1% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy:hover { background: hsl(var(--nh) var(--ns) calc(95.9% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy small { color: hsl(var(--nh) 8% 27.9%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy small.ojo { color: hsl(33 80% 23.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cp-proy b.nose { color: hsl(var(--nh) 8% 22%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

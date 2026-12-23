@@ -253,6 +253,17 @@ function avisos(grupos, aj = {}) {
   return out.sort((x, y) => orden[x.nivel] - orden[y.nivel]);
 }
 
+/* Cómo va un proyecto, para la lista: mal (se pasa del aviso o pierde dinero), falta (sin algún precio de venta o sin nada
+   presupuestado, no se sabe) o bien; y el motivo en una frase */
+function resumen(grupos, aj = {}, c = cerrar(grupos.reduce((a, g) => sumar(a, g.x), vacio()))) {
+  const v = ventas(grupos); const mal = avisos(grupos, aj).filter((a) => a.nivel === 'mal');
+  if (mal.length) return { grupo: 'mal', porque: `${mal[0].texto}${mal.length > 1 ? ` Y ${mal.length === 2 ? 'un aviso' : `${mal.length - 1} avisos`} más.` : ''}` };
+  if (!v.partidas) return { grupo: 'falta', porque: 'No tiene partidas: no hay precio de venta.' };
+  if (v.faltan) return { grupo: 'falta', porque: v.partidas === 1 ? 'Falta el precio de venta de la partida.' : v.con ? `Falta el precio de venta de ${v.faltan} de ${v.partidas} partidas.` : `Falta el precio de venta de las ${v.partidas} partidas.` };
+  if (c.presup < 0.5) return { grupo: 'falta', porque: 'No hay nada presupuestado con lo que comparar.' };
+  return { grupo: 'bien', porque: c.avance_pct == null ? '' : c.real < 0.5 && !c.avance_pct ? 'Sin empezar.' : `Trabajo hecho: ${Math.round(c.avance_pct)} %. Mano de obra gastada: ${Math.round(c.gastado_pct)} %.` };
+}
+
 function montar(app, asyncH) {
   const puede = auth.permiso('costes');
 
@@ -269,14 +280,15 @@ function montar(app, asyncH) {
 
   /* ---------- Todos los proyectos ---------- */
   app.get('/api/costes/proyectos', puede, asyncH(async (req, res) => {
-    const { rows: proyectos } = await query(`SELECT id, codigo, nombre, cliente, estado FROM proyectos ORDER BY (estado = 'activo') DESC, codigo`);
+    const { rows: proyectos } = await query(`SELECT id, codigo, nombre, cliente, estado, cierre_datos->'total' AS cerrado_total FROM proyectos ORDER BY (estado = 'activo') DESC, codigo`);
     const { grupos, ajustes: aj, media } = await calcular(proyectos.map((p) => p.id));
     res.json({
       ajustes: aj, coste_medio: r2(media),
       proyectos: proyectos.map((p) => {
         const gs = grupos.filter((g) => g.proyecto_id === p.id);
         const x = gs.reduce((a, g) => sumar(a, g.x), vacio());
-        return { ...p, cifras: cerrar(x), avisos: avisos(gs, aj).filter((a) => a.nivel === 'mal').length, ventas: ventas(gs) };
+        const { cerrado_total, ...q } = p; const cifras = cerrar(x);
+        return { ...q, cifras: cerrado_total || cifras, ...resumen(gs, aj, cifras), avisos: avisos(gs, aj).filter((a) => a.nivel === 'mal').length, ventas: ventas(gs) };
       }),
     });
   }));
@@ -426,4 +438,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, calcular, cerrar, sumar, vacio, avisos, ventas };
+module.exports = { montar, calcular, cerrar, sumar, vacio, avisos, ventas, resumen };

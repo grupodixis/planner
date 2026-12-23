@@ -27,19 +27,9 @@
   const nfE = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const h = (x) => (x ? `${nf1.format(x)} h` : '—');
   const eur = (x) => (x == null ? '—' : nfE.format(x));
-  const eur0 = (x) => (x ? nfE.format(x) : '—');
   const pctTxt = (x) => (x == null ? '—' : `${nf1.format(x)} %`);
-  const desv = (x, p) => el('span', { class: x > 0.5 ? 'neg' : x < -0.5 ? 'pos' : '' },
-    Math.abs(x) < 0.5 ? '—' : `${x > 0 ? '+' : ''}${nfE.format(x)}`, p != null && Math.abs(x) >= 0.5 ? el('small', {}, ` (${p > 0 ? '+' : ''}${nf1.format(p)} %)`) : null);
-  // avance frente a gastado: barra doble (verde = trabajo hecho, gris = dinero gastado)
-  const barraAG = (c) => (c.avance_pct == null ? '—' : el('span', { class: 'ag', title: `Avance ${pctTxt(c.avance_pct)} · gastado ${pctTxt(c.gastado_pct)} de la mano de obra presupuestada` },
-    el('span', { class: 'ag-barra' }, el('span', { class: 'ag-av', style: `width:${Math.min(100, c.avance_pct)}%` }),
-      el('span', { class: `ag-ga${c.gastado_pct > c.avance_pct + 15 ? ' mal' : ''}`, style: `width:${Math.min(100, c.gastado_pct)}%` })),
-    el('small', {}, `${Math.round(c.avance_pct)} / ${Math.round(c.gastado_pct)} %`)));
-
   const q0 = new URLSearchParams(location.search);
   const estado = { proyecto: Number(q0.get('proyecto') || q0.get('id')) || null, abiertos: new Set(), datos: null, vista: 'todo', tipo: null };
-  const guardarURL = () => history.replaceState(null, '', estado.proyecto ? `?proyecto=${estado.proyecto}` : location.pathname);
 
   function exportar(nombre, cabeceras, filas) {
     const esc = (v) => {
@@ -50,7 +40,6 @@
     const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `${nombre}.csv` });
     document.body.append(a); a.click(); a.remove();
   }
-  const botonExportar = (fn) => el('button', { type: 'button', class: 'ghost mini', onclick: fn, title: 'Descargar para Excel (CSV)' }, '⬇ Excel');
   const tarjeta = (titulo, valor, sub, clase = '') => el('div', { class: `kpi ${clase}` }, el('span', { class: 'kpi-tit' }, titulo), el('span', { class: 'kpi-val' }, valor), sub ? el('span', { class: 'kpi-sub' }, sub) : null);
 
   /* ---------- ajustes: recargo de la hora extra ---------- */
@@ -96,11 +85,6 @@
       el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'));
   }
 
-  function ajustesTxt(d) {
-    return el('p', { class: 'ayuda cos-ajustes' },
-      `Hora extra: +${Math.round(d.ajustes.recargo_extra * 100)} % · coste/hora medio de los operarios: ${eur(d.coste_medio)} `,
-      el('button', { type: 'button', class: 'ghost mini', onclick: () => editarAjustes(d) }, '✎ Cambiar'));
-  }
   function editarAjustes(d) {
     const campo = (v, max, t) => el('input', { type: 'number', min: '0', max, step: '1', value: v, 'aria-label': t });
     const rec = campo(Math.round(d.ajustes.recargo_extra * 100), '300', 'Recargo de la hora extra en %'); const av = campo(d.ajustes.aviso_pct ?? 5, '100', 'Avisar desde qué desviación en %');
@@ -165,31 +149,49 @@
     document.body.append(dlg); dlg.showModal();
   }
 
-  /* ---------- Lista de proyectos ---------- */
+  /* ---------- Lista de proyectos: primero los que necesitan atención ---------- */
+  const abrir = (id) => { estado.proyecto = id; estado.abiertos.clear(); estado.tipo = null; estado.vista = 'todo'; history.pushState(null, '', id ? `?proyecto=${id}` : location.pathname); window.scrollTo(0, 0); pintar(); };
   async function pintarLista() {
     const d = await api('GET', '/api/costes/proyectos');
-    const COLS = [
-      ['PVP', 'Precio de venta (suma de las partidas)', (c) => eur(c.pvp)],
-      ['Coste presup.', 'Coste presupuestado (todos los tipos)', (c) => eur0(c.presup)],
-      ['Real', 'Gastado hasta hoy', (c) => eur0(c.real)],
-      ['Previsión', 'Coste previsto al terminar', (c) => eur0(c.prevision)],
-      ['Desviación', 'Previsión − presupuesto', (c) => desv(c.desvio, c.desvio_pct)],
-      ['Margen previsto', 'PVP − previsión', (c) => (c.margen_prev == null ? '—' : el('span', { class: c.margen_prev < 0 ? 'neg' : '' }, eur(c.margen_prev), el('small', {}, ` (${pctTxt(c.margen_prev_pct)})`)))],
-      ['Avance / gastado', 'Mano de obra: valor de lo hecho frente a lo gastado, sobre lo presupuestado', barraAG],
-    ];
-    const lista = d.proyectos.filter((p) => p.cifras.tareas);
-    $('#panel-costes').replaceChildren(el('section', { class: 'panel' },
-      el('div', { class: 'cab-panel' }, el('h2', {}, 'Control de costes'),
-        botonExportar(() => exportar('control-costes', ['Código', 'Proyecto', 'Cliente', 'Estado', 'PVP', 'Coste presupuestado', 'Real', 'Previsión', 'Desviación', 'Margen previsto', 'Margen %', 'Avance %', 'Gastado %'],
-          lista.map((p) => { const c = p.cifras; return [p.codigo, p.nombre, p.cliente, p.estado, c.pvp, c.presup, c.real, c.prevision, c.desvio, c.margen_prev, c.margen_prev_pct, c.avance_pct, c.gastado_pct]; })))),
-      el('p', { class: 'ayuda' }, 'Pulsa un proyecto para verlo por partidas, OTs, tareas y personas. Pasa el ratón por las cabeceras para ver qué es cada columna.'),
-      ajustesTxt(d),
-      el('div', { class: 'tabla-scroll' }, el('table', { class: 'tabla-inf' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Proyecto'), ...COLS.map(([t, a]) => el('th', { class: 'num', title: a }, t)), el('th', {}, ''))),
-        el('tbody', {}, lista.map((p) => el('tr', { class: `clic${p.estado !== 'activo' ? ' apagado' : ''}`, onclick: () => { estado.proyecto = p.id; estado.abiertos.clear(); guardarURL(); pintar(); } },
-          el('td', {}, el('b', {}, p.codigo), ` ${p.nombre}`, el('div', { class: 'sub' }, [p.cliente, p.estado !== 'activo' ? p.estado : null].filter(Boolean).join(' · '))),
-          ...COLS.map(([, , f]) => el('td', { class: 'num' }, f(p.cifras))),
-          el('td', {}, p.avisos ? el('span', { class: 'cos-avisos', title: 'Avisos de costes' }, `⚠ ${p.avisos}`) : null))))))));
+    if (estado.proyecto) return;
+    estado.lista = d; estado.datos = d;   // (los ajustes, para los colores)
+    const con = d.proyectos.filter((p) => p.cifras.tareas || p.cifras.prevision > 0.5 || p.cifras.pvp);
+    const vivos = con.filter((p) => p.estado === 'activo'); const otros = con.filter((p) => p.estado !== 'activo'); const mal = vivos.filter((p) => p.grupo === 'mal').length;
+    const venden = vivos.filter((p) => p.ventas.partidas && !p.ventas.faltan && p.cifras.pvp); const gana = venden.reduce((s, p) => s + p.cifras.margen_prev, 0); const venta = venden.reduce((s, p) => s + p.cifras.pvp, 0);
+    const pct = d.ajustes.aviso_pct ?? 5;
+    const zona = el('div', { class: 'cp-grupos' });
+    const buscar = el('input', { type: 'search', class: 'cp-buscar', placeholder: 'Buscar un proyecto o un cliente', 'aria-label': 'Buscar un proyecto o un cliente', value: estado.busca || '', oninput: () => { estado.busca = buscar.value; pintarG(); } });
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    // la raya de lo presupuestado, en el mismo sitio en todas las filas
+    const escala = Math.min(2, Math.max(1.3, ...con.filter((p) => p.cifras.presup > 0.5).map((p) => (p.cifras.prevision / p.cifras.presup) * 1.04)));
+    const fila = (p) => { const c = p.cifras; const sabe = p.estado !== 'activo' ? c.margen_prev != null : p.ventas.partidas && !p.ventas.faltan && c.margen_prev != null; const x = c.prevision - c.presup;
+      return el('a', { class: 'cp-proy', href: `?proyecto=${p.id}`, onclick: (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return; ev.preventDefault(); abrir(p.id); } },
+        el('span', { class: 'cp-pn' }, el('b', {}, p.nombre), el('small', {}, [p.codigo, p.cliente, p.estado !== 'activo' ? p.estado : null].filter(Boolean).join(' · '))),
+        el('span', { class: 'cp-pb' }, barra(partes(c), c.presup, c.presup > 0.5 ? c.presup * escala : Math.max(1, c.prevision) * 1.02, 'corta'), p.estado === 'activo' && p.porque ? el('small', { class: p.grupo === 'bien' ? '' : 'ojo' }, p.porque) : null),
+        el('span', { class: 'num' }, el('b', {}, nE(c.prevision)), el('small', { class: x < -0.5 ? 'bien' : c.presup > 0.5 && x > c.presup * pct / 100 ? 'mal' : '' }, c.presup < 0.5 ? 'sin presupuestar' : Math.abs(x) < 0.5 ? 'como estaba previsto' : `${nE(Math.abs(x))} ${x < 0 ? 'menos' : 'más'} (${Math.abs(Math.round((x / c.presup) * 100))} %)`)),
+        el('span', { class: 'num' }, el('b', { class: !sabe ? 'nose' : c.margen_prev < 0 ? 'mal' : '' }, sabe ? gana1(c, p.estado === 'cerrado') : 'No se sabe'), el('small', {}, sabe ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : 'sin precio de venta'))); };
+    const gana1 = (c, ya) => `${c.margen_prev >= 0 ? (ya ? 'Ganó' : 'Gana') : ya ? 'Perdió' : 'Pierde'} ${nE(Math.abs(c.margen_prev))}`;
+    const GR = [['mal', 'Necesitan atención', `Se pasan más de un ${nf1.format(pct)} % de lo presupuestado, pierden dinero o gastan más deprisa de lo que avanzan.`], ['falta', 'Les faltan datos', 'No se puede saber si ganan o pierden.'], ['bien', 'Van bien', 'Dentro de lo presupuestado.']];
+    function pintarG() {
+      const q = norm(estado.busca).split(/\s+/).filter(Boolean); const vale = (p) => q.every((w) => norm(`${p.codigo} ${p.nombre} ${p.cliente}`).includes(w));
+      const sec = (t, nota, l) => (l.length ? el('section', {}, el('div', { class: 'cp-tit' }, el('h3', {}, `${t} (${l.length})`), el('span', {}, nota)), el('div', { class: 'cp-tabla' }, l.map(fila))) : null);
+      const orden = (k) => (x, z) => (k === 'mal' ? (z.cifras.prevision - z.cifras.presup) - (x.cifras.prevision - x.cifras.presup) : 0);
+      const cer = otros.filter(vale); const ver = estado.verCerrados || q.length > 0;
+      const l = [...GR.map(([k, t, n]) => sec(t, n, vivos.filter((p) => p.grupo === k && vale(p)).sort(orden(k)))), ver ? sec('Cerrados y parados', '', cer) : null].filter(Boolean);
+      zona.replaceChildren(...(l.length ? l : [el('p', { class: 'cp-nota' }, q.length ? 'Ningún proyecto con ese nombre.' : 'Aún no hay proyectos con tareas o costes.')]),
+        otros.length && !q.length ? el('div', {}, el('button', { type: 'button', class: 'cp-enlace', onclick: () => { estado.verCerrados = !estado.verCerrados; pintarG(); } }, estado.verCerrados ? 'Ocultar los cerrados y parados' : `Ver los cerrados y parados (${otros.length})`)) : '');
+    }
+    const foco = document.activeElement?.classList.contains('cp-buscar');
+    $('#panel-costes').replaceChildren(el('div', { class: 'cp' },
+      el('header', { class: 'cp-cab' },
+        el('div', { class: 'cp-lt' }, el('h2', {}, !vivos.length ? 'Control de costes' : mal ? `${mal} de ${vivos.length} proyectos ${mal === 1 ? 'necesita' : 'necesitan'} atención` : vivos.length === 1 ? 'El proyecto va dentro de lo presupuestado' : 'Ningún proyecto se pasa de lo presupuestado'),
+          el('p', {}, venden.length ? `Entre ${venden.length === 1 ? 'el que tiene' : `los ${venden.length} que tienen`} todos los precios de venta ${gana >= 0 ? 'se ganarán' : 'se perderán'} ${nE(Math.abs(gana))}, el ${pctTxt(venta ? (Math.abs(gana) / venta) * 100 : 0)} de ${nE(venta)}.` : vivos.length ? 'Ninguno tiene puestos todos los precios de venta: no se sabe cuánto se gana.' : 'Aquí salen los proyectos con tareas o costes.')),
+        el('div', { class: 'cp-acc' }, el('button', { type: 'button', class: 'cos-ajustes', onclick: () => editarAjustes(d) }, `Avisar desde el ${nf1.format(pct)} %`),
+          el('button', { type: 'button', onclick: () => exportar('control-costes', ['Código', 'Proyecto', 'Cliente', 'Estado', 'Cómo va', 'PVP', 'Coste presupuestado', 'Real', 'Previsión', 'Desviación', 'Margen previsto', 'Margen %', 'Avance %', 'Gastado %'],
+            con.map((p) => { const c = p.cifras; return [p.codigo, p.nombre, p.cliente, p.estado, p.estado === 'activo' ? p.porque : '', c.pvp, c.presup, c.real, c.prevision, c.desvio, c.margen_prev, c.margen_prev_pct, c.avance_pct, c.gastado_pct]; })) }, 'Excel'))),
+      el('div', { class: 'cp-filtro' }, buscar, el('div', { class: 'cp-ley' }, el('span', {}, el('i', { class: 'cp-s g' }), 'Gastado'), el('span', {}, el('i', { class: 'cp-s r' }), 'Recibido'), el('span', {}, el('i', { class: 'cp-s p' }), 'Pedido'), el('span', {}, el('i', { class: 'cp-s f' }), 'Falta por gastar'), el('span', {}, el('i', { class: 'cp-ryl' }), 'Presupuestado'))),
+      zona));
+    pintarG(); if (foco) buscar.focus();
   }
 
   /* ---------- Un proyecto (23/12/2026): la respuesta en una frase, qué mirar, en qué se va y qué deja cada partida ---------- */
@@ -298,7 +300,7 @@
 
     $('#panel-costes').replaceChildren(el('div', { class: 'cp' },
       el('header', { class: 'cp-cab' },
-        el('div', {}, el('button', { type: 'button', class: 'cp-enlace', onclick: () => { estado.proyecto = null; guardarURL(); pintar(); } }, '‹ Todos los proyectos'), el('h2', {}, p.nombre), el('p', {}, [p.codigo, p.cliente, p.obra && p.obra !== p.nombre ? p.obra : null, p.estado].filter(Boolean).join(' · '))),
+        el('div', {}, el('button', { type: 'button', class: 'cp-enlace', onclick: () => abrir(null) }, '‹ Todos los proyectos'), el('h2', {}, p.nombre), el('p', {}, [p.codigo, p.cliente, p.obra && p.obra !== p.nombre ? p.obra : null, p.estado].filter(Boolean).join(' · '))),
         el('div', { class: 'cp-acc' }, el('a', { class: 'boton', href: `/informes.html?inf=proyectos&proyecto=${p.id}` }, 'Informe de horas'),
           boton('Excel', () => exportar(`costes-${p.codigo}`, CABECERAS, csv)), boton('Ajustes', () => editarAjustes(d), 'cos-ajustes'), boton(p.estado === 'cerrado' ? 'Ver el cierre' : 'Cerrar el proyecto', () => cierre(d)))),
       d.cerrado ? el('p', { class: `cp-cerrado${d.cerrado.movido.length ? ' mal' : ''}` }, el('b', {}, 'Proyecto cerrado'), ` el ${new Date(p.cerrado_en).toLocaleDateString('es-ES')}${p.cerrado_por_nombre ? ` por ${p.cerrado_por_nombre}` : ''}. El resumen y los tipos de coste son los que quedaron ese día.`, p.cierre_nota ? ` Nota: ${p.cierre_nota}.` : '',
@@ -329,6 +331,7 @@
       $('#panel-costes').replaceChildren(el('section', { class: 'panel' }, el('p', {}, 'El control de costes solo lo ven Administración, Operaciones y Dirección.')));
       return;
     }
+    window.addEventListener('popstate', () => { estado.proyecto = Number(new URLSearchParams(location.search).get('proyecto')) || null; pintar(); });
     window.s360.alCambiar(() => { if (!document.querySelector('dialog[open]')) pintar(); });
     pintar();
   }
