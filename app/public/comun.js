@@ -2,6 +2,15 @@
 (() => {
   'use strict';
 
+  /* El navegador escribe «null» en la página si se le pasa un hueco vacío (cond ? algo : null). Aquí se descartan para todas
+     las pantallas: era el «nullnullnull» que salía al pie de la ficha de la tarea. */
+  for (const P of [Element.prototype, DocumentFragment.prototype]) {
+    for (const m of ['append', 'prepend', 'replaceChildren', 'after', 'before', 'replaceWith']) {
+      const nativo = P[m];
+      if (nativo) P[m] = function (...h) { return nativo.apply(this, h.filter((x) => x != null && x !== false)); };
+    }
+  }
+
   const el = (tag, attrs = {}, ...hijos) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {

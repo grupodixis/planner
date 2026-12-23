@@ -127,7 +127,7 @@
         err.textContent = 'Subiendo…';
         try { archivos = await api('POST', `${API}/archivos`, f, { 'Content-Type': f.type, 'X-Nombre': encodeURIComponent(f.name) }); err.textContent = ''; pintarArch(); }
         catch (e) { err.textContent = e.message; }
-      } })) : null);
+      } })) : '');
     pintarArch();
 
     const err = el('p', { class: 'error', role: 'alert' });

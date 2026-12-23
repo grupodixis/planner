@@ -1376,23 +1376,20 @@ function montar(app, asyncH) {
   }));
 
   /* --- líneas de descomposición (de una partida o de un compuesto del banco) --- */
-  // Copia las líneas de un compuesto dentro de una partida (o colgando de una línea abierta)
-  async function copiarLineas(compuestoId, { partidaId = null, padreId = null }) {
-    const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [compuestoId]);
-    for (const l of rows) {
-      const { rows: [nueva] } = await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
-      [partidaId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, false, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
-      if (l.abierto) await copiarHijos(l.id, nueva.id, partidaId);
-    }
+  /* Copia una línea con todo lo que lleve dentro (los compuestos abiertos, a cualquier profundidad) a una partida o a un
+     compuesto del banco. Lo de dentro lleva siempre su dueño (partida_id o compuesto_id): la tabla lo exige. */
+  async function copiarArbol(l, { partidaId = null, compuestoId = null, padreId = null }) {
+    const { rows: [n] } = await query(`INSERT INTO p2_lineas (partida_id, compuesto_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
+    [partidaId, compuestoId, padreId, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
+    const { rows: hijos } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 AND id <> $2 ORDER BY orden, id', [l.id, n.id]);
+    for (const h of hijos) await copiarArbol(h, { partidaId, compuestoId, padreId: n.id });
+    return n.id;
   }
-  async function copiarHijos(origenId, destinoId, partidaId) {
-    const { rows } = await query('SELECT * FROM p2_lineas WHERE padre_id = $1 ORDER BY orden, id', [origenId]);
-    for (const h of rows) {
-      await query(`INSERT INTO p2_lineas (partida_id, padre_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
-      [partidaId, destinoId, h.tipo, h.catalogo_id, h.tarifa_id, h.compuesto_ref_id, h.resumen, h.unidad, h.rendimiento, h.precio, h.abierto, h.orden, h.capacidad_id, h.pieza, h.merma, h.rend_auto, h.sup_m2, h.peso_kg, h.formula, h.formula_prev, js(h.parametros), js(h.param_valores)]);
-    }
+  // Copia las líneas de un compuesto dentro de una partida o de otro compuesto (o colgando de una línea abierta)
+  async function copiarLineas(origenId, destino) {
+    const { rows } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 AND padre_id IS NULL ORDER BY orden, id', [origenId]);
+    for (const l of rows) await copiarArbol(l, destino);
   }
 
   // { tipo, catalogo_id | tarifa_id | compuesto_ref_id | resumen, unidad, rendimiento, precio, abierto, padre_id }
@@ -1429,7 +1426,7 @@ function montar(app, asyncH) {
     [partidaId, compuestoId, num(b.padre_id), tipo, catalogoId, tarifaId, abierto ? null : refId, resumen, unidad || 'ud',
       Math.max(0, num(b.rendimiento) ?? 1), precio, abierto, n, (tipo === 'mano_obra' && num(b.capacidad_id)) || null]);
     // abierto: se copian las líneas del compuesto dentro, y deja de estar ligado al banco
-    if (abierto && refId) await copiarLineas(refId, { partidaId, padreId: l.id });
+    if (abierto && refId) await copiarLineas(refId, { partidaId, compuestoId, padreId: l.id });
     if (precio != null && catalogoId) await precioALista(l.id).catch((e) => console.warn('precio a la lista:', e.message));
     return l.id;
   }
@@ -1527,7 +1524,7 @@ function montar(app, asyncH) {
     }
     // abrir un compuesto cerrado: se copian sus líneas dentro y deja de estar ligado al banco
     if (b.abierto === true && !l.abierto && l.compuesto_ref_id) {
-      await copiarLineas(l.compuesto_ref_id, { partidaId: l.partida_id, padreId: l.id });
+      await copiarLineas(l.compuesto_ref_id, { partidaId: l.partida_id, compuestoId: l.compuesto_id, padreId: l.id });
       const { rows: [cr] } = await query('SELECT parametros FROM p2_compuestos WHERE id = $1', [l.compuesto_ref_id]);
       if (cr?.parametros) poner('parametros', JSON.stringify(limpiarParams(cr.parametros)));
       poner('abierto', true); poner('compuesto_ref_id', null);
@@ -1799,12 +1796,7 @@ function montar(app, asyncH) {
     // nace de una partida ya compuesta: se copia su descomposición
     if (num(b.desde_partida_id)) {
       const { rows } = await query('SELECT * FROM p2_lineas WHERE partida_id = $1 AND padre_id IS NULL ORDER BY orden, id', [num(b.desde_partida_id)]);
-      for (const l of rows) {
-        const { rows: [n] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
-        [c.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
-        if (l.abierto) await copiarHijos(l.id, n.id, null);
-      }
+      for (const l of rows) await copiarArbol(l, { compuestoId: c.id });
     }
     res.status(201).json(await cargarCompuesto(c.id));
   }));
@@ -1838,13 +1830,7 @@ function montar(app, asyncH) {
     const cod = c.codigo ? `${c.codigo}-2`.slice(0, 30) : null;
     const { rows: [n] } = await query('INSERT INTO p2_compuestos (codigo, resumen, texto, unidad, notas, familia, parametros) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
       [cod, `${c.resumen} (copia)`.slice(0, 300), c.texto, c.unidad, c.notas, c.familia, js(c.parametros)]);
-    const { rows: ls } = await query('SELECT * FROM p2_lineas WHERE compuesto_id = $1 ORDER BY orden, id', [c.id]);
-    for (const l of ls) {
-      const { rows: [nl] } = await query(`INSERT INTO p2_lineas (compuesto_id, tipo, catalogo_id, tarifa_id, compuesto_ref_id, resumen, unidad, rendimiento, precio, abierto, orden, capacidad_id, pieza, merma, rend_auto, sup_m2, peso_kg, formula, formula_prev, parametros, param_valores)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
-      [n.id, l.tipo, l.catalogo_id, l.tarifa_id, l.compuesto_ref_id, l.resumen, l.unidad, l.rendimiento, l.precio, l.abierto, l.orden, l.capacidad_id, l.pieza, l.merma, l.rend_auto, l.sup_m2, l.peso_kg, l.formula, l.formula_prev, js(l.parametros), js(l.param_valores)]);
-      if (l.abierto) await copiarHijos(l.id, nl.id, null);
-    }
+    await copiarLineas(c.id, { compuestoId: n.id });
     res.status(201).json(await cargarCompuesto(n.id));
   }));
   app.delete('/api/p2/banco/:id', ver, asyncH(async (req, res) => {

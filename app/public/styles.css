@@ -6193,3 +6193,4 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .cal-filtro input[type=search] { flex: 0 1 340px; min-width: 180px; } .cal-filtro label { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
 .proy-linea { display: flex; align-items: center; gap: 2px; } .proy-linea .proy-cab { flex: 1; min-width: 0; } .proy-ir { flex: none; padding: 2px 5px; border: 0; }
 .fila-aqui { outline: 2px solid var(--naranja); outline-offset: -2px; } @media (prefers-reduced-motion: no-preference) { .fila-aqui { animation: filaaqui 1s ease-in-out 3; } } @keyframes filaaqui { 50% { background: color-mix(in srgb, var(--naranja) 22%, transparent); } }
+.det-editar { margin-left: 8px; padding: 1px 7px; font-size: 12px; font-weight: 400; vertical-align: middle; }

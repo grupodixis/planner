@@ -2337,6 +2337,46 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
   }
 
   /* ---------- detalle (derecha abajo) ---------- */
+  /* ✎ Cambiar la tarea desde su ficha (M-0013): lo mismo que en Proyectos, sin salir del cuadrante */
+  let catalogoTareas = null;
+  async function editarRequisitos(t) {
+    try { catalogoTareas = catalogoTareas || await api('GET', '/api/catalogo'); } catch (e) { return toast(e.message, true); }
+    window.s360Requisitos.abrir({ t: { ...t, requisitos: t.requisitos.map((x) => x.id) }, catalogo: catalogoTareas, editar: true,
+      patch: (_, cambios) => accion(async () => { await api('PATCH', `/api/tareas/${t.id}`, cambios); return 'Requisitos guardados'; }) });
+  }
+  function editarTarea(t) {
+    const fuera = t.proveedor_id && !t.ext_en_obra;   // en un taller externo la duración va en días y el área es la suya
+    const nombre = el('input', { type: 'text', value: t.nombre, maxlength: 120, required: true });
+    const horas = el('input', { type: 'number', min: fuera ? 0.5 : 0.25, step: fuera ? 0.5 : 0.25, required: true, value: fuera ? +(t.duracion_h / J().horas).toFixed(1) : t.duracion_h });
+    const ops = el('input', { type: 'number', min: 0, max: 50, step: 1, value: t.operarios_req });
+    const lineas = estado.datos.lineas.filter((l) => !l.es_externo);
+    const area = el('select', {}, el('option', { value: '' }, 'Sin área'), lineas.map((l) => el('option', { value: l.id, selected: l.id === t.linea_id }, l.nombre)),
+      t.linea_id && !lineas.some((l) => l.id === t.linea_id) ? el('option', { value: t.linea_id, selected: true }, 'La que tiene ahora') : null);
+    const notas = el('textarea', { rows: 4, maxlength: 4000 }); notas.value = t.notas || '';
+    const campo = (txt, n) => el('label', { class: 'hc-campo' }, el('span', {}, txt), n);
+    const d = el('dialog', { class: 'dlg-hueco', 'aria-label': 'Editar la tarea' });
+    d.append(el('form', { method: 'dialog', class: 'hc', onsubmit: (ev) => {
+      ev.preventDefault();
+      const c = {}; const h = fuera ? Math.max(0.25, Math.round(Number(horas.value) * J().horas * 4) / 4) : Number(horas.value);
+      if (nombre.value.trim() !== t.nombre) c.nombre = nombre.value.trim();
+      if (fuera ? Number(horas.value) !== +(t.duracion_h / J().horas).toFixed(1) : h !== t.duracion_h) c.duracion_h = h;
+      if (!fuera && Number(ops.value) !== t.operarios_req) c.operarios_req = Number(ops.value);
+      if (!t.proveedor_id && (Number(area.value) || null) !== (t.linea_id || null)) c.linea_id = Number(area.value) || null;
+      if (notas.value.trim() !== (t.notas || '')) c.notas = notas.value;
+      d.close();
+      if (Object.keys(c).length) accion(async () => { await api('PATCH', `/api/tareas/${t.id}`, c); return 'Tarea guardada'; });
+    } },
+      el('div', { class: 'hc-cab' }, el('b', {}, 'Editar la tarea'), el('button', { type: 'button', class: 'ghost mini', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕'),
+        el('small', {}, `${t.codigo || t.orden_codigo} · ${t.orden_titulo}`)),
+      el('div', { class: 'hc-cuerpo' }, campo('Nombre', nombre),
+        el('div', { class: 'hc-dos' }, campo(fuera ? 'Días en el taller' : 'Horas de cada operario', horas), fuera ? null : campo('Operarios a la vez', ops)),
+        t.proveedor_id ? null : campo('Área prevista', area), campo('Notas', notas),
+        el('p', { class: 'ayuda' }, `Cambia la estimación, no los tramos: ${t.horas_planificadas ? `las ${durTxt(t.horas_planificadas)} ya planificadas se quedan donde están` : 'aún no hay nada planificado'}.`)),
+      el('div', { class: 'hc-pie' }, el('button', { type: 'button', onclick: () => d.close() }, 'Cancelar'), el('button', { type: 'submit', class: 'primario' }, 'Guardar'))));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal(); nombre.select();
+  }
+
   function pintarDetalle() {
     const caja = $('#detalle-cuerpo');
     const s = estado.sel;
@@ -2367,7 +2407,8 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
     const sit = estado.datos.situaciones?.[t.orden_id];
     const guardarExt = (cuerpo) => accion(async () => { await api('PATCH', `/api/tareas/${t.id}`, cuerpo); return 'Guardado'; });
     const filas = [
-      el('dt', {}, 'Tarea'), el('dd', {}, el('b', {}, t.nombre), ` · ${t.proveedor_id && !t.ext_en_obra ? diasTxt(t.duracion_h) : durTxt(t.duracion_h)}`),
+      el('dt', {}, 'Tarea'), el('dd', {}, el('b', {}, t.nombre), ` · ${t.proveedor_id && !t.ext_en_obra ? diasTxt(t.duracion_h) : durTxt(t.duracion_h)}`,
+        editar ? el('button', { type: 'button', class: 'ghost mini det-editar', title: 'Cambiar el nombre, las horas, los operarios, el área o las notas', onclick: () => editarTarea(t) }, '✎ Editar') : null),
       t.proveedor_id ? el('dt', {}, t.ext_en_obra ? '🏗 La hace' : '🏭 La hace') : null,
       t.proveedor_id ? el('dd', { class: 'det-ext' }, el('b', {}, t.proveedor),
         t.ext_en_obra ? el('span', { class: `blk-subc ${(SUBC[t.subc_conf] || SUBC.pendiente)[0]}` }, ` · subcontrata en obra · ${SUBC_TXT[t.subc_conf] || ''}`) : el('span', { class: 'ayuda' }, ' · taller externo'),
@@ -2385,7 +2426,8 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
       t.proveedor_id ? null : el('dt', {}, 'Requiere'), t.proveedor_id ? null : el('dd', {},
         [t.operarios_req ? `${t.operarios_req} op` : null,
           ...(t.requisitos_tipo || []).map((q) => `${q.cantidad > 1 ? q.cantidad + ' × ' : ''}${q.nombre}`),
-          ...t.requisitos.map((r) => r.nombre)].filter(Boolean).join(' + ') || '—'),
+          ...t.requisitos.map((r) => r.nombre)].filter(Boolean).join(' + ') || '—',
+        editar ? el('button', { type: 'button', class: 'ghost mini det-editar', title: 'Cambiar qué hay que saber hacer y qué máquinas o subcontratas pide', onclick: () => editarRequisitos(t) }, '✎ Requisitos') : null),
       t.capacidades?.length ? el('dt', {}, 'Saber hacer') : null,
       t.capacidades?.length ? el('dd', {}, t.capacidades.map((q) => `${q.cantidad > 1 ? `${q.cantidad} × ` : ''}${q.nombre}`).join(' · ')) : null,
       el('dt', {}, 'Planificado'), el('dd', {},
