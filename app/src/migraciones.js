@@ -404,6 +404,17 @@ const MIGRACIONES = [
      cerrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
      cerrado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
+  // 👤 parte por personas (23/12/2026): qué se decidió de la tarea, quién dio por bueno el día de cada uno y con qué se cerró
+  `ALTER TABLE tramo_cierres ADD COLUMN IF NOT EXISTS como TEXT`,
+  `ALTER TABLE dias_cerrados ADD COLUMN IF NOT EXISTS sin_explicar JSONB`,
+  `CREATE TABLE IF NOT EXISTS parte_revisiones (
+     fecha      DATE NOT NULL,
+     recurso_id INT NOT NULL REFERENCES recursos(id) ON DELETE CASCADE,
+     horas      NUMERIC(6,2) NOT NULL DEFAULT 0,
+     usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+     en         TIMESTAMPTZ NOT NULL DEFAULT now(),
+     PRIMARY KEY (fecha, recurso_id)
+   )`,
   // permiso nuevo: ver informes de horas y costes (el Administrador lo tiene)
   `UPDATE roles SET permisos = array_append(permisos, 'informes') WHERE clave = 'admin' AND NOT ('informes' = ANY(permisos))`,
 

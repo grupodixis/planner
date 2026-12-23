@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Supervisión de partes</title>
-  <script src="tema.js?v=202612231447"></script>
-  <link rel="stylesheet" href="styles.css?v=202612231447">
-  <link rel="stylesheet" href="tema-claro.css?v=202612231447">
+  <script src="tema.js?v=202612231846"></script>
+  <link rel="stylesheet" href="styles.css?v=202612231846">
+  <link rel="stylesheet" href="tema-claro.css?v=202612231846">
 </head>
-<body>
+<body class="supv-pant">
   <header class="top">
     <h1 class="marca"><img src="/logo.svg" alt="" class="marca-ico">Planéalo <span>· supervisión de partes</span></h1>
     <nav class="menu" aria-label="Pantallas">
@@ -23,67 +23,32 @@
       <a href="/proyectos.html">Proyectos</a>
       <a href="/recursos.html">Recursos</a>
     </nav>
-    <nav class="fecha-nav" aria-label="Cambiar día">
-      <button id="dia-ant" aria-label="Día anterior" title="Día anterior">‹</button>
-      <span id="fecha-txt" class="fecha-txt"></span>
-      <button id="dia-sig" aria-label="Día siguiente" title="Día siguiente">›</button>
-      <input type="date" id="fecha-input" aria-label="Elegir día">
-      <a id="ver-tablero" class="boton ghost" href="/">Ver en el cuadrante</a>
-    </nav>
     <div class="usuario"><span id="usuario-nombre"></span> <button id="salir" class="ghost">Salir</button></div>
   </header>
 
-  <div id="pendientes" class="parte-pendientes" hidden></div>
-
-  <main class="parte-pant">
-    <section class="panel" aria-labelledby="tit-tramos">
-      <div class="cab-panel">
-        <h2 id="tit-tramos">Lo planificado</h2>
-        <span id="estado-dia" class="estado-dia"></span>
+  <div class="supv" id="supv">
+    <div class="supv-cab">
+      <div class="supv-dia">
+        <button id="dia-ant" class="supv-fl" aria-label="Día anterior">‹</button>
+        <div class="supv-fecha"><h2 id="fecha-txt"></h2><span id="estado-dia"></span></div>
+        <button id="dia-sig" class="supv-fl" aria-label="Día siguiente">›</button>
+        <input type="date" id="fecha-input" aria-label="Elegir día">
       </div>
-      <p class="ayuda">Cierra cada tramo: <b>✓ Como estaba</b> si se hizo tal cual, <b>✎ Corregir</b> si cambió la gente o las horas, <b>✗ No se hizo</b> si no se hizo (vuelve a «Por planificar»). Di también cómo va la tarea.</p>
-      <div id="mi-dia-envios" class="md-envios" hidden></div>
-      <div id="tramos"></div>
-      <div id="fuera-plan"></div>
-      <div id="no-hechos"></div>
-      <div class="cerrar-dia" id="cerrar-dia"></div>
-    </section>
-
-    <aside class="panel" aria-labelledby="tit-personas">
-      <div id="avisos-inc" class="avisos-inc"></div>
-      <h2 id="tit-personas">Por persona</h2>
-      <table class="tabla-personas">
-        <thead><tr><th>Persona</th><th class="num">Plan</th><th class="num">Real</th><th></th></tr></thead>
-        <tbody id="personas"></tbody>
-      </table>
-
-      <h2 class="sep">Horas fuera del plan</h2>
-      <p class="ayuda">Trabajo que no estaba planificado, o tiempo no productivo (desplazamientos, esperas, limpieza…).</p>
-      <form id="form-horas" class="form-horas">
-        <select name="recurso_id" aria-label="Quién" required></select>
-        <div class="fh-tipo">
-          <label><input type="radio" name="tipo" value="productivo" checked> En una tarea</label>
-          <label><input type="radio" name="tipo" value="no_productivo"> No productivo</label>
-        </div>
-        <select name="tarea_id" aria-label="Tarea"></select>
-        <select name="motivo" aria-label="Qué hizo" hidden></select>
-        <div class="fh-horas">
-          <input name="desde" type="time" step="900" value="07:00" aria-label="Desde" required> –
-          <input name="hasta" type="time" step="900" value="09:00" aria-label="Hasta" required>
-        </div>
-        <input name="notas" maxlength="500" placeholder="Notas (opcional)" aria-label="Notas">
-        <button type="submit" class="primario">Añadir</button>
-      </form>
-      <div id="declarado-extra"></div>
-      <ul id="sueltos" class="sueltos"></ul>
-    </aside>
-  </main>
+      <nav class="supv-pasos" id="pasos" aria-label="Pasos del parte"></nav>
+      <div id="pendientes" class="supv-pend" hidden></div>
+    </div>
+    <div class="supv-cuerpo">
+      <main id="supv-lista" class="supv-lista"></main>
+      <aside id="lateral" class="supv-lat" aria-live="polite"></aside>
+    </div>
+    <footer class="supv-pie" id="cerrar-dia"></footer>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612231447"></script>
-  <script src="comun.js?v=202612231447"></script>
-  <script src="ayuda-textos.js?v=202612231447"></script>
-  <script src="ayuda.js?v=202612231447"></script>
-  <script src="parte.js?v=202612231447"></script>
+  <script src="pwa.js?v=202612231846"></script>
+  <script src="comun.js?v=202612231846"></script>
+  <script src="ayuda-textos.js?v=202612231846"></script>
+  <script src="ayuda.js?v=202612231846"></script>
+  <script src="parte.js?v=202612231846"></script>
 </body>
 </html>

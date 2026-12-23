@@ -17,7 +17,7 @@ const DIR = path.resolve(process.env.ARCHIVOS_DIR || path.join(__dirname, '..', 
 const BLOQUES = {
   proyectos: { nombre: 'Proyectos y planificación', def: true,
     ayuda: 'Proyectos, partidas, OTs, tareas, cuadrante, partes y horas, horas extra, escandallos, planos, piezas y entregas a obra, seguimiento de talleres, composiciones y certificaciones',
-    tablas: ['proyectos', 'partidas', 'ordenes', 'tareas', 'tramos', 'tramo_asignaciones', 'tramo_cierres', 'registros', 'declaraciones', 'dias_cerrados', 'dias_enviados',
+    tablas: ['proyectos', 'partidas', 'ordenes', 'tareas', 'tramos', 'tramo_asignaciones', 'tramo_cierres', 'registros', 'declaraciones', 'dias_cerrados', 'parte_revisiones', 'dias_enviados',
       'planificaciones', 'proyecto_condiciones', 'tarea_capacidades', 'tarea_dependencias', 'tarea_excedentes', 'tarea_herramienta', 'tarea_material', 'tarea_requisitos',
       'tarea_requisitos_tipo', 'llevar_check', 'equipo_check', 'horas_extra', 'importaciones', 'partida_escandallo', 'escandallo_incidencias', 'planos', 'plano_revisiones',
       'plano_vistos', 'piezas', 'pieza_eventos', 'pieza_lotes', 'entregas_obra', 'ext_novedades', 'ext_partes', 'ext_seguimientos', 'partida_presupuesto', 'composiciones',

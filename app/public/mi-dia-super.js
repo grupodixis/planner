@@ -168,7 +168,7 @@
           el('button', { type: 'button', class: 'si', onclick: async (ev) => {
             try { await confirmar(tr, ev.currentTarget); toast('Confirmado'); await cargarParte(); } catch (er) { toast(er.message, true); ev.target.disabled = false; }
           } }, '✔ Confirmar'),
-          el('a', { class: 'no sv-pc', href: `/parte.html?fecha=${d.fecha}` }, '✎ En el ordenador')));
+          el('a', { class: 'no sv-pc', href: `/parte.html?fecha=${d.fecha}&paso=tareas` }, '✎ Corregir')));
     };
     const extra = d.declarado_extra.map((x) => el('li', { class: 'sv-card' },
       el('div', { class: 'sv-cab' }, el('b', {}, x.recurso || ''), el('span', { class: 'sv-est' }, `${hhmm(x.desde)}–${hhmm(x.hasta)}`)),

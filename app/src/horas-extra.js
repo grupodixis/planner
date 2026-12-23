@@ -214,6 +214,8 @@ async function avisarAutorizadores(tramoId, usuario) {
   if (resto.length) notif.avisarLuego(resto, 'horas_extra', { ...msg, url: '/recursos.html?tipo=extras' });
 }
 
+const deOperaciones = (u) => [u.rol, ...(u.roles_extra || [])].includes('operaciones');
+
 /* ---------- rutas ---------- */
 function montar(app, asyncH) {
   const puedeDecidir = auth.permiso('autorizar_horas_extra');
@@ -350,7 +352,9 @@ function montar(app, asyncH) {
   }));
 
   // Hechas sin autorizar (del parte): Dirección dice sí (cuentan como extra) o no (se pagan sin recargo)
-  app.post('/api/horas-extra/parte', puedeDecidir, asyncH(async (req, res) => {
+  // (desde el parte también Operaciones: decisión de Pablo, 23/12/2026)
+  app.post('/api/horas-extra/parte', asyncH(async (req, res) => {
+    if (!auth.tiene(req.usuario, 'autorizar_horas_extra') && !deOperaciones(req.usuario)) throw fallo(403, 'Las horas extra las autoriza Operaciones o Dirección');
     const b = req.body || {};
     const recurso = Number(b.recurso_id); const fecha = String(b.fecha || '').slice(0, 10);
     const si = b.decision === 'si';
@@ -366,4 +370,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, sincronizar, recortar, turnoDe, fuera, SQL_TURNO, SQL_EXTRA_DIA, sinAutorizar, resumenReal, contarPendientes, avisarAutorizadores };
+module.exports = { montar, sincronizar, recortar, turnoDe, fuera, SQL_TURNO, SQL_EXTRA_DIA, sinAutorizar, resumenReal, contarPendientes, avisarAutorizadores, deOperaciones };

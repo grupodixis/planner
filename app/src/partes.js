@@ -155,6 +155,112 @@ async function avanzarTarea(c, usuarioId, tr, progreso) {
   }
 }
 
+// Horas reales que manda la pantalla
+const leerRegistros = (l) => l.map((g) => {
+  const desde = leerHora(g.desde, 'Hora de inicio'), hasta = leerHora(g.hasta, 'Hora de fin');
+  if (hasta <= desde) throw fallo(400, 'La hora de fin debe ser posterior a la de inicio');
+  return { recurso_id: Number(g.recurso_id), desde, hasta };
+});
+// Apunta las horas reales de un tramo → horas-persona (solo operarios, igual que las planificadas)
+async function apuntarReales(c, tr, filas, usuarioId) {
+  const cost = await costes(c, filas.map((f) => f.recurso_id));
+  for (const f of filas) {
+    if (!cost.has(f.recurso_id)) throw fallo(400, 'Recurso no válido');
+    await c.query(
+      `INSERT INTO registros (fecha, recurso_id, tarea_id, tramo_id, desde, hasta, horas, tipo, coste_hora, creado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'productivo',$8,$9)`,
+      [tr.fecha, f.recurso_id, tr.tarea_id, tr.id, f.desde, f.hasta, r2(f.hasta - f.desde), cost.get(f.recurso_id).coste, usuarioId]);
+  }
+  return r2(filas.filter((f) => cost.get(f.recurso_id).tipo === 'operario').reduce((s, f) => s + (f.hasta - f.desde), 0));
+}
+
+/* Cierra un tramo (dentro de una transacción). b: { accion: 'hecho' | 'corregido' | 'no_hecho', registros?, motivo?, notas?,
+   progreso?: { terminada: true, quitar_futuros } | { faltan_h: n } }; como: lo que se ha decidido de la tarea (fin, sigue, faltan, no)
+   u «horas» si solo se han puesto las horas y falta decidirlo */
+async function cerrarTramo(c, id, b, usuario, como) {
+  if (!['hecho', 'corregido', 'no_hecho'].includes(b.accion)) throw fallo(400, 'Acción no válida');
+  if (b.motivo && !MOTIVOS[b.motivo]) throw fallo(400, 'Motivo no válido');
+  if (b.accion === 'no_hecho' && !b.motivo) throw fallo(400, 'Di por qué no se hizo');
+  const notas = String(b.notas || '').trim().slice(0, 1000) || null;
+  const tr = await tramoCompleto(c, id);
+  await exigirAbierto(c, tr.fecha);
+  if (tr.cierre) throw fallo(409, 'Este tramo ya está cerrado: deshaz el cierre para cambiarlo');
+  const plan = { hora_inicio: tr.hora_inicio, duracion_h: tr.duracion_h, asignados: tr.asignados };
+  const antes = await copiaTarea(c, tr.tarea_id);
+  let filas = [];
+  if (b.accion === 'hecho') {
+    // tal cual, salvo quien faltó todo el día (ausencias)
+    const { rows: aus } = await c.query(`SELECT recurso_id FROM ausencias WHERE $1 BETWEEN desde AND hasta AND hora_desde IS NULL`, [tr.fecha]);
+    const fuera = new Set(aus.map((a) => a.recurso_id));
+    filas = tr.asignados.filter((a) => !fuera.has(a.id)).map((a) => ({ recurso_id: a.id, desde: a.desde, hasta: a.hasta }));
+  } else if (b.accion === 'corregido') {
+    if (!Array.isArray(b.registros)) throw fallo(400, 'Faltan las horas reales');
+    filas = leerRegistros(b.registros);
+  }
+  const realH = await apuntarReales(c, tr, filas, usuario.id);
+  const planH = r2(tr.asignados.filter((a) => a.tipo === 'operario').reduce((s, a) => s + (a.hasta - a.desde), 0));
+  const { rows: ci } = await c.query(
+    `INSERT INTO tramo_cierres (tramo_id, tarea_id, fecha, hora_inicio, duracion_h, linea_id, cierre, motivo, notas, plan, plan_h, real_h, cerrado_por, tarea_antes, como)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+    [b.accion === 'no_hecho' ? null : id, tr.tarea_id, tr.fecha, tr.hora_inicio, tr.duracion_h, tr.linea_id, b.accion,
+      b.motivo || null, notas, JSON.stringify(plan), planH, realH, usuario.id, JSON.stringify(antes), como || null]);
+  if (b.accion === 'no_hecho') {
+    // se quita del plan: sus horas vuelven a «Por planificar»
+    await c.query('DELETE FROM tramos WHERE id = $1', [id]);
+    await historial(c, usuario.id, tr.tarea_id, 'no_hecho', { fecha: tr.fecha, motivo: b.motivo, notas });
+    return { ok: true, real_h: realH };
+  }
+  await c.query('UPDATE tramos SET cierre = $2 WHERE id = $1', [id, b.accion]);
+  await c.query(`UPDATE declaraciones SET resuelto = 'confirmado', resuelto_en = now(), resuelto_por = $2
+                  WHERE tramo_id = $1 AND resuelto IS NULL`, [id, usuario.id]);
+  await historial(c, usuario.id, tr.tarea_id, 'parte', { tramo_id: id, cierre: b.accion, real_h: realH, motivo: b.motivo || null });
+  const quitados = await avanzarTarea(c, usuario.id, tr, b.progreso);
+  if (quitados?.length) await c.query('UPDATE tramo_cierres SET quitados = $2 WHERE id = $1', [ci[0].id, JSON.stringify(quitados)]);
+  return { ok: true, real_h: realH, tramos_quitados: quitados?.length || 0 };
+}
+
+// Deshacer un cierre (dentro de una transacción): el tramo y la tarea vuelven a como estaban
+async function deshacerCierre(c, ci, usuarioId) {
+  const id = ci.id;
+  const req = { usuario: { id: usuarioId } };
+  await exigirAbierto(c, ci.fecha);
+  // se deshace en orden: primero el cierre más reciente de esa tarea
+  const { rows: luego } = await c.query(
+    `SELECT fecha FROM tramo_cierres WHERE tarea_id = $1 AND id > $2 ORDER BY id DESC LIMIT 1`, [ci.tarea_id, id]);
+  if (luego.length) {
+    throw fallo(409, `Esta tarea tiene un cierre posterior (parte del ${luego[0].fecha.split('-').reverse().join('/')}): deshaz ese primero`);
+  }
+  if (ci.cierre === 'no_hecho') {
+    // vuelve a ponerse el tramo como estaba planificado
+    const plan = ci.plan || {};
+    const { rows: nt } = await c.query(
+      `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [ci.tarea_id, ci.fecha, ci.hora_inicio, ci.duracion_h, ci.linea_id, req.usuario.id]);
+    for (const a of plan.asignados || []) {
+      const propia = a.desde !== Number(ci.hora_inicio) || a.hasta !== Number(ci.hora_inicio) + Number(ci.duracion_h);
+      await c.query(`INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+        [nt[0].id, a.id, req.usuario.id, propia ? a.desde : null, propia ? a.hasta : null]).catch(() => {});
+    }
+  } else {
+    await c.query('DELETE FROM registros WHERE tramo_id = $1', [ci.tramo_id]);
+    await c.query('UPDATE tramos SET cierre = NULL WHERE id = $1', [ci.tramo_id]);
+    // lo que habían apuntado los operarios vuelve a quedar pendiente de revisar
+    await c.query('UPDATE declaraciones SET resuelto = NULL, resuelto_en = NULL, resuelto_por = NULL WHERE tramo_id = $1', [ci.tramo_id]);
+  }
+  // la tarea vuelve a como estaba antes de este cierre (estado, estimación) y se reponen sus tramos quitados
+  const a = ci.tarea_antes;
+  if (a) {
+    await c.query(
+      `UPDATE tareas SET estado = $2, duracion_h = $3, duracion_inicial_h = $4, hecha_en = $5, hecha_por = $6,
+              actualizado = now(), actualizado_por = $7 WHERE id = $1`,
+      [ci.tarea_id, a.estado, a.duracion_h, a.duracion_inicial_h, a.hecha_en, a.hecha_por, req.usuario.id]);
+  }
+  const repuestos = await reponerTramos(c, ci.tarea_id, ci.quitados, req.usuario.id);
+  await c.query('DELETE FROM tramo_cierres WHERE id = $1', [id]);
+  await historial(c, req.usuario.id, ci.tarea_id, 'deshacer_parte', { fecha: ci.fecha, cierre: ci.cierre, tramos_repuestos: repuestos });
+  return repuestos;
+}
+
 function montar(app, asyncH) {
   const puede = auth.permiso('planificar');
   // cerrar un tramo: Operaciones, o el encargado si el tramo es de su área
@@ -197,10 +303,10 @@ function montar(app, asyncH) {
   app.get('/api/parte/listas', (req, res) => res.json({ motivos: MOTIVOS, no_productivo: NO_PRODUCTIVO }));
 
   /* ---------- Parte de un día ---------- */
-  app.get('/api/parte', asyncH(async (req, res) => {
-    const fecha = leerFecha(req.query.fecha);
+  app.get('/api/parte', asyncH(async (req, res) => res.json(await datosDia(leerFecha(req.query.fecha), req.usuario))));
+  async function datosDia(fecha, usuario) {
     const [cerrado, tramos, cierres, registros, ausencias, recursos] = await Promise.all([
-      query(`SELECT d.fecha, d.cerrado_en, u.nombre AS cerrado_por FROM dias_cerrados d LEFT JOIN usuarios u ON u.id = d.cerrado_por WHERE d.fecha = $1`, [fecha]),
+      query(`SELECT d.fecha, d.cerrado_en, d.sin_explicar, u.nombre AS cerrado_por FROM dias_cerrados d LEFT JOIN usuarios u ON u.id = d.cerrado_por WHERE d.fecha = $1`, [fecha]),
       query(`SELECT x.id, x.tarea_id, x.fecha, x.hora_inicio::float AS hora_inicio, x.duracion_h::float AS duracion_h, x.linea_id, x.cierre,
                     l.nombre AS area, t.nombre AS tarea, t.estado AS tarea_estado, t.duracion_h::float AS tarea_h, t.operarios_req,
                     o.codigo AS orden_codigo, o.titulo AS orden_titulo, o.color, p.codigo AS proyecto, p.id AS proyecto_id,
@@ -227,7 +333,7 @@ function montar(app, asyncH) {
                FROM tramo_cierres c JOIN tareas t ON t.id = c.tarea_id JOIN ordenes o ON o.id = t.orden_id
                LEFT JOIN lineas l ON l.id = c.linea_id LEFT JOIN usuarios u ON u.id = c.cerrado_por
               WHERE c.fecha = $1`, [fecha]),
-      query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.creado_por, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
+      query(`SELECT g.id, g.recurso_id, g.tarea_id, g.tramo_id, g.cita_id, g.creado_por, g.desde::float AS desde, g.hasta::float AS hasta, g.horas::float AS horas,
                     g.tipo, g.motivo, g.notas, g.auto, r.nombre AS recurso, r.tipo AS clase, t.nombre AS tarea, o.codigo AS orden_codigo,
                     t.codigo AS tarea_codigo, o.titulo AS orden_titulo, o.color, COALESCE(NULLIF(p.alias, ''), p.nombre) AS proyecto_alias, (t.extra->>'generica') IS NOT NULL AS generica
                FROM registros g JOIN recursos r ON r.id = g.recurso_id
@@ -237,11 +343,6 @@ function montar(app, asyncH) {
                FROM ausencias a WHERE $1 BETWEEN a.desde AND a.hasta`, [fecha]),
       query(`SELECT id, nombre, tipo, activo FROM recursos WHERE activo ORDER BY tipo, nombre`),
     ]);
-    // el encargado ve solo lo de su área
-    if (!auth.tiene(req.usuario, 'planificar') && auth.tiene(req.usuario, 'asignar_equipo')) {
-      const amb = await require('./equipo').ambito(req.usuario);
-      tramos.rows = tramos.rows.filter((t) => require('./equipo').enAmbito(amb, t.linea_id, t.proyecto_id));
-    }
     const { decl, enviados, conPin } = await midia().delDia(fecha);
     const porCierre = new Map(cierres.rows.filter((c) => c.tramo_id).map((c) => [c.tramo_id, c]));
     for (const tr of tramos.rows) {
@@ -270,131 +371,40 @@ function montar(app, asyncH) {
         operariosDia.set(a.id, o);
       }
     }
-    res.json({
+    const d = {
       fecha, jornada, cerrado: cerrado.rows[0] || null,
       tramos: tramos.rows,
       no_hechos: cierres.rows.filter((c) => c.cierre === 'no_hecho'),
       sueltos: registros.rows.filter((g) => !g.tramo_id),
       registros: registros.rows,
-      declarado_extra: decl.filter((d) => d.tipo !== 'tramo' && !d.resuelto),
+      declarado_extra: decl.filter((x) => x.tipo !== 'tramo' && !x.resuelto),
       envios: [...operariosDia.values()].sort((a, b) => a.nombre.localeCompare(b.nombre)),
       ausencias: ausencias.rows,
       recursos: recursos.rows,
       motivos: MOTIVOS, no_productivo: NO_PRODUCTIVO,
-    });
-  }));
+    };
+    d.personas = await require('./parte-dia').personas(d, usuario);
+    // el encargado ve solo lo de su área (las cuentas de cada persona, con todo su día)
+    if (!auth.tiene(usuario, 'planificar') && auth.tiene(usuario, 'asignar_equipo')) {
+      const E = require('./equipo'); const amb = await E.ambito(usuario);
+      d.tramos = d.tramos.filter((t) => E.enAmbito(amb, t.linea_id, t.proyecto_id));
+      const suyos = new Set(d.tramos.flatMap((t) => t.asignados.map((a) => a.id)));
+      d.envios = d.envios.filter((e) => suyos.has(e.recurso_id));
+      d.personas = d.personas.filter((p) => suyos.has(p.recurso_id) || (amb.lineas || []).includes(p.linea_id));
+    }
+    d.tareas = require('./parte-dia').tareas(d.tramos, d.no_hechos);
+    d.autoriza_extra = auth.tiene(usuario, 'autorizar_horas_extra') || require('./horas-extra').deOperaciones(usuario);
+    return d;
+  }
+  require('./parte-dia').montar(app, asyncH, { datosDia });
 
   /* ---------- Cerrar un tramo ---------- */
   // { accion: 'hecho' | 'corregido' | 'no_hecho', registros?: [{recurso_id, desde, hasta}],
   //   motivo?, notas?, progreso?: { terminada: true } | { faltan_h: n } }
   app.post('/api/tramos/:id/cierre', puedeCerrar, asyncH(async (req, res) => {
-    const id = Number(req.params.id);
-    const b = req.body || {};
-    if (!['hecho', 'corregido', 'no_hecho'].includes(b.accion)) throw fallo(400, 'Acción no válida');
-    if (b.motivo && !MOTIVOS[b.motivo]) throw fallo(400, 'Motivo no válido');
-    if (b.accion === 'no_hecho' && !b.motivo) throw fallo(400, 'Di por qué no se hizo');
-    const notas = String(b.notas || '').trim().slice(0, 1000) || null;
-
-    const out = await tx(async (c) => {
-      const tr = await tramoCompleto(c, id);
-      await exigirAbierto(c, tr.fecha);
-      if (tr.cierre) throw fallo(409, 'Este tramo ya está cerrado: deshaz el cierre para cambiarlo');
-      const plan = { hora_inicio: tr.hora_inicio, duracion_h: tr.duracion_h, asignados: tr.asignados };
-      const antes = await copiaTarea(c, tr.tarea_id);
-
-      // horas reales
-      let filas = [];
-      if (b.accion === 'hecho') {
-        // tal cual, salvo quien faltó todo el día (ausencias)
-        const { rows: aus } = await c.query(
-          `SELECT recurso_id FROM ausencias WHERE $1 BETWEEN desde AND hasta AND hora_desde IS NULL`, [tr.fecha]);
-        const fuera = new Set(aus.map((a) => a.recurso_id));
-        filas = tr.asignados.filter((a) => !fuera.has(a.id)).map((a) => ({ recurso_id: a.id, desde: a.desde, hasta: a.hasta }));
-      } else if (b.accion === 'corregido') {
-        if (!Array.isArray(b.registros)) throw fallo(400, 'Faltan las horas reales');
-        filas = b.registros.map((g) => {
-          const desde = leerHora(g.desde, 'Hora de inicio'), hasta = leerHora(g.hasta, 'Hora de fin');
-          if (hasta <= desde) throw fallo(400, 'La hora de fin debe ser posterior a la de inicio');
-          return { recurso_id: Number(g.recurso_id), desde, hasta };
-        });
-      }
-      const cost = await costes(c, filas.map((f) => f.recurso_id));
-      for (const f of filas) {
-        if (!cost.has(f.recurso_id)) throw fallo(400, 'Recurso no válido');
-        await c.query(
-          `INSERT INTO registros (fecha, recurso_id, tarea_id, tramo_id, desde, hasta, horas, tipo, coste_hora, creado_por)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,'productivo',$8,$9)`,
-          [tr.fecha, f.recurso_id, tr.tarea_id, b.accion === 'no_hecho' ? null : id, f.desde, f.hasta, r2(f.hasta - f.desde), cost.get(f.recurso_id).coste, req.usuario.id]);
-      }
-      // horas-persona reales (solo operarios, igual que las planificadas)
-      const realH = r2(filas.filter((f) => cost.get(f.recurso_id).tipo === 'operario').reduce((s, f) => s + (f.hasta - f.desde), 0));
-      const planH = r2(tr.asignados.filter((a) => a.tipo === 'operario').reduce((s, a) => s + (a.hasta - a.desde), 0));
-
-      const { rows: ci } = await c.query(
-        `INSERT INTO tramo_cierres (tramo_id, tarea_id, fecha, hora_inicio, duracion_h, linea_id, cierre, motivo, notas, plan, plan_h, real_h, cerrado_por, tarea_antes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-        [b.accion === 'no_hecho' ? null : id, tr.tarea_id, tr.fecha, tr.hora_inicio, tr.duracion_h, tr.linea_id, b.accion,
-          b.motivo || null, notas, JSON.stringify(plan), planH, realH, req.usuario.id, JSON.stringify(antes)]);
-
-      if (b.accion === 'no_hecho') {
-        // se quita del plan: sus horas vuelven a «Por planificar»
-        await c.query('DELETE FROM tramos WHERE id = $1', [id]);
-        await historial(c, req.usuario.id, tr.tarea_id, 'no_hecho', { fecha: tr.fecha, motivo: b.motivo, notas });
-      } else {
-        await c.query('UPDATE tramos SET cierre = $2 WHERE id = $1', [id, b.accion]);
-        await c.query(`UPDATE declaraciones SET resuelto = 'confirmado', resuelto_en = now(), resuelto_por = $2
-                        WHERE tramo_id = $1 AND resuelto IS NULL`, [id, req.usuario.id]);
-        await historial(c, req.usuario.id, tr.tarea_id, 'parte', { tramo_id: id, cierre: b.accion, real_h: realH, motivo: b.motivo || null });
-        const quitados = await avanzarTarea(c, req.usuario.id, tr, b.progreso);
-        if (quitados?.length) await c.query('UPDATE tramo_cierres SET quitados = $2 WHERE id = $1', [ci[0].id, JSON.stringify(quitados)]);
-        return { ok: true, real_h: realH, tramos_quitados: quitados?.length || 0 };
-      }
-      return { ok: true, real_h: realH };
-    });
-    res.json(out);
+    const b = req.body || {}; const p = b.progreso;
+    res.json(await tx((c) => cerrarTramo(c, Number(req.params.id), b, req.usuario, b.accion === 'no_hecho' ? 'no' : p?.terminada ? 'fin' : p?.faltan_h != null ? 'faltan' : 'sigue')));
   }));
-
-  // Deshacer un cierre (dentro de una transacción): el tramo y la tarea vuelven a como estaban
-  async function deshacerCierre(c, ci, usuarioId) {
-    const id = ci.id;
-    const req = { usuario: { id: usuarioId } };
-    await exigirAbierto(c, ci.fecha);
-    // se deshace en orden: primero el cierre más reciente de esa tarea
-    const { rows: luego } = await c.query(
-      `SELECT fecha FROM tramo_cierres WHERE tarea_id = $1 AND id > $2 ORDER BY id DESC LIMIT 1`, [ci.tarea_id, id]);
-    if (luego.length) {
-      throw fallo(409, `Esta tarea tiene un cierre posterior (parte del ${luego[0].fecha.split('-').reverse().join('/')}): deshaz ese primero`);
-    }
-    if (ci.cierre === 'no_hecho') {
-      // vuelve a ponerse el tramo como estaba planificado
-      const plan = ci.plan || {};
-      const { rows: nt } = await c.query(
-        `INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [ci.tarea_id, ci.fecha, ci.hora_inicio, ci.duracion_h, ci.linea_id, req.usuario.id]);
-      for (const a of plan.asignados || []) {
-        const propia = a.desde !== Number(ci.hora_inicio) || a.hasta !== Number(ci.hora_inicio) + Number(ci.duracion_h);
-        await c.query(`INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-          [nt[0].id, a.id, req.usuario.id, propia ? a.desde : null, propia ? a.hasta : null]).catch(() => {});
-      }
-    } else {
-      await c.query('DELETE FROM registros WHERE tramo_id = $1', [ci.tramo_id]);
-      await c.query('UPDATE tramos SET cierre = NULL WHERE id = $1', [ci.tramo_id]);
-      // lo que habían apuntado los operarios vuelve a quedar pendiente de revisar
-      await c.query('UPDATE declaraciones SET resuelto = NULL, resuelto_en = NULL, resuelto_por = NULL WHERE tramo_id = $1', [ci.tramo_id]);
-    }
-    // la tarea vuelve a como estaba antes de este cierre (estado, estimación) y se reponen sus tramos quitados
-    const a = ci.tarea_antes;
-    if (a) {
-      await c.query(
-        `UPDATE tareas SET estado = $2, duracion_h = $3, duracion_inicial_h = $4, hecha_en = $5, hecha_por = $6,
-                actualizado = now(), actualizado_por = $7 WHERE id = $1`,
-        [ci.tarea_id, a.estado, a.duracion_h, a.duracion_inicial_h, a.hecha_en, a.hecha_por, req.usuario.id]);
-    }
-    const repuestos = await reponerTramos(c, ci.tarea_id, ci.quitados, req.usuario.id);
-    await c.query('DELETE FROM tramo_cierres WHERE id = $1', [id]);
-    await historial(c, req.usuario.id, ci.tarea_id, 'deshacer_parte', { fecha: ci.fecha, cierre: ci.cierre, tramos_repuestos: repuestos });
-    return repuestos;
-  }
 
   // Deshacer el cierre de un tramo (o recuperar un «no se hizo»)
   app.delete('/api/cierres/:id', puede, asyncH(async (req, res) => {
@@ -598,6 +608,7 @@ function montar(app, asyncH) {
     // 🔄 antes de cerrar, el último reparto de quien tiene parte automático
     await require('./reuniones').imputarDia(fecha).catch((e) => console.warn('reuniones al cerrar', e.message));   // 👥 las de hoy, aunque no hayan terminado
     await require('./reparto-actividad').calcularDia(fecha).catch((e) => console.warn('reparto al cerrar', e.message));
+    const sinExplicar = (await datosDia(fecha, req.usuario)).personas.filter((p) => p.grupo === 'revisar').map((p) => ({ recurso_id: p.recurso_id, nombre: p.nombre, que: p.motivos.map((m) => m.t).join(' · '), horas: p.duda_h }));
     const out = await tx(async (c) => {
       await exigirAbierto(c, fecha);
       const { rows: abiertos } = await c.query('SELECT id FROM tramos WHERE fecha = $1 AND cierre IS NULL ORDER BY hora_inicio, id', [fecha]);
@@ -607,6 +618,8 @@ function montar(app, asyncH) {
           WHERE d.fecha = $1 AND d.resuelto IS NULL AND (d.tipo <> 'tramo' OR x.cierre IS NULL)`, [fecha]);
       if (sinRevisar) throw fallo(409, `Hay ${sinRevisar} cosa(s) apuntada(s) por los operarios sin revisar: confírmalas o corrígelas antes de cerrar el día`);
       if (abiertos.length && !req.body?.validar_resto) throw fallo(409, `Quedan ${abiertos.length} tramo(s) sin cerrar`);
+      // se puede cerrar con horas sin explicar, pero a sabiendas: queda anotado quién faltaba y cuánto (decisión de Pablo, 23/12/2026)
+      if (sinExplicar.length && !req.body?.aceptar_sin_explicar) throw fallo(409, `Hay ${sinExplicar.length} persona(s) con horas sin explicar (${sinExplicar.slice(0, 4).map((p) => p.nombre).join(', ')}): revísalas o cierra aceptándolo`);
       let validados = 0;
       for (const { id } of abiertos) {
         const tr = await tramoCompleto(c, id);
@@ -632,8 +645,9 @@ function montar(app, asyncH) {
         await c.query(`UPDATE tareas SET estado = 'en_curso' WHERE id = $1 AND estado = 'pendiente'`, [tr.tarea_id]);
         validados++;
       }
-      await c.query('INSERT INTO dias_cerrados (fecha, cerrado_por) VALUES ($1,$2)', [fecha, req.usuario.id]);
-      return { ok: true, validados };
+      await c.query(`UPDATE tramo_cierres SET como = 'sigue' WHERE fecha = $1 AND como = 'horas'`, [fecha]);   // con las horas puestas y sin decidir más: sigue igual
+      await c.query('INSERT INTO dias_cerrados (fecha, cerrado_por, sin_explicar) VALUES ($1,$2,$3)', [fecha, req.usuario.id, sinExplicar.length ? JSON.stringify(sinExplicar) : null]);
+      return { ok: true, validados, sin_explicar: sinExplicar.length };
     });
     res.json(out);
   }));
@@ -699,4 +713,4 @@ async function tareaAbierta(c, id) {
   return t;
 }
 
-module.exports = { montar, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, ot00, exigirAbierto, leerHora, GENERICA, GENERICAS };
+module.exports = { montar, cerrarTramo, deshacerCierre, apuntarReales, leerRegistros, tramoCompleto, historial, MOTIVOS, NO_PRODUCTIVO, hhmm, tareaGenerica, ot00, exigirAbierto, leerHora, GENERICA, GENERICAS };

@@ -431,35 +431,12 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .aviso-cierre { border: 1px solid var(--verde); color: var(--verde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .fecha-txt { color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .fecha-nav input[type=date] { background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); border: 1px solid var(--borde); color: var(--texto); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .parte-pendientes { border: 1px solid var(--naranja); background: var(--naranja-bg); color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .parte-pendientes a { color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .parte-pant h2.sep { border-top: 1px solid var(--linea); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .parte-pant h3 { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .estado-dia { color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .estado-dia.cerrado { color: var(--verde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte { border: 1px solid var(--borde); border-left: 4px solid var(--c); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte.cerrada { border-left-color: var(--verde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte.cerrada.c-corregido { border-left-color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte.no-hecho { border-left-color: var(--rojo); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-hora { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .chip-p { border: 1px solid var(--borde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .chip-p.operario { border-color: var(--verde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .chip-p .cp-franja { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .chip-p.falta { border-color: var(--naranja); color: var(--naranja); text-decoration: line-through; }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .chip-p.falta .aus { text-decoration: none; }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-prog .etq { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-prog input.faltan { background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); border: 1px solid var(--borde); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-res { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .marca.c-hecho { color: var(--verde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .marca.c-corregido { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .marca.c-no_hecho { color: var(--rojo); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .corregir { border-top: 1px dashed var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .corregir select, :where(html[data-tema="claro"], html[data-tema="suave"]) .corregir input, :where(html[data-tema="claro"], html[data-tema="suave"]) .form-horas select, :where(html[data-tema="claro"], html[data-tema="suave"]) .form-horas input { background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); border: 1px solid var(--borde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) button.peligro { background: var(--rojo-bg); border-color: var(--rojo); color: var(--rojo); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tabla-personas th { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tabla-personas td { border-top: 1px solid var(--linea); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tabla-personas .dif { color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tabla-personas .aus { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .sueltos li { border-top: 1px solid var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .inf-rango { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .inf-rango input, :where(html[data-tema="claro"], html[data-tema="suave"]) .inf-rango select { background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); border: 1px solid var(--borde); color: var(--texto); }
@@ -490,8 +467,6 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .barra-fiab .b-cor { background: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .barra-fiab .b-no { background: var(--rojo); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .faltan-explica { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-aviso { border: 1px solid var(--naranja); color: var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-aviso a { color: inherit; }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .grupo-areas .asa-grupo { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .grupo-areas.soltar-antes { box-shadow: inset 0 3px 0 var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .grupo-areas.soltar-despues { box-shadow: inset 0 -3px 0 var(--azul); }
@@ -545,19 +520,12 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .chip-este { border: 1px solid var(--azul); color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .est-ok { color: var(--verde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .suave { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .md-envios { border: 1px solid var(--linea); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .md-env-tit { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-env.ok { color: var(--verde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-env.medio { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-env.no { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte.con-declarado { border-color: color-mix(in srgb, var(--azul) 55%, var(--borde)); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-declarado { background: color-mix(in srgb, var(--azul) 8%, transparent); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-decl-tit { color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .tp-declarado li.e-hecho { color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .tp-declarado li.e-parcial { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .tp-declarado li.e-no { color: var(--rojo); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-decl-nota { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tp-decl-avisos { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-aviso.info { border-color: var(--azul); background: var(--azul-bg); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .deps-lista li { border: 1px solid var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .deps-espera { color: var(--suave); }
@@ -577,9 +545,6 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .sol-est.e-pendiente_ops, :where(html[data-tema="claro"], html[data-tema="suave"]) .sol-est.e-pendiente_rrhh { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .sol-avisos { color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .chip-aviso { border: 1px solid var(--azul); color: var(--azul); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .avisos-inc section { border-bottom: 1px solid var(--linea); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .lista-inc li.inc { border: 1px solid var(--linea); border-left: 3px solid var(--naranja); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .lista-inc li.t-averia, :where(html[data-tema="claro"], html[data-tema="suave"]) .lista-inc li.t-seguridad { border-left-color: var(--rojo); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-titulo-vista { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-tabs { background: var(--panel); border-top: 1px solid var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-tabs button { border: 0; background: transparent; color: var(--suave); }
@@ -2647,7 +2612,6 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .iav-subt p.q { color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .iav-subt p.a { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .iav-nota { color: var(--suave); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .tarjeta-parte.fuera-plan { border-left-color: var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .of-pestanas button { background: transparent; border: 1px solid var(--borde); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .of-pestanas button[aria-selected="true"] { background: var(--azul-bg); border-color: var(--azul); color: hsl(211 80% 9.4%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .of-kpi { background: var(--panel); border: 1px solid var(--linea); }
@@ -2945,6 +2909,80 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .hc-partir { border: 1px solid var(--naranja); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .hc-partir small { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .tema-sel button.activo { background: var(--azul-bg); border-color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv button, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv a.boton { border: 1px solid hsl(var(--nh) 8% 77.7%); background: transparent; color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv button:not(:disabled):hover, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv a.boton:hover { border-color: hsl(var(--nh) 8% 63%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv button:focus-visible, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv a:focus-visible, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv summary:focus-visible { outline: 3px solid var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv button.supv-si { background: var(--azul); border-color: var(--azul); color: #fff; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv button.supv-n { border: 0; color: var(--texto); text-decoration: underline; text-decoration-color: hsl(var(--nh) 8% 66.8%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-fl { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-fecha span { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-fecha span.cerrado { color: var(--verde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-dia input[type=date] { border: 1px solid hsl(var(--nh) 8% 77.7%); background: var(--panel); color: transparent; color-scheme: light; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-paso { background: var(--panel); border-color: var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-paso span { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-paso span.bien { color: hsl(133 56.6% 28%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-paso.act { background: var(--azul-bg); border-color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pend > button, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pend summary { background: var(--naranja-bg) !important; border-color: transparent !important; color: hsl(33 80% 23.5%) !important; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pend-l { background: hsl(var(--nh) var(--ns) calc(95.5% - var(--nl))); box-shadow: 0 10px 30px rgb(30 40 60 / 0.2); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tit > span { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tabla { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-regla { color: hsl(var(--nh) 8% 32.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-fila { border: 2px solid transparent; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-fila:hover { background: hsl(var(--nh) var(--ns) calc(95.9% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-fila.sel { background: hsl(210 45% 92.7%); border-color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-mot { color: hsl(33 80% 23.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-visto { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tot small { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-barra { background: hsl(var(--nh) var(--ns) calc(97.6% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-turno { background: hsl(var(--nh) var(--ns) calc(95.8% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b { color: var(--texto); background: color-mix(in srgb, var(--c, #9aa3ad) 36%, var(--panel)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.plan { background: color-mix(in srgb, var(--c, #9aa3ad) 18%, var(--panel)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c, rgb(30 40 60 / 0.28)) 60%, var(--panel)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.hueco, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.extra, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.declarado { color: hsl(34 80% 17.1%); background: repeating-linear-gradient(135deg, hsl(32 60.9% 92.9%) 0 7px, hsl(32 60.6% 93.9%) 7px 14px); box-shadow: inset 0 0 0 1px rgb(30 40 60 / 0.28); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.auto, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-b.aus { color: hsl(var(--nh) 8% 26.5%); background: hsl(var(--nh) var(--ns) calc(94.9% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-linea { color: hsl(var(--nh) 8% 29.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-avisos { background: var(--naranja-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-lat { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-acc { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-lat p { color: hsl(var(--nh) 8% 22%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-ojo { background: var(--naranja-bg); color: hsl(34 80% 17.1%) !important; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t { background: color-mix(in srgb, var(--c, #9aa3ad) 15%, var(--panel)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.hueco, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.extra, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.declarado { background: hsl(32 54.5% 93.9%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.auto, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.aus { background: hsl(var(--nh) var(--ns) calc(95.2% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t1 span { color: hsl(var(--nh) 8% 22%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.hueco .supv-que, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t.extra .supv-que { color: hsl(34 80% 17.1%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t small { color: hsl(var(--nh) 8% 24.6%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-t2 .supv-cambia { border-color: transparent; color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-ops button { border-color: hsl(35 39.4% 76%); background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-ayuda { color: hsl(36 39.1% 25.1%) !important; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-cod { color: color-mix(in srgb, var(--c, hsl(var(--nh) 8% 19%)) 78%, var(--texto)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-acc { border-top: 1px solid hsl(var(--nh) var(--ns) calc(83% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tarea + .supv-tarea { border-top: 1px solid hsl(var(--nh) var(--ns) calc(85.6% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tarea.falta { background: hsl(28 45% 94%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tarea-q > span { color: hsl(var(--nh) 8% 23.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-alias { color: hsl(var(--nh) 8% 32.4%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-dicho { color: var(--azul) !important; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-av { color: hsl(33 80% 23.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-que-ops button { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-fin.on, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-fin.dicho { background: hsl(137 45.1% 92.5%); border-color: hsl(133 56.6% 48%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-sigue.on, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-sigue.dicho { background: hsl(209 56.4% 92.5%); border-color: hsl(208 91.7% 48%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-faltan.on, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-faltan.dicho { background: hsl(32 60.9% 92.9%); border-color: hsl(34 82.4% 48%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-no.on, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv .op-no.dicho { background: hsl(0 45% 92.4%); border-color: hsl(0 100% 48%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-det { border-color: transparent; color: hsl(var(--nh) 8% 26.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-exp { color: hsl(var(--nh) 8% 23.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-detalle { background: hsl(var(--nh) var(--ns) calc(95.6% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-detalle p { color: hsl(var(--nh) 8% 20.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-dt li span { color: hsl(var(--nh) 8% 26.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-res dt { color: hsl(var(--nh) 8% 17.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-suelto { border-top: 1px solid hsl(var(--nh) var(--ns) calc(83% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-suelto span { color: hsl(var(--nh) 8% 17.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pie { background: hsl(var(--nh) var(--ns) calc(96.2% - var(--nl))); border-top: 1px solid hsl(var(--nh) var(--ns) calc(81.5% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pie p { color: hsl(var(--nh) 8% 26.5%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-pie .supv-casi { border-color: var(--azul); color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv .supv-pie .supv-cerrar { background: #6fcf80; border-color: hsl(131 50% 48%); color: #0d2212; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-dlg select, :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-dlg input { border: 1px solid hsl(var(--nh) 8% 77.7%); background: hsl(var(--nh) var(--ns) calc(96.4% - var(--nl))); color: var(--texto); }
+@media (max-width: 900px) {
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-abierto .supv-volver { border-color: transparent; color: var(--azul); }
+}
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }
