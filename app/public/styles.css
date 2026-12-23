@@ -6218,3 +6218,4 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .md-reunion { display: flex; gap: 12px; padding: 12px 14px; margin: 0 0 10px; border-radius: 12px; border: 1px solid #a98be8; background: #2a2140; }
 .md-reunion.pendiente { border-style: dashed; background: #1f1b2a; }
 .md-reu-h { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .md-reunion small { color: #cdbcf5; } .md-reunion p { margin: 4px 0; white-space: pre-wrap; } .md-reunion a { color: var(--azul); }
+.fila-eventos { background: rgba(169,139,232,.05); } .bloque.op .quien { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

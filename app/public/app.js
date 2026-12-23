@@ -279,6 +279,38 @@
     b.style.height = `${altoOp(null)}px`;
     return b;
   }
+  /* En las vistas por áreas no hay fila de cada persona. Lo que no es de un área (reuniones y mostrador) va en una fila arriba,
+     una barra por reunión con quién va, y también en el hueco que deja en el área donde cortó una tarea, y en su sala. */
+  const nombreRec = (id) => estado.datos.recursos.find((r) => r.id === id)?.nombre || '';
+  function eventosAreas(fecha) {
+    const m = new Map();
+    for (const g of (estado.datos.reuniones || []).filter((x) => x.fecha === fecha)) {
+      const k = `r${g.cita_id}`; const y = m.get(k);
+      if (y) { y.ids.push(g.recurso_id); y.desde = Math.min(y.desde, g.desde); y.hasta = Math.max(y.hasta, g.hasta); } else m.set(k, { ...g, ids: [g.recurso_id], reunion: true });
+    }
+    for (const g of (estado.datos.fuera_plan || []).filter((x) => x.fecha === fecha && x.motivo === 'mostrador')) m.set(`f${g.id}`, { ...g, ids: [g.recurso_id] });
+    return [...m.values()].sort((a, b) => a.desde - b.desde);
+  }
+  // a quién sacó de esta área: tenía aquí un tramo que acaba justo al empezar o empieza justo al terminar
+  const deLaArea = (e, lineaId) => (e.reunion && e.corte === 'pendiente' ? [] : e.ids.filter((id) => estado.datos.tramos.some((tr) => tr.linea_id === lineaId && tr.fecha === e.fecha && tr.asignados.some((r) => r.id === id
+    && (Math.abs(r.hasta - e.desde) < 0.01 || Math.abs(r.desde - e.hasta) < 0.01)))));
+  function eventosDeLinea(lineaId, fecha) {
+    return eventosAreas(fecha).map((e) => ({ e, ids: e.sala_id === lineaId ? e.ids : deLaArea(e, lineaId) })).filter((x) => x.ids.length);
+  }
+  const nombresDe = (ids) => ids.map(nombreRec).filter(Boolean).join(', ');
+  function barraEvento(e, ids) {
+    const b = e.reunion ? barraReunion(e) : barraFuera(e);
+    b.append(el('div', { class: 'sub quien' }, nombresDe(ids)));
+    b.title += `\n👤 ${nombresDe(e.ids)}`;
+    b.style.height = `${altoEvento()}px`;
+    return b;
+  }
+  const altoEvento = () => 12 + 17 * 3;
+  const itemEvento = (e, ids) => ({ ini: e.desde, fin: e.hasta, alto: altoEvento(), nodo: barraEvento(e, ids) });
+  const enHoras = (e) => e.hasta > H_INI() && e.desde < H_FIN();
+  const chipEvento = (e, ids) => el('button', { type: 'button', class: `chip-real${e.reunion ? ' chip-reunion' : ''}${e.corte === 'pendiente' ? ' pendiente' : ''}`, onclick: () => (e.reunion ? abrirReunion(e) : dialogoFuera(e)),
+    title: `${e.reunion ? titReunion(e) : txtFuera(e)}\n👤 ${nombresDe(e.ids)}` }, `${e.corte === 'pendiente' ? '⏳ ' : ''}${e.reunion ? e.icono : icoFuera(e)} ${hhmm(e.desde)}–${hhmm(e.hasta)} ${e.titulo || e.notas || e.que} · ${nombresDe(ids)}`);
+  const tituloEventos = (es) => (es.every((e) => e.reunion) ? '👥 Reuniones' : es.some((e) => e.reunion) ? '👥 Reuniones y 🧾 mostrador' : '🧾 Mostrador');
   const icoFuera = (g) => (g.motivo === 'mostrador' ? '🧾' : '⚡');
   const txtFuera = (g) => `${icoFuera(g)} ${g.que}${g.notas ? ` · ${g.notas}` : ''}`;
   const ausenteTodoElDia = (recursoId, fecha) => ausenciasDe(recursoId, fecha).find((a) => a.hora_desde == null);
@@ -710,6 +742,7 @@
         const nodo = bloque(tr);
         return { ini: tr.hora_inicio, fin: tr.hora_inicio + tr.duracion_h, alto: altoBloque(tr), nodo };
       });
+      for (const x of eventosDeLinea(linea.id, estado.fecha)) if (enHoras(x.e)) items.push(itemEvento(x.e, x.ids));
       const alto = apilar(items, pista, BLOQUE_H + 2 * GAP);
       const fila = el('div', { class: `fila${linea.activo && !linea.obra_cerrada ? '' : ' inactiva'}${claseObra(linea)}` },
         el('div', { class: 'fila-nombre', title: tituloArea(linea) },
@@ -731,7 +764,14 @@
     const sinArea = estado.datos.tramos.filter((tr) => !estado.datos.lineas.some((l) => l.id === tr.linea_id));
     const aviso = sinArea.length ? [el('p', { class: 'ayuda' },
       `${sinArea.length} tramo(s) de hoy no tienen área: míralos en la vista «Operarios» o muévelos a un área.`)] : [];
-    $('#cal-body').replaceChildren(...filas, ...aviso);
+    const evs = filtroFilas.trim() ? [] : eventosAreas(estado.fecha).filter(enHoras);
+    let arriba = null;
+    if (evs.length) {
+      const pista = pistaVacia({}); const alto = apilar(evs.map((e) => itemEvento(e, e.ids)), pista, altoEvento() + 2 * GAP);
+      arriba = el('div', { class: 'fila fila-eventos' }, el('div', { class: 'fila-nombre' }, tituloEventos(evs), el('span', { class: 'ubic' }, 'de cualquier área')), pista);
+      arriba.style.minHeight = `${alto}px`;
+    }
+    $('#cal-body').replaceChildren(...(arriba ? [arriba] : []), ...filas, ...aviso);
   }
 
   const operariosDe = (tr) => tr.asignados.filter((r) => r.tipo === 'operario');
@@ -2013,7 +2053,7 @@
           const lista = tramosDe(f, (tr) => tr.linea_id === linea.id);
           const h = lista.reduce((s, tr) => s + tr.duracion_h, 0);
           total += h;
-          return celda(f, lista.map((tr) => chipTramo(tr)),
+          return celda(f, [...eventosDeLinea(linea.id, f).map((x) => chipEvento(x.e, x.ids)), ...lista.map((tr) => chipTramo(tr))],
             h ? { txt: durTxt(+h.toFixed(2)), clase: h > J().horas ? 'sobrecarga' : '' } : null,
             { modo: 'area', lineaId: linea.id });
         });
@@ -2021,6 +2061,8 @@
           total ? `${durTxt(+total.toFixed(2))} en la semana` : '', `${linea.activo && !linea.obra_cerrada ? '' : 'inactiva'}${claseObra(linea)}`, celdas);
       });
       if (!estado.datos.lineas.length) filas = [el('p', { class: 'cal-vacio' }, 'No hay áreas de trabajo activas. Crea una con el botón «Áreas de trabajo».')];
+      const evs = filtroFilas.trim() ? [] : dias.map(eventosAreas);
+      if (evs.flat().length) filas.unshift(filaSemana([tituloEventos(evs.flat())], 'de cualquier área', 'fila-eventos', dias.map((f, i) => el('div', { class: `celda${hoyEs(f) ? ' hoy' : ''}${esFinde(f) ? ' finde' : ''}` }, evs[i].map((e) => chipEvento(e, e.ids))))));
     }
     $('#cal-body').replaceChildren(...filas);
   }
@@ -2060,7 +2102,8 @@
       let previo = new Set();
       const celdas = dias.map((f) => {
         const gs = grupos(tramosDia(f, filtro));
-        const out = celda(f, gs.map((g) => item(g, previo.has(g.alias))), null, opts);
+        const reu = opts.recurso ? reunionesDe(opts.recurso.id, f).map((g) => el('button', { type: 'button', class: `chip-real chip-reunion${g.corte === 'pendiente' ? ' pendiente' : ''}`, onclick: () => abrirReunion(g), title: titReunion(g) }, `${g.icono} ${hhmm(g.desde)} ${g.titulo}`)) : [];
+        const out = celda(f, [...reu, ...gs.map((g) => item(g, previo.has(g.alias)))], null, opts);
         previo = new Set(gs.map((g) => g.alias));
         return out;
       });

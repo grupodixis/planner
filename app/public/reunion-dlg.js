@@ -126,7 +126,7 @@
     };
 
     /* ---------- dónde ---------- */
-    const sala = el('select', { 'aria-label': 'Sala', disabled: !ed }, el('option', { value: '' }, 'Sin reservar sala'), op.salas.map((s) => el('option', { value: s.id, selected: s.id === c?.sala_id }, s.nombre)));
+    const sala = el('select', { 'aria-label': 'Sala', disabled: !ed }, el('option', { value: '' }, 'Ninguno: es fuera o da igual'), op.salas.map((s) => el('option', { value: s.id, selected: s.id === c?.sala_id }, s.nombre)));
     const lugar = el('input', { maxlength: 300, value: c?.lugar || '', placeholder: 'Obra, oficina, dirección…', 'aria-label': 'Lugar', disabled: !ed });
     const enlace = el('input', { type: 'url', maxlength: 500, value: c?.enlace || '', placeholder: 'https:// (Meet, Teams…)', 'aria-label': 'Videollamada', disabled: !ed });
     const viaje = (v, etq) => { const l = [0, 15, 30, 45, 60, 90, 120, 180, 240]; if (!l.includes(v)) l.push(v); return el('select', { 'aria-label': etq, disabled: !ed }, l.sort((a, b) => a - b).map((m) => el('option', { value: m, selected: m === v }, m ? (m < 60 ? `${m} min` : horasTxt(m / 60)) : 'Sin viaje'))); };
@@ -218,7 +218,7 @@
         el('div', { class: 'agd-campo' }, el('span', {}, '¿De qué es?'), chip, busca, res, filaOt, destino,
           !nueva && ed && op.lead && ['cliente', 'nuevo'].includes(elegido?.tipo) ? el('button', { type: 'button', class: 'ghost', onclick: crearLead }, '🌱 Crear el lead') : null,
           c?.url ? el('a', { class: 'agd-abrir', href: c.url, onclick: (ev) => { ev.preventDefault(); dlg.close(); ir(c.url); } }, 'Abrir el expediente ›') : null),
-        op.salas.length ? campo('Sala', sala) : null, campo('Lugar', lugar),
+        op.salas.length ? campo('Sala o puesto (queda reservado)', sala) : null, campo('Lugar', lugar),
         campo('Videollamada', enlace), c?.enlace && /^https?:/i.test(c.enlace) ? el('a', { class: 'agd-abrir reu-entrar', href: c.enlace, target: '_blank', rel: 'noopener' }, '🎥 Entrar en la videollamada ›') : null,
         campo('Orden del día y notas', notas),
         el('label', { class: 'agd-check agd-priv' }, privada, el('span', {}, 'Privada', el('small', { class: 'ayuda' }, ' · los demás solo ven «Ocupado» y no corta trabajo ni apunta horas'))),

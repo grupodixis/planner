@@ -233,7 +233,7 @@ async function siguienteCodigo(c) {
 
 /* ---------- para el cuadrante ---------- */
 async function enTablero(yo, desde, hasta) {
-  const { rows } = await query(`SELECT c.id AS cita_id, c.codigo, c.titulo, c.tipo, c.lugar, l.nombre AS sala, c.privada, c.corte, c.creado_por, c.fecha::text AS fecha, v.recurso_id, u.id AS usuario_id, u.rol, u.roles_extra,
+  const { rows } = await query(`SELECT c.id AS cita_id, c.codigo, c.titulo, c.tipo, c.lugar, l.nombre AS sala, c.sala_id, c.privada, c.corte, c.creado_por, c.fecha::text AS fecha, v.recurso_id, u.id AS usuario_id, u.rol, u.roles_extra,
       c.imputada_en IS NOT NULL AS imputada, c.ocupa, COALESCE(g.desde, c.hora_desde - c.viaje_ida / 60.0)::float AS desde, COALESCE(g.hasta, c.hora_hasta + c.viaje_vuelta / 60.0)::float AS hasta, c.hora_desde::float AS cita_desde, c.hora_hasta::float AS cita_hasta,
       EXISTS (SELECT 1 FROM cita_personas z WHERE z.cita_id = c.id AND z.usuario_id = $3) AS voy
     FROM citas c CROSS JOIN LATERAL (${SQL_VAN}) v LEFT JOIN lineas l ON l.id = c.sala_id LEFT JOIN registros g ON g.cita_id = c.id AND g.recurso_id = v.recurso_id
@@ -245,7 +245,7 @@ async function enTablero(yo, desde, hasta) {
   const R = await reglas();
   return rows.map((r) => {
     const ve = r.voy || r.creado_por === yo.id || (!r.privada && (!r.usuario_id || puedeVerCon(yo, { id: r.usuario_id, rol: r.rol, roles_extra: r.roles_extra }, R)));
-    const base = { cita_id: r.cita_id, recurso_id: r.recurso_id, fecha: r.fecha, desde: Math.max(0, r.desde), hasta: Math.min(24, r.hasta), corte: r.corte, ocupa: r.ocupa, privada: r.privada };
+    const base = { cita_id: r.cita_id, recurso_id: r.recurso_id, fecha: r.fecha, desde: Math.max(0, r.desde), hasta: Math.min(24, r.hasta), corte: r.corte, ocupa: r.ocupa, privada: r.privada, sala_id: r.sala_id };
     return ve ? { ...base, codigo: r.codigo, titulo: r.titulo, icono: (TIPOS[r.tipo] || TIPOS.otra)[0], lugar: r.sala || r.lugar, cita_desde: r.cita_desde, cita_hasta: r.cita_hasta } : { ...base, oculta: true, titulo: 'Ocupado', icono: '🔒' };
   });
 }
@@ -288,7 +288,7 @@ function montar(app, asyncH) {
     if (req.usuario.solo_mi_dia) return res.json({ yo: req.usuario.id, autoriza: false, salas: [], tipos: TIPOS, lead: false, personas: [] });   // el operario solo la mira
     const { rows: us } = await query(`SELECT u.id, u.nombre, u.recurso_id, r.nombre AS rol, split_part(u.email, '@', 1) AS cuenta FROM usuarios u LEFT JOIN roles r ON r.clave = u.rol WHERE u.activo IS NOT FALSE ORDER BY u.nombre`);
     const { rows: rs } = await query(`SELECT r.id, r.nombre FROM recursos r WHERE r.tipo = 'operario' AND r.activo AND NOT EXISTS (SELECT 1 FROM usuarios u WHERE u.recurso_id = r.id AND u.activo IS NOT FALSE) ORDER BY r.nombre`);
-    const { rows: salas } = await query(`SELECT id, nombre FROM lineas WHERE activo AND proyecto_id IS NULL AND tipo NOT IN ('obra', 'externo') AND (nombre ILIKE '%reuni%' OR nombre ILIKE 'sala %') ORDER BY nombre`);
+    const { rows: salas } = await query(`SELECT id, nombre FROM lineas WHERE activo AND proyecto_id IS NULL AND tipo NOT IN ('obra', 'externo') AND (nombre ILIKE '%reuni%' OR nombre ILIKE 'sala %' OR tipo = 'oficina') ORDER BY (nombre ILIKE '%reuni%' OR nombre ILIKE 'sala %') DESC, nombre`);
     res.json({ yo: req.usuario.id, autoriza: autoriza(req.usuario), salas, tipos: TIPOS, lead: auth.tiene(req.usuario, 'presupuestos') || auth.tiene(req.usuario, 'costes'),
       personas: [...us.map((u) => ({ k: `u${u.id}`, id: u.id, nombre: u.nombre, detalle: us.filter((z) => z.nombre.trim().toLowerCase() === u.nombre.trim().toLowerCase()).length > 1 ? `${u.rol || ''} · ${u.cuenta}` : u.rol })),
         ...rs.map((r) => ({ k: `r${r.id}`, recurso_id: r.id, nombre: r.nombre, detalle: 'sin cuenta en Planéalo' }))] });
