@@ -280,7 +280,7 @@
     return b;
   }
   /* En las vistas por áreas no hay fila de cada persona. Lo que no es de un área (reuniones y mostrador) va en una fila arriba,
-     una barra por reunión con quién va, y también en el hueco que deja en el área donde cortó una tarea, y en su sala. */
+     una barra por reunión con quién va, y también en la fila de su sala o puesto. */
   const nombreRec = (id) => estado.datos.recursos.find((r) => r.id === id)?.nombre || '';
   function eventosAreas(fecha) {
     const m = new Map();
@@ -291,12 +291,8 @@
     for (const g of (estado.datos.fuera_plan || []).filter((x) => x.fecha === fecha && x.motivo === 'mostrador')) m.set(`f${g.id}`, { ...g, ids: [g.recurso_id] });
     return [...m.values()].sort((a, b) => a.desde - b.desde);
   }
-  // a quién sacó de esta área: tenía aquí un tramo que acaba justo al empezar o empieza justo al terminar
-  const deLaArea = (e, lineaId) => (e.reunion && e.corte === 'pendiente' ? [] : e.ids.filter((id) => estado.datos.tramos.some((tr) => tr.linea_id === lineaId && tr.fecha === e.fecha && tr.asignados.some((r) => r.id === id
-    && (Math.abs(r.hasta - e.desde) < 0.01 || Math.abs(r.desde - e.hasta) < 0.01)))));
-  function eventosDeLinea(lineaId, fecha) {
-    return eventosAreas(fecha).map((e) => ({ e, ids: e.sala_id === lineaId ? e.ids : deLaArea(e, lineaId) })).filter((x) => x.ids.length);
-  }
+  // en la fila de un área solo sale la reunión que se hace allí (su sala o puesto); el área de la tarea que cortó queda libre
+  const eventosDeLinea = (lineaId, fecha) => eventosAreas(fecha).filter((e) => e.sala_id === lineaId).map((e) => ({ e, ids: e.ids }));
   const nombresDe = (ids) => ids.map(nombreRec).filter(Boolean).join(', ');
   function barraEvento(e, ids) {
     const b = e.reunion ? barraReunion(e) : barraFuera(e);
