@@ -2341,4 +2341,4 @@ async function repararPreciosCopiados() {
   if (n) console.log(`presupuestos v2: ${n} línea(s) con el precio copiado al añadirlas vuelven a seguir a su origen`);
 }
 
-module.exports = { montar, cargar, cargarCompuesto, repararPreciosCopiados, contexto, precioCompuesto };
+module.exports = { montar, cargar, cargarCompuesto, repararPreciosCopiados, contexto, precioCompuesto, precioMaterial };

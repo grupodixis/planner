@@ -970,6 +970,8 @@ async function transcribirPDF(jobId, usuario, presId, adjuntoIds) {
     ? `${hechos.length} PDF pasado(s) tal cual: ${hechos.reduce((a, h) => a + h.partidas, 0)} partida(s), ${suma.toFixed(2)} € sin IVA${hechos.some((h) => h.dif != null && Math.abs(h.dif) > 1) ? ' · ⚠ alguno no cuadra con su PDF' : ''}.${fallos.length ? ` ${fallos.length} no se ha(n) podido pasar.` : ''}`
     : null;
   if (resumen) await query(`INSERT INTO p2_historial (presupuesto_id, usuario_id, accion, detalle) VALUES ($1,$2,'importado',$3)`, [presId, usuario?.id || null, `${resumen} ${hechos.map((h) => `«${h.nombre}»${h.numero ? ` nº ${h.numero}` : ''}`).join(', ')}`.slice(0, 500)]).catch(() => {});
+  // de un PDF emitido solo se sabe el precio: lo que cuesta se estima solo y espera a que Dirección u Operaciones lo acepten
+  if (hechos.length) require('./costes-estimar').alImportar(presId, usuario).catch((e) => console.error('Estimar costes al importar:', e.message));
   const error = hechos.length ? null : (fallos.map((f) => f.error).join(' · ') || 'No se ha podido pasar');
   await query(`UPDATE p2_agentes SET estado = $2, resumen = $3, error = $4, ms = $5, tokens_entrada = $6, pasos = $7, resultado = $8 WHERE id = $1`,
     [jobId, error ? 'error' : 'hecho', resumen, error, Date.now() - t0, uso, JSON.stringify(pasos), JSON.stringify({ transcritos: hechos.map((h) => h.adjunto_id), fallos })]);

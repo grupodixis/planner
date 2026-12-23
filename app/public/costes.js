@@ -29,7 +29,7 @@
   const eur = (x) => (x == null ? '—' : nfE.format(x));
   const pctTxt = (x) => (x == null ? '—' : `${nf1.format(x)} %`);
   const q0 = new URLSearchParams(location.search);
-  const estado = { proyecto: Number(q0.get('proyecto') || q0.get('id')) || null, abiertos: new Set(), datos: null, vista: 'todo', tipo: null };
+  const estado = { proyecto: Number(q0.get('proyecto') || q0.get('id')) || null, abiertos: new Set(), datos: null, vista: 'todo', tipo: null, revisar: null };
 
   function exportar(nombre, cabeceras, filas) {
     const esc = (v) => {
@@ -150,7 +150,7 @@
   }
 
   /* ---------- Lista de proyectos: primero los que necesitan atención ---------- */
-  const abrir = (id) => { estado.proyecto = id; estado.abiertos.clear(); estado.tipo = null; estado.vista = 'todo'; history.pushState(null, '', id ? `?proyecto=${id}` : location.pathname); window.scrollTo(0, 0); pintar(); };
+  const abrir = (id) => { estado.revisar = null; estado.proyecto = id; estado.abiertos.clear(); estado.tipo = null; estado.vista = 'todo'; history.pushState(null, '', id ? `?proyecto=${id}` : location.pathname); window.scrollTo(0, 0); pintar(); };
   async function pintarLista() {
     const d = await api('GET', '/api/costes/proyectos');
     if (estado.proyecto) return;
@@ -216,7 +216,14 @@
     const d = await api('GET', `/api/costes/proyecto/${estado.proyecto}`);
     if (d.proyecto.id !== estado.proyecto) return;
     estado.datos = d; pintarP();
+    clearTimeout(estado.espera);   // la IA está estimando: se vuelve a mirar (por si se pierde el aviso)
+    if (d.partidas.some((p) => p.est?.estado === 'estimando')) estado.espera = setTimeout(() => { if (estado.proyecto === d.proyecto.id && !estado.revisar && !document.querySelector('dialog[open]')) pintar(); }, 4000);
   }
+  // pedir la estimación (sin claves: todas las que no tienen coste) y abrir la revisión
+  async function estimar(claves) {
+    try { const r = await api('POST', '/api/costes/estimar', { proyecto: estado.proyecto, claves }); toast(r.estimando ? `La IA está estimando ${r.estimando === 1 ? 'una partida' : `${r.estimando} partidas`}. Puedes seguir con otra cosa.` : 'No hay ninguna por estimar'); pintar(); } catch (e) { toast(e.message, true); }
+  }
+  const revisar = (clave) => { history.pushState(null, '', `?proyecto=${estado.proyecto}&revisar=${clave || 1}`); estado.revisar = { proyecto: estado.proyecto, clave }; window.scrollTo(0, 0); pintar(); };
   function pintarP() {
     const d = estado.datos; const p = d.proyecto, T = d.total, V = d.ventas;
     const csv = [];
@@ -235,6 +242,12 @@
     const irA = (id) => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     const verEn = (vista, partida) => { estado.vista = vista; if (partida !== undefined) estado.abiertos.add(`p${partida}`); pintarP(); irA('cp-partidas'); };
 
+    // lo que se puede estimar con IA: cuántas faltan, cuántas está mirando y cuántas esperan a que alguien las acepte
+    const E = (f) => (d.cerrado ? [] : d.partidas.filter((x) => x.est && f(x.est))); const eMira = E((e) => e.estado === 'estimando').length; const eRev = E((e) => e.estado === 'propuesta'); const eFalta = E((e) => e.falta && !e.aceptada && (!e.estado || e.estado === 'error')).length;
+    const bEstimar = () => (eMira ? el('p', { class: 'cp-ia', role: 'status' }, `La IA está estimando ${eMira === 1 ? 'una partida' : `${eMira} partidas`}. Puedes seguir con otra cosa.`)
+      : eRev.length || eFalta ? el('div', { class: 'cp-ias' }, eRev.length ? boton(eRev.length === 1 ? 'Revisar la estimación' : `Revisar las ${eRev.length} estimaciones`, () => revisar(eRev[0].est.claves[0]), 'cp-si') : null,
+        eFalta ? boton(eFalta === 1 ? `Estimar ${eRev.length ? 'la que falta' : 'con IA'}` : `Estimar ${eFalta === V.partidas ? 'las' : 'otras'} ${eFalta} con IA`, () => estimar(), eRev.length ? '' : 'cp-si') : null) : null);
+
     /* la respuesta */
     const falta = V.faltan > 0 || V.sin_coste > 0 || !V.partidas;
     const margen = d.cerrado || !falta
@@ -249,7 +262,7 @@
       el('div', { class: 'cp-r1' },
         el('div', {}, el('h3', {}, `${hecho ? 'Ha costado' : 'Va a costar'}${V.sin_coste && !d.cerrado ? ' al menos' : ''} ${nE(T.prevision)}`),
           V.sin_coste && !d.cerrado ? el('p', { class: 'cp-contra' }, `Sin contar el material y lo demás de ${V.sin_coste === 1 ? 'una partida' : `${V.sin_coste} partidas`}, que no se sabe`) : el('p', { class: `cp-contra${dt < -0.5 ? ' bien' : dt > Math.max(lim, 0.5) ? ' mal' : ''}` }, T.presup < 0.5 ? 'No hay nada presupuestado con lo que comparar' : Math.abs(dt) < 0.5 ? 'Lo mismo que se presupuestó' : `${nE(Math.abs(dt))} ${dt < 0 ? 'menos' : 'más'} de los ${nE(T.presup)} presupuestados`)),
-        el('div', { class: 'cp-margen' }, el('b', { class: margen.mal ? 'mal' : '' }, margen.t), el('p', {}, margen.x), V.faltan && !d.cerrado ? boton('Poner el precio de venta', () => editarPrecios(d), 'cp-si') : V.sin_coste && !d.cerrado ? boton('Estimar lo que cuestan', () => verEn('todo'), 'cp-si') : null)),
+        el('div', { class: 'cp-margen' }, el('b', { class: margen.mal ? 'mal' : '' }, margen.t), el('p', {}, margen.x), V.faltan && !d.cerrado ? boton('Poner el precio de venta', () => editarPrecios(d), 'cp-si') : null, bEstimar())),
       el('div', {},
         el('div', { class: `cp-marcas${juntas ? ' dos' : ''}` }, T.presup > 0.5 ? marca('Presupuestado', T.presup) : null, conVenta ? marca('Precio de venta', T.pvp) : null),
         el('div', { class: 'cp-grande' }, barra(P, T.presup, tope), conVenta ? el('i', { class: 'cp-raya venta', style: `left:${(T.pvp / tope) * 100}%` }) : null),
@@ -257,7 +270,7 @@
           T.avance_pct != null ? el('span', {}, `Trabajo hecho: ${Math.round(T.avance_pct)} %`) : null)));
 
     /* qué mirar */
-    const HACER = { facturas: ['Ver facturas', () => { location.href = '/compras.html?vista=costes'; }], personas: ['Ver de quién', () => irA('cp-personas')], recursos: ['Ir a Recursos', () => { location.href = '/recursos.html'; }], estimada: ['Poner la real', () => verEn('todo')], coste: ['Estimarlo', () => verEn('todo')] };
+    const HACER = { facturas: ['Ver facturas', () => { location.href = '/compras.html?vista=costes'; }], personas: ['Ver de quién', () => irA('cp-personas')], recursos: ['Ir a Recursos', () => { location.href = '/recursos.html'; }], estimada: ['Poner la real', () => verEn('todo')], coste: eRev.length ? ['Revisarlo', () => revisar(eRev[0].est.claves[0])] : eFalta && !eMira ? ['Estimar con IA', () => estimar()] : ['Ver dónde', () => verEn('todo')] };
     const mirar = d.cerrado ? [] : d.avisos.filter((a) => a.k !== 'pvp');
     const aviso = (a) => { const [t, fn] = HACER[a.k] || ['Ver dónde', () => verEn(a.k === 'mo' ? 'mo' : a.k === 'horas' ? 'horas' : 'todo', a.partida)];
       return el('li', { class: a.nivel }, el('span', {}, el('b', {}, a.que), a.porque ? ` ${a.porque}` : ''), boton(t, fn, 'cp-enlace')); };
@@ -283,8 +296,11 @@
           k.p ? barra(k.p, k.b, mp, 'fina') : el('span'), el('span', { class: 'num' }, el('b', {}, F(k.v)), k.b != null ? el('small', {}, ` de ${F(k.b)}`) : null), k.b != null ? dif(k.v, k.b, F, minimo) : el('span', { class: 'cp-dif extra' }, k.t || '')),
         vista === 'todo' ? el('div', { class: 'cp-gana' }, mg || '') : null)); return ab; };
     for (const pa of d.partidas) {
-      const c = pa.cifras; const precio = pa.id && !d.cerrado ? boton(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Estimar coste' : 'Cambiar', () => editarPartida(pa, d.tipos), `cp-enlace cos-edit${gana(c) ? ' leve' : ''}`) : null;
-      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
+      const c = pa.cifras; const e = pa.est; const mano = (t) => boton(t, () => editarPartida(pa, d.tipos), `cp-enlace cos-edit${gana(c) || e ? ' leve' : ''}`);
+      const precio = !pa.id || d.cerrado ? null : !e ? mano(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Estimar coste' : 'Cambiar')
+        : el('span', { class: 'cp-iab' }, e.estado === 'estimando' ? el('span', { class: 'cp-nota' }, 'Estimando…') : e.estado === 'propuesta' ? boton('Revisar', () => revisar(e.claves[0]), 'cp-enlace') : e.aceptada ? boton('Ver desglose', () => revisar(e.claves[0]), 'cp-enlace leve') : e.falta ? boton('Estimar con IA', () => estimar(e.claves), 'cp-enlace') : null,
+          e.aceptada || e.estado === 'estimando' ? (c.pvp == null ? mano('Poner precio') : null) : mano(c.pvp == null ? 'Poner precio' : 'A mano'));
+      const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : e?.estado === 'propuesta' && e.coste != null ? `Ganaría ${nE(c.pvp - e.coste)}` : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, e?.estado === 'error' ? 'la IA no ha podido' : e?.estado === 'propuesta' && !gana(c) ? 'por aceptar' : gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
       if (!ab) continue;
       if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
       for (const o of pa.ots) {
@@ -320,6 +336,7 @@
   const CABECERAS = ['Nivel', 'Código', 'Nombre', 'Persona', 'H. presup.', 'H. reales', 'H. extra', 'Faltan', 'M.O. presup.', 'M.O. real', 'M.O. previsión', 'Desviación M.O.', 'PVP', 'Coste presup. total', 'Previsión total', 'Margen previsto'];
 
   function pintar() {
+    if (estado.revisar) return window.costesEstimar.pintar($('#panel-costes'), estado.revisar, { el, api, toast, nE, pctTxt });
     return (estado.proyecto ? pintarProyecto() : pintarLista()).catch((e) => toast(e.message, true));
   }
 
@@ -331,8 +348,10 @@
       $('#panel-costes').replaceChildren(el('section', { class: 'panel' }, el('p', {}, 'El control de costes solo lo ven Administración, Operaciones y Dirección.')));
       return;
     }
-    window.addEventListener('popstate', () => { estado.proyecto = Number(new URLSearchParams(location.search).get('proyecto')) || null; pintar(); });
-    window.s360.alCambiar(() => { if (!document.querySelector('dialog[open]')) pintar(); });
+    const ruta = () => { const q = new URLSearchParams(location.search); const pr = Number(q.get('presupuesto')); estado.revisar = pr ? { presupuesto: pr } : q.get('revisar') && q.get('proyecto') ? { proyecto: Number(q.get('proyecto')), clave: q.get('revisar') } : null; };
+    ruta();
+    window.addEventListener('popstate', () => { ruta(); estado.proyecto = Number(new URLSearchParams(location.search).get('proyecto')) || null; pintar(); });
+    window.s360.alCambiar(() => { if (!document.querySelector('dialog[open]') && !(estado.revisar && window.costesEstimar.ocupado())) pintar(); });
     pintar();
   }
 

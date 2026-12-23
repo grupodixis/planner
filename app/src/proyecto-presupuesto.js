@@ -76,6 +76,8 @@ async function resumenPresupuesto(presId) {
 // lo mismo de un presupuesto v2 (las líneas aplanadas con el adaptador del Compositor)
 async function resumenPresupuesto2(presId) {
   const { p, partidas } = await require('./compositor').datosPresupuestoV2(presId);
+  // de los importados de un PDF solo se sabe el precio: su coste es el que se haya estimado y aceptado (costes-estimar.js)
+  const E = require('./costes-estimar'); const solo = new Set(partidas.filter(E.soloPrecioP2).map((pa) => pa.id)); const est = await E.aceptadasP2([...solo]);
   return { id: p.id, v2: true, codigo: p.codigo, titulo: p.titulo, estado: p.estado, cliente: p.cliente, obra: p.obra_nombre || p.obra, venta: p.venta, iva_pct: p.iva_pct,
     partidas: partidas.map((pa) => {
       const coste = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 };
@@ -86,7 +88,9 @@ async function resumenPresupuesto2(presId) {
         if (l.tipo === 'material' && l.catalogo_id) materiales.push({ catalogo_id: l.catalogo_id, concepto: l.concepto, cantidad: l.cantidad_total, unidad: l.unidad });
       }
       for (const k of Object.keys(coste)) coste[k] = r2(coste[k]);
-      return { id: pa.id, codigo: pa.codigo, nombre: pa.nombre, unidad: pa.unidad, medicion: pa.medicion, venta: r2(pa.venta), coste, horas: +horas.toFixed(1), materiales };
+      const e = est.get(pa.id);
+      return { id: pa.id, codigo: pa.codigo, nombre: pa.nombre, unidad: pa.unidad, medicion: pa.medicion, venta: r2(pa.venta), coste, horas: +horas.toFixed(1), materiales,
+        ...(e ? { coste: e.coste, horas: e.horas, materiales: e.materiales } : solo.has(pa.id) ? { sin_coste: true } : E.emitida(pa) ? { coste: { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 } } : {}) };
     }) };
 }
 // los vínculos de un proyecto con los presupuestos antiguos y con los v2, en una sola lista (k = clave de la partida del presupuesto)
@@ -107,6 +111,17 @@ async function resumenes(vs) {
   return res;
 }
 
+const costeDe = (ps) => { const o = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 }; for (const pa of ps) for (const k of Object.keys(o)) o[k] = r2(o[k] + pa.coste[k]); return o; };
+// el coste de una partida al aceptar su estimación; null si de alguna de las que la forman aún no se sabe
+async function costeAceptado(partidaId) {
+  await preparar();
+  const { rows: [p] } = await query('SELECT proyecto_id FROM partidas WHERE id = $1', [partidaId]); if (!p) return null;
+  const vs = (await vinculosDe({ query }, p.proyecto_id)).filter((v) => v.partida_id === partidaId);
+  const res = await resumenes(vs); const ps = vs.map((v) => res.get(v.k)).filter(Boolean);
+  if (ps.length && !ps.some((x) => x.sin_coste)) return costeDe(ps);
+  return require('./costes-estimar').aceptadaDePartida(partidaId);
+}
+
 // lo que pasa a las partidas del proyecto (se rehace entero con los vínculos de ahora)
 async function aplicar(c, proyectoId) {
   const vs = await vinculosDe(c, proyectoId);
@@ -114,16 +129,21 @@ async function aplicar(c, proyectoId) {
   const porPartida = new Map();
   for (const v of vs) { const pa = res.get(v.k); if (pa) (porPartida.get(v.partida_id) || porPartida.set(v.partida_id, []).get(v.partida_id)).push(pa); }
   for (const [partidaId, ps] of porPartida) {
-    const coste = { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: 0 };
-    for (const pa of ps) for (const k of Object.keys(coste)) coste[k] = r2(coste[k] + pa.coste[k]);
-    const pvp = r2(ps.reduce((s, pa) => s + pa.venta, 0));
+    const pvp = r2(ps.reduce((s, pa) => s + pa.venta, 0)); const de = ps.map((pa) => [pa.codigo, pa.nombre].filter(Boolean).join(' ')).join(' + ');
+    let coste = costeDe(ps);
+    if (ps.some((pa) => pa.sin_coste)) {
+      // no se sabe lo que cuesta: se conserva lo estimado para la partida o lo puesto a mano; si no hay nada, queda «solo precio»
+      const { rows: [ya] } = await c.query(`SELECT presupuesto, pvp::float AS pvp, extra->>'presupuesto_de' AS de FROM partidas WHERE id = $1`, [partidaId]);
+      const mano = ya && ya.de === de && Object.values(ya.presupuesto || {}).some((v) => Number(v) > 0) && !require('./costes').soloPrecio(ya) ? ya.presupuesto : null;
+      coste = await require('./costes-estimar').aceptadaDePartida(partidaId) || mano || { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: pvp };
+    }
     const una = ps.length === 1 ? ps[0] : null;
     await c.query(`UPDATE partidas SET pvp = $2, presupuesto = $3,
         cert_unidad = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE cert_unidad END, cert_medicion = CASE WHEN $4::text IS NOT NULL THEN $5 ELSE cert_medicion END,
         cert_precio = CASE WHEN $4::text IS NOT NULL AND $5 > 0 THEN $2 / $5 ELSE cert_precio END,
         extra = extra || jsonb_build_object('presupuesto_de', $6::text)
       WHERE id = $1 AND proyecto_id = $7`,
-    [partidaId, pvp, JSON.stringify(coste), una?.unidad || null, una?.medicion || null, ps.map((pa) => [pa.codigo, pa.nombre].filter(Boolean).join(' ')).join(' + '), proyectoId]);
+    [partidaId, pvp, JSON.stringify(coste), una?.unidad || null, una?.medicion || null, de, proyectoId]);
   }
 }
 
@@ -328,4 +348,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, estado, aplicar };
+module.exports = { montar, estado, aplicar, preparar, costeAceptado };

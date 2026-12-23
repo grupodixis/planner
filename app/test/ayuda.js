@@ -9,11 +9,11 @@ const BASE = `http://127.0.0.1:${PUERTO}`;
 const ADMIN = { email: 'admin@pruebas.local', password: 'Pruebas-Admin-123' };
 let proceso = null;
 
-async function arrancar() {
+async function arrancar(entorno = {}) {
   if (!process.env.DATABASE_URL) throw new Error('Falta DATABASE_URL (base de datos de pruebas)');
   proceso = spawn(process.execPath, ['src/server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PUERTO), ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, ARCHIVOS_DIR: fs.mkdtempSync('/tmp/s360-pruebas-'), GEMINI_API_KEY: '', NODE_ENV: 'test' },
+    env: { ...process.env, PORT: String(PUERTO), ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, ARCHIVOS_DIR: fs.mkdtempSync('/tmp/s360-pruebas-'), GEMINI_API_KEY: '', NODE_ENV: 'test', ...entorno },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = ''; proceso.stdout.on('data', (d) => { log += d; }); proceso.stderr.on('data', (d) => { log += d; });

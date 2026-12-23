@@ -144,6 +144,9 @@ async function datosPresupuestoV2(pid) {
     _l: pa.lineas,
   })));
   for (const pa of partidas) { pa.lineas = await hojas(pa._l, pa.medicion, []); delete pa._l; }
+  // importadas de un PDF: el coste que se haya estimado y aceptado (sin eso, el precio emitido no es un coste)
+  const E = require('./costes-estimar'); const solo = partidas.filter(E.soloPrecioP2); const est = await E.aceptadasP2(solo.map((pa) => pa.id));
+  for (const pa of solo) pa.coste_estimado = est.get(pa.id)?.coste || null;
   const pv = { ...p, prompt: p.encargo, obra_direccion: p.obra_direccion || p.obra, alcance: p.redaccion?.alcance || null, plazo: p.redaccion?.plazo || null,
     exclusiones: p.redaccion?.exclusiones || null, condiciones: null, v2: true };
   return { p: pv, partidas };
@@ -262,7 +265,7 @@ function construir(d, ctx) {
         : dp.fabricacion?.donde === 'obra' || (src && src.solo_obra && !['propio', 'externo', 'suministro'].includes(dp.fabricacion?.donde)) ? { donde: 'obra' } : null;
     if (src) {
       part.pvp = r2(src.venta || 0);
-      const pr = costePorTipo(src); if (Object.keys(pr).length) part.presupuesto = pr;
+      const pr = src.coste_estimado ? Object.fromEntries(Object.entries(src.coste_estimado).filter(([, v]) => v > 0)) : costePorTipo(src); if (Object.keys(pr).length) part.presupuesto = pr;
       part.extra = { unidad: src.unidad, cantidad: src.medicion, precio_unitario: src.venta_ud, presupuesto_partida_id: src.id };
     }
     if (fab) part.extra = { ...(part.extra || {}), fabricacion: fab };

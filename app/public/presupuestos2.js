@@ -542,6 +542,7 @@
         el('h2', {}, `${p.codigo} · `, campo(p.titulo, (v) => put({ titulo: v }, 'Guardado'), { class: 'p2-titulo', disabled: !abierto() })),
         el('span', { class: `p2-estado p2-estado-${p.estado}` }, { preparacion: 'En preparación', enviado: 'Enviado', aceptado: 'Aceptado', perdido: 'Perdido' }[p.estado] || p.estado),
         p.proyecto_id ? el('a', { class: 'boton ghost', href: `/proyectos.html?p=${p.proyecto_id}` }, `🏗 Proyecto ${p.proyecto_codigo || ''}`) : null,
+        window.s360.tiene('costes') && p.capitulos.some((c) => c.partidas.some((x) => x.origen === 'importado')) ? el('a', { class: 'boton ghost', href: `/costes.html?presupuesto=${p.id}`, title: 'Del PDF solo se sabe el precio. Aquí se ve lo que la IA calcula que va a costar cada partida y se acepta. El cliente no lo ve.' }, '📊 Coste estimado') : null,
         el('button', { class: 'ghost', onclick: verBanco }, '📚 Banco'),
         abierto() && window.p2chat ? el('button', { class: `ghost p2c-btn${window.p2chat.pendientes(p.id) ? ' con' : ''}`, title: 'Hablar con el Aparejador, Despiece y el Proyectista: proponen cambios y tú decides', onclick: () => chatBoton(null) },
           '💬 Agentes', window.p2chat.pendientes(p.id) ? el('span', { class: 'p2c-n' }, String(window.p2chat.pendientes(p.id))) : null) : null,

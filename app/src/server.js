@@ -108,6 +108,7 @@ app.use('/api/informes', (req, res, next) => {
   next();
 });
 require('./informes').montar(app, asyncH);   // informes de horas y costes
+require('./costes-estimar').montar(app, asyncH);   // estimar con IA lo que cuesta lo que solo tiene precio de venta
 require('./costes').montar(app, asyncH);   // control de costes y tiempos por proyecto
 require('./compras').montar(app, asyncH);   // proveedores y pedidos de compra
 require('./solicitudes').montar(app, asyncH);
