@@ -1,7 +1,7 @@
 /* 📊 Control de costes: qué avisa, desde qué desviación, y el margen cuando falta algún precio de venta */
 const test = require('node:test');
 const assert = require('node:assert');
-const { vacio, avisos, ventas, resumen } = require('../src/costes');
+const { vacio, avisos, ventas, resumen, soloPrecio } = require('../src/costes');
 const G = (id, pvp, tipos, mas = {}) => { const x = vacio(); x.pvp = pvp; for (const [k, [presup, prevision, real = 0]] of Object.entries(tipos)) Object.assign(x.tipos[k], { presup, prevision, real, facturado: real }); Object.assign(x, mas); return { id, codigo: String(id || ''), nombre: `Partida ${id}`, pvp, x, ots: [] }; };
 const de = (l, nivel) => l.filter((a) => a.nivel === nivel).map((a) => a.texto);
 
@@ -18,7 +18,7 @@ test('lo que no estaba presupuestado se dice aparte; con pérdidas, manda la pé
 });
 test('el margen del proyecto, con y sin todos los precios', () => {
   const a = G(1, 1000, { material: [600, 700] }); const b = G(2, null, { material: [100, 100] }); const suelto = G(null, null, { material: [0, 50] });
-  assert.deepEqual(ventas([a, b, suelto]), { partidas: 2, con: 1, faltan: 1, venta: 1000, margen: 300 });
+  assert.deepEqual(ventas([a, b, suelto]), { partidas: 2, con: 1, faltan: 1, sin_coste: 0, venta: 1000, margen: 300 });
   assert.equal(avisos([a, b, suelto]).filter((x) => x.k === 'pvp').length, 1);
 });
 
@@ -28,6 +28,15 @@ test('en la lista: necesita atención, le faltan datos o va bien', () => {
   assert.equal(como(G(1, 500, { material: [600, 600] }))[0], 'mal');   // como estaba previsto, pero pierde
   assert.deepEqual(como(G(1, 1000, { material: [600, 600] }), G(2, null, { material: [100, 100] })), ['falta', 'Falta el precio de venta de 1 de 2 partidas.']);
   assert.equal(como(G(1, 1000, { material: [600, 610] }))[0], 'bien');
+});
+
+test('un presupuesto importado solo con el precio no es un coste: ni pérdidas ni margen', () => {
+  assert.equal(soloPrecio({ pvp: 1750, presupuesto: { otros: 1750, material: 0 } }), true);
+  assert.equal(soloPrecio({ pvp: 1750, presupuesto: { otros: 1750, material: 100 } }), false);
+  assert.equal(soloPrecio({ pvp: 1750, presupuesto: { material: 1750 } }), false); assert.equal(soloPrecio({ pvp: null, presupuesto: {} }), false);
+  const g = [G(1, 1750, { mano_obra: [700, 700] }, { solo_precio: 1 }), G(2, 1000, { material: [600, 600] })];
+  assert.deepEqual([ventas(g).sin_coste, ventas(g).margen], [1, 400]); assert.equal(resumen(g).grupo, 'falta');
+  assert.equal(avisos(g).filter((a) => a.nivel === 'mal').length, 0); assert.equal(avisos(g).filter((a) => a.k === 'coste').length, 1);
 });
 
 const h = require('./ayuda');
@@ -45,6 +54,10 @@ test('precios de varias partidas a la vez y el aviso configurable', async (t) =>
   let d = await ver(); assert.equal(d.ventas.faltan, 1); assert.equal(d.partidas.find((x) => x.id === a).presupuesto.material, 300);
   await pon({ [b]: 500 }); d = await ver(); assert.deepEqual([d.ventas.faltan, d.total.pvp, d.total.margen_prev], [0, 1500, 900]);
   await pon({ [b]: '' }); assert.equal((await ver()).ventas.faltan, 1);
+  // importado solo con el precio: no se da el margen hasta poner lo que cuesta
+  await query(`UPDATE partidas SET pvp = 500, presupuesto = '{"otros": 500, "material": 0}' WHERE id = $1`, [b]);
+  d = await ver(); const pb = d.partidas.find((x) => x.id === b); assert.deepEqual([pb.solo_precio, pb.cifras.prevision, pb.cifras.margen_prev ?? null, d.total.margen_prev ?? null], [true, 0, null, null]);
+  await h.pedir('PUT', `/api/costes/partida/${b}`, { cookie: adm, cuerpo: { pvp: 500, presupuesto: { material: 200 } } }); assert.equal((await ver()).total.margen_prev, 1000);
   const aj = (c) => h.pedir('PUT', '/api/costes/ajustes', { cookie: adm, cuerpo: c });
   assert.equal((await aj({ aviso_pct: 200 })).status, 400);
   const r = await aj({ aviso_pct: 8 }); assert.equal(r.json.aviso_pct, 8); assert.equal(r.json.recargo_extra, 0.5);

@@ -59,10 +59,10 @@ function vacio() {
   const t = {};
   for (const k of TIPOS) t[k] = { presup: 0, real: 0, prevision: 0, facturado: 0, recibido: 0, pedido: 0 };
   return { horas_presup: 0, horas_est: 0, horas_real: 0, horas_extra: 0, horas_falta: 0, ganado: 0, tipos: t,
-    tareas: 0, hechas: 0, sin_coste: false, mo_estimado: false, pvp: null };
+    tareas: 0, hechas: 0, sin_coste: false, mo_estimado: false, pvp: null, solo_precio: 0 };
 }
 function sumar(a, b) {
-  for (const k of ['horas_presup', 'horas_est', 'horas_real', 'horas_extra', 'horas_falta', 'ganado', 'tareas', 'hechas']) a[k] += b[k];
+  for (const k of ['horas_presup', 'horas_est', 'horas_real', 'horas_extra', 'horas_falta', 'ganado', 'tareas', 'hechas', 'solo_precio']) a[k] += b[k] || 0;
   for (const k of TIPOS) for (const c of ['presup', 'real', 'prevision', 'facturado', 'recibido', 'pedido']) a.tipos[k][c] += b.tipos[k][c];
   a.sin_coste ||= b.sin_coste; a.mo_estimado ||= b.mo_estimado;
   if (b.pvp != null) a.pvp = (a.pvp || 0) + b.pvp;
@@ -88,11 +88,19 @@ function cerrar(x) {
   out.gastado_pct = mo.presup ? Math.round((mo.real / mo.presup) * 1000) / 10 : null;
   if (x.pvp != null) {
     out.pvp = r2(x.pvp);
+    if (x.solo_precio) return out;   // de alguna partida no se sabe el coste: el margen tampoco
     out.margen_presup = r2(x.pvp - presup);
     out.margen_prev = r2(x.pvp - prevision);
     out.margen_prev_pct = x.pvp ? Math.round(((x.pvp - prevision) / x.pvp) * 1000) / 10 : null;
   }
   return out;
+}
+
+/* Los presupuestos que entraron de un PDF emitido traen solo el precio: una línea «otro» con el precio de venta entero, que
+   llega a la partida como si fuera su coste. Eso no es un coste: sumado a la mano de obra daba pérdidas que no existen. */
+function soloPrecio(p) {
+  const c = p.presupuesto || {};
+  return p.pvp > 0 && Math.abs((Number(c.otros) || 0) - p.pvp) < 1 && TIPOS.every((k) => k === 'otros' || !(Number(c[k]) > 0));
 }
 
 // Todo un proyecto (o varios): partidas › OTs › tareas › personas, con las cifras ya calculadas
@@ -110,6 +118,7 @@ async function calcular(proyectoIds) {
             WHERE o.proyecto_id = ANY($1) ORDER BY o.codigo, t.orden_en_of, t.id`, [proyectoIds]),
     realesDe(proyectoIds, Number(aj.recargo_extra) || 0),
   ]);
+  for (const p of partidas) if (soloPrecio(p)) { p.solo_precio = true; p.presupuesto = {}; }
   const subPedidos = await require('./subcontratacion').costePorTarea(tareas.map((t) => t.id));
   const transp = await require('./transportes').costePorTarea(tareas.map((t) => t.id));
   const locales = await require('./compras-locales').costePorTarea(tareas.map((t) => t.id));
@@ -204,7 +213,7 @@ async function calcular(proyectoIds) {
       // real + lo pedido aún sin factura; si es menos que lo presupuestado, se prevé lo presupuestado (aún falta por comprar)
       x.tipos[k].prevision = Math.max(x.tipos[k].real + x.tipos[k].pedido, x.tipos[k].presup);
     }
-    x.pvp = p.pvp;
+    x.pvp = p.pvp; x.solo_precio = p.solo_precio ? 1 : 0;
     return { ...p, x, ots: [...ots.values()], docs: extra.length };
   }).filter((g) => g.id || g.ots.length || g.docs);
   return { grupos, media, ajustes: aj };
@@ -213,9 +222,9 @@ async function calcular(proyectoIds) {
 /* El precio de venta es de cada partida y el del proyecto es su suma. Si a alguna le falta, el margen del proyecto no se
    sabe: se da el de las que lo tienen y se dice cuántas faltan. */
 function ventas(grupos) {
-  const ps = grupos.filter((g) => g.id); const con = ps.filter((g) => g.pvp != null);
+  const ps = grupos.filter((g) => g.id); const con = ps.filter((g) => g.pvp != null && !g.x.solo_precio);
   const venta = con.reduce((s, g) => s + g.pvp, 0); const coste = con.reduce((s, g) => s + cerrar(g.x).prevision, 0);
-  return { partidas: ps.length, con: con.length, faltan: ps.length - con.length, venta: r2(venta), margen: r2(venta - coste) };
+  return { partidas: ps.length, con: con.length, faltan: ps.filter((g) => g.pvp == null).length, sin_coste: ps.filter((g) => g.x.solo_precio).length, venta: r2(venta), margen: r2(venta - coste) };
 }
 
 /* Avisos de un proyecto ya calculado, en una frase: { nivel: mal | aviso | info, k, que, porque, partida?, texto }.
@@ -246,6 +255,7 @@ function avisos(grupos, aj = {}) {
     `${pasadas.slice(0, 3).map(({ o, t }) => `${o.codigo} ${t.nombre} (${r2(t.x.horas_real).toLocaleString('es-ES')} h de ${r2(t.x.horas_est).toLocaleString('es-ES')} h)`).join(', ')}${pasadas.length > 3 ? '…' : '.'}`);
   const sin = [...new Set(grupos.flatMap((g) => g.ots.flatMap((o) => o.tareas.flatMap((t) => t.personas.filter((p) => p.sin_coste).map((p) => p.nombre)))))];
   if (sin.length) pon('aviso', 'recursos', `Sin coste por hora en su ficha: ${sin.slice(0, 4).join(', ')}${sin.length > 4 ? '…' : '.'}`, 'Sus horas cuentan como 0 €.');
+  if (T.solo_precio) pon('aviso', 'coste', T.solo_precio === 1 ? 'De una partida solo se conoce el precio de venta:' : `De ${T.solo_precio} partidas solo se conoce el precio de venta:`, 'su presupuesto se importó sin costes. Pon lo que cuestan para saber si ganan o pierden.');
   if (T.recibido > 0.5) pon('info', 'facturas', `Hay ${eur(T.recibido)} recibidos sin factura.`, 'El coste puede cambiar cuando lleguen.');
   if (T.mo_estimado && T.tipos.mano_obra.presup > 0.5) pon('info', 'estimada', 'La mano de obra presupuestada es una estimación', 'en alguna partida: sus horas por el coste medio, porque no vino del compositor.');
   if (T.horas_extra > 0.05) pon('info', 'personas', `${r2(T.horas_extra).toLocaleString('es-ES')} h fueron extra,`, `con un recargo del ${Math.round((aj.recargo_extra ?? 0.5) * 100)} %.`);
@@ -260,6 +270,7 @@ function resumen(grupos, aj = {}, c = cerrar(grupos.reduce((a, g) => sumar(a, g.
   if (mal.length) return { grupo: 'mal', porque: `${mal[0].texto}${mal.length > 1 ? ` Y ${mal.length === 2 ? 'un aviso' : `${mal.length - 1} avisos`} más.` : ''}` };
   if (!v.partidas) return { grupo: 'falta', porque: 'No tiene partidas: no hay precio de venta.' };
   if (v.faltan) return { grupo: 'falta', porque: v.partidas === 1 ? 'Falta el precio de venta de la partida.' : v.con ? `Falta el precio de venta de ${v.faltan} de ${v.partidas} partidas.` : `Falta el precio de venta de las ${v.partidas} partidas.` };
+  if (v.sin_coste) return { grupo: 'falta', porque: v.sin_coste === v.partidas ? 'Solo se conoce el precio de venta: falta lo que cuesta.' : `Falta lo que cuestan ${v.sin_coste} de ${v.partidas} partidas: solo se conoce su precio.` };
   if (c.presup < 0.5) return { grupo: 'falta', porque: 'No hay nada presupuestado con lo que comparar.' };
   return { grupo: 'bien', porque: c.avance_pct == null ? '' : c.real < 0.5 && !c.avance_pct ? 'Sin empezar.' : `Trabajo hecho: ${Math.round(c.avance_pct)} %. Mano de obra gastada: ${Math.round(c.gastado_pct)} %.` };
 }
@@ -320,7 +331,7 @@ function montar(app, asyncH) {
       total: cg?.total || vivo,
       avisos: avisos(grupos, aj), ventas: ventas(grupos),
       partidas: grupos.map((g) => ({
-        id: g.id, codigo: g.codigo, nombre: g.nombre, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
+        id: g.id, codigo: g.codigo, nombre: g.nombre, solo_precio: !!g.solo_precio, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
         ots: g.ots.map((o) => ({
           id: o.id, codigo: o.codigo, titulo: o.titulo, estado: o.estado, cifras: cerrar(o.x),
           tareas: o.tareas.map((t) => ({ id: t.id, nombre: t.nombre, estado: t.estado, ops: t.ops, baja: t.baja_presupuesto, cifras: cerrar(t.x), personas: t.personas })),
@@ -370,6 +381,7 @@ function montar(app, asyncH) {
   // Las cifras tal como quedan al cerrar
   async function cifrasDe(id) {
     const { grupos } = await calcular([id]);
+    for (const g of grupos) g.x.solo_precio = 0;   // al cerrar, el coste ya es el real: el margen se sabe
     const total = cerrar(grupos.reduce((a, g) => sumar(a, g.x), vacio()));
     return {
       total,
@@ -438,4 +450,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, calcular, cerrar, sumar, vacio, avisos, ventas, resumen };
+module.exports = { montar, calcular, cerrar, sumar, vacio, avisos, ventas, resumen, soloPrecio };

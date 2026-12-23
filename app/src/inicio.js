@@ -71,12 +71,12 @@ async function panelDireccion(u) {
     const act = cos.proyectos.filter((p) => p.estado === 'activo');
     const conPvp = act.filter((p) => Number(p.cifras?.pvp) > 0);
     // margen: solo los que tienen coste previsto (sin él saldría un 100 % que no es verdad)
-    const conMargen = conPvp.filter((p) => Number(p.cifras?.prevision) > 0);
+    const conMargen = conPvp.filter((p) => Number(p.cifras?.prevision) > 0 && p.cifras.margen_prev != null && !p.ventas?.faltan);   // y con todos sus precios y costes puestos
     const cartera = conPvp.reduce((s, p) => s + Math.max(0, p.cifras.pvp - (p.cifras.facturado || 0)), 0);
     kpis.push({ titulo: 'Cartera por ejecutar', valor: eur(cartera), sub: `${pl(act.length, 'proyecto activo', 'proyectos activos')}${act.length > conPvp.length ? ` · ${act.length - conPvp.length} sin importe` : ''}`, href: '/costes.html' });
     const venta = conMargen.reduce((s, p) => s + p.cifras.pvp, 0);
     const coste = conMargen.reduce((s, p) => s + (p.cifras.prevision || 0), 0);
-    if (venta > 0) kpis.push({ titulo: 'Margen previsto', valor: pct(((venta - coste) / venta) * 100), sub: `sobre ${eur(venta)} de venta${conPvp.length > conMargen.length ? ` · ${conPvp.length - conMargen.length} sin coste previsto` : ''}`, tono: (venta - coste) / venta < 0.15 ? 'mal' : null, href: '/costes.html' });
+    if (venta > 0) kpis.push({ titulo: 'Margen previsto', valor: pct(((venta - coste) / venta) * 100), sub: `sobre ${eur(venta)} de venta${conPvp.length > conMargen.length ? ` · ${conPvp.length - conMargen.length} sin todos los costes o precios` : ''}`, tono: (venta - coste) / venta < 0.15 ? 'mal' : null, href: '/costes.html' });
     const mg = conMargen.map((p) => ({ nombre: p.nombre || p.codigo, v: Math.round(((p.cifras.pvp - (p.cifras.prevision || 0)) / p.cifras.pvp) * 1000) / 10, pvp: p.cifras.pvp }))
       .sort((a, b) => b.pvp - a.pvp).slice(0, 6);
     if (mg.length) graficos.push({ tipo: 'barras', titulo: 'Margen previsto por proyecto (los mayores)', unidad: ' %', href: '/costes.html',
