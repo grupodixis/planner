@@ -18,7 +18,9 @@
     caja.setAttribute('aria-label', `Buscar en ${sel.getAttribute('aria-label') || 'la lista'}`);
     const lista = document.createElement('div'); lista.className = 'sb-lista'; lista.setAttribute('role', 'listbox');
     capa.append(caja, lista);
-    document.body.append(capa);
+    // dentro de un diálogo hay que abrirla en él: el navegador lo pinta por encima de todo lo demás y no deja tocar lo de fuera
+    (sel.closest('dialog[open]') || document.body).append(capa);
+    for (const t of ['input', 'change', 'keydown']) capa.addEventListener(t, (ev) => ev.stopPropagation());   // lo que se escribe aquí no es del formulario
     // posición: debajo del desplegable (o encima si no cabe), al menos tan ancho como él
     const ancho = Math.min(Math.max(r.width, 360), window.innerWidth - 12); const alto = Math.min(360, window.innerHeight * 0.6);
     const abajo = window.innerHeight - r.bottom > alto + 10 || r.top < alto;

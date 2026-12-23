@@ -885,7 +885,7 @@
   if (fondoLeer().length) (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fondoPintar) : setTimeout(fondoPintar, 800));
 
   // 🔎 desplegables con buscador (select con data-buscar)
-  if (!document.querySelector('script[src^="/sel-buscar.js"]')) { const sb = document.createElement('script'); sb.src = '/sel-buscar.js'; document.head.append(sb); }
+  if (!document.querySelector('script[src^="/sel-buscar.js"]')) { const sb = document.createElement('script'); sb.src = `/sel-buscar.js${(document.querySelector('script[src*="comun.js?"]')?.src.match(/\?v=\d+/) || [''])[0]}`; document.head.append(sb); }
   window.s360 = { dialogoTema, fondo, fotoArt, proveedoresDe, iniciar, tiene, api, aviso, preguntar, preguntarTramosSobrantes, alCambiar, chipAvance, tituloAvance, claseRend,
     subirArchivo, adjuntos, refrescarPendientes, usuario: () => usuario, unidades, selUnidad, codigoUnidad, deshacer, reportar, apps };
 })();
