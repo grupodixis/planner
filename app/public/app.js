@@ -932,7 +932,7 @@
     if (!ops.length) barras.append(el('div', { class: 'sin-ops' }, t.proveedor_id ? `lo hace ${t.proveedor}` : t.operarios_req ? 'sin operarios · arrastra uno aquí' : 'sin operarios'));
     for (const r of ops) barras.append(barraFranja(tr, r, b));
     b.append(barras);
-    if (otrosRecursos(tr).length) b.append(el('div', { class: 'rec-asig' }, otrosRecursos(tr).map((r) => `◇ ${r.nombre}`).join('  ')));
+    if (otrosRecursos(tr).length) b.append(el('div', { class: 'rec-asig' }, otrosRecursos(tr).map((r) => `◇ ${r.hasta - r.desde < tr.duracion_h ? `${ratoTxt(r.hasta - r.desde)} · ` : ''}${r.nombre}`).join('  ')));
 
     // asas del bloque: horas del tramo
     if (editar) {
@@ -970,6 +970,8 @@
     });
     return b;
   }
+
+  const ratoTxt = (h) => (h < 1 ? `${Math.round(h * 60)} min` : durTxt(h));
 
   // Barra de la franja de un operario dentro del bloque del tramo
   function barraFranja(tr, r, b) {
@@ -1093,7 +1095,7 @@
       ok = true;
       return `${r.nombre}: ${hhmm(ini)}–${hhmm(fin)} · ${durTxt(fin - ini)}`;
     });
-    if (ok && fin > r.hasta) await proponerEmpuje(tr.id);
+    if (ok && fin > r.hasta && r.tipo === 'operario') await proponerEmpuje(tr.id);
   }
 
   /* ---------- empujar lo siguiente ---------- */
@@ -2856,6 +2858,29 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
     }));
   }
 
+  // Cuánto del tramo ocupa cada uno (persona o máquina): se pulsa la hora y se elige. El toro, 30 minutos de una tarea de 1 h.
+  let franjaAbierta = null;
+  function franjaDe(tr, r, editar) {
+    const txt = `${hhmm(r.desde)}–${hhmm(r.hasta)} · ${ratoTxt(r.hasta - r.desde)}`;
+    if (!editar || tr.duracion_h <= PASO) return [el('span', { class: `franja-txt${r.propia ? ' propia' : ''}` }, txt)];
+    const clave = `${tr.id}-${r.id}`; const abierta = franjaAbierta === clave;
+    const boton = el('button', { type: 'button', class: `franja-txt franja-btn${r.propia ? ' propia' : ''}`, 'aria-expanded': abierta ? 'true' : 'false',
+      title: `Cambiar cuánto rato está ${r.nombre} en este tramo`, onclick: () => { franjaAbierta = abierta ? null : clave; pintarDetalle(); } }, `${txt} ✎`);
+    if (!abierta) return [boton];
+    const ini = tr.hora_inicio, fin = +(ini + tr.duracion_h).toFixed(4), dur = +(r.hasta - r.desde).toFixed(4);
+    const poner = (a, b) => (a === r.desde && b === r.hasta ? null : guardarFranja(tr, r, a, b));
+    const horas = []; for (let h = ini; h <= fin + 1e-6; h += PASO) horas.push(+h.toFixed(4));
+    const sel = (etq, lista, v, alCambiar) => el('select', { 'aria-label': `${etq}: ${r.nombre}`, onchange: (ev) => alCambiar(Number(ev.target.value)) },
+      [...new Set([...lista, v])].sort((a, b) => a - b).map((h) => el('option', { value: h, selected: h === v }, hhmm(h))));
+    const ratos = [0.25, 0.5, 1, 2, 4].filter((h) => h < tr.duracion_h);
+    return [boton, el('div', { class: 'franja-ed' },
+      el('div', { class: 'grupo-botones', role: 'group', 'aria-label': `Rato de ${r.nombre}` },
+        ratos.map((h) => el('button', { type: 'button', class: h === dur ? 'activo' : 'ghost', onclick: () => { const a = Math.min(r.desde, fin - h); poner(a, a + h); } }, ratoTxt(h))),
+        el('button', { type: 'button', class: dur === tr.duracion_h ? 'activo' : 'ghost', onclick: () => poner(ini, fin) }, 'Todo el tramo')),
+      el('span', { class: 'franja-hs' }, 'de ', sel('Desde', horas.filter((h) => h < fin), r.desde, (a) => poner(a, Math.min(fin, a + dur))),
+        ' a ', sel('Hasta', horas.filter((h) => h > r.desde), r.hasta, (b) => poner(r.desde, b))))];
+  }
+
   function seccionTramo(t, tr, pend, editar) {
     const ops = tr.asignados.filter((r) => r.tipo === 'operario').length;
     const maxH = Math.max(PASO, H_FIN() - tr.hora_inicio);
@@ -2880,12 +2905,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
                 title: `Quitar ${r.nombre}`, 'aria-label': `Quitar ${r.nombre}`,
                 onclick: () => accion(() => api('DELETE', `/api/tramos/${tr.id}/asignaciones/${r.id}`), `${r.nombre} quitado`),
               }, '×') : null),
-            el('span', { class: `franja-txt${r.propia ? ' propia' : ''}` }, `${hhmm(r.desde)}–${hhmm(r.hasta)} · ${durTxt(r.hasta - r.desde)}`),
-            editar && r.propia ? el('button', {
-              type: 'button', class: 'ghost mini', title: 'Que vuelva a ocupar todo el tramo',
-              onclick: () => accion(() => api('PATCH', `/api/tramos/${tr.id}/asignaciones/${r.id}`,
-                { desde: tr.hora_inicio, hasta: tr.hora_inicio + tr.duracion_h }), `${r.nombre}: todo el tramo`),
-            }, 'todo el tramo') : null))) : '—',
+            ...franjaDe(tr, r, editar)))) : '—',
           ops < t.operarios_req ? el('div', { class: 'ayuda' }, `Faltan ${t.operarios_req - ops} operario(s): arrástralos al bloque`) : null),
         el('dt', {}, 'Avisos'), el('dd', {}, listaAvisos(tr, t)),
       ),
