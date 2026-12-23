@@ -98,6 +98,12 @@ test('de punta a punta: estimar, revisar, aceptar y verlo en Costes sin tocar el
   await h.pedir('PUT', `/api/proyectos/${proy.id}/presupuesto`, { cookie: ops, cuerpo: { presupuesto_id: pr.id, v2: true, vinculos: [{ pres_partida_id: q0.id, partida_id: 'nueva' }] } });
   const p0 = (await una('SELECT partida_id FROM partida_presupuesto2 WHERE p2_partida_id = $1', [q0.id])).partida_id;
   const f0 = async () => (await cos()).partidas.find((x) => x.id === p0); assert.equal((await f0()).cifras.pvp ?? null, null); assert.equal((await f0()).est.falta, true);
+  assert.deepEqual([(await f0()).origen.linea, (await f0()).origen.presupuesto], [q0.id, pr.id]);   // el enlace lleva a su línea del presupuesto
+  // en cuanto tiene precio en el presupuesto, el proyecto lo toma solo; si ya lo tiene, no se toca
+  await query(`INSERT INTO p2_mediciones (partida_id, uds) VALUES ($1, 1)`, [q0.id]); const l0 = await una(`INSERT INTO p2_lineas (partida_id, tipo, resumen, rendimiento, precio) VALUES ($1, 'otro', 'Puerta comprada', 1, 400) RETURNING id`, [q0.id]);
+  const pv = (await f0()).cifras.pvp; assert.ok(pv >= 400); assert.equal((await f0()).presupuesto.otros, 400);
+  await query('UPDATE p2_lineas SET precio = 900 WHERE id = $1', [l0.id]); assert.equal((await f0()).cifras.pvp, pv);
+  await query('DELETE FROM p2_lineas WHERE id = $1', [l0.id]);
   await h.pedir('PUT', `/api/costes/partida/${p0}`, { cookie: ops, cuerpo: { pvp: 800, presupuesto: { material: 300 } } });
   await h.pedir('POST', `/api/proyectos/${proy.id}/presupuesto/actualizar`, { cookie: ops, cuerpo: {} });
   assert.deepEqual([(await f0()).cifras.pvp, (await f0()).presupuesto.material], [800, 300]);

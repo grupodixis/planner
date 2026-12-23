@@ -2514,7 +2514,14 @@
     if (!t('presupuestos') && !t('costes')) { $('#p2-panel').replaceChildren(el('p', { class: 'ayuda' }, 'No tienes permiso para ver los presupuestos.')); return; }
     // la pantalla de la dirección (al recargar o con un enlace), y si no, la lista
     history.replaceState(estadoDeUrl(), '', location.href);
+    const deCostes = Number(new URLSearchParams(location.search).get('costes')) || null;
     await ir(estadoDeUrl()).catch((e) => aviso(e.message, true));
+    // se viene de Control de costes a poner el precio de esta partida
+    if (deCostes && est.p) {
+      const cerrado = !['preparacion', 'lead'].includes(est.p.estado); const NOM = { enviado: 'enviado', aceptado: 'aceptado', perdido: 'perdido' };
+      $('#p2-panel').before(el('div', { class: 'p2-de-costes', role: 'note' }, el('span', {}, el('b', {}, 'A esta partida le falta el precio. '), cerrado ? `El presupuesto está ${NOM[est.p.estado] || est.p.estado} y así no se cambia: ponlo «En preparación», haz el cambio y vuelve a dejarlo como estaba.` : 'Ponle su medición y su descomposición, y el precio de venta pasará solo a Costes.'),
+        cerrado ? el('a', { class: 'boton ghost', href: `/presupuestos2.html?p=${est.p.id}&paso=6&costes=${deCostes}` }, 'Ir a cambiar el estado') : null, el('a', { class: 'boton ghost', href: `/costes.html?proyecto=${deCostes}` }, '← Volver a Costes')));
+    }
   }
   init();
 })();

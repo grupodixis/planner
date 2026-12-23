@@ -312,6 +312,9 @@ function montar(app, asyncH) {
     const { rows: pr } = await query(`SELECT p.id, p.codigo, p.nombre, p.cliente, p.obra, p.estado, p.cerrado_en, p.cierre_nota, p.cierre_datos, u.nombre AS cerrado_por_nombre
        FROM proyectos p LEFT JOIN usuarios u ON u.id = p.cerrado_por WHERE p.id = $1`, [id]);
     if (!pr.length) throw fallo(404, 'Proyecto no encontrado');
+    const PP = require('./proyecto-presupuesto');
+    await PP.traerVacias(id).catch((e) => console.error('Costes, precios del presupuesto:', e.message));   // se acaban de poner allí
+    const origen = await PP.origenes(id);
     const { grupos, ajustes: aj, media } = await calcular([id]);
     const est = await require('./costes-estimar').deProyecto(id);
     const total = grupos.reduce((a, g) => sumar(a, g.x), vacio());
@@ -334,7 +337,7 @@ function montar(app, asyncH) {
       total: cg?.total || vivo,
       avisos: avisos(grupos, aj), ventas: ventas(grupos),
       partidas: grupos.map((g) => ({
-        id: g.id, codigo: g.codigo, nombre: g.nombre, solo_precio: !!g.solo_precio, est: est.get(g.id) || null, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
+        id: g.id, codigo: g.codigo, nombre: g.nombre, solo_precio: !!g.solo_precio, est: est.get(g.id) || null, origen: origen.get(g.id) || null, presupuesto: g.presupuesto || {}, pvp_fijado: g.pvp, cifras: cerrar(g.x),
         ots: g.ots.map((o) => ({
           id: o.id, codigo: o.codigo, titulo: o.titulo, estado: o.estado, cifras: cerrar(o.x),
           tareas: o.tareas.map((t) => ({ id: t.id, nombre: t.nombre, estado: t.estado, ops: t.ops, baja: t.baja_presupuesto, cifras: cerrar(t.x), personas: t.personas })),

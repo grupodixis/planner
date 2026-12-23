@@ -3075,6 +3075,7 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cest-pie { border-top: 2px solid hsl(var(--nh) 8% 77.7%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cest-pedir label { color: hsl(var(--nh) 8% 22%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cest-ok { border-top: 1px solid hsl(var(--nh) var(--ns) calc(85.1% - var(--nl))); color: hsl(var(--nh) 8% 27.9%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .p2-de-costes { background: var(--naranja-bg, hsl(35 54.5% 93.9%)); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

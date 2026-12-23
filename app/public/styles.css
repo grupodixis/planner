@@ -6333,3 +6333,6 @@ dialog.supv-dlg { width: min(560px, calc(100vw - 24px)); box-sizing: border-box;
   .cp .cest-tit h2 { font-size: 24px; } .cp .cest-dcab .num { text-align: left; } .cest-det { padding: 18px 16px; } .cest-l.cest-h { display: none; } .cest-l { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; padding: 12px 0; } .cest-q { grid-column: 1 / 3; } .cest-l > .cest-x, .cest-l > span:last-child:empty { grid-column: 3; grid-row: 1; } .cest-c { grid-row: 2; } .cest-l > b { grid-row: 2; grid-column: 3; }
   .cest input, .cest select { font-size: 16px; min-height: 44px; } .cest-pie > span:last-child { padding: 0; } .cp .cest-ok button.cp-si { width: 100%; }
 }
+
+/* de Costes a la partida del presupuesto que no tiene precio */
+.p2-de-costes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 14px 0; padding: 10px 14px; border-radius: 10px; background: var(--naranja-bg, #33240f); font-size: 14.5px; } .p2-de-costes > span { flex: 1 1 380px; }

@@ -124,6 +124,33 @@ async function costeAceptado(partidaId) {
   return require('./costes-estimar').aceptadaDePartida(partidaId);
 }
 
+/* La línea del presupuesto de la que sale cada partida del proyecto (vinculada a mano o apuntada por el Compositor), para ir
+   a ponerle el precio donde toca: partida_id → { v2, linea, presupuesto, codigo, estado } */
+async function origenes(proyectoId) {
+  await preparar();
+  const { rows } = await query(`SELECT v.partida_id, true AS v2, v.p2_partida_id AS linea, p.id AS presupuesto, p.codigo, p.estado FROM partida_presupuesto2 v JOIN p2_presupuestos p ON p.id = v.p2_presupuesto_id
+       WHERE v.proyecto_id = $1 AND v.partida_id IS NOT NULL AND p.oculto_en IS NULL
+    UNION ALL SELECT pa.id, true, l.id, p.id, p.codigo, p.estado FROM partidas pa JOIN p2_partidas l ON l.id::text = pa.extra->>'presupuesto_partida_id' JOIN p2_capitulos c ON c.id = l.capitulo_id
+       JOIN p2_presupuestos p ON p.id = c.presupuesto_id WHERE pa.proyecto_id = $1 AND p.proyecto_id = $1 AND p.oculto_en IS NULL
+    UNION ALL SELECT v.partida_id, false, v.pres_partida_id, p.id, p.codigo, p.estado FROM partida_presupuesto v JOIN presupuestos p ON p.id = v.presupuesto_id WHERE v.proyecto_id = $1 AND v.partida_id IS NOT NULL`, [proyectoId]);
+  const m = new Map(); for (const { partida_id, ...r } of rows) if (!m.has(partida_id)) m.set(partida_id, r);
+  return m;
+}
+// Las partidas del proyecto que siguen vacías y ya tienen precio en su presupuesto lo toman solas (sin tocar las demás)
+async function traerVacias(proyectoId) {
+  const { rows: ps } = await query(`SELECT pa.id, pa.presupuesto FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pa.proyecto_id = $1 AND COALESCE(pa.pvp, 0) = 0 AND pr.estado <> 'cerrado'`, [proyectoId]);
+  const faltan = ps.filter((p) => !Object.values(p.presupuesto || {}).some((v) => Number(v) > 0)); if (!faltan.length) return 0;
+  const de = await origenes(proyectoId); const res = new Map(); let n = 0;
+  for (const p of faltan) {
+    const o = de.get(p.id); if (!o?.v2) continue;
+    if (!res.has(o.presupuesto)) res.set(o.presupuesto, (await resumenPresupuesto2(o.presupuesto)).partidas);
+    const l = res.get(o.presupuesto).find((x) => x.id === o.linea); if (!l || vacias([l])) continue;
+    const coste = l.sin_coste ? { mano_obra: 0, material: 0, maquinaria: 0, subcontratas: 0, otros: l.venta } : l.coste;
+    n += (await query('UPDATE partidas SET pvp = $2, presupuesto = $3 WHERE id = $1 AND COALESCE(pvp, 0) = 0', [p.id, l.venta, JSON.stringify(coste)])).rowCount;
+  }
+  return n;
+}
+
 // lo que pasa a las partidas del proyecto (se rehace entero con los vínculos de ahora)
 async function aplicar(c, proyectoId) {
   const vs = await vinculosDe(c, proyectoId);
@@ -354,4 +381,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, estado, aplicar, preparar, costeAceptado };
+module.exports = { montar, estado, aplicar, preparar, costeAceptado, origenes, traerVacias };

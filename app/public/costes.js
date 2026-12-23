@@ -207,7 +207,7 @@
   // «530 € menos»: en rojo solo si se pasa más de lo que se ha puesto en Ajustes
   function dif(v, base, fmt = nE, min = 0.5, poner = null) {
     const x = v - base; const lim = (estado.datos.ajustes.aviso_pct ?? 5) / 100;
-    if (base < 0.004) return v > min ? (poner ? el('button', { type: 'button', class: 'cp-dif mal cp-sinp', title: 'Poner el precio de venta y el coste estimado', onclick: (ev) => { ev.stopPropagation(); poner(); } }, 'sin presupuestar') : el('span', { class: 'cp-dif mal' }, 'sin presupuestar')) : el('span', { class: 'cp-dif' }, '');
+    if (base < 0.004) return v > min ? (poner ? el('button', { type: 'button', class: 'cp-dif mal cp-sinp', title: poner.titulo, onclick: (ev) => { ev.stopPropagation(); poner.ir(); } }, 'sin presupuestar') : el('span', { class: 'cp-dif mal' }, 'sin presupuestar')) : el('span', { class: 'cp-dif' }, '');
     if (Math.abs(x) < min) return el('span', { class: 'cp-dif' }, 'como estaba previsto');
     return el('span', { class: `cp-dif${x < 0 ? ' bien' : x > base * lim ? ' mal' : ''}` }, `${fmt(Math.abs(x))} ${x < 0 ? 'menos' : 'más'}`);
   }
@@ -302,10 +302,13 @@
       const precio = !pa.id || d.cerrado ? null : !e ? mano(c.pvp == null ? 'Poner precio' : pa.solo_precio ? 'Estimar coste' : 'Cambiar')
         : el('span', { class: 'cp-iab' }, e.estado === 'estimando' ? el('span', { class: 'cp-nota' }, 'Estimando…') : e.estado === 'propuesta' ? boton('Revisar', () => revisar(e.claves[0]), 'cp-enlace') : e.aceptada ? boton('Ver desglose', () => revisar(e.claves[0]), 'cp-enlace leve') : e.falta ? boton('Estimar con IA', () => estimar(e.claves), 'cp-enlace') : null,
           e.aceptada || e.estado === 'estimando' ? (c.pvp == null ? mano('Poner precio') : null) : mano(c.pvp == null ? 'Poner precio' : 'A mano'));
-      const poner = pa.id && !d.cerrado ? () => editarPartida(pa, d.tipos, 'pvp') : null;
+      // «sin presupuestar» lleva a donde se pone el precio: la línea de su presupuesto o, si no sale de ninguno, su ficha aquí
+      const o = pa.origen; const poner = !pa.id || d.cerrado ? null
+        : o ? { titulo: `Ponerle el precio en el presupuesto ${o.codigo}`, ir: () => { location.href = o.v2 ? `/presupuestos2.html?p=${o.presupuesto}&pa=${o.linea}&costes=${p.id}` : `/presupuestos.html?id=${o.presupuesto}`; } }
+          : { titulo: 'No sale de ningún presupuesto: ponle aquí el precio de venta y el coste', ir: () => editarPartida(pa, d.tipos, 'pvp') };
       const ab = fila(0, [pa.codigo ? `${pa.codigo} ` : '', pa.nombre], c, `p${pa.id}`, { poner, margen: [el('span', {}, pa.id ? [el('b', { class: c.margen_prev < 0 ? 'mal' : gana(c) ? '' : 'nada' }, gana(c) || (c.pvp == null ? 'Sin precio de venta' : e?.estado === 'propuesta' && e.coste != null ? `Ganaría ${nE(c.pvp - e.coste)}` : 'Falta el coste estimado')), c.pvp != null ? el('small', {}, e?.estado === 'error' ? 'la IA no ha podido' : e?.estado === 'propuesta' && !gana(c) ? 'por aceptar' : gana(c) ? `${pctTxt(c.margen_prev_pct)} de ${nE(c.pvp)}` : `se vende por ${nE(c.pvp)}`) : null] : el('small', {}, 'no se vende aparte')), precio] });
       if (!ab) continue;
-      if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { poner: poner && (() => editarPartida(pa, d.tipos, c.pvp == null ? 'pvp' : k)), x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
+      if (vista === 'todo') { for (const [k, n] of Object.entries(d.tipos)) { const t = c.tipos[k]; if (t.presup > 0.5 || t.prevision > 0.5) fila(1, n, null, null, { poner, x: { v: t.prevision, b: t.presup, p: partes(t) } }); } continue; }
       for (const o of pa.ots) {
         if (!fila(1, `${o.codigo} ${o.titulo}`, o.cifras, `o${o.id}`)) continue;
         for (const t of o.tareas) {
