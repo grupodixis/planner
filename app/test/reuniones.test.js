@@ -30,6 +30,7 @@ const h = require('./ayuda');
 test('convocar, autorizar, mover y anular', async (t) => {
   await h.arrancar(); const { query, pool } = require('../src/db');
   t.after(async () => { h.parar(); await pool.end().catch(() => {}); });
+  for (let i = 0; i < 30 && !(await query(`SELECT to_regclass('cita_partidos') AS t`)).rows[0].t; i++) await new Promise((r) => setTimeout(r, 500));   // la migración de citas va en segundo plano
   const rec = async (n) => (await query(`INSERT INTO recursos (tipo, nombre, activo) VALUES ('operario', $1, TRUE) ON CONFLICT (tipo, nombre) DO UPDATE SET activo = TRUE RETURNING id`, [n])).rows[0].id;
   const r1 = await rec('Operario reunión 1'); const r2 = await rec('Operario reunión 2');
   const adm = await h.entrar(h.ADMIN.email, h.ADMIN.password);

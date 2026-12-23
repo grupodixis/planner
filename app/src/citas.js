@@ -133,7 +133,9 @@ function avisar(ids, yo, c, que) {
 }
 
 function montar(app, asyncH) {
-  migrar().catch((e) => console.error('citas: migración', e.message));
+  // con la base de datos recién creada, las tablas de las que depende (expedientes, clientes…) aún se están haciendo: se reintenta
+  const preparar = (n) => migrar().catch((e) => { if (n > 0) setTimeout(() => preparar(n - 1), 1000); else console.error('citas: migración', e.message); });
+  preparar(30);
   REU.montar(app, asyncH);
 
   // de quién puedo ver la agenda
