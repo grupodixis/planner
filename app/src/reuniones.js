@@ -10,6 +10,7 @@
      preventa al expediente sin proyecto, al centro elegido, a Formación o a Organización interna. */
 const { query, tx } = require('./db');
 const auth = require('./auth');
+const P = require('./partir-tramos');
 
 const fallo = (s, m) => Object.assign(new Error(m), { status: s });
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -77,70 +78,15 @@ async function afectados(c, van, fecha, a, b) {
   return rows;
 }
 
-// En qué trozos queda un tramo [ini, fin] si «se van» salen de a a b. asig: [{ recurso_id, tipo, desde, hasta }]
-function trozos(T, seVan, a, b) {
-  const fin = T.ini + T.dur;
-  const recorte = (gente, x, y) => gente.map((g) => ({ ...g, d: Math.max(g.desde ?? T.ini, x), h: Math.min(g.hasta ?? fin, y) })).filter((g) => g.h > g.d)
-    .map((g) => ({ recurso_id: g.recurso_id, asignado_por: g.asignado_por ?? null, desde: g.d <= x && g.h >= y ? null : g.d, hasta: g.d <= x && g.h >= y ? null : g.h }));
-  const A = Math.max(T.ini, a); const B = Math.min(fin, b);
-  const quedan = T.asig.filter((g) => !seVan.has(g.recurso_id));
-  const sigue = quedan.some((g) => g.tipo === 'operario' && (g.desde ?? T.ini) < B && (g.hasta ?? fin) > A);
-  const out = [];
-  if (A > T.ini) out.push({ ini: T.ini, dur: A - T.ini, asig: recorte(T.asig, T.ini, A) });
-  if (sigue) out.push({ ini: A, dur: B - A, asig: recorte(quedan, A, B) });
-  if (B < fin) out.push({ ini: B, dur: fin - B, asig: recorte(T.asig, B, fin) });
-  return out;
-}
-async function ponerAsig(c, id, asig, usuarioId) {
-  await c.query('DELETE FROM tramo_asignaciones WHERE tramo_id = $1', [id]);
-  for (const g of asig) await c.query('INSERT INTO tramo_asignaciones (tramo_id, recurso_id, asignado_por, desde, hasta) VALUES ($1,$2,$3,$4,$5)', [id, g.recurso_id, g.asignado_por ?? usuarioId, g.desde, g.hasta]);
-}
-
 async function partir(c, x, usuario) {
   const ids = [...new Set((await afectados(c, x.van, x.dia, x.a, x.b)).map((r) => r.id))];
-  const extra = require('./horas-extra'); const seVan = new Set(x.van);
-  for (const id of ids) {
-    const { rows: [T] } = await c.query(`SELECT id, tarea_id, linea_id, hora_inicio::float AS ini, duracion_h::float AS dur FROM tramos WHERE id = $1 FOR UPDATE`, [id]);
-    T.asig = (await c.query(`SELECT s.recurso_id, s.asignado_por, s.desde::float AS desde, s.hasta::float AS hasta, r.tipo FROM tramo_asignaciones s JOIN recursos r ON r.id = s.recurso_id WHERE s.tramo_id = $1`, [id])).rows;
-    const ps = trozos(T, seVan, x.a, x.b); const piezas = [];
-    for (const [i, p] of ps.entries()) {
-      let pid = T.id;
-      if (i === 0) await c.query('UPDATE tramos SET hora_inicio = $2, duracion_h = $3, actualizado_por = $4 WHERE id = $1', [T.id, p.ini, p.dur, usuario.id]);
-      else pid = (await c.query('INSERT INTO tramos (tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [T.tarea_id, x.dia, p.ini, p.dur, T.linea_id, usuario.id])).rows[0].id;
-      await ponerAsig(c, pid, p.asig, usuario.id);
-      piezas.push({ id: pid, ini: p.ini, dur: p.dur });
-    }
-    if (!ps.length) await c.query('DELETE FROM tramos WHERE id = $1', [T.id]);   // la reunión ocupa todo el tramo: sus horas vuelven a «Por planificar»
+  return P.cortar(c, ids, new Set(x.van), x, usuario, async (T, piezas) => {
     await c.query('INSERT INTO cita_partidos (cita_id, tarea_id, fecha, antes, piezas) VALUES ($1,$2,$3,$4,$5)', [x.id, T.tarea_id, x.dia, JSON.stringify(T), JSON.stringify(piezas)]);
-    for (const p of piezas) await extra.sincronizar(c, p.id, usuario);
     await c.query('INSERT INTO historial (usuario_id, tarea_id, accion, detalle) VALUES ($1,$2,$3,$4)', [usuario.id, T.tarea_id, 'partir_reunion', { reunion: x.codigo, fecha: x.dia, corte: [x.a, x.b], tramo: T.id }]);
-  }
-  return ids.length;
+  });
 }
-
 // Devuelve las tareas a como estaban. Si alguien las ha movido o cerrado después, se dejan y se avisa.
-async function deshacer(c, citaId, usuario) {
-  const { rows } = await c.query('SELECT id, tarea_id, fecha::text AS dia, antes, piezas FROM cita_partidos WHERE cita_id = $1 ORDER BY id DESC', [citaId]);
-  const avisos = [];
-  for (const p of rows) {
-    const { rows: hoy } = await c.query('SELECT id, fecha::text AS dia, hora_inicio::float AS ini, duracion_h::float AS dur, cierre FROM tramos WHERE id = ANY($1::int[]) FOR UPDATE', [p.piezas.map((z) => z.id)]);
-    const igual = p.piezas.every((z) => hoy.some((h) => h.id === z.id && h.dia === p.dia && h.ini === z.ini && h.dur === z.dur && !h.cierre));
-    if (!igual || await cerrado(c, p.dia)) {
-      const { rows: [t] } = await c.query('SELECT COALESCE(t.codigo, o.codigo) AS codigo, t.nombre FROM tareas t JOIN ordenes o ON o.id = t.orden_id WHERE t.id = $1', [p.tarea_id]);
-      avisos.push(`${t?.codigo || ''} ${t?.nombre || ''}`.trim());
-    } else {
-      const A = p.antes;
-      const sobran = p.piezas.map((z) => z.id).filter((i) => i !== A.id);
-      if (sobran.length) await c.query('DELETE FROM tramos WHERE id = ANY($1::int[])', [sobran]);
-      if (p.piezas.length) await c.query('UPDATE tramos SET hora_inicio = $2, duracion_h = $3, actualizado_por = $4 WHERE id = $1', [A.id, A.ini, A.dur, usuario.id]);
-      else await c.query('INSERT INTO tramos (id, tarea_id, fecha, hora_inicio, duracion_h, linea_id, actualizado_por) VALUES ($1,$2,$3,$4,$5,(SELECT id FROM lineas WHERE id = $6),$7)', [A.id, p.tarea_id, p.dia, A.ini, A.dur, A.linea_id, usuario.id]);
-      await ponerAsig(c, A.id, A.asig, usuario.id);
-      await require('./horas-extra').sincronizar(c, A.id, usuario);
-    }
-    await c.query('DELETE FROM cita_partidos WHERE id = $1', [p.id]);
-  }
-  return avisos.length ? `Se han movido o cerrado después y se quedan como están: ${avisos.join(', ')}` : null;
-}
+const deshacer = (c, citaId, usuario) => P.restaurar(c, 'cita_partidos', 'cita_id', citaId, usuario);
 
 /* ---------- las horas ---------- */
 async function destino(c, x, usuarioId) {
@@ -345,4 +291,4 @@ function montar(app, asyncH) {
   setInterval(() => reloj().catch((e) => console.warn('reuniones', e.message)), 60 * 1000).unref?.();
 }
 
-module.exports = { montar, migrar, TIPOS, autoriza, autorizadores, leer, aplicar, quitar, siguienteCodigo, enTablero, deRecurso, comoAusencia, imputarDia, reloj, trozos, fin4 };
+module.exports = { montar, migrar, TIPOS, autoriza, autorizadores, leer, aplicar, quitar, siguienteCodigo, enTablero, deRecurso, comoAusencia, imputarDia, reloj, trozos: P.trozos, fin4 };

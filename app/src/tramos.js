@@ -11,6 +11,7 @@ const extras = require('./horas-extra');
 const { calcularConflictos } = require('./conflictos');
 const avance = require('./avance');
 const material = require('./material');
+const partir = require('./partir-tramos');
 const { ausenciasEnRango, festivosEnRango, ausenciasPorDia, textoAusencia } = require('./ausencias');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -489,12 +490,13 @@ module.exports = function montar(app, asyncH) {
       if ('fecha' in cambios) await require('./festivos-autorizacion').comprobar(c, id, cambios.fecha, req.usuario, b);
       const soloMover = 'hora_inicio' in cambios && !('duracion_h' in cambios);
       await ajustarFranjas(c, id, soloMover ? ini - prev[0].hora_inicio : 0);
+      const partido = 'fecha' in cambios || 'hora_inicio' in cambios || 'duracion_h' in cambios ? await partir.revisar(c, id, req.usuario) : null;   // ✂️ si interrumpía a otra tarea
 
       const t = await horasTarea(c, prev[0].tarea_id);
       await registrar(c, req.usuario.id, prev[0].tarea_id, 'mover', { tramo_id: id, ...cambios });
       // Lo que pase de lo estimado NO cambia la estimación: queda como excedente sin estimar (rayado en el cuadrante)
       const ex = await extras.sincronizar(c, id, req.usuario);
-      return { ...rows[0], exceso: Math.max(0, r1(-t.pendientes)), extras: ex };
+      return { ...rows[0], exceso: Math.max(0, r1(-t.pendientes)), extras: ex, partido };
     });
     res.json(out);
   }));
@@ -503,6 +505,7 @@ module.exports = function montar(app, asyncH) {
   app.delete('/api/tramos/:id', auth.permiso('planificar'), asyncH(async (req, res) => {
     const id = Number(req.params.id);
     await tx(async (c) => {
+      await partir.soltar(c, id, req.usuario);   // ✂️ lo que interrumpía vuelve a estar entero
       const { rows } = await c.query('DELETE FROM tramos WHERE id = $1 RETURNING tarea_id, fecha, duracion_h', [id]);
       if (!rows.length) throw fallo(404, 'Tramo no encontrado');
       await registrar(c, req.usuario.id, rows[0].tarea_id, 'desplanificar', { tramo_id: id, fecha: rows[0].fecha, duracion_h: rows[0].duracion_h });
@@ -652,6 +655,7 @@ module.exports = function montar(app, asyncH) {
       await c.query(
         `UPDATE tramo_asignaciones SET recurso_id = $3, desde = $4, hasta = $5, asignado_por = $6
           WHERE tramo_id = $1 AND recurso_id = $2`, [id, recursoId, nuevo, f.desde, f.hasta, req.usuario.id]);
+      await partir.revisar(c, id, req.usuario);
       await registrar(c, req.usuario.id, f.tarea_id, nuevo !== recursoId ? 'reasignar' : 'franja',
         { tramo_id: id, recurso_id: recursoId, nuevo_recurso_id: nuevo, desde: f.desde, hasta: f.hasta });
       return extras.sincronizar(c, id, req.usuario);
@@ -666,6 +670,7 @@ module.exports = function montar(app, asyncH) {
       const { rows } = await c.query('SELECT tarea_id FROM tramos WHERE id = $1', [id]);
       if (!rows.length) throw fallo(404, 'Tramo no encontrado');
       await c.query('DELETE FROM tramo_asignaciones WHERE tramo_id = $1 AND recurso_id = $2', [id, recursoId]);
+      await partir.revisar(c, id, req.usuario);
       await registrar(c, req.usuario.id, rows[0].tarea_id, 'quitar', { tramo_id: id, recurso_id: recursoId });
       await extras.sincronizar(c, id, req.usuario);
     });

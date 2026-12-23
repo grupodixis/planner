@@ -1556,7 +1556,7 @@
     const s = {
       ini, fin, modo: 'alargar', proyecto: op.proyectos.length === 1 ? String(op.proyectos[0].id) : '', partida: '', orden: '', tareaId: op.tareas[0]?.id || null,
       buscar: '', nombre: '', otTitulo: '', estimada: '', lineaId: linea?.id || null, motivo: '', nota: '',
-      quien: null, acomp: new Set(),
+      quien: null, acomp: new Set(), noPartir: new Set(),
     };
     const dlg = el('dialog', { class: 'dlg-hueco', 'aria-label': 'Hueco nuevo' });
     document.body.append(dlg);
@@ -1575,6 +1575,11 @@
     }
     quienInicial();
     const nombreRec = (id) => estado.datos.recursos.find((r) => r.id === id)?.nombre || ultimos().find((r) => r.id === id)?.nombre || `#${id}`;
+
+    // quien va y a esa hora ya está en otra tarea: se le parte (marcado de entrada: un hueco encima de alguien ocupado es una interrupción)
+    const van = () => (recurso ? [recurso.id, ...s.acomp] : s.quien);
+    const choques = () => van().filter((id) => estado.datos.recursos.find((r) => r.id === id)?.tipo === 'operario').map((id) => ({ id,
+      usos: fechas.flatMap((f) => ocupaciones(id, f, 0)).filter((o) => o.desde < s.fin && s.ini < o.hasta && !bloqueado(o.x) && !(s.modo === 'alargar' && o.x.tarea_id === s.tareaId)) })).filter((x) => x.usos.length);
 
     function calculo() {
       const d = dur();
@@ -1680,13 +1685,20 @@
           el('div', { class: 'hc-chips' }, el('span', { class: 'hc-persona fija' }, recurso.nombre)),
           ultimos().filter((r) => r.id !== recurso.id).length ? el('div', { class: 'hc-acomp' }, el('small', {}, 'Le acompañaron en el último tramo:'),
             ultimos().filter((r) => r.id !== recurso.id).map((r) => el('label', {}, el('input', { type: 'checkbox', checked: s.acomp.has(r.id),
-              onchange: (e) => { if (e.target.checked) s.acomp.add(r.id); else s.acomp.delete(r.id); } }), ` ${r.nombre} `, el('small', {}, '· incluir también')))) : null)
+              onchange: (e) => { if (e.target.checked) s.acomp.add(r.id); else s.acomp.delete(r.id); pintar(); } }), ` ${r.nombre} `, el('small', {}, '· incluir también')))) : null)
         : el('div', { class: 'hc-campo' }, el('span', {}, s.modo === 'alargar' ? 'Quién · los del último tramo' : 'Quién'),
           el('div', { class: 'hc-chips' }, s.quien.map((id) => el('span', { class: 'hc-persona' }, nombreRec(id),
             el('button', { type: 'button', 'aria-label': `Quitar ${nombreRec(id)}`, onclick: () => { s.quien = s.quien.filter((x) => x !== id); pintar(); } }, '✕'))),
           el('select', { 'aria-label': 'Añadir persona o máquina', onchange: (e) => { const v = Number(e.target.value); if (v) { s.quien.push(v); pintar(); } } },
             el('option', { value: '' }, '+ Añadir'), ['operario', 'maquina'].map((tipo) => el('optgroup', { label: tipo === 'operario' ? 'Personas' : 'Máquinas y vehículos' },
               libres.filter((r) => r.tipo === tipo).map((r) => el('option', { value: r.id }, r.nombre)))))));
+
+      const ch = durDia() >= PASO ? choques() : [];
+      const partir = ch.length ? el('div', { class: 'hc-partir' }, ch.map(({ id, usos }) => el('label', {},
+        el('input', { type: 'checkbox', checked: !s.noPartir.has(id), onchange: (e) => { if (e.target.checked) s.noPartir.delete(id); else s.noPartir.add(id); pintar(); } }),
+        el('span', {}, el('b', {}, s.noPartir.has(id) ? `⚠ ${nombreRec(id)} quedará en dos sitios a la vez` : `✂️ Partir lo que está haciendo ${nombreRec(id)}`),
+          usos.slice(0, 4).map((o) => { const t = tarea(o.x.tarea_id); const c0 = textoCorte(o.x, { asignados: [], hora_inicio: s.ini, duracion_h: durDia() }, id);
+            return el('small', {}, `${t?.codigo || ''} ${recorta(t?.nombre || '', 34)} (${fechas.length > 1 ? `${ddmm(o.x.fecha)} ` : ''}${hhmm(o.desde)}–${hhmm(o.hasta)})${s.noPartir.has(id) ? '' : `: ${c0.txt}`}`); }))))) : null;
 
       dlg.replaceChildren(el('form', { method: 'dialog', class: 'hc', onsubmit: (e) => { e.preventDefault(); crear(); } },
         el('div', { class: 'hc-cab' }, el('b', {}, `Hueco nuevo${recurso ? ` · ${recurso.nombre}` : ''}`),
@@ -1696,7 +1708,7 @@
           el('div', { class: 'hc-horas' }, hora('ini', 'Empieza'), hora('fin', 'Acaba'), el('span', { class: 'ayuda' }, fechas.length > 1
             ? `= ${durTxt(durDia())} cada día × ${fechas.length} días = ${durTxt(dur())}` : `= ${durTxt(dur())} · si lo cambias, el hueco se mueve`)),
           el('div', { class: 'hc-seg' }, seg('alargar', 'Alargar una tarea'), seg('nueva', 'Tarea nueva en una OT'), seg('ot', 'OT nueva')),
-          ...cuerpo, donde, caja, motivos, quien),
+          ...cuerpo, donde, caja, motivos, quien, partir),
         el('div', { class: 'hc-pie' }, el('button', { type: 'button', onclick: cerrar }, 'Cancelar'),
           el('button', { type: 'submit', class: 'primario', disabled: durDia() < PASO }, fechas.length > 1 ? `Crear ${fechas.length} tramos (${durTxt(dur())})` : `Crear tramo de ${durTxt(dur())}`))));
     }
@@ -1716,7 +1728,7 @@
       if (c && c.extra > 0 && !s.motivo) return toast('Elige por qué hace falta más tiempo', true);
       const recursos = recurso ? [recurso.id, ...s.acomp] : s.quien;
       const cuerpo = {
-        fecha: fechas[0], fechas, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, motivo: s.motivo || null, nota: s.nota || null,
+        fecha: fechas[0], fechas, hora_inicio: s.ini, hora_fin: s.fin, linea_id: s.lineaId, recursos, partir: choques().map((x) => x.id).filter((id) => !s.noPartir.has(id)), motivo: s.motivo || null, nota: s.nota || null,
         ...(s.modo === 'alargar' ? { tarea_id: s.tareaId } : { tarea_nombre: s.nombre.trim(), estimada_h: s.estimada === '' ? null : s.estimada,
           ...(s.modo === 'nueva' ? { orden_id: Number(s.orden) } : { proyecto_id: Number(s.proyecto), partida_id: Number(s.partida) || null, ot_titulo: s.otTitulo.trim() }) }),
       };
@@ -1725,7 +1737,7 @@
         const r = await api('POST', '/api/cuadrante/hueco', cuerpo);
         estado.sel = { tipo: 'tramo', id: r.tramo.id };
         return [fechas.length > 1 ? `${fechas.length} tramos creados (${durTxt(dur())})` : `Tramo de ${durTxt(dur())} creado`, r.extra > 0 ? `+${nTxt(r.extra)} h sobre lo estimado` : null,
-          r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null, r.reabierta ? 'tarea reabierta' : null].filter(Boolean).join(' · ');
+          r.ot_creada ? 'con OT nueva' : r.tarea_creada ? 'con tarea nueva' : null, r.reabierta ? 'tarea reabierta' : null, ...(r.partidos || [])].filter(Boolean).join(' · ');
       });
     }
     pintar();
@@ -2760,8 +2772,13 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
         const mismos = activos(r.tipo).filter((x) => x.id !== r.id && !yaEn.has(x.id)
           && (!(r.tipos || []).length || (x.tipos || []).some((id) => r.tipos.includes(id))));
         const primero = otro && otro.hora_inicio < tr.hora_inicio ? otro : tr;
+        // ✂️ lo primero: partir la que ya estaba en marcha (la que empezó antes); la otra, solo si no la quita entera
+        const partes = otro && r.tipo === 'operario' && !bloqueado(tr) && !bloqueado(otro) ? [[primero, primero === tr ? otro : tr], [primero === tr ? otro : tr, primero]]
+          .map(([corta, entra]) => ({ corta, entra, txt: textoCorte(corta, entra, r.id) })).sort((x, y) => x.txt.fuera - y.txt.fuera) : [];
         return caja(
-          el('p', { class: 'ayuda' }, `Cambiar a ${r.nombre} en este tramo (${hhmm(ini)}–${hhmm(fin)}) por otro${(r.tipos || []).length ? ' del mismo tipo' : ''}:`),
+          partes.length ? el('div', { class: 'sol-partir' }, partes.map((x, i) => (i && x.txt.fuera ? null
+            : el('button', { type: 'button', class: i ? 'ghost mini' : 'primario mini', onclick: () => partirPor(x.entra, r.id, [x.corta.id]) }, `✂️ Partir ${tarea(x.corta.tarea_id)?.codigo || ''} ${recorta(tarea(x.corta.tarea_id)?.nombre || '', 26)}: ${x.txt.txt}`)))) : null,
+          el('p', { class: 'ayuda' }, `${partes.length ? 'O cambia' : 'Cambiar'} a ${r.nombre} en este tramo (${hhmm(ini)}–${hhmm(fin)}) por otro${(r.tipos || []).length ? ' del mismo tipo' : ''}:`),
           candidatos(mismos, tr, {
             boton: 'Cambiar',
             asignar: (x) => accion(() => api('PATCH', `/api/tramos/${tr.id}/asignaciones/${r.id}`, { recurso_id: x.id }), `${r.nombre} → ${x.nombre}`),
@@ -3146,6 +3163,14 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
   /* ⚠ Choque al asignar: si la persona (o máquina) ya está a esa hora en otra tarea, se pregunta en el momento dónde se
      queda, y para la otra se proponen sustitutos del mismo tipo libres a esa hora (primero los que saben hacerla).
      También se puede quitar de la otra sin sustituto o dejarlo así (queda el aviso de solape). */
+  /* ✂️ Una tarea interrumpe a otra de la misma persona: la que estaba en marcha se parte y conserva su hora de fin */
+  function textoCorte(corta, entra, recursoId) {
+    const de = (x) => { const r = x.asignados.find((a) => a.id === recursoId); return { a: r?.desde ?? x.hora_inicio, b: r?.hasta ?? x.hora_inicio + x.duracion_h }; };
+    const c = de(corta); const e = de(entra); const antes = e.a > c.a; const despues = e.b < c.b;
+    return { fuera: !antes && !despues, txt: antes && despues ? `hasta las ${hhmm(e.a)} y sigue de ${hhmm(e.b)} a ${hhmm(c.b)}` : antes ? `acaba a las ${hhmm(e.a)}` : despues ? `empieza a las ${hhmm(e.b)}` : 'sale de ese rato y vuelve a «Por planificar»' };
+  }
+  const partirPor = (entra, recursoId, ids) => accion(async () => (await api('POST', `/api/tramos/${entra.id}/interrumpir`, { recursos: [recursoId], tramos: ids })).hecho);
+
   async function revisarChoque(tramoId, recursoId) {
     const tr = tramo(tramoId); const r = recurso(recursoId);
     if (!tr || !r || !puedeEditar()) return;
@@ -3159,7 +3184,9 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
     const d = el('dialog', { class: 'dlg-cadena dlg-choque' },
       el('h3', {}, `⚠ ${r.nombre} ya está a esa hora en otra tarea`),
       el('p', { class: 'ayuda' }, `${fechaCorta(tr.fecha)}: ${hhmm(Math.max(ini, o.desde))}–${hhmm(Math.min(fin, o.hasta))} coinciden.${otros.length > 1 ? ` (Y en ${otros.length - 1} más.)` : ''}`),
-      el('p', {}, el('b', {}, `¿Dónde quieres a ${r.nombre}?`)),
+      r.tipo === 'operario' ? el('div', { class: 'sol-partir' }, el('button', { type: 'button', class: 'primario', onclick: () => { d.close(); partirPor(tr, r.id, otros.map((x) => x.x.id)); } }, `✂️ Es una interrupción: partir ${tB?.codigo || ''} (${textoCorte(o.x, tr, r.id).txt})`),
+        el('p', { class: 'ayuda' }, `${r.nombre} hace las dos. ${tB?.nombre || 'La otra'} conserva su hora de fin.`)) : null,
+      el('p', {}, el('b', {}, r.tipo === 'operario' ? `O elige dónde quieres a ${r.nombre}:` : `¿Dónde quieres a ${r.nombre}?`)),
       el('div', { class: 'choq-op' },
         el('button', { type: 'button', class: 'choq-t', onclick: (ev) => elegir(ev, tr, o.x, tB) }, ...nomT(tA, tr, ini, fin), el('small', {}, 'la que acabas de asignar')),
         el('button', { type: 'button', class: 'choq-t', onclick: (ev) => elegir(ev, o.x, tr, tA) }, ...nomT(tB, o.x, o.desde, o.hasta), el('small', {}, 'donde ya estaba'))),

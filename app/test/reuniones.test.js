@@ -30,7 +30,7 @@ const h = require('./ayuda');
 test('convocar, autorizar, mover y anular', async (t) => {
   await h.arrancar(); const { query, pool } = require('../src/db');
   t.after(async () => { h.parar(); await pool.end().catch(() => {}); });
-  for (let i = 0; i < 30 && !(await query(`SELECT to_regclass('cita_partidos') AS t`)).rows[0].t; i++) await new Promise((r) => setTimeout(r, 500));   // la migración de citas va en segundo plano
+  for (let i = 0; i < 30 && !(await query(`SELECT to_regclass('cita_partidos') IS NOT NULL AND to_regclass('tramo_partidos') IS NOT NULL AS t`)).rows[0].t; i++) await new Promise((r) => setTimeout(r, 500));   // la migración de citas va en segundo plano
   const rec = async (n) => (await query(`INSERT INTO recursos (tipo, nombre, activo) VALUES ('operario', $1, TRUE) ON CONFLICT (tipo, nombre) DO UPDATE SET activo = TRUE RETURNING id`, [n])).rows[0].id;
   const r1 = await rec('Operario reunión 1'); const r2 = await rec('Operario reunión 2');
   const adm = await h.entrar(h.ADMIN.email, h.ADMIN.password);
@@ -74,4 +74,19 @@ test('convocar, autorizar, mover y anular', async (t) => {
   assert.equal(z.status, 201, z.texto); assert.equal(z.json.ocupa, false); assert.deepEqual(await plan(), ENTERA); assert.equal((await h.pedir('GET', `/api/citas/${z.json.id}`, { cookie: com })).status, 403);
   const tab = (await h.pedir('GET', `/api/tablero?desde=${F}&hasta=${F}`, { cookie: dir })).json.reuniones.find((k) => k.cita_id === z.json.id);
   assert.equal(tab.titulo, 'Ocupado');
+
+  // ✂️ una salida imprevista: hueco encima de alguien ocupado, y luego mover, quitar a la persona y borrar
+  await query('DELETE FROM citas WHERE fecha = $1', [F]);
+  const { rows: [tb] } = await query(`INSERT INTO tareas (orden_id, nombre, duracion_h, operarios_req) VALUES ($1, 'Tomar medidas', 4, 1) RETURNING id`, [o.id]);
+  const hu = await h.pedir('POST', '/api/cuadrante/hueco', { cookie: adm, cuerpo: { fecha: F, hora_inicio: 9, hora_fin: 10, linea_id: li.id, tarea_id: tb.id, recursos: [r1], partir: [r1] } });
+  assert.equal(hu.status, 201, hu.texto); assert.equal(hu.json.partidos.length, 1); assert.deepEqual(await plan(), CORTADA);
+  const X = `/api/tramos/${hu.json.tramo.id}`;
+  await h.pedir('PATCH', X, { cookie: adm, cuerpo: { hora_inicio: 10 } }); assert.deepEqual(await plan(), [[8, 10, 2], [10, 11, 1], [11, 12, 2]]);
+  await h.pedir('PATCH', X, { cookie: adm, cuerpo: { fecha: '2027-03-11' } }); assert.deepEqual(await plan(), ENTERA);
+  await h.pedir('PATCH', X, { cookie: adm, cuerpo: { fecha: F, hora_inicio: 9 } }); assert.deepEqual(await plan(), ENTERA);   // de otro día no corta sola
+  assert.equal((await h.pedir('POST', `${X}/interrumpir`, { cookie: com, cuerpo: { recursos: [r1] } })).status, 403);
+  assert.equal((await h.pedir('POST', `${X}/interrumpir`, { cookie: adm, cuerpo: { recursos: [r1], tramos: [tr.id] } })).status, 200); assert.deepEqual(await plan(), CORTADA);
+  await h.pedir('DELETE', `${X}/asignaciones/${r1}`, { cookie: adm }); assert.deepEqual(await plan(), ENTERA);
+  await h.pedir('POST', `${X}/asignaciones`, { cookie: adm, cuerpo: { recurso_id: r1 } }); await h.pedir('POST', `${X}/interrumpir`, { cookie: adm, cuerpo: { recursos: [r1] } }); assert.deepEqual(await plan(), CORTADA);
+  await h.pedir('DELETE', X, { cookie: adm }); assert.deepEqual(await plan(), ENTERA);
 });

@@ -6219,3 +6219,6 @@ tr.ms-pendiente td:nth-child(5) { color: var(--naranja); } tr.ms-anulada td { op
 .md-reunion.pendiente { border-style: dashed; background: #1f1b2a; }
 .md-reu-h { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .md-reunion small { color: #cdbcf5; } .md-reunion p { margin: 4px 0; white-space: pre-wrap; } .md-reunion a { color: var(--azul); }
 .fila-eventos { background: rgba(169,139,232,.05); } .bloque.op .quien { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sol-partir { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 10px; } .sol-partir button { text-align: left; white-space: normal; }
+.hc-partir { border: 1px solid var(--naranja); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.hc-partir label { display: flex; gap: 10px; align-items: flex-start; } .hc-partir small { display: block; color: var(--suave); margin-top: 2px; } .hc-partir input { margin-top: 3px; }

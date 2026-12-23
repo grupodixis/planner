@@ -6,6 +6,7 @@
 const { query, tx } = require('./db');
 const auth = require('./auth');
 const extras = require('./horas-extra');
+const partir = require('./partir-tramos');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const fallo = (status, msg) => Object.assign(new Error(msg), { status });
@@ -81,6 +82,7 @@ module.exports = function montar(app, asyncH) {
     if (dur < 0.25) throw fallo(400, 'El hueco tiene que durar al menos 15 minutos');
     const total = dur * fechas.length;
     const recursos = [...new Set((Array.isArray(b.recursos) ? b.recursos : []).map(Number).filter(Boolean))];
+    const parten = recursos.filter((r) => (Array.isArray(b.partir) ? b.partir.map(Number) : []).includes(r));
     const creaAlgo = !b.tarea_id;
     if (creaAlgo && !auth.tiene(req.usuario, 'proyectos')) throw fallo(403, 'Crear tareas u OTs necesita el permiso de Proyectos');
 
@@ -140,7 +142,7 @@ module.exports = function montar(app, asyncH) {
       // un tramo por día; la bolsa se gasta en orden y lo que pase de ella es extra de ese día
       let queda = bolsa;
       const tramos = [];
-      const exs = [];
+      const exs = []; const partidos = [];
       for (const fecha of fechas) {
         const exDia = Math.max(0, Math.round((dur - queda) * 100) / 100);
         queda = Math.max(0, queda - dur);
@@ -158,9 +160,11 @@ module.exports = function montar(app, asyncH) {
           [req.usuario.id, tareaId, 'planificar', { tramo_id: tramo.id, fecha, hora_inicio: ini, duracion_h: dur, hueco: true,
             ...(exDia ? { extra_h: exDia, motivo, nota } : {}) }]);
         exs.push(await extras.sincronizar(c, tramo.id, req.usuario));
+        // ✂️ quien estaba en otra tarea a esa hora: se le parte
+        if (parten.length) { const h = await partir.interrumpir(c, tramo.id, parten, req.usuario); if (h) partidos.push(h); }
         tramos.push(tramo);
       }
-      return { tramo: tramos[0], tramos, tarea_id: tareaId, bolsa: Math.min(bolsa, total), extra, tarea_creada: creada, ot_creada: otCreada, reabierta, extras: exs };
+      return { tramo: tramos[0], tramos, tarea_id: tareaId, bolsa: Math.min(bolsa, total), extra, tarea_creada: creada, ot_creada: otCreada, reabierta, extras: exs, partidos };
     });
     res.status(201).json(out);
   }));
