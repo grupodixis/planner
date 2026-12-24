@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Cuadrante de planificación</title>
-  <script src="tema.js?v=202612240855"></script>
-  <link rel="stylesheet" href="styles.css?v=202612240855">
-  <link rel="stylesheet" href="tema-claro.css?v=202612240855">
+  <script src="tema.js?v=202612241010"></script>
+  <link rel="stylesheet" href="styles.css?v=202612241010">
+  <link rel="stylesheet" href="tema-claro.css?v=202612241010">
 </head>
 <body>
   <header class="top">
@@ -22,15 +22,6 @@
       <a href="/" aria-current="page">Cuadrante</a>
       <a href="/proyectos.html">Proyectos</a>
       <a href="/recursos.html">Recursos</a>
-    </nav>
-    <nav class="fecha-nav" aria-label="Cambiar fecha">
-      <button id="dia-ant" title="Día anterior" aria-label="Día anterior">‹</button>
-      <label class="fecha">
-        <span id="fecha-txt"></span>
-        <input type="date" id="fecha-input" aria-label="Elegir fecha">
-      </label>
-      <button id="dia-sig" title="Día siguiente" aria-label="Día siguiente">›</button>
-      <button id="hoy" class="ghost">Hoy</button>
     </nav>
     <div class="buscar">
       <input id="buscar" type="search" placeholder="Buscar OT, tarea, recurso…" autocomplete="off">
@@ -52,8 +43,20 @@
 
     <!-- Centro: calendario -->
     <section class="panel calendario" aria-label="Calendario del día">
-      <div class="cab-panel">
-        <h2 id="cal-titulo">Calendario central · vista día</h2>
+      <div class="cab-panel cua-cab">
+        <h2 id="cal-titulo" class="solo-lector">Calendario central · vista día</h2>
+        <nav class="cua-fecha" aria-label="Cambiar fecha">
+          <div class="cua-mover">
+            <button type="button" id="dia-ant" title="Día anterior" aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <label class="fecha" title="Elegir otra fecha">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+              <span class="cua-txt"><b id="fecha-txt"></b><small id="fecha-sub"></small></span>
+              <input type="date" id="fecha-input" aria-label="Elegir fecha">
+            </label>
+            <button type="button" id="dia-sig" title="Día siguiente" aria-label="Día siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          </div>
+          <button type="button" id="hoy">Hoy</button>
+        </nav>
         <div class="cab-acciones">
           <div id="periodo-sel" class="grupo-botones" role="group" aria-label="Periodo del calendario">
             <button type="button" data-periodo="dia" title="Un día, hora a hora">Día</button>
@@ -71,6 +74,7 @@
             <button type="button" data-agrupar="operario" title="Una línea por persona cada día, con sus proyectos">Operario</button>
             <button type="button" data-agrupar="tarea" title="Cada tarea por separado">Tarea</button>
           </div>
+          <span class="cua-sep" aria-hidden="true"></span>
           <button id="btn-reunion" class="ghost" title="Convocar una reunión, visita o formación: ocupa a quien va">👥 Reunión</button>
           <button id="btn-plan" class="ghost" hidden title="El Planificador propone el cuadrante de los próximos días; tú aplicas lo que quieras">✨ Planificar</button>
           <button id="btn-capsula" class="ghost" title="Qué se ve en cada tarea: proyecto, partida, OT, obra, cliente…">👁 Ver</button>
@@ -147,15 +151,15 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612240855"></script>
-  <script src="comun.js?v=202612240855"></script>
-  <script src="ayuda-textos.js?v=202612240855"></script>
-  <script src="ayuda.js?v=202612240855"></script>
-  <script src="ordenar.js?v=202612240855"></script>
-  <script src="areas-ui.js?v=202612240855"></script>
-  <script src="planificador-ui.js?v=202612240855"></script>
-  <script src="requisitos-dlg.js?v=202612240855"></script>
-  <script src="reunion-dlg.js?v=202612240855"></script>
-  <script src="app.js?v=202612240855"></script>
+  <script src="pwa.js?v=202612241010"></script>
+  <script src="comun.js?v=202612241010"></script>
+  <script src="ayuda-textos.js?v=202612241010"></script>
+  <script src="ayuda.js?v=202612241010"></script>
+  <script src="ordenar.js?v=202612241010"></script>
+  <script src="areas-ui.js?v=202612241010"></script>
+  <script src="planificador-ui.js?v=202612241010"></script>
+  <script src="requisitos-dlg.js?v=202612241010"></script>
+  <script src="reunion-dlg.js?v=202612241010"></script>
+  <script src="app.js?v=202612241010"></script>
 </body>
 </html>

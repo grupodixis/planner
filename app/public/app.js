@@ -113,17 +113,27 @@
   }
   const enPeriodo = (iso) => { const [a, b] = rangoPeriodo(); return iso >= a && iso <= b; };
   const MES_CORTO = (iso) => aFecha(iso).toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
-  function tituloPeriodo() {
-    const { semana } = semanaISO(estado.fecha);
-    if (estado.periodo === 'dia') return `${fechaLarga(estado.fecha)} · S${semana}`;
-    if (estado.periodo === 'mes') {
-      const t = aFecha(estado.fecha).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-      return t.charAt(0).toUpperCase() + t.slice(1);
+  // la fecha, como título del calendario: qué se está viendo y, debajo, su semana y lo lejos que queda de hoy
+  function pintarFecha() {
+    const { semana } = semanaISO(estado.fecha); const hoy = hoyISO(); const may = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const lejos = (n, uno, varios, hoyTxt, ant, sig) => (n === 0 ? hoyTxt : n === -1 ? ant : n === 1 ? sig : n < 0 ? `hace ${-n} ${varios}` : `dentro de ${n} ${varios}`);
+    const dias = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 86400000); const lunes = (iso) => sumarDias(iso, -((aFecha(iso).getDay() + 6) % 7));
+    let txt; let sub; let n;
+    const corto = matchMedia('(max-width: 600px)').matches; const anio = (x) => (corto && x === hoy.slice(0, 4) ? null : x); const une = (l) => l.filter(Boolean).join(' · ');
+    if (estado.periodo === 'dia') {
+      n = dias(hoy, estado.fecha); txt = may(aFecha(estado.fecha).toLocaleDateString('es-ES', corto ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' }));
+      sub = une([`Semana ${semana}`, anio(estado.fecha.slice(0, 4)), lejos(n, 'día', 'días', 'hoy', 'ayer', 'mañana')]);
+    } else if (estado.periodo === 'mes') {
+      n = (+estado.fecha.slice(0, 4) - +hoy.slice(0, 4)) * 12 + (+estado.fecha.slice(5, 7) - +hoy.slice(5, 7));
+      txt = may(aFecha(estado.fecha).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })); sub = lejos(n, 'mes', 'meses', 'Este mes', 'El mes pasado', 'El mes que viene');
+    } else {
+      const [a, b] = rangoCarga(); n = Math.round(dias(lunes(hoy), lunes(estado.fecha)) / 7); const mismoMes = a.slice(5, 7) === b.slice(5, 7);
+      const d = (iso, conMes) => aFecha(iso).toLocaleDateString('es-ES', conMes ? { day: 'numeric', month: mismoMes ? 'long' : 'short' } : { day: 'numeric' });
+      txt = `${d(a, !mismoMes)} – ${d(b, true)}`; sub = une([`${corto ? 'S' : 'Semana '}${semana}`, anio(b.slice(0, 4)), lejos(n, 'semana', 'semanas', 'esta semana', 'la semana pasada', 'la semana que viene')]);
     }
-    const [a, b] = rangoCarga();
-    const [ya, , da] = a.split('-'), [yb, , db] = b.split('-');
-    const ini = `${+da}${a.slice(5, 7) !== b.slice(5, 7) ? ` ${MES_CORTO(a)}` : ''}${ya !== yb ? ` ${ya}` : ''}`;
-    return `Semana ${semana} · ${ini}–${+db} ${MES_CORTO(b)} ${yb}`;
+    $('#fecha-txt').textContent = txt; $('#fecha-sub').textContent = may(sub);
+    // «Hoy» se enciende cuando lo que se ve no es lo de hoy
+    $('#hoy').classList.toggle('fuera', n !== 0); $('#hoy').title = n === 0 ? 'Ya estás en hoy' : 'Volver a hoy';
   }
 
   const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -329,7 +339,7 @@
   const ausTexto = (a) => (a.hora_desde != null ? `${AUS_TXT[a.tipo]} ${hhmm(a.hora_desde)}–${hhmm(a.hora_hasta)}` : AUS_TXT[a.tipo]);
 
   function pintar() {
-    $('#fecha-txt').textContent = tituloPeriodo();
+    pintarFecha();
     $('#fecha-input').value = estado.fecha;
     const paso = { dia: 'Día', semana: 'Semana', mes: 'Mes' }[estado.periodo];
     $('#dia-ant').title = `${paso} anterior`; $('#dia-ant').setAttribute('aria-label', `${paso} anterior`);

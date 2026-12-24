@@ -3085,6 +3085,23 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .dias-f { border-top: 1px solid var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .dias-f small { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tarea.supv-senal { box-shadow: 0 0 0 2px var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover { border: 1px solid var(--borde); background: var(--panel-2, hsl(var(--nh) var(--ns) calc(95.9% - var(--nl)))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover > button { border: 0; background: transparent; color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover svg { fill: none; stroke: currentColor; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover > button:hover, :where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover .fecha:hover { background: var(--azul-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover .fecha { border-left: 1px solid var(--borde); border-right: 1px solid var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover .fecha svg { color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-mover .fecha:focus-within { box-shadow: inset 0 0 0 2px var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-txt b { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-txt small { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-fecha #hoy { background: transparent; color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-fecha #hoy.fuera { background: var(--azul-bg); border-color: var(--azul); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-cab .grupo-botones { background: var(--panel-2, hsl(var(--nh) var(--ns) calc(95.9% - var(--nl)))); border: 1px solid var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-cab .grupo-botones button { border-color: transparent; background: transparent; color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-cab .grupo-botones button:hover { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-cab .grupo-botones button:is(.activo, .on, [aria-pressed="true"]) { background: var(--azul-bg); border-color: var(--azul); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cua-sep { background: var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) #cal-filtro input[type=search] { border: 1px solid var(--borde); background: var(--panel-2, hsl(var(--nh) var(--ns) calc(95.9% - var(--nl)))); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }
