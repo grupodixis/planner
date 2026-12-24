@@ -44,6 +44,12 @@ const MIGRACIONES = [
      visto_en TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (revision_id, usuario_id))`,
   // los planos de una OT de diseño son para toda su partida: salen también en fabricación y montaje
   `ALTER TABLE planos ADD COLUMN IF NOT EXISTS partida_id INT REFERENCES partidas(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS paquete_clave TEXT`,
+  /* ¿Lo que sale de la OT «dis» llega a la OT «ot»? A las de su partida; y si en su partida no se fabrica ni se monta nada (el diseño va
+     aparte, o no tiene partida), a todo el proyecto. «exige»: solo si «dis» es de diseño (los PDF sueltos). */
+  `CREATE OR REPLACE FUNCTION diseno_llega(dis INT, ot INT, exige BOOLEAN) RETURNS BOOLEAN LANGUAGE sql STABLE AS $f$
+     SELECT EXISTS (SELECT 1 FROM ordenes d JOIN ordenes o ON o.id = ot WHERE d.id = dis AND d.id <> o.id AND d.proyecto_id = o.proyecto_id AND (NOT exige OR ${esDisenoSql('d.titulo')})
+       AND (d.partida_id = o.partida_id OR NOT EXISTS (SELECT 1 FROM ordenes h WHERE h.partida_id = d.partida_id AND h.id <> d.id AND NOT COALESCE(h.baja_presupuesto, FALSE)
+         AND h.titulo !~* 'dise[ñn]|oficina t[eé]cnica|ingenier|planos|despiece|toma de|replanteo|visita|gesti[oó]n'))) $f$`,
   `UPDATE planos p SET partida_id = o.partida_id FROM ordenes o WHERE o.id = p.orden_id AND p.partida_id IS NULL AND o.partida_id IS NOT NULL AND ${esDisenoSql('o.titulo')}`,
 ];
 async function migrar() { for (const sql of MIGRACIONES) await query(sql); }
@@ -110,7 +116,7 @@ function prepararPaginas(r) {
 const SQL_TAREAS_DE = `SELECT t.id FROM tareas t JOIN ordenes o ON o.id = t.orden_id
    WHERE (p.orden_id IS NULL AND o.proyecto_id = p.proyecto_id)
       OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas)))
-      OR (p.orden_id <> o.id AND p.partida_id = o.partida_id)`;
+      OR (p.orden_id <> o.id AND diseno_llega(p.orden_id, o.id, p.paquete_clave IS NULL))`;
 // operarios con ese plano en trabajos de hoy en adelante
 async function operariosDe(planoId) {
   const { rows } = await query(
@@ -135,7 +141,7 @@ async function deTareas(tareaIds, usuarioId) {
        FROM tareas t JOIN ordenes o ON o.id = t.orden_id
        JOIN planos p ON p.activo AND ((p.orden_id IS NULL AND p.proyecto_id = o.proyecto_id)
                                     OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas)))
-                                    OR (p.orden_id <> o.id AND p.partida_id = o.partida_id))
+                                    OR (p.orden_id <> o.id AND diseno_llega(p.orden_id, o.id, p.paquete_clave IS NULL)))
        JOIN LATERAL (SELECT * FROM plano_revisiones v WHERE v.plano_id = p.id ORDER BY v.rev DESC LIMIT 1) v ON TRUE
       WHERE t.id = ANY($1)
       ORDER BY (p.orden_id IS NULL), p.orden, p.codigo NULLS LAST, p.titulo`, [tareaIds, usuarioId]);
@@ -161,7 +167,7 @@ async function lista({ proyecto_id, orden_id }) {
                      'paginas', v.paginas, 'bytes', v.bytes, 'creado', v.creado, 'por', u.nombre) ORDER BY v.rev DESC)
                   FROM plano_revisiones v LEFT JOIN usuarios u ON u.id = v.creado_por WHERE v.plano_id = p.id) AS revisiones
        FROM planos p
-      WHERE p.activo AND p.proyecto_id = $1 AND (p.orden_id IS NULL OR p.orden_id = $2 OR p.partida_id = (SELECT partida_id FROM ordenes WHERE id = $2))
+      WHERE p.activo AND p.proyecto_id = $1 AND (p.orden_id IS NULL OR p.orden_id = $2 OR ($2 > 0 AND p.orden_id <> $2 AND diseno_llega(p.orden_id, $2, p.paquete_clave IS NULL)))
       ORDER BY (p.orden_id IS NULL), p.orden, p.codigo NULLS LAST, p.titulo`, [proyecto_id, orden_id || 0]);
   for (const p of rows) {
     p.revisiones ||= [];

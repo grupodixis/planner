@@ -174,7 +174,7 @@ module.exports = function montar(app, asyncH) {
   app.patch('/api/condiciones/:id', auth.permiso('proyectos'), asyncH(async (req, res) => {
     const b = req.body || {};
     const id = Number(req.params.id);
-    if ('texto' in b) await query('UPDATE proyecto_condiciones SET texto = $2 WHERE id = $1', [id, texto(b.texto, 200, true, 'El texto')]);
+    if ('texto' in b) await query('UPDATE proyecto_condiciones SET texto = $2 WHERE id = $1', [id, texto(b.texto, 500, true, 'El texto')]);
     if ('cumplida' in b) {
       await query(`UPDATE proyecto_condiciones SET cumplida = $2, cumplida_por = CASE WHEN $2 THEN $3::int END,
                           cumplida_en = CASE WHEN $2 THEN now() END WHERE id = $1`, [id, !!b.cumplida, req.usuario.id]);

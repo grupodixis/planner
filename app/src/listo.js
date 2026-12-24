@@ -1,7 +1,7 @@
 // ✅ ¿Se puede empezar? Lo que necesita una tarea para arrancar: planos válidos, material y lo que va antes.
 // Solo informa (no impide planificar). Se ve en el detalle del cuadrante, en la OT del móvil y en Mi día.
 const { query } = require('./db');
-const DISENO = /dise[ñn]|oficina t[eé]cnica|ingenier|plano|despiece/i;
+const DISENO = /dise[ñn]|oficina t[eé]cnica|ingenier|plano|despiece|toma de|replanteo|gesti[oó]n del proyecto/i;
 const ddmm = (f) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
 async function deTareas(ids) {
@@ -9,10 +9,10 @@ async function deTareas(ids) {
   const [{ rows: ts }, { rows: mats }, { rows: previas }] = await Promise.all([
     query(`SELECT t.id, t.nombre, t.estado, o.id AS orden_id, o.titulo AS ot_titulo, o.partida_id,
         (SELECT json_agg(json_build_object('rev', k.rev_txt, 'estado', k.estado, 'ot', d.codigo, 'direccion', pr.paquete_direccion AND k.direccion_en IS NULL) ORDER BY k.n DESC) FROM paquetes k JOIN ordenes d ON d.id = k.orden_id
-          WHERE k.estado <> 'sustituido' AND (k.orden_id = o.id OR k.partida_id = o.partida_id)) AS paquetes,
-        (SELECT count(*)::int FROM planos p WHERE p.activo AND p.proyecto_id = o.proyecto_id AND ((p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas))) OR (p.orden_id <> o.id AND p.partida_id = o.partida_id))) AS planos,
+          WHERE k.estado <> 'sustituido' AND (k.orden_id = o.id OR diseno_llega(k.orden_id, o.id, FALSE))) AS paquetes,
+        (SELECT count(*)::int FROM planos p WHERE p.activo AND p.proyecto_id = o.proyecto_id AND ((p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas))) OR (p.orden_id <> o.id AND diseno_llega(p.orden_id, o.id, p.paquete_clave IS NULL)))) AS planos,
         (SELECT json_agg(json_build_object('ot', d.codigo, 'titulo', d.titulo, 'hecha', NOT EXISTS (SELECT 1 FROM tareas x WHERE x.orden_id = d.id AND x.estado <> 'hecha' AND NOT x.baja_presupuesto)) ORDER BY d.codigo)
-           FROM ordenes d WHERE d.partida_id = o.partida_id AND d.id <> o.id AND NOT COALESCE(d.baja_presupuesto, FALSE)) AS hermanas
+           FROM ordenes d WHERE d.proyecto_id = o.proyecto_id AND diseno_llega(d.id, o.id, TRUE) AND NOT COALESCE(d.baja_presupuesto, FALSE)) AS hermanas
       FROM tareas t JOIN ordenes o ON o.id = t.orden_id LEFT JOIN proyectos pr ON pr.id = o.proyecto_id WHERE t.id = ANY($1)`, [ids]),
     query(`SELECT tm.tarea_id, e.descripcion, tm.cantidad::float AS cantidad, e.stock::float AS stock, e.compra, e.recibido_en, e.fecha_prevista::text AS llega FROM tarea_material tm JOIN partida_escandallo e ON e.id = tm.escandallo_id WHERE tm.tarea_id = ANY($1) ORDER BY e.orden, e.id`, [ids]),
     query(`SELECT d.tarea_id, t.codigo, t.nombre, o.titulo AS ot_titulo FROM tarea_dependencias d JOIN tareas t ON t.id = d.depende_de_id JOIN ordenes o ON o.id = t.orden_id WHERE d.tarea_id = ANY($1) AND t.estado <> 'hecha' AND NOT t.baja_presupuesto ORDER BY o.codigo, t.orden_en_of`, [ids]),

@@ -119,7 +119,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
+            "maxLength": 500,
             "pattern": "\\S"
           }
         },
@@ -605,6 +605,8 @@
             "acabado",
             "control",
             "transporte",
+            "medicion",
+            "diseno",
             "otros"
           ],
           "description": "Para agrupar en informes."

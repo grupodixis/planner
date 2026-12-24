@@ -92,7 +92,7 @@
       const campo = (k, ancho, ph) => (ed ? el('input', { class: `pl-in ${ancho}`, value: p[k] || '', placeholder: ph, 'aria-label': ph,
         onchange: async (ev) => { try { await api('PUT', `/api/planos/${p.id}`, { [k]: ev.target.value }); p[k] = ev.target.value; } catch (e) { toast(e.message, true); ev.target.value = p[k] || ''; } } })
         : el('span', {}, p[k] || ''));
-      const para = p.de_proyecto ? 'Todo el proyecto' : p.de_diseno ? 'Toda la partida'
+      const para = p.de_proyecto ? 'Todo el proyecto' : p.de_diseno ? 'También esta OT'
         : !p.tareas?.length ? 'Toda la OT'
           : p.tareas.map((id) => (o.tareas || []).find((t) => t.id === id)).filter(Boolean).map((t) => t.numero || t.nombre).join(' · ') || 'Toda la OT';
       return el('tr', {},
@@ -134,7 +134,7 @@
       const cab = el('tr', {}, ['', 'Documento', 'Tipo', 'Rev.', 'Para', 'Visto por', ''].map((t) => el('th', {}, t)));
       const tabla = est.planos.length ? el('table', { class: 'pl-tabla' }, el('thead', {}, cab), el('tbody', {},
         o.orden_id && deOT.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'De esta OT')) : null, deOT.map(fila),
-        deDis.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'De la OT de diseño de esta partida')) : null, deDis.map(fila),
+        deDis.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'De la OT de diseño')) : null, deDis.map(fila),
         o.orden_id && deProy.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'Del proyecto (salen en todas sus OT)')) : null, deProy.map(fila)))
         : el('p', { class: 'ayuda' }, o.orden_id ? 'Sin planos todavía.' : 'Sin documentos del proyecto. Lo que subas aquí sale en todas sus OT.');
       const n = est.planos.length;

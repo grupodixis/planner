@@ -24,7 +24,7 @@
   const coma = (n) => String(fmt(Number(n) || 0)).replace('.', ',');
   const arriba05 = (h) => Math.max(0.5, Math.ceil((Number(h) || 0) * 2 - 1e-9) / 2);
   const fecha = (d) => (d ? new Date(d).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
-  const FASES = ['preparacion', 'fabricacion', 'soldadura', 'montaje', 'acabado', 'control', 'transporte', 'otros'];
+  const FASES = ['preparacion', 'fabricacion', 'soldadura', 'montaje', 'acabado', 'control', 'transporte', 'medicion', 'diseno', 'otros'];
   const leerLocal = (k) => { try { return JSON.parse(localStorage.getItem(`cmp:${k}`) || 'null'); } catch { return null; } };
   const ponerLocal = (k, v) => { try { localStorage.setItem(`cmp:${k}`, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 

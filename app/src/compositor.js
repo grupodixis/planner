@@ -16,7 +16,7 @@ const num = (v) => { if (v == null || v === '') return null; const n = Number(St
 const arriba05 = (h) => Math.max(0.5, Math.ceil((Number(h) || 0) * 2 - 1e-9) / 2);
 const r2 = (n) => Math.round(n * 100) / 100;
 const LIMITE_MS = 5 * 60 * 1000;
-const FASES = ['preparacion', 'fabricacion', 'soldadura', 'montaje', 'acabado', 'control', 'transporte', 'otros'];
+const FASES = ['preparacion', 'fabricacion', 'soldadura', 'montaje', 'acabado', 'control', 'transporte', 'medicion', 'diseno', 'otros'];
 const TIPOS_AREA = ['taller', 'pintura', 'oficina', 'obra', 'transporte', 'otro'];
 
 /* ---------- Skill base del compositor (se siembra; luego la edita la casa) ---------- */

@@ -149,8 +149,8 @@ function ordenar(archivos, nombreZip) {
     const dichos = new Set();
     for (const x of Array.isArray(ind.archivos) ? ind.archivos : []) {
       const a = buscar(x.ruta); if (!a) { avisos.push(`El índice nombra «${txt(x.ruta, 120)}», que no está en el ZIP`); continue; }
-      dichos.add(a); if (USOS[x.uso]) { a.uso = x.uso; a.dudoso = false; }
-      a.detalle = Object.fromEntries(Object.entries({ material: txt(x.material, 80), espesor: Number(x.espesor_mm) || null, piezas: txt(Array.isArray(x.piezas) ? x.piezas.join(', ') : x.piezas, 200), unidades: Number(x.unidades) || null, nota: txt(x.nota, 300) }).filter(([, v]) => v != null));
+      dichos.add(a); if (USOS[x.uso] && a.uso !== 'leeme') { a.uso = x.uso; a.dudoso = false; }
+      a.detalle = Object.fromEntries(Object.entries({ material: txt(x.material, 80), espesor: Number(x.espesor_mm) || null, piezas: txt(Array.isArray(x.piezas) ? x.piezas.join(', ') : x.piezas, 200), unidades: Number(x.unidades) || null, nota: txt(x.nota, 600) }).filter(([, v]) => v != null));
     }
     for (const a of archivos) if (a.uso === 'corte' && !dichos.has(a)) a.dudoso = true;
   }
@@ -278,7 +278,7 @@ function montar(app, asyncH) {
   app.get('/api/paquetes', ver, asyncH(async (req, res) => {
     const { rows: [o] } = await query('SELECT id, partida_id, proyecto_id FROM ordenes WHERE id = $1', [Number(req.query.orden_id) || 0]); if (!o) return res.json({ paquetes: [] });
     // los suyos y los de las OT de diseño de su partida; de cada OT, el válido y lo que haya después
-    const { rows } = await query(`SELECT k.id FROM paquetes k WHERE (k.orden_id = $1 OR ($2::int IS NOT NULL AND k.partida_id = $2)) AND k.estado <> 'sustituido' ORDER BY k.orden_id, k.n DESC`, [o.id, o.partida_id]);
+    const { rows } = await query(`SELECT k.id FROM paquetes k WHERE k.proyecto_id = $2 AND (k.orden_id = $1 OR diseno_llega(k.orden_id, $1, FALSE)) AND k.estado <> 'sustituido' ORDER BY k.orden_id, k.n DESC`, [o.id, o.proyecto_id]);
     const paquetes = []; for (const r of rows) paquetes.push(await uno(r.id));
     const { rows: viejas } = await query(`SELECT id, rev_txt, creado FROM paquetes WHERE orden_id = $1 AND estado = 'sustituido' ORDER BY n DESC`, [o.id]);
     res.json({ paquetes, viejas, usos: USOS, puede: { editar: ['proyectos', 'escandallo', 'planificar'].some((k) => auth.tiene(req.usuario, k)), validar: auth.tiene(req.usuario, 'planificar'), direccion: esDireccion(req.usuario) } });
@@ -356,6 +356,9 @@ function montar(app, asyncH) {
     const p = await uno(req.params.id); if (p.estado !== 'valido') throw fallo(409, p.estado === 'borrador' ? 'Todavía no es válido para fabricar' : 'Hay una revisión posterior');
     const xs = p.archivos.filter((a) => a.uso === 'corte' && a.liberado_en); if (!xs.length) throw fallo(404, 'No hay nada liberado para cortar');
     const z = new (require('jszip'))(); for (const a of xs) z.file(path.posix.basename(a.ruta), leerObj(a));
+    // lo que el nombre del DXF no dice: material, espesor, unidades y avisos, para quien corta
+    z.file('LEEME.txt', `\ufeff${[`Corte de la OT ${p.ot}, revisión ${p.rev_txt}. Sustituye a cualquier revisión anterior.`, 'Medidas en milímetros, escala 1:1, sin compensar la herramienta.', '', ...xs.flatMap((a) => [path.posix.basename(a.ruta), ...[a.detalle.material && `Material: ${a.detalle.material}`,
+      a.detalle.espesor && `Espesor: ${String(a.detalle.espesor).replace('.', ',')} mm`, a.detalle.piezas && `Piezas: ${a.detalle.piezas}`, a.detalle.unidades > 1 && `Unidades: ${a.detalle.unidades}`, a.detalle.nota].filter(Boolean).map((l) => `  ${l}`), ''])].join('\r\n')}`);
     res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', `attachment; filename="Corte_${p.ot}_R${p.rev_txt.replace(/[^\w.-]/g, '')}.zip"`); res.send(await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   }));
   app.get('/api/paquetes/:id/archivos/:fid', ver, asyncH(async (req, res) => {
