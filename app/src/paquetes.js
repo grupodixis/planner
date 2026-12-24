@@ -45,6 +45,7 @@ const MIGRACIONES = [
      frena TEXT NOT NULL DEFAULT 'todo' CHECK (frena IN ('todo', 'corte', 'aviso')), claves TEXT[] NOT NULL DEFAULT '{}',
      resuelto TEXT CHECK (resuelto IN ('hecho', 'aceptado')), nota TEXT, resuelto_por INT REFERENCES usuarios(id) ON DELETE SET NULL, resuelto_en TIMESTAMPTZ)`,
   'ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS paquete_direccion BOOLEAN NOT NULL DEFAULT FALSE',
+  ...require('./paquete-datos').MIGRACIONES,
 ];
 async function migrar() { for (const s of MIGRACIONES) await query(s); fs.rmSync(TMP, { recursive: true, force: true }); }
 
@@ -192,7 +193,7 @@ async function crear({ fichero, nombre, bytes, orden, usuario }) {
 
 /* ---------- ver ---------- */
 async function uno(id, c = { query }) {
-  const { rows: [p] } = await c.query(`SELECT k.*, k.bytes::float AS bytes, o.codigo AS ot, o.titulo AS ot_titulo, pr.paquete_direccion AS exige_direccion, uc.nombre AS por, ud.nombre AS direccion_nombre, uv.nombre AS validado_nombre,
+  const { rows: [p] } = await c.query(`SELECT k.*, k.bytes::float AS bytes, o.codigo AS ot, o.titulo AS ot_titulo, pr.paquete_direccion AS exige_direccion, uc.nombre AS por, ud.nombre AS direccion_nombre, uv.nombre AS validado_nombre, (SELECT nombre FROM usuarios x WHERE x.id = k.datos_por) AS datos_nombre,
       (SELECT a.rev_txt FROM paquetes a WHERE a.orden_id = k.orden_id AND a.n < k.n ORDER BY a.n DESC LIMIT 1) AS anterior
     FROM paquetes k JOIN ordenes o ON o.id = k.orden_id JOIN proyectos pr ON pr.id = k.proyecto_id LEFT JOIN usuarios uc ON uc.id = k.creado_por LEFT JOIN usuarios ud ON ud.id = k.direccion_por
       LEFT JOIN usuarios uv ON uv.id = k.validado_por WHERE k.id = $1`, [Number(id) || 0]);
@@ -270,7 +271,7 @@ const esDireccion = (u) => [u.rol, ...(u.roles_extra || [])].some((r) => ['direc
 function montar(app, asyncH) {
   const editar = auth.permiso('proyectos', 'escandallo', 'planificar'); const ops = auth.permiso('planificar');
   const ver = auth.permiso('proyectos', 'escandallo', 'planificar', 'asignar_equipo', 'ver_obras', 'logistica', 'compras');
-  const listo = require('./listo');
+  const listo = require('./listo'); require('./paquete-datos').montar(app, asyncH);
 
   app.get('/api/paquetes/instrucciones.md', ver, asyncH(async (req, res) => {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="Instrucciones-Planealo-IA.md"'); res.send(await instrucciones());

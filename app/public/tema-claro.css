@@ -3132,6 +3132,11 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-bts .mini:not(.ghost), :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-duda .mini { border-color: var(--azul); background: var(--azul-bg); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card a, :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-md { color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card a.paq-zip { border: 1px solid var(--azul); background: var(--azul-bg); color: var(--texto); text-decoration: none; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pas-h { background: var(--azul-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pas-h .mas { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pas-f > div { border-bottom: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pas-f small { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pas-av { background: var(--naranja-bg); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

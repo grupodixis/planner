@@ -238,7 +238,8 @@
     window.s360presProyecto?.montar(dpp, { proyecto_id: p.id, toast });
     const im = p.ultima_importacion;
     $('#proyecto-importado').textContent = im
-      ? `Importado del ${im.origen?.sistema || 'compositor'} el ${fechaHoraTxt(im.creado)}${im.usuario ? ` por ${im.usuario}` : ''}${p.ref_externa ? ` · ref. ${p.ref_externa}` : ''}. Reimportar el archivo actualiza este proyecto.`
+      ? im.origen?.sistema === 'paquete' ? `Tareas y horas pasadas del paquete de taller${im.origen.version ? ` rev. ${im.origen.version}` : ''} el ${fechaHoraTxt(im.creado)}${im.usuario ? ` por ${im.usuario}` : ''}.`
+      : `Importado del ${im.origen?.sistema || 'compositor'} el ${fechaHoraTxt(im.creado)}${im.usuario ? ` por ${im.usuario}` : ''}${p.ref_externa ? ` · ref. ${p.ref_externa}` : ''}. Reimportar el archivo actualiza este proyecto.`
       : '';
   }
 
@@ -1143,7 +1144,8 @@
     cantidad: 'cantidad', unidad: 'unidad', nota: 'nota', enlaces: 'enlaces', desglose: 'desglose de tiempos' };
 
   function abrirImportar() {
-    Object.assign(imp, { archivo: null, nombre: '', resoluciones: {}, informe: null, composicion: null });
+    Object.assign(imp, { archivo: null, nombre: '', resoluciones: {}, informe: null, composicion: null, paquete: null });
+    $('#imp-ia').hidden = false; $('#dlg-importar-tit').textContent = 'Importar proyecto'; $('#imp-confirmar').textContent = 'Importar';
     $('#imp-informe').replaceChildren();
     $('#imp-estado').textContent = '';
     $('#imp-soltar').hidden = false;
@@ -1163,12 +1165,43 @@
     await simularImp();
   }
 
+  const enviarImp = (simular) => (imp.paquete ? api('POST', `/api/paquetes/${imp.paquete}/datos${simular ? '?simular=1' : ''}`, { destinos: imp.destinos, material: imp.material, resoluciones: imp.resoluciones })
+    : api('POST', `/api/importar${simular ? '?simular=1' : ''}`, { archivo: imp.archivo, resoluciones: imp.resoluciones }));
+  // 📦 las tareas, horas y material del paquete, a este mismo proyecto
+  window.s360pasarDatos = async (paqueteId) => {
+    abrirImportar(); Object.assign(imp, { paquete: paqueteId, archivo: {}, destinos: {}, material: true });
+    $('#dlg-importar-tit').textContent = 'Pasar los datos del paquete a este proyecto'; $('#imp-confirmar').textContent = 'Pasar los datos'; $('#imp-soltar').hidden = true; $('#imp-intro').hidden = true; $('#imp-ia').hidden = true; await simularImp();
+  };
+  function seccionPaso(q) {
+    const f = (n) => String(Math.round(n * 10) / 10).replace('.', ','); const dif = q.horas_despues - q.horas_antes; const cambia = (ref, v) => { imp.destinos = { ...q.destinos, [ref]: v }; simularImp(); };
+    const lista = (xs) => el('ul', {}, xs.map((t) => el('li', {}, typeof t === 'string' ? t : `${t.codigo || ''} ${t.nombre} · ${t.externo ? 'externo' : `${f(t.horas)} h`}`)));
+    const det = (tit, xs) => (xs.length ? el('details', {}, el('summary', {}, tit), lista(xs)) : null);
+    return el('div', { class: 'pas' },
+      el('div', { class: 'pas-h' }, el('b', {}, `${q.proyecto.codigo} · ${q.proyecto.nombre}`), el('span', {}, 'Trabajo propio: ', el('b', {}, `${f(q.horas_antes)} h`), ' ahora, ', el('b', { class: dif > 0 ? 'mas' : '' }, `${f(q.horas_despues)} h`), ' después', dif ? ` (${dif > 0 ? '+' : '−'}${f(Math.abs(dif))} h)` : '')),
+      el('p', { class: 'ayuda' }, 'No cambian el cliente, los precios de las partidas, las condiciones ni nada que esté empezado, planificado o pedido.'),
+      el('h4', {}, 'Dónde va cada fase'),
+      el('div', { class: 'pas-f' }, q.fases.map((n) => { const d = q.destinos[n.ref]; const usadas = new Set(Object.entries(q.destinos).filter(([r]) => r !== n.ref).map(([, x]) => x.orden_id));
+        return el('div', {}, el('span', {}, el('b', {}, n.titulo), el('small', {}, `${n.tareas} tarea${n.tareas === 1 ? '' : 's'}, ${f(n.horas)} h`)),
+          el('select', { 'aria-label': `Partida de ${n.titulo}`, onchange: (ev) => cambia(n.ref, { partida_id: Number(ev.target.value), orden_id: null }) }, q.partidas.map((p) => el('option', { value: p.id, selected: p.id === d.partida_id }, `${p.codigo ? `${p.codigo} ` : ''}${p.nombre}`))),
+          el('select', { 'aria-label': `OT de ${n.titulo}`, onchange: (ev) => cambia(n.ref, { partida_id: d.partida_id, orden_id: Number(ev.target.value) || null }) }, el('option', { value: '', selected: !d.orden_id }, 'En una OT nueva'),
+            q.ots.filter((o) => o.partida_id === d.partida_id && !usadas.has(o.id)).map((o) => el('option', { value: o.id, selected: o.id === d.orden_id }, `En la ${o.codigo} ${o.titulo}`)))); })),
+      el('label', { class: 'pas-m' }, el('input', { type: 'checkbox', checked: q.material, onchange: (ev) => { imp.material = ev.target.checked; simularImp(); } }), ' Pasar también el material, en lugar del que no se ha revisado ni pedido'),
+      q.sin_ot.length ? el('p', { class: 'pas-av' }, `Se quedan sin trabajo, pero con su precio: ${q.sin_ot.join(', ')}. En el control de costes, sus horas contarán en la partida donde las pongas.`) : null,
+      q.material && q.material_queda.length ? el('p', { class: 'pas-av' }, `Hay material ya revisado o pedido que se conserva (${q.material_queda.slice(0, 4).join(', ')}${q.material_queda.length > 4 ? '…' : ''}). Mira que no quede repetido.`) : null,
+      det(`Tareas que se quitan: ${q.quitar.length}`, q.quitar), det(`Tareas que se quedan como están: ${q.quedan.length}`, q.quedan), det(`OT que desaparecen por quedar vacías: ${q.ots_quitar.length}`, q.ots_quitar),
+      det(`OT que quedan vacías, porque tienen planos u otras cosas: ${q.ots_vacias.length}`, q.ots_vacias), det(`Material que se quita: ${q.material_quitar.length}`, q.material_quitar));
+  }
+
   async function simularImp() {
     imp.ocupado = true;
     $('#imp-confirmar').disabled = true;
     $('#imp-estado').textContent = 'Comprobando…';
     try {
-      pintarInforme(await api('POST', '/api/importar?simular=1', { archivo: imp.archivo, resoluciones: imp.resoluciones }));
+      let r = await enviarImp(true);
+      // del paquete: un equipo que no existe no se da de alta sin que nadie lo pida (se puede cambiar abajo)
+      const sin = imp.paquete && r.ok ? r.resolver.filter((e) => e.clase === 'tipo' && e.estado === 'falta' && e.accion === 'crear' && !imp.resoluciones[e.clave]) : [];
+      if (sin.length) { for (const e of sin) imp.resoluciones[e.clave] = { accion: 'ignorar' }; r = await enviarImp(true); }
+      pintarInforme(r);
     } catch (e) {
       $('#imp-estado').textContent = '';
       toast(e.message, true);
@@ -1198,7 +1231,8 @@
     $('#imp-estado').textContent = hayCambios ? 'Vista previa: aún no se ha cambiado nada' : 'El archivo no trae cambios';
 
     caja.replaceChildren(...[
-      el('div', { class: `imp-proy ${r.proyecto.accion}` },
+      r.paso ? seccionPaso(r.paso) : null,
+      r.paso ? null : el('div', { class: `imp-proy ${r.proyecto.accion}` },
         el('span', { class: 'imp-accion' }, accionTxt),
         el('h3', {}, `${r.proyecto.codigo} · ${r.proyecto.nombre}`),
         el('dl', { class: 'imp-resumen' },
@@ -1285,16 +1319,16 @@
     $('#imp-confirmar').disabled = true;
     $('#imp-estado').textContent = 'Importando…';
     try {
-      const r = await api('POST', '/api/importar', { archivo: imp.archivo, resoluciones: imp.resoluciones });
+      const r = await enviarImp(false);
       if (!r.ok) return pintarInforme(r);
       $('#dlg-importar').close();
       if (imp.composicion) await api('POST', `/api/composiciones/${imp.composicion}/creada`, { proyecto_id: r.proyecto.id }).catch(() => {});
       const R = r.resumen.tareas;
-      toast(`${r.proyecto.codigo} importado: ${R.crear} tareas nuevas, ${R.actualizar} actualizadas${R.borrar ? `, ${R.borrar} borradas` : ''}`);
+      toast(imp.paquete ? `Datos pasados a ${r.paso.proyecto.codigo}: ${R.crear} tareas nuevas, ${r.paso.quitar.length} quitadas${R.actualizar ? `, ${R.actualizar} actualizadas` : ''}` : `${r.proyecto.codigo} importado: ${R.crear} tareas nuevas, ${R.actualizar} actualizadas${R.borrar ? `, ${R.borrar} borradas` : ''}`);
       // la importación puede haber creado tipos de recurso y áreas
       [estado.catalogo] = await Promise.all([api('GET', '/api/catalogo'), cargarProyectos()]);
       estado.otId = null; estado.ot = null; pintarOT();
-      await elegirProyecto(r.proyecto.id);
+      await elegirProyecto(r.paso?.proyecto.id || r.proyecto.id);
     } catch (e) {
       toast(e.message, true);
       $('#imp-estado').textContent = '';
