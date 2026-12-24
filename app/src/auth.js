@@ -195,14 +195,20 @@ function bloqueado(...claves) {
 }
 function anotarFallo(...claves) {
   for (const k of claves) {
-    const x = INTENTOS.get(k) || { fallos: 0, hasta: 0 };
-    x.fallos++;
+    let x = INTENTOS.get(k);
+    // los fallos de hace rato no cuentan: en la oficina todos salen por la misma conexión y se iban sumando los de todos
+    if (!x || (Date.now() - x.ultimo > BLOQUEO_MS && x.hasta < Date.now())) x = { fallos: 0, hasta: 0 };
+    x.fallos++; x.ultimo = Date.now();
+    x.con = claves;   // con qué iba junto (el correo y su conexión), para poder desbloquear los dos
     if (x.fallos >= (k.startsWith('ip:') ? MAX_FALLOS * 4 : MAX_FALLOS)) { x.hasta = Date.now() + BLOQUEO_MS; x.fallos = 0; }
     INTENTOS.set(k, x);
   }
   if (INTENTOS.size > 5000) INTENTOS.clear();
 }
 const anotarAcierto = (...claves) => claves.forEach((k) => INTENTOS.delete(k));
+// Un administrador lo desbloquea desde Usuarios: su correo y la conexión desde la que falló
+function desbloquear(clave) { const x = INTENTOS.get(clave); for (const k of [clave, ...(x?.con || [])]) INTENTOS.delete(k); }
+const minutosBloqueado = (clave) => { const x = INTENTOS.get(clave); return x ? bloqueado(clave, ...(x.con || [])) : 0; };
 
 // Crea el administrador inicial si no hay usuarios
 async function asegurarAdmin() {
@@ -218,5 +224,5 @@ async function asegurarAdmin() {
 
 module.exports = {
   PERMISOS, SQL_PERMISOS, soloMiDia, leerCookie, hashPassword, verificarPassword, validarPassword, crearSesion, cerrarSesion, tokenActual,
-  SECRETO_IA, requiereSesion, permiso, tiene, puedeEditar, asegurarAdmin, bloqueado, anotarFallo, anotarAcierto,
+  SECRETO_IA, requiereSesion, permiso, tiene, puedeEditar, asegurarAdmin, bloqueado, anotarFallo, anotarAcierto, desbloquear, minutosBloqueado,
 };

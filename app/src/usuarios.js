@@ -67,7 +67,7 @@ module.exports = function (app, asyncH) {
     const password = String(req.body?.password || '');
     const claves = [`email:${email}`, `ip:${req.ip}`];
     const min = auth.bloqueado(...claves);
-    if (min) return res.status(429).json({ error: `Demasiados intentos fallidos. Prueba dentro de ${min} min o recupera la contraseña.` });
+    if (min) return res.status(429).json({ error: `Demasiados intentos fallidos${auth.bloqueado(claves[0]) ? '' : ' desde esta conexión'}. Prueba dentro de ${min} min, recupera la contraseña o pide a un administrador que te desbloquee (Usuarios).` });
     const { rows } = await query('SELECT id, password_hash FROM usuarios WHERE email = $1 AND activo', [email]);
     if (!rows.length || !auth.verificarPassword(password, rows[0].password_hash)) {
       auth.anotarFallo(...claves);
@@ -213,6 +213,7 @@ module.exports = function (app, asyncH) {
          FROM roles r ORDER BY r.orden, r.nombre`);
     const { rows: personas } = await query(
       `SELECT id, nombre FROM recursos WHERE tipo IN ('operario', 'subcontrata') AND activo ORDER BY nombre`);
+    for (const u of usuarios) u.bloqueado_min = u.email ? auth.minutosBloqueado(`email:${u.email.toLowerCase()}`) : 0;
     res.json({ usuarios, roles, personas, permisos: auth.PERMISOS, correo: correo.configurado(), yo: req.usuario.id });
   }));
 
@@ -296,7 +297,16 @@ module.exports = function (app, asyncH) {
     if (!rows.length) throw fallo(404, 'Usuario no encontrado');
     if (!rows[0].activo) throw fallo(400, 'El usuario está desactivado');
     const tipo = rows[0].password_hash === '!' ? 'activar' : 'recuperar';
+    if (rows[0].email) auth.desbloquear(`email:${rows[0].email.toLowerCase()}`);   // si no, tendría la contraseña nueva y no podría entrar
     res.json(await prepararEnlace(req, rows[0], tipo, { por: req.usuario.id }));
+  }));
+
+  // 🔓 quitar el bloqueo por intentos fallidos
+  app.post('/api/usuarios/:id/desbloquear', admin, asyncH(async (req, res) => {
+    const { rows: [u] } = await query('SELECT email FROM usuarios WHERE id = $1', [Number(req.params.id)]);
+    if (!u) throw fallo(404, 'Usuario no encontrado');
+    if (u.email) auth.desbloquear(`email:${u.email.toLowerCase()}`);
+    res.json({ ok: true });
   }));
 
   app.post('/api/usuarios/:id/cerrar-sesiones', admin, asyncH(async (req, res) => {

@@ -178,9 +178,10 @@
       el('td', { class: 'acc' },
         u.activo ? el('button', {
           type: 'button', class: 'ghost',
-          title: u.sin_activar ? 'Genera un enlace nuevo para que active su cuenta' : 'Genera un enlace para que elija una contraseña nueva',
+          title: u.sin_activar ? 'Genera un enlace nuevo para que active su cuenta' : 'Genera un enlace para que elija una contraseña nueva. Hasta que lo abra y la elija, vale la de antes.',
           onclick: () => generarEnlace(u),
-        }, u.sin_activar ? 'Enlace de activación' : 'Cambiar contraseña…') : null,
+        }, u.sin_activar ? 'Enlace de activación' : 'Enlace para cambiar contraseña…') : null,
+        u.bloqueado_min ? el('button', { type: 'button', class: 'primario', title: 'Ha fallado demasiadas veces al entrar. Quita el bloqueo para que pueda volver a probar ya.', onclick: async () => { if (await guardar('POST', `/api/usuarios/${u.id}/desbloquear`, {}, `${u.nombre} ya puede volver a probar`)) cargar(); } }, `🔓 Desbloquear (${u.bloqueado_min} min)`) : null,
         sesiones,
         yo ? null : el('button', {
           type: 'button', class: 'ghost',
