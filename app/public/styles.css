@@ -6336,3 +6336,8 @@ dialog.supv-dlg { width: min(560px, calc(100vw - 24px)); box-sizing: border-box;
 
 /* de Costes a la partida del presupuesto que no tiene precio */
 .p2-de-costes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 14px 0; padding: 10px 14px; border-radius: 10px; background: var(--naranja-bg, #33240f); font-size: 14.5px; } .p2-de-costes > span { flex: 1 1 380px; }
+
+/* Proyectos: crear en su ventana, buscar en la lista */
+.pr-acc { display: flex; gap: 6px; } .pr-acc button { padding: 7px 9px; font-size: 13px; white-space: nowrap; } .g-proyectos #buscar-proyecto { min-height: 38px; }
+dialog.dlg-nuevo-proy { width: min(460px, calc(100vw - 32px)); } .dlg-nuevo-proy form { display: grid; gap: 12px; } .dlg-nuevo-proy h2 { margin: 0; font-size: 19px; } .dlg-nuevo-proy label { display: grid; gap: 5px; } .dlg-nuevo-proy input { min-height: 42px; box-sizing: border-box; width: 100%; font-size: 16px; } .dlg-nuevo-proy p { margin: 0; }
+.pr-parecidos { display: grid; gap: 6px; } .pr-parecidos button { text-align: left; min-height: 38px; } .pr-pie { display: flex; justify-content: flex-end; gap: 8px; }

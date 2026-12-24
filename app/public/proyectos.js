@@ -95,12 +95,19 @@
     pintarProyectos();
   }
 
+  const plano = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');   // sin tildes
+  const coincide = (p, q) => { const t = plano(`${p.codigo} ${p.nombre} ${p.cliente} ${p.obra}`); return q.split(/\s+/).every((w) => t.includes(w)); };
+
   function pintarProyectos() {
-    const q = $('#buscar-proyecto').value.trim().toLowerCase();
+    const escrito = $('#buscar-proyecto').value.trim(); const q = plano(escrito);
     const cerrados = $('#ver-cerrados').checked;
     const lista = estado.proyectos.filter((p) =>
       (cerrados || p.estado === 'activo' || p.id === estado.proyectoId) &&
-      (!q || `${p.codigo} ${p.nombre || ''} ${p.cliente || ''} ${p.obra || ''}`.toLowerCase().includes(q)));
+      (!q || coincide(p, q)));
+    // lo buscado que está cerrado y no se ve
+    const ocultos = q && !cerrados ? estado.proyectos.filter((p) => !lista.includes(p) && coincide(p, q)).length : 0;
+    const pie = [ocultos ? el('li', {}, el('button', { type: 'button', class: 'ghost mini', onclick: () => { $('#ver-cerrados').checked = true; pintarProyectos(); } }, `Ver también ${ocultos} cerrado${ocultos === 1 ? '' : 's'}`)) : null,
+      q && !lista.length && puedeEditar() ? el('li', {}, el('button', { type: 'button', class: 'ghost mini', onclick: () => nuevoProyecto(escrito) }, `＋ Crear el proyecto «${escrito.slice(0, 40)}»`)) : null].filter(Boolean);
 
     $('#lista-proyectos').replaceChildren(...(lista.length ? lista.map((p) => el('li', {},
       el('button', {
@@ -114,7 +121,31 @@
            p.estado === 'cerrado' ? 'cerrado' : null].filter(Boolean).join(' · ')),
         condPendientes(p) ? el('span', { class: 'item-sub aviso-cond' }, `⚠ ${condPendientes(p)} condición(es) previa(s) pendiente(s)`) : null,
         p.avance?.tareas ? el('span', { class: 'item-sub' }, window.s360.chipAvance(p.avance)) : null,
-      ))) : [el('li', { class: 'ayuda' }, q ? 'Ningún proyecto coincide.' : 'Todavía no hay proyectos.')]));
+      ))) : [el('li', { class: 'ayuda' }, q ? 'Ningún proyecto coincide.' : 'Todavía no hay proyectos.')]), ...pie);
+  }
+
+  // Crear va en su propia ventana (24/12/2026: el cuadro del nombre se confundía con el de buscar). Avisa si ya hay uno parecido.
+  function nuevoProyecto(nombre = '') {
+    const parecidos = el('div', { class: 'pr-parecidos', 'aria-live': 'polite' });
+    const caja = el('input', { type: 'text', name: 'nombre', required: true, maxlength: 120, value: nombre, autocomplete: 'off', placeholder: 'Por ejemplo: Barandillas edificio B' });
+    const mirar = () => {
+      const ws = plano(caja.value).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+      const r = ws.length ? estado.proyectos.map((p) => { const t = plano(`${p.nombre} ${p.cliente} ${p.obra}`); return { p, n: ws.filter((w) => t.includes(w)).length }; }).filter((x) => x.n >= Math.max(1, Math.ceil(ws.length / 2))).sort((a, b) => b.n - a.n).slice(0, 4) : [];
+      parecidos.replaceChildren(...(r.length ? [el('p', { class: 'ayuda' }, '¿Es alguno de estos? Ya están creados:'), ...r.map(({ p }) => el('button', { type: 'button', class: 'ghost', onclick: () => { dlg.close(); elegirProyecto(p.id); } }, `${p.codigo} ${p.nombre || ''}${p.estado === 'cerrado' ? ' (cerrado)' : ''}`))] : []));
+    };
+    caja.addEventListener('input', mirar);
+    const f = el('form', { onsubmit: async (ev) => {
+      ev.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true;
+      try {
+        const p = await api('POST', '/api/proyectos', { nombre: caja.value });
+        dlg.close(); $('#buscar-proyecto').value = ''; toast(`Proyecto ${p.codigo} creado`);
+        await cargarProyectos(); await elegirProyecto(p.id);
+      } catch (e) { toast(e.message, true); b.disabled = false; }
+    } }, el('h2', {}, 'Nuevo proyecto'), el('label', {}, 'Nombre', caja), parecidos,
+    el('p', { class: 'ayuda' }, 'El código se pone solo. El cliente, la obra y las partidas se rellenan después, en su ficha.'),
+    el('div', { class: 'pr-pie' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cancelar'), el('button', { type: 'submit', class: 'primario' }, 'Crear proyecto')));
+    const dlg = el('dialog', { class: 'dlg-nuevo-proy', 'aria-label': 'Nuevo proyecto' }, f);
+    dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal(); caja.focus(); mirar();
   }
 
   async function elegirProyecto(id) {
@@ -1355,16 +1386,7 @@
 
   /* ---------- altas y borrados ---------- */
   function prepararFormularios() {
-    $('#form-proyecto').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      try {
-        const p = await api('POST', '/api/proyectos', { nombre: ev.target.nombre.value });
-        ev.target.reset();
-        toast(`Proyecto ${p.codigo} creado`);
-        await cargarProyectos();
-        await elegirProyecto(p.id);
-      } catch (e) { toast(e.message, true); }
-    });
+    $('#btn-nuevo-proyecto').onclick = () => nuevoProyecto();
 
     $('#form-ot').addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -1453,7 +1475,7 @@
       await Promise.all([cargarProyectos(), estado.proyectoId ? cargarOTs() : null, estado.otId ? cargarOT() : null]);
       if (estado.proyectoId) pintarFichaProyecto();
     });
-    $('#form-proyecto').hidden = !puedeEditar();
+    $('#btn-nuevo-proyecto').hidden = !puedeEditar();
     prepararFormularios();
 
     [estado.catalogo] = await Promise.all([api('GET', '/api/catalogo'), cargarProyectos()]);
