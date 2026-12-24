@@ -708,6 +708,14 @@
     return Math.max(y, altoMin);
   }
 
+  // Una fila con trabajo deja siempre una franja libre debajo: si no, con algo de jornada completa no queda dónde dibujar otro
+  const FRANJA_H = 30;
+  function franjaLibre(pista, items) {
+    if (!items.length || !puedeEditar() || diaCerrado(estado.fecha)) return 0;
+    pista.append(el('div', { class: 'franja-libre', title: 'Pincha a la hora que quieras, o arrastra de una hora a otra' }, '＋ Otra tarea aquí'));
+    return FRANJA_H;
+  }
+
   // Calendario central y, en la vista día, el aviso de festivo encima
   function pintarCalendario() {
     pintarFiltro();
@@ -749,7 +757,7 @@
         return { ini: tr.hora_inicio, fin: tr.hora_inicio + tr.duracion_h, alto: altoBloque(tr), nodo };
       });
       for (const x of eventosDeLinea(linea.id, estado.fecha)) if (enHoras(x.e)) items.push(itemEvento(x.e, x.ids));
-      const alto = apilar(items, pista, BLOQUE_H + 2 * GAP);
+      const alto = apilar(items, pista, BLOQUE_H + 2 * GAP) + (linea.activo && !linea.obra_cerrada ? franjaLibre(pista, items) : 0);
       const fila = el('div', { class: `fila${linea.activo && !linea.obra_cerrada ? '' : ' inactiva'}${claseObra(linea)}` },
         el('div', { class: 'fila-nombre', title: tituloArea(linea) },
           linea.nombre,
@@ -1202,7 +1210,7 @@
       // lo hecho fuera del plan ese día (mostrador, imprevistos): una barra más, con su hora real
       for (const g of recurso ? fueraPlanDe(recurso.id, estado.fecha) : []) items.push({ ini: g.desde, fin: g.hasta, alto: altoOp(null), nodo: barraFuera(g) });
       for (const g of recurso ? reunionesDe(recurso.id, estado.fecha) : []) if (g.hasta > H_INI() && g.desde < H_FIN()) items.push({ ini: g.desde, fin: g.hasta, alto: altoOp(null), nodo: barraReunion(g) });
-      const alto = apilar(items, pista, altoOp(null) + 2 * GAP);
+      const alto = apilar(items, pista, altoOp(null) + 2 * GAP) + (recurso ? franjaLibre(pista, items) : 0);
       // ausencias de ese día: todo el día rayado, o solo sus horas
       for (const a of recurso ? ausenciasDe(recurso.id, estado.fecha) : []) {
         const ini = a.hora_desde ?? H_INI(), fin = a.hora_hasta ?? H_FIN();
@@ -1483,15 +1491,16 @@
     if (!puedeEditar()) return;
     pista.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || estado.arrastre) return;
-      if (ev.target !== pista && !ev.target.classList.contains('reja') && !ev.target.classList.contains('fuera-jornada')) return;
+      const enFranja = ev.target.classList.contains('franja-libre');
+      if (ev.target !== pista && !enFranja && !ev.target.classList.contains('reja') && !ev.target.classList.contains('fuera-jornada')) return;
       const r = pista.getBoundingClientRect();
       const hora = (x) => {
         const h = H_INI() + (Math.min(Math.max(x - r.left, 0), r.width) / r.width) * SPAN();
         return Math.min(Math.max(Math.round(h / PASO) * PASO, H_INI()), H_FIN());
       };
-      const h0 = hora(ev.clientX);
+      let h0 = hora(ev.clientX);
       let h1 = h0;
-      const marca = el('div', { class: 'marca-drop marca-hueco' }, el('span'));
+      const marca = el('div', { class: `marca-drop marca-hueco${enFranja ? ' en-franja' : ''}` }, el('span'));
       const pintarMarca = () => {
         const a = Math.min(h0, h1), b = Math.max(h0, h1);
         marca.style.left = pct(a);
@@ -1503,10 +1512,13 @@
       pista.setPointerCapture(ev.pointerId);
       let xFin = ev.clientX;
       const mover = (e) => { xFin = e.clientX; h1 = hora(e.clientX); pintarMarca(); };
-      const soltar = () => {
+      const soltar = (e) => {
         pista.removeEventListener('pointermove', mover);
         pista.removeEventListener('pointerup', soltar);
         pista.removeEventListener('pointercancel', soltar);
+        if (e.type === 'pointercancel') { marca.remove(); return; }
+        // un toque en la franja, sin arrastrar: una hora desde ahí (se cambia en la ficha)
+        if (enFranja && Math.abs(xFin - ev.clientX) < 10) { h0 = Math.min(Math.floor(h0 * 2) / 2, H_FIN() - 1); h1 = h0 + 1; pintarMarca(); xFin = Infinity; }
         const a = Math.min(h0, h1), b = Math.max(h0, h1);
         if (b - a < PASO || Math.abs(xFin - ev.clientX) < 10) { marca.remove(); return; }
         abrirHueco({ ini: a, fin: b, linea, recurso, marca });

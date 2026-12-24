@@ -6371,3 +6371,6 @@ dialog.dlg-dias { width: min(560px, calc(100vw - 32px)); } .dlg-dias h2 { margin
 @media (max-width: 1100px) { .cua-sep { display: none; } .tablero > .calendario { order: -1; } }
 @media (max-width: 600px) { .cua-fecha { width: 100%; } .cua-mover { flex: 1; } .cua-mover .fecha { flex: 1; min-width: 0; padding: 5px 10px; } .cua-mover .fecha svg { display: none; } .cua-txt b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; } .cua-txt small { overflow: hidden; text-overflow: ellipsis; } .cua-cab .grupo-botones { flex-wrap: wrap; } }
 @media (min-width: 601px) and (max-width: 1000px) { .top .menu { flex-wrap: wrap; } }
+.franja-libre { position: absolute; left: 0; right: 0; bottom: 2px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 7px; font-size: 13px; color: var(--suave); cursor: crosshair; user-select: none; touch-action: pan-y; } .pista:hover > .franja-libre { box-shadow: inset 0 0 0 1px var(--borde); } .pista > .franja-libre:hover { background: var(--azul-bg); color: var(--texto); }
+.marca-hueco.en-franja { top: auto; bottom: 2px; height: 26px; box-sizing: border-box; background: var(--azul-bg); z-index: 3; } .marca-hueco.en-franja span { top: 3px; left: 8px; font-size: 13px; color: var(--texto); white-space: nowrap; }
+.pista:has(> .marca-hueco.en-franja) > .franja-libre { color: transparent; }

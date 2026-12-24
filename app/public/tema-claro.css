@@ -3103,6 +3103,12 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cua-cab .grupo-botones button:is(.activo, .on, [aria-pressed="true"]) { background: var(--azul-bg); border-color: var(--azul); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cua-sep { background: var(--borde); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) #cal-filtro input[type=search] { border: 1px solid var(--borde); background: var(--panel-2, hsl(var(--nh) var(--ns) calc(95.9% - var(--nl)))); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .franja-libre { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pista:hover > .franja-libre { box-shadow: inset 0 0 0 1px var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pista > .franja-libre:hover { background: var(--azul-bg); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .marca-hueco.en-franja { background: var(--azul-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .marca-hueco.en-franja span { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .pista:has(> .marca-hueco.en-franja) > .franja-libre { color: transparent; }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }
