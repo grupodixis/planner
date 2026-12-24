@@ -6338,6 +6338,16 @@ dialog.supv-dlg { width: min(560px, calc(100vw - 24px)); box-sizing: border-box;
 .p2-de-costes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 14px 0; padding: 10px 14px; border-radius: 10px; background: var(--naranja-bg, #33240f); font-size: 14.5px; } .p2-de-costes > span { flex: 1 1 380px; }
 
 /* Proyectos: crear en su ventana, buscar en la lista */
-.pr-acc { display: flex; gap: 6px; } .pr-acc button { padding: 7px 9px; font-size: 13px; white-space: nowrap; } .g-proyectos #buscar-proyecto { min-height: 38px; }
+.pr-filas { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .g-proyectos #buscar-proyecto { min-height: 38px; }
 dialog.dlg-nuevo-proy { width: min(460px, calc(100vw - 32px)); } .dlg-nuevo-proy form { display: grid; gap: 12px; } .dlg-nuevo-proy h2 { margin: 0; font-size: 19px; } .dlg-nuevo-proy label { display: grid; gap: 5px; } .dlg-nuevo-proy input { min-height: 42px; box-sizing: border-box; width: 100%; font-size: 16px; } .dlg-nuevo-proy p { margin: 0; }
 .pr-parecidos { display: grid; gap: 6px; } .pr-parecidos button { text-align: left; min-height: 38px; } .pr-pie { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 👁 ver la contraseña */
+.ojo-caja { position: relative; display: block; } .ojo-caja input { width: 100%; box-sizing: border-box; padding-right: 46px !important; } .ojo-caja input::-ms-reveal { display: none; }
+body.login .ojo-caja button.ojo { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 40px; height: 34px; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--suave); cursor: pointer; } body.login .ojo-caja button.ojo:hover { color: var(--texto); }
+.ojo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* estado de la tarea: lleva al parte, a la planificación o a la lista de sus días */
+.est a.est-ir, .est button.est-ir { display: block; padding: 3px 4px; margin: -3px -4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; } .est .est-ir:hover { background: var(--panel-2, rgba(125, 188, 245, .12)); } .est .est-ir > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+dialog.dlg-dias { width: min(560px, calc(100vw - 32px)); } .dlg-dias h2 { margin: 0; font-size: 18px; } .dlg-dias > p { margin: 4px 0 10px; } .dias-l { max-height: 60vh; overflow: auto; } .dias-f { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--linea); } .dias-f small { display: block; color: var(--suave); font-size: 13.5px; } .dias-f > span:last-child { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.supv-tarea.supv-senal { box-shadow: 0 0 0 2px var(--azul); border-radius: 10px; }

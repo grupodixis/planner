@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Planéalo">
   <title>Planéalo · Proyectos y OTs</title>
-  <script src="tema.js?v=202612240838"></script>
-  <link rel="stylesheet" href="styles.css?v=202612240838">
-  <link rel="stylesheet" href="tema-claro.css?v=202612240838">
+  <script src="tema.js?v=202612240848"></script>
+  <link rel="stylesheet" href="styles.css?v=202612240848">
+  <link rel="stylesheet" href="tema-claro.css?v=202612240848">
 </head>
 <body>
   <header class="top">
@@ -31,14 +31,14 @@
     <aside class="panel g-proyectos" aria-label="Proyectos">
       <div class="cab-panel">
         <h2>Proyectos</h2>
-        <span class="pr-acc">
-          <button type="button" id="btn-importar" class="ghost" title="Importar un proyecto del compositor (archivo .s360.json)">Importar…</button>
-          <button type="button" id="btn-nuevo-proyecto" class="primario" hidden>＋ Nuevo</button>
-        </span>
+        <button type="button" id="btn-nuevo-proyecto" class="primario" hidden>＋ Nuevo</button>
       </div>
       <div class="filtros">
         <input id="buscar-proyecto" type="search" placeholder="🔍 Buscar proyecto o cliente" aria-label="Buscar proyecto" autocomplete="off">
-        <label><input type="checkbox" id="ver-cerrados"> Ver cerrados</label>
+        <div class="pr-filas">
+          <label><input type="checkbox" id="ver-cerrados"> Ver cerrados</label>
+          <button type="button" id="btn-importar" class="ghost mini" title="Importar un proyecto del compositor (archivo .s360.json)">Importar…</button>
+        </div>
       </div>
       <ul id="lista-proyectos" class="lista-sel"></ul>
     </aside>
@@ -142,16 +142,16 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="pwa.js?v=202612240838"></script>
-  <script src="comun.js?v=202612240838"></script>
-  <script src="divisores.js?v=202612240838"></script>
-  <script src="ayuda-textos.js?v=202612240838"></script>
-  <script src="ayuda.js?v=202612240838"></script>
-  <script src="ordenar.js?v=202612240838"></script>
-  <script src="material-ui.js?v=202612240838"></script>
-  <script src="planos-ui.js?v=202612240838"></script>
-  <script src="proyecto-presupuesto.js?v=202612240838"></script>
-  <script src="requisitos-dlg.js?v=202612240838"></script>
-  <script src="proyectos.js?v=202612240838"></script>
+  <script src="pwa.js?v=202612240848"></script>
+  <script src="comun.js?v=202612240848"></script>
+  <script src="divisores.js?v=202612240848"></script>
+  <script src="ayuda-textos.js?v=202612240848"></script>
+  <script src="ayuda.js?v=202612240848"></script>
+  <script src="ordenar.js?v=202612240848"></script>
+  <script src="material-ui.js?v=202612240848"></script>
+  <script src="planos-ui.js?v=202612240848"></script>
+  <script src="proyecto-presupuesto.js?v=202612240848"></script>
+  <script src="requisitos-dlg.js?v=202612240848"></script>
+  <script src="proyectos.js?v=202612240848"></script>
 </body>
 </html>

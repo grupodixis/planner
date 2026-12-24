@@ -353,6 +353,15 @@ module.exports = function montar(app, asyncH) {
          FROM tareas t WHERE t.orden_id = $1 ORDER BY t.orden_en_of, t.id`, [id]);
     const av = await avance.resumen({ ordenIds: [id] });
     for (const t of tareas.rows) t.avance = av.tareas[t.id] || null;
+    // en qué días está: lo planificado y lo apuntado en el parte, con quién (para ir desde el estado de la tarea)
+    const { rows: dias } = await query(
+      `SELECT d.tarea_id, d.fecha, bool_or(d.plan) AS plan, COALESCE(sum(d.h), 0)::float AS real_h, (array_agg(d.recurso_id ORDER BY d.h DESC NULLS LAST) FILTER (WHERE d.h > 0))[1] AS recurso_id,
+              COALESCE(array_agg(DISTINCT r.nombre) FILTER (WHERE r.nombre IS NOT NULL), '{}') AS quien
+         FROM (SELECT x.tarea_id, x.fecha, true AS plan, NULL::numeric AS h, a.recurso_id FROM tramos x LEFT JOIN tramo_asignaciones a ON a.tramo_id = x.id AND EXISTS (SELECT 1 FROM recursos z WHERE z.id = a.recurso_id AND z.tipo = 'operario')
+               UNION ALL SELECT g.tarea_id, g.fecha, false, g.horas, g.recurso_id FROM registros g JOIN recursos z ON z.id = g.recurso_id AND z.tipo = 'operario' WHERE g.tipo = 'productivo') d
+         JOIN tareas t ON t.id = d.tarea_id LEFT JOIN recursos r ON r.id = d.recurso_id
+        WHERE t.orden_id = $1 GROUP BY d.tarea_id, d.fecha ORDER BY d.fecha`, [id]);
+    for (const t of tareas.rows) t.dias = dias.filter((d) => d.tarea_id === t.id).map(({ tarea_id, ...d }) => d);
     const sit = (await require('./externos').situaciones([id])).get(id) || null;
     // seguimiento de los talleres externos: enlaces, lo que han dicho, fotos y novedades
     const seg = await require('./seguimiento-ext').paraOT(id);

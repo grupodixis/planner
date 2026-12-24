@@ -38,6 +38,7 @@
 
   const q0 = new URLSearchParams(location.search);
   const estado = { fecha: q0.get('fecha') || sumarDias(hoyISO(), -1), paso: q0.get('paso') === 'tareas' ? 'tareas' : 'personas', datos: null, sel: null, duda: null, abiertas: new Set(), faltan: null, movil: false, pend: [], avisos: [], inc: null };
+  let llegada = q0.get('tarea') || q0.get('recurso') ? { tarea: Number(q0.get('tarea')), recurso: Number(q0.get('recurso')) } : null;
   const persona = (id = estado.sel) => estado.datos.personas.find((p) => p.recurso_id === id);
   const enGrupo = (g) => estado.datos.personas.filter((p) => p.grupo === g);
   const editar = () => window.s360.tiene('planificar') && !estado.datos.cerrado;
@@ -64,6 +65,12 @@
     ]);
     if (f !== estado.fecha) return;
     Object.assign(estado, { datos, pend, avisos, inc });
+    // se viene de una tarea del proyecto: si ese día está en la lista de tareas, abierta; si no (horas de oficina, sin tramo), quien la hizo
+    if (llegada) {
+      const { tarea, recurso } = llegada; llegada = null;
+      if (datos.tareas.some((t) => t.tarea_id === tarea)) { estado.paso = 'tareas'; estado.abiertas.add(tarea); setTimeout(() => { const f = document.querySelector(`.supv-tarea[data-t="${tarea}"]`); f?.scrollIntoView({ block: 'center' }); f?.classList.add('supv-senal'); setTimeout(() => f?.classList.remove('supv-senal'), 4000); }, 60); }
+      else if (datos.personas.some((p) => p.recurso_id === recurso)) { estado.paso = 'personas'; estado.sel = recurso; estado.movil = true; }
+    }
     if (!persona()) { estado.sel = (enGrupo('revisar')[0] || enGrupo('cuadra')[0])?.recurso_id ?? null; estado.duda = null; }
     pintar();
   }

@@ -3076,6 +3076,15 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cest-pedir label { color: hsl(var(--nh) 8% 22%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .cest-ok { border-top: 1px solid hsl(var(--nh) var(--ns) calc(85.1% - var(--nl))); color: hsl(var(--nh) 8% 27.9%); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .p2-de-costes { background: var(--naranja-bg, hsl(35 54.5% 93.9%)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) body.login .ojo-caja button.ojo { border: 0; background: transparent; color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) body.login .ojo-caja button.ojo:hover { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .ojo svg { fill: none; stroke: currentColor; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .est a.est-ir, :where(html[data-tema="claro"], html[data-tema="suave"]) .est button.est-ir { border: 0; background: transparent; color: inherit; text-decoration: none; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .est .est-ir:hover { background: var(--panel-2, rgba(125, 188, 245, .12)); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .est .est-ir > span:first-child { text-decoration: underline; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .dias-f { border-top: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .dias-f small { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .supv-tarea.supv-senal { box-shadow: 0 0 0 2px var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

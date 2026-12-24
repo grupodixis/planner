@@ -799,7 +799,7 @@
         || (!hp ? 'Sin planificar' : hp !== t.duracion_h ? `${durTxt(hp)}/${durTxt(t.duracion_h)}` : 'Planificada');
       const clasePlan = ESTADO_TAREA[t.estado] ? t.estado : !hp ? 'pendiente' : hp < t.duracion_h ? 'parcial' : hp > t.duracion_h ? 'exceso' : 'planificada';
       const plan = t.primera_fecha
-        ? el('a', { href: `/?fecha=${t.primera_fecha}`, class: 'plan', title: `${t.n_tramos} tramo(s) en el cuadrante` },
+        ? el('span', { class: 'plan' },
           t.primera_fecha === t.ultima_fecha ? fechaCorta(t.primera_fecha).slice(0, 5)
             : `${fechaCorta(t.primera_fecha).slice(0, 5)}→${fechaCorta(t.ultima_fecha).slice(0, 5)}`)
         : null;
@@ -855,7 +855,7 @@
         el('td', {}, t.proveedor_id
           ? el('span', { class: 'req-externo', title: 'Lo que pide la tarea (operarios, capacidades, máquinas) es de vuestra gente: no aplica mientras la haga un proveedor. Se conserva por si vuelve a hacerse con gente propia.' }, t.ext_en_obra ? 'no aplica (subcontrata)' : 'no aplica (fuera)')
           : req),
-        el('td', { class: 'est' }, el('span', { class: `est-${clasePlan}` }, etiquetaPlan), plan ? el('br') : null, plan, realTarea(t)),
+        el('td', { class: 'est' }, irADias(t, [el('span', { class: `est-${clasePlan}` }, etiquetaPlan), t.primera_fecha ? el('br') : null, plan, realTarea(t)])),
         el('td', {}, editar ? el('button', {
           type: 'button', class: 'ghost borrar', disabled: bloqueada,
           title: bloqueada ? 'No se puede borrar una tarea en curso o hecha' : 'Borrar tarea',
@@ -1095,6 +1095,23 @@
         x.estado !== 'hecha' && x.fin_prevista ? el('span', { class: x.hasta && x.fin_prevista > x.hasta ? 'ext-tarde' : null }, ` · termina ${dm(x.fin_prevista)}`) : '',
         x.entregado_a ? ` · entregado a ${x.entregado_a}${x.entrega_fecha ? ` ${dm(x.entrega_fecha)}` : ''}` : '',
         x.desde ? el('small', {}, ` ${x.desde === x.hasta ? fechaCorta(x.desde).slice(0, 5) : `${fechaCorta(x.desde).slice(0, 5)}→${fechaCorta(x.hasta).slice(0, 5)}`}`) : el('small', {}, ' sin planificar')))));
+  }
+
+  /* El estado lleva a donde pasó: un día con horas apuntadas, a su parte; uno solo planificado, al cuadrante; si son varios,
+     a la lista de sus días (24/12/2026). El parte es de quien lo supervisa: los demás van al cuadrante. */
+  const urlParte = (t, d) => `/parte.html?fecha=${d.fecha}&tarea=${t.id}${d.recurso_id ? `&recurso=${d.recurso_id}` : ''}`;
+  const urlPlan = (t, d) => `/index.html?fecha=${d.fecha}&periodo=dia${d.plan ? `&tarea=${t.id}` : ''}`;
+  function irADias(t, dentro) {
+    const ds = t.dias || []; if (!ds.length) return dentro;
+    const parte = window.s360.tiene('planificar');
+    if (ds.length === 1) { const d = ds[0]; const p = parte && d.real_h > 0; return el('a', { class: 'est-ir', href: p ? urlParte(t, d) : urlPlan(t, d), title: `${p ? 'Ver el parte' : 'Ver la planificación'} del ${fechaCorta(d.fecha)}` }, ...dentro); }
+    return el('button', { type: 'button', class: 'est-ir', title: `Ver sus ${ds.length} días`, onclick: () => {
+      const dlg = el('dialog', { class: 'dlg-dias', 'aria-label': `Días de ${t.nombre}` }, el('h2', {}, `${t.codigo ? `${t.codigo} · ` : ''}${t.nombre}`), el('p', { class: 'ayuda' }, `${ds.length} días${t.avance?.real_h ? ` · ${durTxt(t.avance.real_h)} apuntadas en total` : ''}`),
+        el('div', { class: 'dias-l' }, ds.map((d) => el('div', { class: 'dias-f' }, el('span', {}, el('b', {}, new Date(`${d.fecha}T12:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })), el('small', {}, [d.real_h > 0 ? `${durTxt(+d.real_h.toFixed(2))} apuntadas` : 'planificada, sin horas apuntadas', d.quien.join(', ')].filter(Boolean).join(' · '))),
+          el('span', {}, parte && d.real_h > 0 ? el('a', { class: 'boton', href: urlParte(t, d) }, 'Parte') : null, d.plan || !parte ? el('a', { class: 'boton ghost', href: urlPlan(t, d) }, 'Planificación') : null)))),
+        el('div', { class: 'pr-pie' }, el('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Cerrar')));
+      dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
+    } }, ...dentro);
   }
 
   // Horas reales de la tarea y su rendimiento (hecha) o lo que lleva (en curso)
