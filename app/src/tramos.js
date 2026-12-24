@@ -93,6 +93,7 @@ const SQL_TAREAS = `
          o.proyecto_id, o.id AS orden_id, o.codigo AS orden_codigo, o.color AS orden_color, o.titulo AS orden_titulo,
          o.prioridad, o.partida_id, pa.codigo AS partida_codigo, pa.nombre AS partida, pa.orden AS partida_orden, o.fecha_entrega,
          p.codigo AS proyecto, p.nombre AS proyecto_nombre, p.alias AS proyecto_alias, p.cliente, p.obra,
+         (p.estado IS NOT DISTINCT FROM 'cerrado') AS proyecto_cerrado,
          COALESCE((SELECT json_agg(json_build_object('id', r.id, 'nombre', r.nombre, 'tipo', r.tipo) ORDER BY r.tipo, r.nombre)
                      FROM tarea_requisitos tr JOIN recursos r ON r.id = tr.recurso_id
                     WHERE tr.tarea_id = t.id), '[]') AS requisitos,
@@ -223,7 +224,8 @@ module.exports = function montar(app, asyncH) {
                  OR (l.activo AND l.tipo = 'obra' AND ${OC.SQL_OBRA_ACTIVA('l', 'p')})
                  -- talleres externos: solo mientras tienen tareas activas (como las obras)
                  OR (l.tipo = 'externo' AND EXISTS (SELECT 1 FROM tareas t JOIN ordenes o ON o.id = t.orden_id
-                       WHERE t.proveedor_id = l.proveedor_id AND t.estado <> 'hecha' AND o.estado = 'abierta' AND NOT t.baja_presupuesto))
+                       WHERE t.proveedor_id = l.proveedor_id AND t.estado <> 'hecha' AND o.estado = 'abierta' AND NOT t.baja_presupuesto
+                         AND NOT EXISTS (SELECT 1 FROM proyectos pc WHERE pc.id = o.proyecto_id AND pc.estado = 'cerrado')))
                  OR EXISTS (SELECT 1 FROM tramos x WHERE x.linea_id = l.id AND x.fecha BETWEEN $1 AND $2)
               ORDER BY CASE l.tipo WHEN 'externo' THEN 2 WHEN 'obra' THEN 1 ELSE 0 END,
                        CASE WHEN l.tipo = 'obra' THEN COALESCE(ob.nombre, p.codigo) END, d.orden NULLS LAST, l.orden, l.nombre`, [desde, hasta]),
@@ -239,9 +241,9 @@ module.exports = function montar(app, asyncH) {
               WHERE activo OR EXISTS (SELECT 1 FROM tramo_asignaciones a JOIN tramos x ON x.id = a.tramo_id
                                        WHERE a.recurso_id = r.id AND x.fecha BETWEEN $1 AND $2)
               ORDER BY tipo, nombre`, [desde, hasta]),
-      // Tareas de OTs abiertas + las que tienen algún tramo en el rango
+      // Tareas de OTs abiertas (de proyectos sin cerrar) + las que tienen algún tramo en el rango
       query(`${SQL_TAREAS}
-              WHERE (o.estado = 'abierta' AND t.estado <> 'hecha')
+              WHERE (o.estado = 'abierta' AND t.estado <> 'hecha' AND p.estado IS DISTINCT FROM 'cerrado')
                  OR EXISTS (SELECT 1 FROM tramos x WHERE x.tarea_id = t.id AND x.fecha BETWEEN $1 AND $2)
               ORDER BY o.prioridad, o.fecha_entrega NULLS LAST, o.codigo, t.orden_en_of, t.id`, [desde, hasta]),
       query(`${SQL_TRAMOS_DIA} WHERE tr.fecha BETWEEN $1 AND $2 ORDER BY tr.fecha, tr.hora_inicio, tr.id`, [desde, hasta]),
@@ -428,6 +430,8 @@ module.exports = function montar(app, asyncH) {
     if (h >= 24) throw fallo(400, 'Hora no válida');
 
     const out = await tx(async (c) => {
+      const { rows: [pc] } = await c.query(`SELECT p.codigo FROM tareas t JOIN ordenes o ON o.id = t.orden_id JOIN proyectos p ON p.id = o.proyecto_id WHERE t.id = $1 AND p.estado = 'cerrado'`, [tareaId]);
+      if (pc) throw fallo(409, `El proyecto ${pc.codigo} está cerrado: reábrelo para planificar`);
       const t = await horasTarea(c, tareaId);
       if (t.pendientes <= 0) throw fallo(409, 'Esta tarea ya está planificada entera: estira uno de sus tramos o súbele las horas');
       let dur = b.duracion_h != null ? leerDuracion(b.duracion_h) : Math.min(t.pendientes, cuartoHora(finDelDia(h) - h));

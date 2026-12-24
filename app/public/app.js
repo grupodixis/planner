@@ -2268,7 +2268,7 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
     $('#solo-pend').checked = solo;
     const proyectos = new Map();
     for (const t of estado.datos.tareas) {
-      if (t.estado === 'hecha') continue;
+      if (t.estado === 'hecha' || t.proyecto_cerrado) continue; // de un proyecto cerrado solo se ve lo que ya estuvo en el calendario
       const pk = t.proyecto_id || 0;
       if (!proyectos.has(pk)) proyectos.set(pk, { t0: t, partidas: new Map(), pend: 0, cond: t.condiciones_pendientes || [] });
       const P = proyectos.get(pk);

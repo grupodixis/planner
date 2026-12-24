@@ -88,7 +88,7 @@ function montar(app, asyncH) {
     const recursoId = req.usuario.recurso_id;
     const [{ rows: proyectos }, { rows: ordenes }, { rows: tramos }, { rows: maquinas }] = await Promise.all([
       query(`SELECT id, codigo, nombre FROM proyectos WHERE estado = 'activo' ORDER BY codigo DESC`),
-      query(`SELECT id, codigo, titulo, proyecto_id FROM ordenes WHERE estado = 'abierta' ORDER BY codigo`),
+      query(`SELECT id, codigo, titulo, proyecto_id FROM ordenes o WHERE estado = 'abierta' AND NOT EXISTS (SELECT 1 FROM proyectos pc WHERE pc.id = o.proyecto_id AND pc.estado = 'cerrado') ORDER BY codigo`),
       recursoId ? query(
         `SELECT x.id, x.hora_inicio::float AS hora_inicio, t.nombre AS tarea, o.id AS orden_id, o.codigo AS orden_codigo, o.proyecto_id
            FROM tramos x JOIN tramo_asignaciones a ON a.tramo_id = x.id AND a.recurso_id = $1

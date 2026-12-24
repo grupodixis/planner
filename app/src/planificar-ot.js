@@ -91,15 +91,17 @@ async function resolverAlcance(c, alcance) {
   const id = Number(alcance?.id);
   if (!id) throw fallo(400, 'Falta qué planificar');
   if (tipo === 'ot') {
-    const { rows } = await c.query('SELECT id, codigo, titulo, estado FROM ordenes WHERE id = $1', [id]);
+    const { rows } = await c.query(`SELECT o.id, o.codigo, o.titulo, o.estado, p.codigo AS proyecto, p.estado AS proyecto_estado FROM ordenes o LEFT JOIN proyectos p ON p.id = o.proyecto_id WHERE o.id = $1`, [id]);
     if (!rows.length) throw fallo(404, 'OT no encontrada');
     if (rows[0].estado === 'cerrada') throw fallo(409, 'La OT está cerrada');
+    if (rows[0].proyecto_estado === 'cerrado') throw fallo(409, `El proyecto ${rows[0].proyecto} está cerrado: reábrelo para planificar`);
     return { tipo, id, nombre: `OT ${rows[0].codigo}`, ids: [id] };
   }
   const { rows: cab } = tipo === 'partida'
-    ? await c.query(`SELECT pa.id, COALESCE(NULLIF(pa.codigo, '') || ' · ', '') || pa.nombre AS nombre, pr.codigo AS proyecto FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pa.id = $1`, [id])
-    : await c.query('SELECT id, codigo || \' · \' || nombre AS nombre FROM proyectos WHERE id = $1', [id]);
+    ? await c.query(`SELECT pa.id, COALESCE(NULLIF(pa.codigo, '') || ' · ', '') || pa.nombre AS nombre, pr.codigo AS proyecto, pr.estado FROM partidas pa JOIN proyectos pr ON pr.id = pa.proyecto_id WHERE pa.id = $1`, [id])
+    : await c.query('SELECT id, codigo AS proyecto, estado, codigo || \' · \' || nombre AS nombre FROM proyectos WHERE id = $1', [id]);
   if (!cab.length) throw fallo(404, tipo === 'partida' ? 'Partida no encontrada' : 'Proyecto no encontrado');
+  if (cab[0].estado === 'cerrado') throw fallo(409, `El proyecto ${cab[0].proyecto} está cerrado: reábrelo para planificar`);
   const { rows } = await c.query(
     `SELECT id FROM ordenes WHERE ${tipo === 'partida' ? 'partida_id' : 'proyecto_id'} = $1 AND estado <> 'cerrada' AND NOT COALESCE(baja_presupuesto, false)`, [id]);
   if (!rows.length) throw fallo(409, `No hay OTs abiertas en ${tipo === 'partida' ? 'esta partida' : 'este proyecto'}`);
@@ -755,4 +757,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { montar, proponer, planMover };
+module.exports = { montar, proponer, planMover, resolverAlcance };

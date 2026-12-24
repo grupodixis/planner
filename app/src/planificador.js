@@ -73,7 +73,7 @@ function contexto(t, r, aj) {
       fijo: tr.cierre || cerrados.has(tr.fecha) || x.fijada ? true : undefined,
     };
   });
-  const porPlanificar = t.tareas.filter((x) => x.estado !== 'hecha' && !x.proveedor_id && !x.baja_presupuesto && r2(x.duracion_h - (x.horas_planificadas || 0)) > 0)
+  const porPlanificar = t.tareas.filter((x) => x.estado !== 'hecha' && !x.proyecto_cerrado && !x.proveedor_id && !x.baja_presupuesto && r2(x.duracion_h - (x.horas_planificadas || 0)) > 0)
     .slice(0, 90).map((x) => ({
       tarea_id: x.id, tarea: `${x.codigo || x.orden_codigo} ${x.nombre}`, proyecto: x.proyecto ? `${x.proyecto} ${x.proyecto_alias || x.proyecto_nombre || ''}`.trim() : undefined,
       obra: x.obra || undefined, area: nomLinea(x.linea_id) || undefined, horas_pendientes: r2(x.duracion_h - (x.horas_planificadas || 0)),
@@ -139,6 +139,7 @@ function validar(cambios, t, r) {
     if (c.tipo === 'colocar') {
       const x = tareas.get(Number(c.tarea_id));
       if (!x) { fuera('Esa tarea no existe'); continue; }
+      if (x.proyecto_cerrado) { fuera('Su proyecto está cerrado'); continue; }
       if (!FECHA.test(c.fecha) || !dias.has(c.fecha) || cerrados.has(c.fecha)) { fuera(`Día no válido (${c.fecha})`); continue; }
       c.tarea_id = x.id; c.hora_inicio = media(c.hora_inicio ?? t.jornada.inicio); c.duracion_h = media(c.duracion_h || 0);
       if (c.duracion_h <= 0 || c.hora_inicio < 0 || c.hora_inicio + c.duracion_h > 24) { fuera('Horas no válidas'); continue; }

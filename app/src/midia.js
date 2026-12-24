@@ -177,6 +177,7 @@ function montar(app, asyncH) {
                              WHERE y.tarea_id = t.id AND y.fecha BETWEEN CURRENT_DATE - 14 AND CURRENT_DATE + 14) AS mias
                FROM tareas t JOIN ordenes o ON o.id = t.orden_id
               WHERE o.estado = 'abierta' AND t.estado <> 'hecha'
+                AND NOT EXISTS (SELECT 1 FROM proyectos pc WHERE pc.id = o.proyecto_id AND pc.estado = 'cerrado')
               ORDER BY o.codigo, t.orden_en_of, t.id`, [recursoId]),
       query(`SELECT tipo FROM ausencias WHERE recurso_id = $1 AND $2 BETWEEN desde AND hasta AND hora_desde IS NULL`, [recursoId, fecha]),
     ]);
