@@ -748,7 +748,8 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) #md-menu-punto { background: var(--naranja); border: 2px solid var(--bg); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) dialog.md-menu { border: 0; background: var(--panel); color: var(--texto); box-shadow: 0 -8px 30px rgb(30 40 60 / 0.15); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) dialog.md-menu::backdrop { background: hsl(var(--nh) 8% 10% / 0.17); }
-:where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-asa { background: var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-asa { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-asa::before { background: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-op { border: 1px solid var(--linea); background: var(--bg); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-op small { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .md-menu-op.actual { border-color: var(--azul); }
