@@ -3109,6 +3109,29 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .marca-hueco.en-franja { background: var(--azul-bg); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .marca-hueco.en-franja span { color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .pista:has(> .marca-hueco.en-franja) > .franja-libre { color: transparent; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .lst-q li.si::before { color: var(--verde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .lst-q li.no::before { color: var(--rojo); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .lst-q li.no { color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .lst-q small { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card { border: 1px solid var(--borde); background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card small { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-est.ve { background: var(--verde-bg); color: var(--verde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-est.am { background: var(--naranja-bg); color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-pend li, :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-corte li, :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-resto li { border-bottom: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-pend li.ok b { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-pend li.todo small { color: var(--rojo); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-pend li.corte small { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-bts .ve { color: var(--verde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-bts .am { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-duda { background: var(--naranja-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-resto pre { background: var(--bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card footer { border-top: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-sube { border: 1px solid var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-avisos li { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card select { background: var(--bg); color: var(--texto); border: 1px solid var(--borde); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-bts .mini:not(.ghost), :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-duda .mini { border-color: var(--azul); background: var(--azul-bg); color: var(--texto); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card a, :where(html[data-tema="claro"], html[data-tema="suave"]) .paq-md { color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .paq-card a.paq-zip { border: 1px solid var(--azul); background: var(--azul-bg); color: var(--texto); text-decoration: none; }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

@@ -33,6 +33,7 @@
     if (o.toast) toast = o.toast;
     const est = { planos: [], tipos: {}, abierto: ABIERTOS.has(o.proyecto_id) };
     const q = o.orden_id ? `orden_id=${o.orden_id}` : `proyecto_id=${o.proyecto_id}`;
+    const cajaPaq = el('div', { class: 'paq' }); let paq = null;
     const cargar = async () => {
       api('GET', `/api/proyectos/${o.proyecto_id}/onshape`).then((x) => { est.onshape = x; pintar(); }).catch(() => {});
       try { const d = await api('GET', `/api/planos?${q}`); est.planos = o.orden_id ? d.planos : d.planos.filter((p) => p.de_proyecto); est.tipos = d.tipos; pintar(); }
@@ -40,7 +41,8 @@
     };
 
     async function subirVarios(files, tipo) {
-      const fs = [...files];
+      const zips = [...files].filter((f) => /\.zip$/i.test(f.name)); const fs = [...files].filter((f) => !zips.includes(f));
+      if (zips.length) { if (!paq) toast('El paquete de taller se sube en la OT de diseño, no en el proyecto', true); else await paq.subir(zips[0]); }
       if (!fs.length) return;
       let ok = 0; const nuevos = []; const revs = [];
       for (const [i, f] of fs.entries()) {
@@ -90,7 +92,7 @@
       const campo = (k, ancho, ph) => (ed ? el('input', { class: `pl-in ${ancho}`, value: p[k] || '', placeholder: ph, 'aria-label': ph,
         onchange: async (ev) => { try { await api('PUT', `/api/planos/${p.id}`, { [k]: ev.target.value }); p[k] = ev.target.value; } catch (e) { toast(e.message, true); ev.target.value = p[k] || ''; } } })
         : el('span', {}, p[k] || ''));
-      const para = p.de_proyecto ? 'Todo el proyecto'
+      const para = p.de_proyecto ? 'Todo el proyecto' : p.de_diseno ? 'Toda la partida'
         : !p.tareas?.length ? 'Toda la OT'
           : p.tareas.map((id) => (o.tareas || []).find((t) => t.id === id)).filter(Boolean).map((t) => t.numero || t.nombre).join(' · ') || 'Toda la OT';
       return el('tr', {},
@@ -103,7 +105,7 @@
           Object.entries(est.tipos).map(([k, t]) => el('option', { value: k, selected: p.tipo === k }, t))) : el('span', { class: 'chip' }, est.tipos[p.tipo] || p.tipo)),
         el('td', { class: 'pl-revs' }, p.revisiones.map((r, i) => el('a', { class: `pl-rev${i ? ' vieja' : ''}`, href: `/api/planos/rev/${r.id}/archivo`, target: '_blank', rel: 'noopener',
           title: `${i ? 'Sustituida' : 'Vigente'} · ${fecha(r.creado)}${r.por ? ` · ${r.por}` : ''}${r.nota ? `\n${r.nota}` : ''}` }, r.rev_txt))),
-        el('td', {}, ed && !p.de_proyecto && (o.tareas || []).length ? el('button', { type: 'button', class: 'ghost mini', onclick: () => dlgTareas(p) }, para) : para),
+        el('td', {}, ed && !p.de_proyecto && !p.de_diseno && (o.tareas || []).length ? el('button', { type: 'button', class: 'ghost mini', onclick: () => dlgTareas(p) }, para) : para),
         el('td', { class: 'pl-vistos' }, p.de_proyecto && !o.orden_id ? '—'
           : [p.vistos?.length ? el('span', { class: 'ok', title: p.vistos.map((x) => `${x.nombre} · ${new Date(x.visto_en).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join('\n') }, `✔ ${p.vistos.length}`) : null,
             p.sin_ver?.length ? el('span', { class: 'no', title: p.sin_ver.join('\n') }, `${p.vistos?.length ? ' · ' : ''}${p.sin_ver.length} sin ver`) : null,
@@ -117,20 +119,22 @@
     }
 
     function pintar() {
-      const deOT = est.planos.filter((p) => !p.de_proyecto);
+      const deOT = est.planos.filter((p) => !p.de_proyecto && !p.de_diseno); const deDis = est.planos.filter((p) => p.de_diseno);
       const deProy = est.planos.filter((p) => p.de_proyecto);
       const tipoSel = el('select', { 'aria-label': 'Tipo de lo que subes' }, Object.entries(est.tipos).map(([k, t]) => el('option', { value: k, selected: k === (o.orden_id ? 'fabricacion' : 'ficha') }, t)));
-      const input = el('input', { type: 'file', accept: 'application/pdf,image/jpeg,image/png', multiple: true, hidden: true, onchange: () => { subirVarios(input.files, tipoSel.value); input.value = ''; } });
+      const input = el('input', { type: 'file', accept: 'application/pdf,image/jpeg,image/png,.zip', multiple: true, hidden: true, onchange: () => { subirVarios(input.files, tipoSel.value); input.value = ''; } });
       const zona = o.editar ? el('div', { class: 'pl-drop', tabindex: 0, role: 'button', onclick: (ev) => { if (ev.target.tagName !== 'SELECT') input.click(); },
         onkeydown: (ev) => { if (ev.key === 'Enter') input.click(); },
         ondragover: (ev) => { ev.preventDefault(); ev.currentTarget.classList.add('encima'); },
         ondragleave: (ev) => ev.currentTarget.classList.remove('encima'),
         ondrop: (ev) => { ev.preventDefault(); ev.currentTarget.classList.remove('encima'); subirVarios(ev.dataTransfer.files, tipoSel.value); } },
-      el('span', {}, 'Arrastra aquí los PDF (varios a la vez) o pulsa para elegirlos · como '), tipoSel,
-      el('small', {}, 'Si el nombre trae el nº de plano y la revisión («ESC-02 Rev B.pdf»), se rellenan solos; un nº que ya existe entra como revisión nueva.'), input) : null;
+      el('span', {}, o.orden_id ? 'Arrastra aquí el ZIP del paquete de taller o los PDF sueltos, o pulsa para elegirlos · los PDF, como ' : 'Arrastra aquí los PDF (varios a la vez) o pulsa para elegirlos · como '), tipoSel,
+      el('small', {}, 'Si el nombre trae el nº de plano y la revisión («ESC-02 Rev B.pdf»), se rellenan solos; un nº que ya existe entra como revisión nueva.'),
+      o.orden_id ? el('a', { class: 'paq-md', href: '/api/paquetes/instrucciones.md', onclick: (ev) => ev.stopPropagation() }, 'Descargar las instrucciones para Claude o ChatGPT') : null, input) : null;
       const cab = el('tr', {}, ['', 'Documento', 'Tipo', 'Rev.', 'Para', 'Visto por', ''].map((t) => el('th', {}, t)));
       const tabla = est.planos.length ? el('table', { class: 'pl-tabla' }, el('thead', {}, cab), el('tbody', {},
         o.orden_id && deOT.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'De esta OT')) : null, deOT.map(fila),
+        deDis.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'De la OT de diseño de esta partida')) : null, deDis.map(fila),
         o.orden_id && deProy.length ? el('tr', { class: 'pl-grupo' }, el('td', { colspan: 7 }, 'Del proyecto (salen en todas sus OT)')) : null, deProy.map(fila)))
         : el('p', { class: 'ayuda' }, o.orden_id ? 'Sin planos todavía.' : 'Sin documentos del proyecto. Lo que subas aquí sale en todas sus OT.');
       const n = est.planos.length;
@@ -152,7 +156,7 @@
             catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = '🟦 Crear su documento en Onshape'; }
           } }, '🟦 Crear su documento en Onshape'), el('span', { class: 'ayuda' }, ' en la carpeta cliente › obra'))
           : el('p', { class: 'ayuda pl-onshape' }, '🟦 Onshape sin conectar (⚙ Ajustes › Planos y Onshape)')) : null;
-      const cuerpo = el('div', { class: 'pl-cuerpo' }, lineaOs, zona, tabla);
+      const cuerpo = el('div', { class: 'pl-cuerpo' }, lineaOs, zona, o.orden_id ? cajaPaq : null, tabla);
       if (o.orden_id) {
         caja.replaceChildren(el('section', { class: 'pl-bloque' }, el('h3', {}, '📐 Planos y documentos', n ? el('span', { class: 'chip' }, `${n}`) : null), cuerpo));
       } else {
@@ -162,6 +166,7 @@
         caja.replaceChildren(det);
       }
     }
+    if (o.orden_id && window.s360paquetes) paq = window.s360paquetes.montar(cajaPaq, { orden_id: o.orden_id, proyecto_id: o.proyecto_id, editar: o.editar, toast, alCambiar: () => cargar() });
     cargar();
     return { cargar };
   }

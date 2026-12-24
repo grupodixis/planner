@@ -189,6 +189,8 @@ function montar(app, asyncH) {
     for (const x of tramos) for (const m of x.llevar?.materiales || []) m.usado = usados.get(`${x.tarea_id}:${m.catalogo_id}`) || 0;
     const planos = await require('./planos').deTareas([...new Set(tramos.map((x) => x.tarea_id))], req.usuario.id);
     for (const x of tramos) x.planos = planos.get(x.tarea_id) || [];
+    const listo = await require('./listo').deTareas([...new Set(tramos.filter((x) => !x.cierre).map((x) => x.tarea_id))]).catch((e) => { console.warn('listo', e.message); return new Map(); });
+    for (const x of tramos) x.listo = listo.get(x.tarea_id) || null;
     res.json({
       fecha, hoy, editable: ed.ok, no_editable: ed.ok ? null : ed.motivo,
       recurso: rec[0], comun: req.usuario.via === 'pin_comun',

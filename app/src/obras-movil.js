@@ -107,7 +107,9 @@ async function ot(u, id) {
             COALESCE((SELECT json_agg(h.descripcion ORDER BY h.id) FROM tarea_herramienta h WHERE h.tarea_id = t.id), '[]') AS herramientas
        FROM tareas t LEFT JOIN lineas l ON l.id = t.linea_id LEFT JOIN proveedores pv ON pv.id = t.proveedor_id
       WHERE t.orden_id = $1 AND NOT t.baja_presupuesto ORDER BY t.orden_en_of, t.id`, [id]);
+  const listo = await require('./listo').deTareas(tareas.map((t) => t.id)).catch((e) => { console.warn('listo', e.message); return new Map(); });
   for (const t of tareas) {
+    t.listo = listo.get(t.id) || null;
     t.pendientes_h = r2(Math.max(0, t.duracion_h - t.planificadas_h));
     t.mio = L === null || L.includes(t.linea_id) || (amb?.P || []).includes(o.proyecto_id);
   }

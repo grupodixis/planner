@@ -86,7 +86,7 @@ async function revisar(req) {
 function middleware(req, res, next) {
   if (!['POST', 'PUT', 'PATCH'].includes(req.method) || !req.path.startsWith('/api/') || NO.test(req.path)) return next();
   res.on('finish', () => {
-    if (res.statusCode >= 400 || !req.usuario?.id || !req.body || typeof req.body !== 'object') return;
+    if (res.statusCode >= 400 || !req.usuario?.id || !req.body || typeof req.body !== 'object' || Buffer.isBuffer(req.body)) return; // un archivo no lleva menciones (y recorrerlo gasta gigas)
     revisar(req).catch((e) => console.warn('menciones', e.message));
   });
   next();

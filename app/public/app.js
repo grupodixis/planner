@@ -2560,6 +2560,13 @@ ${trs.map((tr) => { const t = tarea(tr.tarea_id); return `${{ hecho: '✓', no: 
         const fijo = ar ? [...(ar.maquinas || []).map((m) => m.nombre), ...(ar.equipamiento || [])] : [];
         return fijo.length ? [el('dt', {}, 'En el área'), el('dd', { class: 'det-llevar' }, fijo.join(' · '))] : [];
       })(),
+      ...(() => {
+        // ✅ ¿se puede empezar?: planos, material y lo que va antes (llega aparte para no cargar el cuadrante)
+        if (t.estado === 'hecha' || !window.s360paquetes) return [];
+        const dt = el('dt', { hidden: true }, '¿Se puede empezar?'); const dd = el('dd', { hidden: true });
+        api('GET', `/api/tareas/${t.id}/listo`).then((l) => { if (l) { dd.replaceChildren(window.s360paquetes.listo(l)); dt.hidden = dd.hidden = false; } }).catch(() => {});
+        return [dt, dd];
+      })(),
       t.desglose?.length ? el('dt', {}, 'Desglose') : null,
       t.desglose?.length ? el('dd', { class: 'det-desglose' }, desgloseTabla(t)) : null,
       t.notas ? el('dt', {}, 'Notas') : null,

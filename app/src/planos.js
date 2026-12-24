@@ -19,6 +19,7 @@ const TIPOS = { fabricacion: 'Fabricación', despiece: 'Despiece', montaje: 'Mon
 const IMAGEN = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const LADO = 2600;   // píxeles del lado largo de cada página para el móvil
 
+const esDisenoSql = (c) => `${c} ~* 'dise[ñn]|oficina t[eé]cnica|ingenier|planos|despiece'`;
 const MIGRACIONES = [
   `CREATE TABLE IF NOT EXISTS planos (
      id SERIAL PRIMARY KEY,
@@ -41,6 +42,9 @@ const MIGRACIONES = [
      revision_id INT NOT NULL REFERENCES plano_revisiones(id) ON DELETE CASCADE,
      usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
      visto_en TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (revision_id, usuario_id))`,
+  // los planos de una OT de diseño son para toda su partida: salen también en fabricación y montaje
+  `ALTER TABLE planos ADD COLUMN IF NOT EXISTS partida_id INT REFERENCES partidas(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS paquete_clave TEXT`,
+  `UPDATE planos p SET partida_id = o.partida_id FROM ordenes o WHERE o.id = p.orden_id AND p.partida_id IS NULL AND o.partida_id IS NOT NULL AND ${esDisenoSql('o.titulo')}`,
 ];
 async function migrar() { for (const sql of MIGRACIONES) await query(sql); }
 
@@ -63,7 +67,7 @@ const dirRev = (planoId, rev) => path.join(DIR, String(planoId), `r${rev}`);
 
 async function contarPaginas(buf) {
   const m = await cargarMupdf();
-  return m.Document.openDocument(buf, 'application/pdf').countPages();
+  const d = m.Document.openDocument(buf, 'application/pdf'); try { return d.countPages(); } finally { d.destroy?.(); }
 }
 // PNG de la página n (desde 1), guardado en disco la primera vez
 async function pagina(r, n) {
@@ -95,7 +99,7 @@ function prepararPaginas(r) {
   setImmediate(async () => {
     while (cola.length) {
       const x = cola.shift();
-      for (let n = 1; n <= (x.paginas || 1); n++) { try { await pagina(x, n); } catch (e) { console.warn('plano página', x.id, n, e.message); break; } }
+      for (let n = 1; n <= (x.paginas || 1); n++) { await new Promise((ok) => setTimeout(ok, 120)); /* deja paso a los demás entre lámina y lámina */ try { await pagina(x, n); } catch (e) { console.warn('plano página', x.id, n, e.message); break; } }
     }
     trabajando = false;
   });
@@ -105,7 +109,8 @@ function prepararPaginas(r) {
 // tareas a las que llega un plano
 const SQL_TAREAS_DE = `SELECT t.id FROM tareas t JOIN ordenes o ON o.id = t.orden_id
    WHERE (p.orden_id IS NULL AND o.proyecto_id = p.proyecto_id)
-      OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas)))`;
+      OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas)))
+      OR (p.orden_id <> o.id AND p.partida_id = o.partida_id)`;
 // operarios con ese plano en trabajos de hoy en adelante
 async function operariosDe(planoId) {
   const { rows } = await query(
@@ -129,7 +134,8 @@ async function deTareas(tareaIds, usuarioId) {
               WHERE v2.plano_id = p.id AND w.usuario_id = $2) IS NOT NULL AS visto_antes
        FROM tareas t JOIN ordenes o ON o.id = t.orden_id
        JOIN planos p ON p.activo AND ((p.orden_id IS NULL AND p.proyecto_id = o.proyecto_id)
-                                    OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas))))
+                                    OR (p.orden_id = o.id AND (cardinality(p.tareas) = 0 OR t.id = ANY(p.tareas)))
+                                    OR (p.orden_id <> o.id AND p.partida_id = o.partida_id))
        JOIN LATERAL (SELECT * FROM plano_revisiones v WHERE v.plano_id = p.id ORDER BY v.rev DESC LIMIT 1) v ON TRUE
       WHERE t.id = ANY($1)
       ORDER BY (p.orden_id IS NULL), p.orden, p.codigo NULLS LAST, p.titulo`, [tareaIds, usuarioId]);
@@ -155,12 +161,13 @@ async function lista({ proyecto_id, orden_id }) {
                      'paginas', v.paginas, 'bytes', v.bytes, 'creado', v.creado, 'por', u.nombre) ORDER BY v.rev DESC)
                   FROM plano_revisiones v LEFT JOIN usuarios u ON u.id = v.creado_por WHERE v.plano_id = p.id) AS revisiones
        FROM planos p
-      WHERE p.activo AND p.proyecto_id = $1 AND (p.orden_id IS NULL OR p.orden_id = $2)
+      WHERE p.activo AND p.proyecto_id = $1 AND (p.orden_id IS NULL OR p.orden_id = $2 OR p.partida_id = (SELECT partida_id FROM ordenes WHERE id = $2))
       ORDER BY (p.orden_id IS NULL), p.orden, p.codigo NULLS LAST, p.titulo`, [proyecto_id, orden_id || 0]);
   for (const p of rows) {
     p.revisiones ||= [];
     const vig = p.revisiones[0];
     p.de_proyecto = p.orden_id == null;
+    p.de_diseno = !!orden_id && p.orden_id != null && p.orden_id !== orden_id;
     if (!vig) continue;
     const [{ rows: vistos }, ops] = await Promise.all([
       query(`SELECT u.nombre, u.recurso_id, w.visto_en FROM plano_vistos w JOIN usuarios u ON u.id = w.usuario_id
@@ -251,8 +258,8 @@ function montar(app, asyncH) {
       }
       const nuevo = !plano;
       if (nuevo) {
-        plano = (await c.query(`INSERT INTO planos (proyecto_id, orden_id, codigo, titulo, tipo, creado_por, orden)
-           VALUES ($1,$2,$3,$4,$5,$6, (SELECT COALESCE(max(orden),0)+1 FROM planos WHERE proyecto_id = $1)) RETURNING *`,
+        plano = (await c.query(`INSERT INTO planos (proyecto_id, orden_id, codigo, titulo, tipo, creado_por, orden, partida_id)
+           VALUES ($1,$2,$3,$4,$5,$6, (SELECT COALESCE(max(orden),0)+1 FROM planos WHERE proyecto_id = $1), (SELECT o.partida_id FROM ordenes o WHERE o.id = $2 AND ${esDisenoSql('o.titulo')})) RETURNING *`,
           [proyecto_id, orden_id, d.codigo, d.titulo.slice(0, 160), tipo, req.usuario.id])).rows[0];
       }
       const rev = await guardarRevision(c, plano.id, { ...f, rev_txt: d.rev, nota: req.headers['x-nota'] ? decodeURIComponent(String(req.headers['x-nota'])) : null, usuarioId: req.usuario.id });
@@ -339,4 +346,4 @@ function montar(app, asyncH) {
   }));
 }
 
-module.exports = { migrar, montar, deTareas, sinVer, deNombre, TIPOS };
+module.exports = { migrar, montar, deTareas, sinVer, deNombre, TIPOS, contarPaginas, guardarRevision, prepararPaginas, avisarCambio };

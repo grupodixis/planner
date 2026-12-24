@@ -172,6 +172,7 @@
           el('small', {}, hecha ? `Hecha · ${htxt(t.duracion_h)}` : t.externo ? `Externo · ${t.externo}${t.ext_estado ? ` · ${t.ext_estado.replace('_', ' ')}` : ''}${t.ext_fin ? ` · vuelve ${corto(t.ext_fin)}` : ''}`
             : `${htxt(t.duracion_h)} · ${t.area || ''}${t.pendientes_h > 0 ? ` · ${htxt(t.pendientes_h)} sin día` : ''}`),
           cuando.map((c) => el('small', { class: 'ob-cuando' }, c)),
+          !hecha && t.listo ? el('ul', { class: 'lst-q' }, t.listo.items.map((x) => el('li', { class: x.ok ? 'si' : 'no' }, x.texto, x.aviso ? el('small', {}, x.aviso) : null))) : null,
           t.herramientas.length ? el('div', { class: 'eq-h-chips' }, t.herramientas.map((h) => el('span', { class: 'eq-chip gris' }, h))) : null,
           !hecha && !t.externo && t.pendientes_h > 0 && t.mio && d.puede_asignar
             ? el('button', { type: 'button', class: 'primario ob-asig', onclick: () => window.midiaEquipo?.asignarTarea(t.id).then(() => cargarOT()).catch((e) => toast(e.message, true)) }, 'Asignar') : null));
