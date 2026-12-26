@@ -3137,6 +3137,30 @@ html[data-tema="suave"] { --nh: 40; --ns: 22%; --nl: 5%; --bg: #e6e3dc; --panel:
 :where(html[data-tema="claro"], html[data-tema="suave"]) .pas-f > div { border-bottom: 1px solid var(--linea); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .pas-f small { color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .pas-av { background: var(--naranja-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-chips .on { background: var(--azul-bg); border-color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-f { border-top: 1px solid var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-f.nueva { box-shadow: inset 3px 0 0 var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-mini { border: 0; background: var(--linea); text-decoration: none; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-mini i { background: hsl(var(--nh) 8% 10% / 0.24); color: hsl(var(--nh) 8% 13%); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-t:hover { text-decoration: underline; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-t:focus-visible { outline: 2px solid var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-de { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ley { color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-err { color: var(--naranja); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-nota { background: var(--linea); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind a, :where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind button { border: 0; background: none; color: inherit; text-decoration: none; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind b { color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind a:hover, :where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind button:hover, :where(html[data-tema="claro"], html[data-tema="suave"]) .bib-ind .da { background: var(--azul-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-mas { border: 0; background: none; color: var(--azul); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-nada { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-dlg small { color: var(--suave); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-dlg .peligro { color: var(--rojo); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-visor video { background: hsl(var(--nh) var(--ns) calc(100% - var(--nl))); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-pag img { background: #fff; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-hoja { border: 0; }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib-hoja-cab { background: var(--panel); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .cap-bib { background: var(--azul-bg); }
+:where(html[data-tema="claro"], html[data-tema="suave"]) .bib input[type=url], :where(html[data-tema="claro"], html[data-tema="suave"]) .bib input[type=search], :where(html[data-tema="claro"], html[data-tema="suave"]) .bib-dlg input, :where(html[data-tema="claro"], html[data-tema="suave"]) .bib-dlg textarea { border: 1px solid var(--borde); background: var(--bg); color: var(--texto); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip { border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--texto); border-color: var(--azul); }
 :where(html[data-tema="claro"], html[data-tema="suave"]) .ini-app { text-decoration: none; color: var(--texto); }

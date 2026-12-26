@@ -369,6 +369,7 @@
         compras.length && !(compras.length === 1 && tabs.includes(compras[0][0])) && ['🛒', 'Compras', compras.map((v) => v[1].replace(/^\S+ /, '')).join(' · '), compras.reduce((t, v) => t + (tabs.includes(v[0]) ? 0 : v[2]), 0), () => mostrar(compras.find((v) => !tabs.includes(v[0]))?.[0] || compras[0][0])],
         hayRecibirEnvios() && !tabs.includes('almacen') && ['📥', 'Recibir envíos', c.envios ? `${c.envios} en Maó` : 'Nada por recibir', c.envios, () => mostrar('recibir')],
         ...tabsTodas.filter((k) => !tabs.includes(k) && k !== 'comprar').map((k) => [NOMBRE_TAB[k][0], NOMBRE_TAB[k][1], 'No está en tu barra de abajo', 0, () => mostrar(k)]),
+        !ctx.comun && window.Biblioteca && ['📚', 'Biblioteca', 'Vídeos y documentos que ayudan', 0, () => window.Biblioteca.abrir()],
         ctx.misPantallas && ['💻', 'Mis pantallas', 'Lo de tu puesto, en el ordenador', 0, () => { location.href = ctx.misPantallas; }],
       ]],
       ['Lo mío', [

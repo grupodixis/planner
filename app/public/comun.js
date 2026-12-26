@@ -287,6 +287,7 @@
     ['Recursos', [['/recursos.html', 'Operarios, máquinas y subcontratas', null, 'Fichas, uso y ausencias'],
       ['/recursos.html?tipo=areas', 'Áreas de trabajo', null, 'Zonas del taller, puestos, cabina y su equipo fijo'],
       ['/capacidades.html', 'Capacidades', ['recursos', 'planificar'], 'Lo que sabe hacer cada uno'],
+      ['/biblioteca.html', '📚 Biblioteca', null, 'Vídeos, páginas y documentos que ayudan, con un índice que abre el segundo o la página'],
       ['/oficina.html', '🗂 Parte de oficina', null, 'El parte de oficina se hace solo con lo que hace cada uno en Planéalo: el tuyo (corregir y añadir), el de todos para dirección y el coste de vender']]],
     // Las personas: su expediente, su tiempo y sus papeles (lo lleva RRHH)
     ['Personas', [['/personas.html', '👥 Expedientes', ['rrhh', 'documentos', 'vacaciones_rrhh', 'vacaciones_ops'], 'Cada empleado: lo laboral, su documentación, capacidades, vacaciones y ausencias, lo pendiente y su historia; y los vencimientos de personal'],

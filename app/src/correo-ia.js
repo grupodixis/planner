@@ -153,6 +153,7 @@ Reglas:
 }
 
 // op: { maxTokens, ms } (un presupuesto devuelve mucho más que la lectura de un correo)
+// Solo Gemini: op.uris (vídeos de YouTube por su enlace), op.leerUrl (que abra la página que va en el texto) y op.detalleBajo
 async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
   const ms = op.ms || 75000;
   const conDatos = archivos.map((a) => ({ ...a, b64: a.datos.toString('base64') }));
@@ -164,9 +165,9 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
       // op.buscar: deja que el modelo busque en Google. No se puede pedir JSON «de verdad» a la vez, así que el JSON
       // va pedido en el texto (abajo ya se recorta lo que sobra) y se prueban los dos nombres de la herramienta.
       const cuerpo = (p, bus) => ({ systemInstruction: { parts: [{ text: sis }] },
-        contents: [{ role: 'user', parts: [...conDatos.map((a) => ({ inlineData: { mimeType: a.tipo, data: a.b64 } })), { text: contenido }] }],
-        ...(bus ? { tools: [bus === 2 ? { google_search_retrieval: {} } : { google_search: {} }] } : {}),
-        generationConfig: { ...(/gemini-[3-9]/.test(cfg.modelo) ? {} : { temperature: 0 }), ...(bus ? {} : { responseMimeType: 'application/json' }), ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
+        contents: [{ role: 'user', parts: [...(op.uris || []).map((u) => ({ fileData: { fileUri: u } })), ...conDatos.map((a) => ({ inlineData: { mimeType: a.tipo, data: a.b64 } })), { text: contenido }] }],
+        ...(op.leerUrl ? { tools: [{ url_context: {} }] } : bus ? { tools: [bus === 2 ? { google_search_retrieval: {} } : { google_search: {} }] } : {}),
+        generationConfig: { ...(/gemini-[3-9]/.test(cfg.modelo) ? {} : { temperature: 0 }), ...(bus || op.leerUrl ? {} : { responseMimeType: 'application/json' }), ...(op.detalleBajo ? { mediaResolution: 'MEDIA_RESOLUTION_LOW' } : {}), ...(op.maxTokens ? { maxOutputTokens: op.maxTokens } : {}), ...(p ? { thinkingConfig: p } : {}) } });
       let j;
       const pedir = async (bus) => {
         try { return await iaChat.post(url, { 'x-goog-api-key': cfg.clave }, cuerpo(pensar, bus), ms); }
@@ -179,6 +180,8 @@ async function llamarIA(cfg, sis, contenido, archivos, op = {}) {
         }
       }
       const parts = j.candidates?.[0]?.content?.parts || [];
+      // op.leerUrl: Google abre la página del enlace; si no consta que la haya leído, lo que diga no vale
+      if (op.leerUrl) { const m = j.candidates?.[0]?.urlContextMetadata || j.candidates?.[0]?.url_context_metadata; op.leida = (m?.urlMetadata || m?.url_metadata || []).some((x) => /SUCCESS/.test(x.urlRetrievalStatus || x.url_retrieval_status || '')); }
       const gm = j.candidates?.[0]?.groundingMetadata;
       if (gm) {
         const vistas = new Map();

@@ -470,6 +470,7 @@ require('./importar')(app, asyncH);
 require('./semillero')(app, asyncH);
 require('./catalogo').montar(app, asyncH);   // catálogo de materiales y herramientas
 require('./material').montar(app, asyncH);
+require('./biblioteca').montar(app, asyncH);   // 📚 vídeos, páginas y documentos que ayudan, con índice de la IA
 require('./capacidades').montar(app, asyncH);   // capacidades (saber hacer) de las personas   // escandallo, asignación a tareas, stock y compras
 
 /* ---------- Historial ---------- */
@@ -512,6 +513,7 @@ const PORT = Number(process.env.PORT || 3000);
   await migrar();
   await require('./planos').migrar();
   await require('./paquetes').migrar();
+  await require('./biblioteca').migrar();
   await require('./unidades-medida').sembrar().catch((e) => console.error('Unidades:', e.message));
   await require('./inventario').sembrar().catch((e) => console.error('Inventario:', e.message));
   await require('./piezas').migrar().catch((e) => console.error('Piezas:', e.message));
@@ -539,6 +541,7 @@ const PORT = Number(process.env.PORT || 3000);
   require('./precios-estimar').alArrancar().catch((e) => console.error('Precios estimados:', e.message));
   app.listen(PORT, () => {
     console.log(`s360_planificacion escuchando en :${PORT}`);
+    require('./biblioteca').reanudar().catch((e) => console.error('Biblioteca:', e.message));
     require('./correo-ia').reanudar().catch((e) => console.error('Correo IA:', e.message));
     require('./buzones').arrancarTodos().catch((e) => console.error('Buzones:', e.message));
   });

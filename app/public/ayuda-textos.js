@@ -281,6 +281,22 @@ window.S360_AYUDA = {
       ],
     },
 
+    '/biblioteca.html': {
+      titulo: 'Biblioteca',
+      para_que: 'Vídeos, páginas y documentos que ayudan a trabajar. La IA escribe el resumen, las etiquetas y un índice que abre el vídeo en ese segundo o el documento en esa página.',
+      recorridos: [
+        {
+          id: 'bib-basico', version: 1, ofrecer: true, duracion: '30 s',
+          titulo: 'Cómo funciona la Biblioteca',
+          pasos: [
+            { sel: '.bib-nuevo', texto: 'Pega el <b>enlace</b> de un vídeo de YouTube o de una página, o sube un <b>PDF o un vídeo</b>. Desde el móvil (Android), <b>Compartir › Planéalo</b>.' },
+            { sel: '.bib > input[type=search]', texto: 'Busca por lo que se explica <b>dentro</b>, no solo por el título.' },
+            { sel: '.bib-lista', texto: 'Toca un punto del índice y se abre ahí. En <b>Editar</b> corriges lo que la IA no haya acertado. Con <b>Útil para el taller</b> lo ven también los operarios.' },
+          ],
+        },
+      ],
+    },
+
     '/capacidades.html': {
       titulo: 'Capacidades',
       para_que: 'Lo que sabe hacer cada persona (soldar MIG, manejar la plegadora, PRL 60 h…). Las tareas piden capacidades y el cuadrante avisa si se asigna a alguien que no la tiene.',
@@ -2405,5 +2421,6 @@ OT a la vez. El cliente prioritario se marca en su ficha.`,
     { id: 280, fecha: '2026-12-24', titulo: '¿Se puede empezar?', texto: 'En el detalle de cada tarea del cuadrante, y en las OT del móvil, sale lo que tiene y lo que le falta para empezar: planos aprobados, material y lo que va antes.', ir: '/index.html' },
     { id: 281, fecha: '2026-12-24', si: 'proyectos', titulo: '📦 Del paquete al proyecto: tareas, horas y material',
       texto: 'Si el ZIP trae sus tareas, pulsa <b>Pasarlos a este proyecto…</b> en la tarjeta del paquete (Proyectos › la OT de diseño › Planos y documentos). Eliges a qué partida y OT va cada fase y ves las horas de antes y de después. El cliente, los precios y lo que ya esté empezado, planificado o pedido no cambian.', ir: '/proyectos.html' },
+    { id: 282, fecha: '2026-12-26', titulo: '📚 Biblioteca: vídeos y documentos con índice', texto: 'Pega el enlace de un vídeo de YouTube (o en Android, <b>Compartir › Planéalo</b>) y la IA escribe de qué va y un índice: tocas un punto y se abre en ese segundo. También con PDF y páginas web. Está en <b>Recursos › Biblioteca</b> y, en el móvil, en <b>Yo</b>.', ir: '/biblioteca.html' },
   ],
 };

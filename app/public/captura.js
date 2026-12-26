@@ -124,6 +124,17 @@
       el('details', { class: 'cap-mas', open: '' }, el('summary', {}, '¿De qué es? (opcional)'),
         el('div', { class: 'cap-mas-cuerpo' }, chips, selDonde.caja, selOT, selMaq)),
       enviar);
+    // 📚 si hay un enlace, se puede guardar en la Biblioteca en vez de mandarlo a la bandeja
+    const aBib = el('div', { class: 'cap-bib', hidden: true }, el('span', {}, '¿Es algo para consultar otro día?'), el('button', { type: 'button', onclick: () => guardarBib() }, '📚 Guardar en la Biblioteca'));
+    const verBib = () => { aBib.hidden = !window.Biblioteca || !window.Biblioteca.enlaceEn(texto.value); };
+    texto.addEventListener('input', verBib); texto.after(aBib);
+    async function guardarBib() {
+      const u = window.Biblioteca.enlaceEn(texto.value); if (!u) return; const b = aBib.querySelector('button'); b.disabled = true;
+      try {
+        const r = await window.Biblioteca.guardar(u); texto.value = ''; verBib();
+        if (location.pathname === '/mi-dia.html') window.Biblioteca.abrir(r); else { toast(r.repetido ? 'Ya estaba en la Biblioteca' : 'Guardado en la Biblioteca'); setTimeout(() => { location.href = '/biblioteca.html'; }, 900); }
+      } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+    }
     const lista = el('ul', { class: 'md-lista cap-lista' });
     caja.replaceChildren(form, el('h2', { class: 'cap-tit' }, 'Lo que he capturado'), lista);
 
@@ -194,6 +205,9 @@
         const f = new File([blob], nombre, { type: tipoDe(blob, nombre) });
         añadir(f, nombre, claseDe(f.type));
       }
+      verBib();
+      // un vídeo de YouTube compartido va directo a la Biblioteca
+      if (window.Biblioteca?.esYoutube(window.Biblioteca.enlaceEn(texto.value)) && !est.adjuntos.length) return guardarBib();
       toast('Lo compartido está listo: elige qué es y envíalo');
     }
 
@@ -322,7 +336,7 @@
       try {
         const r = await api('POST', '/api/capturas', cuerpo);
         toast(r?.lead ? `🎯 Lead enviado a Comercial (${r.lead.codigo})` : r?.offline ? 'Guardado: se enviará al volver la cobertura' : 'Enviado a la bandeja');
-        texto.value = ''; est.adjuntos = []; est.categoria = null; pintarAdjuntos(); pintarOpciones();
+        texto.value = ''; verBib(); est.adjuntos = []; est.categoria = null; pintarAdjuntos(); pintarOpciones();
         await cargarLista();
       } catch (e) { toast(e.message, true); } finally { enviar.disabled = false; }
     };
