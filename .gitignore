@@ -22,3 +22,7 @@ app/public/version.txt
 # Archivos locales de la aplicación (claves de cifrado, adjuntos…): nunca al repositorio, que es público (auditoría 19/12/2026, H-02)
 app/datos-archivos/
 .clave-correo
+
+# Datos de clientes, proveedores o personas: nunca en el código
+app/src/datos/*.json
+app/src/datos/*.csv

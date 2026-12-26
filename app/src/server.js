@@ -518,7 +518,6 @@ const PORT = Number(process.env.PORT || 3000);
   await require('./inventario').sembrar().catch((e) => console.error('Inventario:', e.message));
   await require('./piezas').migrar().catch((e) => console.error('Piezas:', e.message));
   await require('./obras-clientes').migrarUnaVez().catch((e) => console.error('Obras y clientes:', e.message));
-  await require('./obras-clientes').importarClientes().catch((e) => console.error('Clientes de facturación:', e.message));
   await require('./buzones').migrarSalida().catch((e) => console.error('Cuentas de correo:', e.message));
   await require('./unidades').calcularCatalogo().catch((e) => console.error('Unidades:', e.message));
   await require('./presupuestos-ia').sembrarSkills().catch((e) => console.error('Skills:', e.message));
