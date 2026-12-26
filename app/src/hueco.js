@@ -116,6 +116,7 @@ module.exports = function montar(app, asyncH) {
         tareaId = rows[0].id; creada = rows[0];
         await c.query('INSERT INTO historial (usuario_id, tarea_id, accion) VALUES ($1,$2,$3)', [req.usuario.id, tareaId, 'crear']);
       }
+      await c.query('SELECT 1 FROM tareas WHERE id = $1 FOR UPDATE', [tareaId]);   // el bloqueo, antes de sumar lo planificado
       const { rows: tr } = await c.query(
         `SELECT t.duracion_h::float AS duracion_h, t.linea_id, t.estado,
                 COALESCE((SELECT sum(duracion_h) FROM tramos WHERE tarea_id = t.id), 0)::float AS planificadas

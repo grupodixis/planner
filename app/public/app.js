@@ -1245,7 +1245,7 @@
      Un MOS vuelve a partir la tarea que interrumpe con la hora nueva. */
   const minFuera = (g) => (g.motivo === 'mostrador' ? 0.5 : PASO);
   const guardarFuera = (g, desde, hasta) => accion(async () => {
-    const r = await api('PUT', `/api/registros/${g.id}`, { desde, hasta });
+    let r; try { r = await api('PUT', `/api/registros/${g.id}`, { desde, hasta }); } catch (e) { if (!e.datos?.solape || !confirm(`${e.message}.\n\n¿Dejarlo así? Contarán dos veces en el coste.`)) throw e; r = await api('PUT', `/api/registros/${g.id}`, { desde, hasta, solape_ok: true }); }
     return r.aviso || `${icoFuera(g)} ${hhmm(desde)}–${hhmm(hasta)}`;
   });
   function dialogoFuera(g) {

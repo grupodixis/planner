@@ -30,7 +30,7 @@
     const r = await fetch(url, { method: metodo, credentials: 'same-origin', headers: cuerpo ? { 'Content-Type': 'application/json' } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
     if (r.status === 401) { location.replace('/pin.html'); throw new Error('Sesión caducada'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || `Error ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), { status: r.status, datos: d });
     return d;
   }
 

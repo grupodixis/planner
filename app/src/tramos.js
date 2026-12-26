@@ -59,10 +59,13 @@ async function registrar(c, usuarioId, tareaId, accion, detalle) {
 }
 
 async function horasTarea(c, tareaId, excluirTramo = 0) {
+  // Primero el bloqueo y DESPUÉS la suma, en otra consulta: si van juntas, quien espera suma sin ver lo que acaba de
+  // planificar el otro y la tarea acaba con el doble de horas (revisión 26/12/2026)
+  await c.query('SELECT 1 FROM tareas WHERE id = $1 FOR UPDATE', [tareaId]);
   const { rows } = await c.query(
     `SELECT t.duracion_h, t.linea_id,
             COALESCE((SELECT sum(duracion_h) FROM tramos WHERE tarea_id = t.id AND id <> $2), 0)::float AS planificadas
-       FROM tareas t WHERE t.id = $1 FOR UPDATE`, [tareaId, excluirTramo]);
+       FROM tareas t WHERE t.id = $1`, [tareaId, excluirTramo]);
   if (!rows.length) throw fallo(404, 'Tarea no encontrada');
   return { ...rows[0], pendientes: rows[0].duracion_h - rows[0].planificadas };
 }
@@ -153,28 +156,34 @@ const SQL_TRAMOS_DIA = `
     FROM tramos tr`;
 
 /* ---------- Empujar: calcula qué tramos del día hay que retrasar ---------- */
-// Tras alargar un tramo (o la franja de un operario), los tramos posteriores del mismo día que
-// comparten área u operario/recurso y ahora se solapan se retrasan lo justo, en cascada.
-// Lo que pase del fin de jornada se recorta (vuelve a pendientes); si empieza después, se quita.
-function planEmpuje(base, tramosDia, nombres) {
+// Tras alargar un tramo (o la franja de un operario), los tramos posteriores del mismo día que comparten operario o
+// recurso (o área, si es EXCLUSIVA: en las demás caben varios trabajos a la vez) y ahora se solapan se retrasan lo justo,
+// en cascada. Lo que pase del fin de jornada se recorta (vuelve a pendientes); si empieza después, se quita.
+// Lo ya cerrado en el parte no se mueve ni se quita nunca: es un obstáculo fijo y lo demás salta por encima.
+function planEmpuje(base, tramosDia, nombres, exclusivas = new Set()) {
   const fin = (x) => x.hora_inicio + x.duracion_h;
-  const ocupado = new Map();   // clave (a:área / r:recurso) -> hora a partir de la que está libre
-  const marcar = (x, delta) => {
-    if (x.linea_id) ocupado.set(`a${x.linea_id}`, Math.max(ocupado.get(`a${x.linea_id}`) ?? 0, fin(x) + delta));
-    for (const r of x.asignados) ocupado.set(`r${r.id}`, Math.max(ocupado.get(`r${r.id}`) ?? 0, r.hasta + delta));
-  };
+  // lo que ocupa un tramo: [clave (a:área exclusiva / r:recurso), desde, hasta]
+  const ocupa = (x) => [...(x.linea_id && exclusivas.has(x.linea_id) ? [[`a${x.linea_id}`, x.hora_inicio, fin(x)]] : []), ...x.asignados.map((r) => [`r${r.id}`, r.desde, r.hasta])];
+  const libre = new Map();   // clave -> hora a partir de la que está libre
+  const marcar = (x, delta) => { for (const [k, , h] of ocupa(x)) libre.set(k, Math.max(libre.get(k) ?? 0, h + delta)); };
+  const cuarto = (d) => Math.ceil(d * 4 - 1e-9) / 4;
   marcar(base, 0);
+  const fijos = tramosDia.filter((x) => x.cierre && x.id !== base.id).flatMap(ocupa);
 
   const cambios = [];
   const siguientes = tramosDia
-    .filter((x) => x.id !== base.id && x.hora_inicio >= base.hora_inicio)
+    .filter((x) => x.id !== base.id && !x.cierre && x.hora_inicio >= base.hora_inicio)
     .sort((a, b) => a.hora_inicio - b.hora_inicio || a.id - b.id);
   for (const x of siguientes) {
-    let delta = 0;
-    if (x.linea_id && ocupado.has(`a${x.linea_id}`)) delta = Math.max(delta, ocupado.get(`a${x.linea_id}`) - x.hora_inicio);
-    for (const r of x.asignados) if (ocupado.has(`r${r.id}`)) delta = Math.max(delta, ocupado.get(`r${r.id}`) - r.desde);
-    delta = Math.ceil(delta * 4 - 1e-9) / 4;   // en cuartos de hora
+    const suyo = ocupa(x);
+    let delta = cuarto(Math.max(0, ...suyo.map(([k, d]) => (libre.has(k) ? libre.get(k) - d : 0))));
     if (delta <= 0) continue;
+    // si al retrasarlo cae sobre algo cerrado, se pone detrás (cada vuelta deja atrás al menos uno)
+    for (let i = 0; i <= fijos.length; i++) {
+      const choque = Math.max(0, ...suyo.flatMap(([k, d, h]) => fijos.filter(([fk, fd, fh]) => fk === k && d + delta < fh - 1e-9 && h + delta > fd + 1e-9).map(([, , fh]) => fh - d)));
+      if (choque <= delta) break;
+      delta = cuarto(choque);
+    }
 
     const ini = x.hora_inicio + delta;
     const limite = Math.max(jornada.fin, fin(x));          // no se recorta lo que ya era horas extra
@@ -187,7 +196,7 @@ function planEmpuje(base, tramosDia, nombres) {
         + (quitar ? 'se quita del día (vuelve a pendientes)'
           : `${hhmm(ini)}–${hhmm(ini + dur)}${dur < x.duracion_h ? ` (recortado ${r1(x.duracion_h - dur)}h, vuelven a pendientes)` : ''}`),
     });
-    marcar(x, delta);
+    if (!quitar) marcar(x, delta);   // lo que se quita del día ya no ocupa a nadie
   }
   return cambios;
 }
@@ -525,12 +534,16 @@ module.exports = function montar(app, asyncH) {
     const out = await tx(async (c) => {
       const { rows: b } = await c.query('SELECT fecha FROM tramos WHERE id = $1', [id]);
       if (!b.length) throw fallo(404, 'Tramo no encontrado');
+      // al aplicar se bloquea el día antes de leerlo: lo que alguien cierre mientras tanto en el parte ya se ve cerrado
+      if (aplicar) await c.query('SELECT 1 FROM tramos WHERE fecha = $1 ORDER BY id FOR UPDATE', [b[0].fecha]);
       const { rows: dia } = await c.query(`${SQL_TRAMOS_DIA} WHERE tr.fecha = $1`, [b[0].fecha]);
+      const { rows: exc } = await c.query('SELECT id FROM lineas WHERE exclusiva');
       const { rows: nom } = await c.query(
         `SELECT t.id, o.codigo || ' ' || t.nombre AS n FROM tareas t JOIN ordenes o ON o.id = t.orden_id
           WHERE t.id IN (SELECT tarea_id FROM tramos WHERE fecha = $1)`, [b[0].fecha]);
       const base = dia.find((x) => x.id === id);
-      const cambios = planEmpuje(base, dia, new Map(nom.map((r) => [r.id, r.n])));
+      if (!base) throw fallo(404, 'Tramo no encontrado');
+      const cambios = planEmpuje(base, dia, new Map(nom.map((r) => [r.id, r.n])), new Set(exc.map((l) => l.id)));
 
       if (aplicar) {
         for (const x of cambios) {

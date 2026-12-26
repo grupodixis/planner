@@ -15,7 +15,11 @@
     for (const h of hijos.flat(Infinity)) if (h != null && h !== false) n.append(h);
     return n;
   };
-  const api = (...a) => window.s360.api(...a);
+  // si las horas pisan otras de la misma persona, se pregunta antes de apuntarlas dos veces
+  const api = async (m, u, c) => {
+    try { return await window.s360.api(m, u, c); }
+    catch (e) { if (!e.datos?.solape || !confirm(`${e.message}.\n\n¿Apuntarlas también? Contarán dos veces en el coste.`)) throw e; return window.s360.api(m, u, { ...c, solape_ok: true }); }
+  };
   function toast(msg, error = false) {
     const t = $('#toast');
     t.textContent = msg;

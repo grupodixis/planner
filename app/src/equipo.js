@@ -278,6 +278,7 @@ async function planificar(u, b) {
   const personas = [...new Set((Array.isArray(b.personas) ? b.personas : []).map(Number).filter((x) => x > 0))];
   if (!personas.length) throw fallo(400, 'Elige quién lo hace');
   const r = await tx(async (c) => {
+    await c.query('SELECT 1 FROM tareas WHERE id = $1 FOR UPDATE', [tareaId]);   // el bloqueo, antes de sumar lo planificado
     const { rows: [t] } = await c.query(
       `SELECT t.id, t.linea_id, (SELECT o.proyecto_id FROM ordenes o WHERE o.id = t.orden_id) AS proyecto_id,
               (t.duracion_h - COALESCE((SELECT sum(x.duracion_h) FROM tramos x WHERE x.tarea_id = t.id), 0))::float AS pend

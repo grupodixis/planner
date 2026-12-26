@@ -462,6 +462,19 @@ function montar(app, asyncH) {
     next();
   });
   // { fecha, recurso_id, tarea_id?, desde, hasta, tipo: productivo|no_productivo, motivo?, notas? }
+  // Una persona no puede estar en dos sitios a la vez: las horas apuntadas a mano que pisan otras suyas piden confirmación
+  // (409 con `solape`; se repite con `solape_ok`). `antes`: lo que ya se pisaba; acortar o mover sin empeorarlo no pregunta.
+  async function sinSolape(c, { recurso, fecha, desde, hasta, excepto = 0, antes = null, ok }) {
+    const { rows: [p] } = await c.query('SELECT nombre, tipo FROM recursos WHERE id = $1 FOR NO KEY UPDATE', [recurso]);
+    if (!p || p.tipo !== 'operario') return;
+    const { rows } = await c.query(`SELECT g.desde::float AS d, g.hasta::float AS h, COALESCE(o.codigo || ' ' || t.nombre, g.motivo) AS que FROM registros g LEFT JOIN tareas t ON t.id = g.tarea_id LEFT JOIN ordenes o ON o.id = t.orden_id
+      WHERE g.recurso_id = $1 AND g.fecha = $2 AND g.id <> $3 AND g.desde IS NOT NULL AND g.hasta IS NOT NULL ORDER BY g.desde`, [recurso, fecha, excepto]);
+    const pisa = (d, h) => rows.reduce((s, x) => s + Math.max(0, Math.min(h, x.h) - Math.max(d, x.d)), 0);
+    const n = pisa(desde, hasta); if (ok || n < 0.02 || (antes && n <= pisa(antes.desde, antes.hasta) + 1e-6)) return;
+    const con = rows.filter((x) => Math.min(hasta, x.h) - Math.max(desde, x.d) > 0.01);
+    throw Object.assign(fallo(409, `${p.nombre} ya tiene horas apuntadas a esa hora: ${con.slice(0, 3).map((x) => `${hhmm(x.d)}–${hhmm(x.h)} ${NO_PRODUCTIVO[x.que] || x.que || ''}`.trim()).join('; ')}${con.length > 3 ? '…' : ''}`), { datos: { solape: true } });
+  }
+
   app.post('/api/registros', puedeRegistrar, asyncH(async (req, res) => {
     const b = req.body || {};
     const fecha = leerFecha(b.fecha);
@@ -474,6 +487,7 @@ function montar(app, asyncH) {
       await exigirAbierto(c, fecha);
       const cost = await costes(c, [Number(b.recurso_id)]);
       if (!cost.has(Number(b.recurso_id))) throw fallo(400, 'Recurso no válido');
+      await sinSolape(c, { recurso: Number(b.recurso_id), fecha, desde, hasta, ok: b.solape_ok === true });
       const { rows } = await c.query(
         `INSERT INTO registros (fecha, recurso_id, tarea_id, desde, hasta, horas, tipo, motivo, notas, coste_hora, creado_por)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
@@ -504,6 +518,7 @@ function montar(app, asyncH) {
       const desde = b.desde != null ? leerHora(b.desde, 'Hora de inicio') : Number(g.desde);
       const hasta = b.hasta != null ? leerHora(b.hasta, 'Hora de fin') : Number(g.hasta);
       if (hasta <= desde) throw fallo(400, 'La hora de fin debe ser posterior a la de inicio');
+      await sinSolape(c, { recurso: g.recurso_id, fecha: g.fecha, desde, hasta, excepto: g.id, antes: g.desde == null ? null : { desde: Number(g.desde), hasta: Number(g.hasta) }, ok: b.solape_ok === true || g.motivo === 'mostrador' });
       // 🧾 un MOS: al cambiar la hora se vuelve a partir la tarea que interrumpe; si deja de ser mostrador, la tarea se recompone
       if (g.motivo === 'mostrador') {
         const M = require('./mostrador');

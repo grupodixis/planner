@@ -24,6 +24,15 @@
 set -euo pipefail
 
 REPO="https://github.com/grupodixis/planner.git"
+# Repositorio privado: clave de GitHub de SOLO LECTURA (Contents y Actions) en este archivo, creado a mano en el servidor
+# (permisos 600). Sin él todo funciona como con el repositorio público. La clave nunca se escribe en la salida ni en la URL.
+CLAVE_GITHUB="/etc/s360/github-lectura"
+if [ -s "$CLAVE_GITHUB" ]; then
+  chmod 600 "$CLAVE_GITHUB"
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="credential.https://github.com.helper"
+  export GIT_CONFIG_VALUE_0="!f() { echo username=x-access-token; echo \"password=\$(tr -d '[:space:]' < $CLAVE_GITHUB)\"; }; f"
+fi
+export GIT_TERMINAL_PROMPT=0
 DIR="/opt/s360"
 PUERTO="8380"
 RESTAURAR=""
@@ -96,7 +105,12 @@ if [ "$SOLO_CAMBIOS" = 1 ]; then
       SHA="$(git -C "$DIR" rev-parse origin/main)"
       RUTA="$(git -C "$DIR" remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
       EDAD=$(( $(date +%s) - $(git -C "$DIR" log -1 --format=%ct origin/main) ))
-      CR="$(curl -fsS --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${RUTA}/commits/${SHA}/check-runs?check_name=pruebas" 2>/dev/null || true)"
+      if [ -s "$CLAVE_GITHUB" ]; then
+        # la cabecera va por la entrada estándar: así la clave no se ve en la lista de procesos
+        CR="$(printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' < "$CLAVE_GITHUB")" | curl -fsS --max-time 15 -K - -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${RUTA}/actions/workflows/pruebas.yml/runs?head_sha=${SHA}" 2>/dev/null || true)"
+      else
+        CR="$(curl -fsS --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${RUTA}/commits/${SHA}/check-runs?check_name=pruebas" 2>/dev/null || true)"
+      fi
       if [ -z "$CR" ]; then
         echo "$(date '+%F %T') GitHub no responde: no se publica ${SHA:0:7} hasta saber el resultado de las pruebas"; exit 0
       elif echo "$CR" | grep -q '"conclusion": *"\(failure\|timed_out\|cancelled\)"'; then

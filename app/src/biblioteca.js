@@ -102,7 +102,7 @@ async function leer(id) {
     if (!texto(d.resumen, 600) && !texto(d.titulo, 200)) return await solo('La IA no ha sacado nada en claro. Escribe una nota.');
     // si alguien lo ha corregido mientras tanto, manda lo suyo
     const { rows: [ya] } = await query('SELECT editado, etiquetas FROM biblioteca WHERE id = $1', [id]); if (!ya) return;
-    await fin({ duracion_s: duracion, indice: conIndice ? limpiarIndice(d.indice, { clase: r.clase, duracion, paginas: r.paginas }) : [], autor: base.autor || r.autor || texto(d.autor, 120), estado: 'listo',
+    await fin({ duracion_s: duracion, ...(ya.editado && r.indice.length ? {} : { indice: conIndice ? limpiarIndice(d.indice, { clase: r.clase, duracion, paginas: r.paginas }) : [] }), autor: base.autor || r.autor || texto(d.autor, 120), estado: 'listo',
       error: r.clase === 'tiktok' ? 'Resumido solo por el texto de la publicación: la IA no ha visto el vídeo.' : null,
       ...(ya.editado ? {} : { titulo: texto(d.titulo, 200) || r.titulo || r.titulo_original, resumen: texto(d.resumen, 600), etiquetas: etiquetasDe((Array.isArray(d.etiquetas) ? d.etiquetas : []).map((x) => porNombre.get(norm(x)) || x)) }) });
   } catch (e) {
@@ -165,7 +165,7 @@ function montar(app, asyncH) {
     if ('taller' in b) { if (!gestiona(req.usuario)) throw fallo(403, 'Lo que ve el taller lo decide quien planifica o lleva los recursos'); Object.assign(c, { taller: !!b.taller, taller_por: req.usuario.id, taller_en: new Date() }); }
     if ('titulo' in b) { c.titulo = texto(b.titulo, 200); if (!c.titulo) throw fallo(400, 'Falta el título'); } if ('resumen' in b) c.resumen = texto(b.resumen, 600);
     if ('nota' in b) c.nota = String(b.nota || '').trim().slice(0, 1000) || null; if ('etiquetas' in b) c.etiquetas = etiquetasDe(b.etiquetas); if ('titulo' in c || 'resumen' in c || 'etiquetas' in c) c.editado = true;
-    if ('indice' in b) c.indice = JSON.stringify(limpiarIndice(b.indice, { clase: r.clase, duracion: r.duracion_s, paginas: r.paginas }));
+    if ('indice' in b) c.editado = true; if ('indice' in b) c.indice = JSON.stringify(limpiarIndice(b.indice, { clase: r.clase, duracion: r.duracion_s, paginas: r.paginas }));
     const k = Object.keys(c); if (!k.length) throw fallo(400, 'Nada que cambiar'); await query(`UPDATE biblioteca SET ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')} WHERE id = $1`, [r.id, ...k.map((x) => c[x])]); res.json({ ok: true });
   }));
   app.post('/api/biblioteca/:id/leer', asyncH(async (req, res) => {

@@ -356,9 +356,9 @@ function montar(app, asyncH) {
   app.get('/api/paquetes/:id/corte.zip', ver, asyncH(async (req, res) => {
     const p = await uno(req.params.id); if (p.estado !== 'valido') throw fallo(409, p.estado === 'borrador' ? 'Todavía no es válido para fabricar' : 'Hay una revisión posterior');
     const xs = p.archivos.filter((a) => a.uso === 'corte' && a.liberado_en); if (!xs.length) throw fallo(404, 'No hay nada liberado para cortar');
-    const z = new (require('jszip'))(); for (const a of xs) z.file(path.posix.basename(a.ruta), leerObj(a));
+    const z = new (require('jszip'))(); const nom = nombresCorte(xs.map((a) => a.ruta)); xs.forEach((a, i) => z.file(nom[i], leerObj(a)));
     // lo que el nombre del DXF no dice: material, espesor, unidades y avisos, para quien corta
-    z.file('LEEME.txt', `\ufeff${[`Corte de la OT ${p.ot}, revisión ${p.rev_txt}. Sustituye a cualquier revisión anterior.`, 'Medidas en milímetros, escala 1:1, sin compensar la herramienta.', '', ...xs.flatMap((a) => [path.posix.basename(a.ruta), ...[a.detalle.material && `Material: ${a.detalle.material}`,
+    z.file('LEEME.txt', `\ufeff${[`Corte de la OT ${p.ot}, revisión ${p.rev_txt}. Sustituye a cualquier revisión anterior.`, 'Medidas en milímetros, escala 1:1, sin compensar la herramienta.', '', ...xs.flatMap((a, i) => [nom[i], ...[a.detalle.material && `Material: ${a.detalle.material}`,
       a.detalle.espesor && `Espesor: ${String(a.detalle.espesor).replace('.', ',')} mm`, a.detalle.piezas && `Piezas: ${a.detalle.piezas}`, a.detalle.unidades > 1 && `Unidades: ${a.detalle.unidades}`, a.detalle.nota].filter(Boolean).map((l) => `  ${l}`), ''])].join('\r\n')}`);
     res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', `attachment; filename="Corte_${p.ot}_R${p.rev_txt.replace(/[^\w.-]/g, '')}.zip"`); res.send(await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   }));
@@ -373,4 +373,15 @@ function montar(app, asyncH) {
   app.get('/api/tareas/:id/listo', ver, asyncH(async (req, res) => res.json((await listo.deTareas([Number(req.params.id) || 0])).get(Number(req.params.id)) || null)));
 }
 
-module.exports = { migrar, montar, crear, uno, validar, ordenar, usoDe, clave, instrucciones, USOS };
+// nombre de cada archivo dentro del ZIP de corte: el suyo; si dos se llaman igual (3mm/P1.dxf y 5mm/P1.dxf), con su carpeta
+// delante, para que ninguna pieza tape a otra
+function nombresCorte(rutas) {
+  const b = (r) => path.posix.basename(r); const n = new Map(); for (const r of rutas) n.set(b(r).toLowerCase(), (n.get(b(r).toLowerCase()) || 0) + 1);
+  const usados = new Set(rutas.filter((r) => n.get(b(r).toLowerCase()) === 1).map((r) => b(r).toLowerCase()));
+  return rutas.map((r) => {
+    if (n.get(b(r).toLowerCase()) === 1) return b(r);
+    const p = r.split('/').filter(Boolean); let x = ''; for (let k = 2; k <= p.length; k++) { x = p.slice(-k).join('_'); if (rutas.filter((q) => q.split('/').filter(Boolean).slice(-k).join('_').toLowerCase() === x.toLowerCase()).length === 1 && !usados.has(x.toLowerCase())) break; }
+    x = x || b(r); const base = x; for (let i = 2; usados.has(x.toLowerCase()); i++) x = base.replace(/(\.[^.]+)?$/, ` (${i})$1`); usados.add(x.toLowerCase()); return x;
+  });
+}
+module.exports = { migrar, montar, nombresCorte, crear, uno, validar, ordenar, usoDe, clave, instrucciones, USOS };

@@ -19,7 +19,7 @@
     const r = await fetch(url, { method: metodo, credentials: 'same-origin', headers: cuerpo ? { 'Content-Type': 'application/json' } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
     if (r.status === 401) { location.replace('/pin.html'); throw new Error('Sesión caducada'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || `Error ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), { status: r.status, datos: d });
     return d;
   }
   let toastT;
@@ -235,7 +235,8 @@
           const prod = que.value.startsWith('t');
           ev.currentTarget.disabled = true;
           try {
-            await api('POST', '/api/registros', { fecha: d.fecha, recurso_id: Number(per.value), desde: h(de.value), hasta: h(a.value), tipo: prod ? 'productivo' : 'no_productivo', tarea_id: prod ? Number(que.value.slice(1)) : null, motivo: prod ? null : que.value.slice(1) });
+            const pon = async (c) => { try { return await api('POST', '/api/registros', c); } catch (er) { if (!er.datos?.solape || !confirm(`${er.message}.\n\n¿Apuntarlas también? Contarán dos veces en el coste.`)) throw er; return api('POST', '/api/registros', { ...c, solape_ok: true }); } };
+            await pon({ fecha: d.fecha, recurso_id: Number(per.value), desde: h(de.value), hasta: h(a.value), tipo: prod ? 'productivo' : 'no_productivo', tarea_id: prod ? Number(que.value.slice(1)) : null, motivo: prod ? null : que.value.slice(1) });
             toast('Apuntado'); cargarParte();
           } catch (er) { toast(er.message, true); ev.currentTarget.disabled = false; }
         } }, 'Apuntar'));
