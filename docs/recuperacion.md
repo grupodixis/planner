@@ -10,7 +10,7 @@ si el servidor se pierde. Está pensado para leerlo **antes** de necesitarlo.
 | Copia | Contenido | Nombre del archivo |
 |---|---|---|
 | Base de datos | Todo: proyectos, OTs, partes, compras, presupuestos, usuarios, ajustes… (`pg_dump`, comprimido) | `planealo-AAAAMMDD-HHMM-bd-<clase>.sql.gz.s360` |
-| Archivos | Planos, albaranes, fotos, PDF subidos. Completa el domingo (o si no hay una en 8 días); el resto de días, solo los archivos nuevos | `planealo-AAAAMMDD-HHMM-archivos-completa.tar.gz.s360` / `…-archivos-nuevos.tar.gz.s360` |
+| Archivos | Planos, paquetes de taller, Biblioteca, correos, documentos de costes, PDF subidos. Completa la primera noche de cada mes (o si no hay una en 35 días); el resto de días, solo los archivos nuevos | `planealo-AAAAMMDD-HHMM-archivos-completa.tar.gz.s360` / `…-archivos-nuevos.tar.gz.s360` |
 
 `<clase>` es `diaria` (cada noche), `actualizacion` (justo al arrancar una versión nueva de Planéalo) o `manual` (botón «Hacer copia ahora»).
 
@@ -21,14 +21,16 @@ Todas van **cifradas** (AES-256-GCM, clave derivada con scrypt de la contraseña
 1. **Google Drive**, carpeta «Planéalo · copias de seguridad» de la cuenta conectada en ⚙ Ajustes › 🛟 Copias de seguridad. Cada subida se comprueba con su MD5.
 2. **En el propio servidor**, carpeta `.copias` dentro del volumen de archivos: las 2 últimas de la base de datos y las 8 últimas de archivos (para restaurar rápido si el fallo no es del disco).
 
-Retención en Drive: todas las de los últimos 30 días; la del domingo, 12 semanas; la del día 1, 12 meses; manuales y de actualización, las 10 últimas.
+Retención en Drive: los últimos 15 días, día a día, y una por mes durante 12 meses; manuales y de actualización, las 5 últimas.
+
+Si Google Drive falla, la copia se queda en el servidor (no se borra) y se vuelve a subir sola: cada hora y antes de la copia siguiente.
 
 Si una copia falla, o no hay ninguna correcta en 26 horas, se avisa a los administradores (notificación «copia_error»).
 
 ## La contraseña de las copias
 
 - Se escribe en ⚙ Ajustes › 🛟 Copias de seguridad. Planéalo la guarda cifrada para poder hacer las copias cada noche.
-- **Guárdala también fuera de Planéalo** (gestor de contraseñas de la empresa, sobre cerrado). Si el servidor se pierde, es lo único que no está en las copias.
+- **Guárdala también fuera de Planéalo** (gestor de contraseñas de la empresa, sobre cerrado). Si el servidor se pierde, sin ella no se abre ninguna copia.
 - Si se cambia, las copias anteriores siguen necesitando la contraseña antigua.
 
 ## Comprobar que las copias sirven (una vez al trimestre)
@@ -66,7 +68,7 @@ La actualización automática ya vuelve a la versión anterior si el arranque fa
 
 ### C. Servidor perdido: montar uno nuevo
 
-Necesitas: un VPS con Docker, acceso a la cuenta de Google de las copias y **la contraseña de las copias**.
+Necesitas: un VPS con Docker, acceso a la cuenta de Google de las copias, **la contraseña de las copias** y acceso a la cuenta de GitHub `grupodixis` (el programa no va en las copias; si el repositorio es privado, hace falta una clave de lectura en `/etc/s360/github-lectura`).
 
 1. Clona el repositorio en el servidor nuevo y ejecuta la instalación normal (`./desplegar-vps.sh`, ver README «Publicar en un servidor»).
 2. Descarga de Drive:

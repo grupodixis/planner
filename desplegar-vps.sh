@@ -213,7 +213,7 @@ if [ "$NUEVO" = 0 ] && docker compose ps --status running db 2>/dev/null | grep 
   # audios y vídeos de las capturas (no van en la base de datos): copia de lo nuevo
   if docker compose ps --status running web 2>/dev/null | grep -q web; then
     mkdir -p backups/archivos
-    docker compose exec -T web sh -c 'cd /data/archivos 2>/dev/null && tar -cf - .' 2>/dev/null \
+    docker compose exec -T web sh -c 'cd /data/archivos 2>/dev/null && tar --exclude=./.copias --exclude=./.copias-tmp --exclude=./.recuperar -cf - .' 2>/dev/null \
       | tar -C backups/archivos -xf - --skip-old-files 2>/dev/null || true
   fi
 fi

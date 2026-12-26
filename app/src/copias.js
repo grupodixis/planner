@@ -132,6 +132,34 @@ function listar(desde) {
   return out;
 }
 
+/* Lo que se quedó en el servidor porque Google Drive falló se vuelve a subir: antes de cada copia y, si queda algo, cada hora.
+   Los archivos, todos (cada «nuevos» es un eslabón: si falta uno, sus archivos no están en ninguna otra copia de Drive);
+   de la base de datos, solo la última, que ya lo lleva todo. */
+const enLocal = (nombre) => !!nombre && fs.existsSync(path.join(LOCAL, nombre));
+async function pendientes() {
+  const { rows } = await query(`SELECT id, tipo, nombre, md5 FROM copias_seguridad WHERE estado = 'local' AND nombre IS NOT NULL
+      AND (tipo = 'archivos' OR id = (SELECT max(id) FROM copias_seguridad WHERE tipo = 'bd' AND estado IN ('ok', 'local'))) ORDER BY id`);
+  return rows.filter((r) => enLocal(r.nombre));
+}
+async function reintentar(v) {
+  let n = 0;
+  for (const p of await pendientes()) {
+    const driveId = await subir(v, path.join(LOCAL, p.nombre), p.nombre, p.md5);
+    await query(`UPDATE copias_seguridad SET estado = 'ok', drive_id = $2, error = NULL WHERE id = $1`, [p.id, driveId]); n++;
+  }
+  if (n) console.log(`[copias] ${n} copias que estaban pendientes, subidas a Google Drive`);
+  return n;
+}
+/* Desde cuándo hay que copiar archivos. Solo cuenta lo que está a salvo: en Drive o, si no subió, en el servidor esperando a
+   subir. Si falta un eslabón (no subió y ya no está aquí), se parte de antes de él, para que lo suyo vuelva a entrar. */
+function partida(filas, conDrive, hay = enLocal) {
+  const bien = (f) => f.estado === 'ok' || f.estado === 'nada' || (f.estado === 'local' && (!conDrive || hay(f.nombre)));
+  let i = -1; filas.forEach((f, k) => { if (f.completa && f.estado !== 'nada' && bien(f)) i = k; });
+  if (i < 0) return { completa: null, desde: null };
+  let desde = filas[i].inicio; for (const f of filas.slice(i + 1)) { if (!bien(f)) break; desde = f.inicio; }
+  return { completa: filas[i].inicio, desde };
+}
+
 let enMarcha = null;
 async function hacer(clase, por = null) {
   if (enMarcha) throw fallo(409, 'Ya se está haciendo una copia');
@@ -144,6 +172,7 @@ async function hacer(clase, por = null) {
     fs.mkdirSync(TMP, { recursive: true }); fs.mkdirSync(LOCAL, { recursive: true });
     const ahora = madrid(); const s = sello(ahora);
     const hechas = []; let driveFallo = null;
+    if (conDrive) await reintentar(v).catch((e) => console.warn('[copias] pendientes de subir:', e.message));
     const una = async (tipo, completa, nombre, generar) => {
       const { rows: [r] } = await query(`INSERT INTO copias_seguridad (tipo, clase, completa, nombre, version, por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [tipo, clase, completa, nombre, VERSION, por]);
       const archivo = path.join(TMP, nombre);
@@ -158,8 +187,9 @@ async function hacer(clase, por = null) {
         } else if (conDrive) errDrive = driveFallo;
         // las 2 últimas de cada tipo también aquí
         fs.renameSync(archivo, path.join(LOCAL, nombre));
+        const guardar = new Set(conDrive ? (await pendientes()).map((x) => x.nombre) : []);   // lo que aún no ha subido no se borra
         const locales = fs.readdirSync(LOCAL).filter((f) => f.includes(`-${tipo}-`)).sort().reverse();
-        for (const f of locales.slice(tipo === 'archivos' ? 8 : 2)) fs.rmSync(path.join(LOCAL, f), { force: true });
+        for (const f of locales.slice(tipo === 'archivos' ? 8 : 2)) if (!guardar.has(f)) fs.rmSync(path.join(LOCAL, f), { force: true });
         await query(`UPDATE copias_seguridad SET estado = $2, fin = now(), bytes = $3, md5 = $4, drive_id = $5, archivos = $6, error = $7 WHERE id = $1`,
           [r.id, driveId ? 'ok' : 'local', bytes, md5, driveId, extra.archivos || null, driveId ? null : errDrive ? `Hecha y guardada en el servidor, pero no se pudo subir a Google Drive: ${errDrive}`.slice(0, 500) : 'Sin Google Drive: solo está en el servidor']);
         hechas.push({ tipo, nombre, bytes });
@@ -178,11 +208,12 @@ async function hacer(clase, por = null) {
     });
     /* 2) archivos del disco: completa una vez al mes (la primera copia diaria del mes, o si no hay ninguna completa en
        35 días); el resto de días, solo lo nuevo desde la última copia. Así un mes ocupa una completa + lo que entra. */
-    const { rows: [ult] } = await query(`SELECT max(inicio) FILTER (WHERE completa) AS completa, max(inicio) AS cualquiera FROM copias_seguridad WHERE tipo = 'archivos' AND estado IN ('ok', 'local', 'nada')`);
+    const { rows: antes } = await query(`SELECT nombre, estado, completa, inicio FROM copias_seguridad WHERE tipo = 'archivos' AND estado IN ('ok', 'local', 'nada') ORDER BY inicio, id`);
+    const ult = partida(antes, conDrive);
     const mesDe = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 7);
     const completa = !ult.completa || Date.now() - new Date(ult.completa) > 35 * 86400000
       || (clase === 'diaria' && mesDe(ult.completa) !== mesDe(Date.now()));
-    const desde = completa ? null : new Date(ult.cualquiera).getTime() - 5 * 60000;
+    const desde = completa ? null : new Date(ult.desde).getTime() - 5 * 60000;
     await una('archivos', completa, `planealo-${s}-archivos-${completa ? 'completa' : 'nuevos'}.tar.gz.s360`, async (archivo) => {
       const lista = listar(desde);
       if (!lista.length) return { vacia: true };
@@ -273,7 +304,7 @@ function avisar(texto) {
 }
 
 /* ---------- programación ---------- */
-let avisadoSinCopia = null;
+let avisadoSinCopia = null; let ultimoReintento = 0;
 async function revisar() {
   await preparar();
   const v = await cfg();
@@ -284,6 +315,9 @@ async function revisar() {
   const { rows: [d] } = await query(`SELECT count(*)::int AS n FROM copias_seguridad WHERE clase = 'diaria' AND tipo = 'bd' AND inicio > now() - interval '20 hours' AND estado IN ('ok', 'local', 'haciendo')`);
   if (!d.n && (ahora.getHours() > hh || (ahora.getHours() === hh && ahora.getMinutes() >= mm))) { await hacer('diaria').catch(() => {}); return; }
   if (v.version_copiada !== VERSION && VERSION !== 'dev') { await hacer('actualizacion').catch(() => {}); return; }
+  if (v.google?.refresh && !enMarcha && Date.now() - ultimoReintento > 3600000 && (await pendientes()).length) {
+    ultimoReintento = Date.now(); enMarcha = reintentar(v); try { await enMarcha; } catch (e) { console.warn('[copias] pendientes de subir:', e.message); } finally { enMarcha = null; }
+  }
   // más de 26 h sin una copia buena: aviso (una vez al día)
   const { rows: [u] } = await query(`SELECT max(fin) AS fin FROM copias_seguridad WHERE tipo = 'bd' AND estado = 'ok'`);
   if ((!u.fin || Date.now() - new Date(u.fin) > 26 * 3600000) && v.google?.refresh && avisadoSinCopia !== hoy) {
@@ -373,4 +407,4 @@ async function bajarDeDrive(driveId, destino) {
 }
 const enCurso = () => !!enMarcha;
 
-module.exports = { montar, programar, hacer, planRetencion, claveGuardada, bajarDeDrive, enCurso, LOCAL, preparar };
+module.exports = { montar, programar, hacer, planRetencion, partida, claveGuardada, bajarDeDrive, enCurso, LOCAL, preparar };
